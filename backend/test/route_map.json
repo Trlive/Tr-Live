@@ -168,6 +168,7 @@
     "GET /client-errors",
     "GET /coin-packages  ×2",
     "GET /conversations",
+    "GET /countries",
     "GET /custom",
     "GET /dashboard",
     "GET /dealers  ×2",
@@ -605,7 +606,7 @@
     "USE /:id/panel",
     "USE /v1  ×2"
   ],
-  "total": 593,
+  "total": 594,
   "files": {
     "modules/admin/admin.routes.js": 1,
     "modules/admin/admin_agencies.routes.js": 16,
@@ -657,7 +658,7 @@
     "modules/rooms/room_activities.routes.js": 1,
     "modules/rooms/room_game_page.routes.js": 1,
     "modules/rooms/room_themes.routes.js": 13,
-    "modules/rooms/rooms.routes.js": 21,
+    "modules/rooms/rooms.routes.js": 22,
     "modules/rooms/rooms_media.routes.js": 1,
     "modules/rooms/rooms_mic.routes.js": 7,
     "modules/rooms/rooms_moderation.routes.js": 9,

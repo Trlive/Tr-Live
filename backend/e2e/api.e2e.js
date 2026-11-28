@@ -2990,3 +2990,17 @@ test('Google Play Coin satışı: yapılandırma yokken kapalı, yönetici ürü
   status(await api('POST', `/api/admin/coin-packages/${pk[0].id}/play`, { token: U.a.token, body: { playProductId: 'x' } }), 403);
   ok(await api('POST', `/api/admin/coin-packages/${pk[0].id}/play`, { token: U.d.token, body: { playProductId: '' } }), 'kimlik silinebilir');
 });
+
+test('ülke sekmeleri: en çok odası olan ülkeler ve ülke süzgeci', { skip, timeout: 30000 }, async () => {
+  await sql(`UPDATE users SET country_code = 'DE' WHERE id = (SELECT owner_id FROM rooms WHERE is_active = TRUE AND is_hidden = FALSE LIMIT 1)`);
+  const c = await api('GET', '/api/rooms/countries');
+  ok(c);
+  assert.ok(c.body.countries.some((x) => x.code === 'DE' && x.rooms >= 1), 'DE listede');
+  const de = await api('GET', '/api/rooms?country=de', { token: U.a.token });
+  ok(de);
+  assert.ok(de.body.rooms.length >= 1);
+  const none = await api('GET', '/api/rooms?country=ZZ', { token: U.a.token });
+  assert.equal(none.body.rooms.length, 0, 'odası olmayan ülke boş');
+  const all = await api('GET', '/api/rooms', { token: U.a.token });
+  assert.ok(all.body.rooms.length >= de.body.rooms.length, 'Global süzgeçsiz');
+});

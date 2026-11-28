@@ -132,7 +132,7 @@ test('uygulama: bayrak kapalıyken SDUI hiç devreye girmiyor', async () => {
 test('uygulama: yerleşik sekme düzeni kodda duruyor', async () => {
   const s = await readFile(HOME, 'utf8');
   // Üçüncü kademe geri düşme. Sunucu tamamen erişilemez olsa bile uygulama gezilebilmeli.
-  assert.ok(/_builtInTabs = \[/.test(s), 'yerleşik düzen yok');
+  assert.ok(/_builtInTabs (=|=>) \[/.test(s), 'yerleşik düzen yok');
   assert.ok(/return out\.isEmpty \? _builtInTabs : out;/.test(s), 'boş SDUI listesinde yerleşiğe düşülmüyor');
   assert.ok(/layout == null \|\| layout\.tabs\.isEmpty\) return _builtInTabs;/.test(s), 'düzen yokken yerleşiğe düşülmüyor');
 });

@@ -1,3 +1,22 @@
+## v2.158.0 — Dünya geneli uygulama (1. kısım): ülke sekmeleri, 9 dil altyapısı, İngilizce tamamlandı
+
+**Ana sayfa ülke sekmeleri (Zula/Mico gibi)**
+- Eski "Uzbekistan · Arap · Hindistan · Avrupa" bölge sekmeleri kaldırıldı. Yeni: **Global** · kullanıcının kendi ülkesi ·
+  en çok açık odası olan 3 ülke · (Diğer'den seçildiyse) seçilen ülke · **🗺️ Diğer**.
+- Diğer: tüm dünya (249 ülke) — arama + bayraklı ızgara; ülke adları uygulama dilinde (Unicode CLDR'den üretildi,
+  `mobile/lib/data/world_countries.dart`).
+- Sunucu: `GET /api/rooms/countries` (en çok odası olan ülkeler, oda sahibinin ülkesine göre), `GET /api/rooms?country=XX`.
+  Eski bölge parametreleri eski uygulamalar için çalışmaya devam ediyor.
+
+**Dil**
+- Dil seçimi: elle seçilen → telefonun dili → **İngilizce** (varsayılan). Bölgeye göre Türkçe açma ("Özbekistan" bölgesi)
+  kaldırıldı.
+- 9 dil: English, Türkçe, العربية, हिन्दी, Deutsch, Русский, Bahasa Indonesia, Português, Español (Ayarlar → Dil).
+  Yeni dillerin çevirileri sonraki sürümde; o zamana kadar İngilizce görünür.
+- Çeviri sistemine bağlanmamış ~580 arayüz metni bağlandı (yazılar, ipuçları, hata mesajları, "{n} dk önce" gibi sayılı
+  metinler). İngilizce artık eksiksiz (1.339 metin). Oturum/sunucu hatası, satın alma, son görülme vb. dahil.
+- Dil değişince donup kalan sabitler (kırpma başlıkları, yerleşik sekmeler) her seferinde yeniden okunuyor.
+
 ## v2.157.0 — Google Play'e hazırlık: uygulama içi Coin satışı (Google Play), imzalı Play paketi, yayın rehberi
 
 **Uygulama içi Coin satışı (Google Play Billing)**
