@@ -1382,4 +1382,5 @@ const kEn = <String, String>{
   'Yarış Arabası': 'Race car',
   'Lüks Yat': 'Luxury yacht',
   'Altın Boğa Araba': 'Golden Bull car',
+  'Sayfa açılamadı: {v1}': 'Could not open page: {v1}',
 };
