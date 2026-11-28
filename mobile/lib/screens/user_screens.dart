@@ -94,10 +94,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     switch (st) {
       case 'none':
         call = () => Api.post('/api/friends/request/$id');
-        done = 'Arkadaşlık isteği gönderildi.';
+        done = tx('Arkadaşlık isteği gönderildi.');
       case 'incoming':
         call = () => Api.post('/api/friends/accept/$id');
-        done = 'Artık arkadaşsınız.';
+        done = tx('Artık arkadaşsınız.');
       case 'requested':
         if (!await confirm(context, 'Gönderdiğin arkadaşlık isteği geri çekilsin mi?', action: tx('Geri çek')) || !mounted) return;
         call = () => Api.delete('/api/friends/$id');
@@ -200,7 +200,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 onSelected: (a) async {
                   if (a == 'report') await reportDialog(context, kind: 'user', targetUserId: widget.userId);
                   if (a == 'block') {
-                    if (await blockUserDialog(context, widget.userId, 'Bu kullanıcı') && mounted) Navigator.pop(context);
+                    if (await blockUserDialog(context, widget.userId, tx('Bu kullanıcı')) && mounted) Navigator.pop(context);
                   }
                 },
                 itemBuilder: (_) => [
@@ -309,7 +309,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Widget _actions(Map<String, dynamic> p) {
     final st = (p['friendStatus'] ?? 'none').toString();
-    final friendLabel = switch (st) { 'friends' => 'Arkadaşsınız', 'requested' => 'İstek gönderildi', 'incoming' => 'İsteği kabul et', _ => 'Arkadaş ekle' };
+    final friendLabel = switch (st) { 'friends' => 'Arkadaşsınız', 'requested' => tx('İstek gönderildi'), 'incoming' => tx('İsteği kabul et'), _ => tx('Arkadaş ekle') };
     final friendIcon = switch (st) { 'friends' => Icons.people, 'requested' => Icons.hourglass_top, 'incoming' => Icons.check, _ => Icons.person_add_alt_1 };
     final following = p['isFollowing'] == true;
     Widget btn(String label, IconData? icon, VoidCallback onTap, {bool filled = false}) => Expanded(
@@ -423,9 +423,9 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         DefaultTextStyle.merge(
           style: const TextStyle(color: _ink),
           child: Row(children: [
-            Expanded(child: levelBar('Kullanıcı Seviyesi', p['coinLevel'], Icons.workspace_premium, const [Color(0xFFE81C8F), Color(0xFFFF2BD6)], send: true)),
+            Expanded(child: levelBar(tx('Kullanıcı Seviyesi'), p['coinLevel'], Icons.workspace_premium, const [Color(0xFFE81C8F), Color(0xFFFF2BD6)], send: true)),
             const SizedBox(width: 14),
-            Expanded(child: levelBar('Yayıncı Seviyesi', p['giftLevel'], Icons.star, const [Color(0xFFFF3D5A), Color(0xFFFF8A2B)], send: false)),
+            Expanded(child: levelBar(tx('Yayıncı Seviyesi'), p['giftLevel'], Icons.star, const [Color(0xFFFF3D5A), Color(0xFFFF8A2B)], send: false)),
           ]),
         ),
         const SizedBox(height: 20),

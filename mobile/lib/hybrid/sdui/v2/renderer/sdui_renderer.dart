@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../l10n/l10n.dart';
 import '../../../../widgets/net_image.dart';
 import '../registry/action_registry.dart';
 import '../registry/source_registry.dart';
@@ -338,7 +339,7 @@ class _SduiRendererState extends State<SduiRenderer> {
               return Padding(
                 padding: const EdgeInsets.symmetric(vertical: 24),
                 child: Center(
-                  child: Text(n.str('emptyText') ?? 'Burada henüz bir şey yok.',
+                  child: Text(n.str('emptyText') ?? tx('Burada henüz bir şey yok.'),
                       style: const TextStyle(color: Color(0x99FFFFFF))),
                 ),
               );
@@ -472,7 +473,7 @@ class _SduiRendererState extends State<SduiRenderer> {
       case 'error':
         return Padding(
           padding: const EdgeInsets.all(16),
-          child: Text(n.str('text') ?? 'Bir sorun oluştu.', style: const TextStyle(color: Color(0xFFF87171))),
+          child: Text(n.str('text') ?? tx('Bir sorun oluştu.'), style: const TextStyle(color: Color(0xFFF87171))),
         );
 
       default:

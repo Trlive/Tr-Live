@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
 import 'api.dart';
 import 'socket_service.dart';
@@ -83,9 +84,9 @@ String? presenceLabel(Map<String, dynamic>? p) {
   final t = DateTime.tryParse((p['lastSeenAt'] ?? '').toString())?.toLocal();
   if (t == null) return null;
   final diff = DateTime.now().difference(t);
-  if (diff.inMinutes < 1) return 'Son görülme az önce';
-  if (diff.inMinutes < 60) return 'Son görülme ${diff.inMinutes} dk önce';
-  if (diff.inHours < 24) return 'Son görülme ${diff.inHours} sa önce';
-  if (diff.inDays < 7) return 'Son görülme ${diff.inDays} gün önce';
-  return 'Son görülme ${t.day} ${_months[t.month - 1]}';
+  if (diff.inMinutes < 1) return tx('Son görülme az önce');
+  if (diff.inMinutes < 60) return tx('Son görülme {v1} dk önce', {'v1': diff.inMinutes});
+  if (diff.inHours < 24) return tx('Son görülme {v1} sa önce', {'v1': diff.inHours});
+  if (diff.inDays < 7) return tx('Son görülme {v1} gün önce', {'v1': diff.inDays});
+  return tx('Son görülme {v1} {v2}', {'v1': t.day, 'v2': _months[t.month - 1]});
 }

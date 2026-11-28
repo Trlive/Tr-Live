@@ -424,7 +424,7 @@ class _ChatScreenState extends State<ChatScreen> {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(4, 8, 6, 8),
           child: Row(children: [
-            icon(Icons.image_outlined, 'Fotoğraf gönder', _sending ? null : _sendImage),
+            icon(Icons.image_outlined, tx('Fotoğraf gönder'), _sending ? null : _sendImage),
             Expanded(
               child: Container(
                 padding: const EdgeInsets.only(left: 16, right: 4),

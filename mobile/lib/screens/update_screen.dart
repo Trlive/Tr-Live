@@ -33,7 +33,7 @@ class UpdateRequiredScreen extends StatelessWidget {
                 const SizedBox(height: Gap.m),
                 Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim, height: 1.4)),
                 const SizedBox(height: Gap.s),
-                Text('Yüklü sürüm: $kAppVersion', style: const TextStyle(color: Pal.textDim, fontSize: 12)),
+                Text(tx('Yüklü sürüm: {v1}', {'v1': kAppVersion}), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
                 const SizedBox(height: Gap.xl),
                 if (link.isNotEmpty) ...[
                   SelectableText(link, textAlign: TextAlign.center, style: const TextStyle(color: Pal.cyan)),
@@ -41,7 +41,7 @@ class UpdateRequiredScreen extends StatelessWidget {
                   FilledButton.icon(
                     onPressed: () async {
                       await Clipboard.setData(ClipboardData(text: link));
-                      if (context.mounted) toast(context, 'İndirme bağlantısı kopyalandı. Tarayıcıya yapıştırın.');
+                      if (context.mounted) toast(context, tx('İndirme bağlantısı kopyalandı. Tarayıcıya yapıştırın.'));
                     },
                     icon: const Icon(Icons.copy),
                     label: Text(tx('İndirme bağlantısını kopyala')),
@@ -76,7 +76,7 @@ Future<void> checkOptionalUpdate(BuildContext context) async {
       context: context,
       builder: (d) => AlertDialog(
         title: Text(tx('Yeni sürüm var')),
-        content: Text('TR Live $latest yayında (sizdeki: $kAppVersion). Yenilikler ve düzeltmeler için güncellemenizi öneririz.'),
+        content: Text(tx('TR Live {v1} yayında (sizdeki: {v2}). Yenilikler ve düzeltmeler için güncellemenizi öneririz.', {'v1': latest, 'v2': kAppVersion})),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('Sonra')),
           if (url.isNotEmpty)
@@ -84,7 +84,7 @@ Future<void> checkOptionalUpdate(BuildContext context) async {
               onPressed: () async {
                 await Clipboard.setData(ClipboardData(text: url));
                 if (d.mounted) Navigator.pop(d);
-                if (context.mounted) toast(context, 'İndirme bağlantısı kopyalandı. Tarayıcıya yapıştırın.');
+                if (context.mounted) toast(context, tx('İndirme bağlantısı kopyalandı. Tarayıcıya yapıştırın.'));
               },
               child: Text(tx('Bağlantıyı kopyala')),
             ),

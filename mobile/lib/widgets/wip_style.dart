@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 
 /// SWIP (süper WIP) seviyesi: WIP 1–10'un üstündeki tek kademe (hayalet mod). Sunucudaki wip_tiers ile aynı.
@@ -58,9 +59,9 @@ class WipStyle {
   String get nameFxText => switch (nameFx) {
         WipNameFx.plain => level >= 3 ? 'Kalın renkli isim' : 'Renkli isim',
         WipNameFx.glow => 'Parlayan isim',
-        WipNameFx.pulse => 'Neon nabız isim',
-        WipNameFx.shimmer => 'Hareketli parıltılı isim',
-        WipNameFx.fire => 'Ateşli isim',
+        WipNameFx.pulse => tx('Neon nabız isim'),
+        WipNameFx.shimmer => tx('Hareketli parıltılı isim'),
+        WipNameFx.fire => tx('Ateşli isim'),
         WipNameFx.ghost => 'Hayalet isim',
       };
 }
@@ -73,7 +74,7 @@ const _fire = [Color(0xFFFFF176), Color(0xFFFF9800), Color(0xFFFF1744), Color(0x
 // SWIP: kırmızı - yeşil (parlak, birbirine geçen).
 const _ghost = [Color(0xFFFFFFFF), Color(0xFF00FF85), Color(0xFFFF1744), Color(0xFF00FF85), Color(0xFFFFFFFF)];
 
-const Map<int, WipStyle> _styles = {
+Map<int, WipStyle> _styles = {
   1: WipStyle(1, 'Bronz', Color(0xFFCD7F32), [Color(0xFF8D5524), Color(0xFFCD7F32)], [Color(0xFF5D3A1A), Color(0xFF8D5524)], '',
       '🛵', 'Scooter', WipNameFx.plain, <Color>[], 1500),
   2: WipStyle(2, 'Gümüş', Color(0xFFC0C0C0), [Color(0xFF6E7B8B), Color(0xFFC9D1DA)], [Color(0xFF3E4A59), Color(0xFF6E7B8B)], '',
@@ -81,11 +82,11 @@ const Map<int, WipStyle> _styles = {
   3: WipStyle(3, 'Altın', Color(0xFFFFD700), [Color(0xFF9C6A00), Color(0xFFFFD54A)], [Color(0xFF6B4A00), Color(0xFFA87C00)], '✦',
       '🚗', 'Klasik Araba', WipNameFx.plain, <Color>[], 1800),
   4: WipStyle(4, 'Zümrüt', Color(0xFF2ECC71), [Color(0xFF0B6E3B), Color(0xFF2ECC71)], [Color(0xFF0B4F2E), Color(0xFF178A4C)], '❖',
-      '🚙', 'Arazi Aracı', WipNameFx.glow, <Color>[], 2000),
+      '🚙', tx('Arazi Aracı'), WipNameFx.glow, <Color>[], 2000),
   5: WipStyle(5, 'Ametist', Color(0xFFB36BFF), [Color(0xFF4A1D96), Color(0xFFB36BFF)], [Color(0xFF3B1677), Color(0xFF7B3FD0)], '💜',
-      '🏎️', 'Yarış Arabası', WipNameFx.pulse, <Color>[], 2200),
+      '🏎️', tx('Yarış Arabası'), WipNameFx.pulse, <Color>[], 2200),
   6: WipStyle(6, 'Kraliyet', Color(0xFFFFC43D), [Color(0xFF7A4B00), Color(0xFFFFC43D), Color(0xFFFFF3C4)],
-      [Color(0xFF6B3F00), Color(0xFFB8860B), Color(0xFF6B3F00)], '👑', '🛥️', 'Lüks Yat', WipNameFx.shimmer, _gold, 2400),
+      [Color(0xFF6B3F00), Color(0xFFB8860B), Color(0xFF6B3F00)], '👑', '🛥️', tx('Lüks Yat'), WipNameFx.shimmer, _gold, 2400),
   7: WipStyle(7, 'Yeşim', Color(0xFF00E5A0), [Color(0xFF004D40), Color(0xFF00BFA5), Color(0xFFA7FFEB)],
       [Color(0xFF00443A), Color(0xFF00897B)], '🌿', '🚁', 'Helikopter', WipNameFx.shimmer, _jade, 2600),
   8: WipStyle(8, 'Buz', Color(0xFF80D8FF), [Color(0xFF0D47A1), Color(0xFF2979FF), Color(0xFF80D8FF)],
@@ -93,7 +94,7 @@ const Map<int, WipStyle> _styles = {
   9: WipStyle(9, 'Gökkuşağı', Color(0xFFFF7AD9), [Color(0xFFFF5252), Color(0xFFFFD740), Color(0xFF69F0AE), Color(0xFF40C4FF), Color(0xFFE040FB)],
       [Color(0xFFB71C1C), Color(0xFFEF6C00), Color(0xFF2E7D32), Color(0xFF1565C0), Color(0xFF6A1B9A)], '🌈', '🏎️', 'Turuncu Spor Araba', WipNameFx.shimmer, _rainbow, 3000),
   10: WipStyle(10, 'Ateş', Color(0xFFFF2B2B), [Color(0xFF8A0F1B), Color(0xFFFF2B2B), Color(0xFFFFB13B)],
-      [Color(0xFF5A0A12), Color(0xFFB71C1C), Color(0xFFE65100)], '🔥', '🏎️', 'Altın Boğa Araba', WipNameFx.fire, _fire, 3300),
+      [Color(0xFF5A0A12), Color(0xFFB71C1C), Color(0xFFE65100)], '🔥', '🏎️', tx('Altın Boğa Araba'), WipNameFx.fire, _fire, 3300),
   11: WipStyle(11, 'Hayalet', Color(0xFFFF1744), [Color(0xFF00E676), Color(0xFFFF1744), Color(0xFF00E676), Color(0xFFFF1744)],
       [Color(0xFF0A5A2A), Color(0xFF9B0F26), Color(0xFF0A5A2A)], '👻', '🏎️', 'Siyah Spor Araba', WipNameFx.ghost, _ghost, 3600),
 };

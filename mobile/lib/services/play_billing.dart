@@ -44,7 +44,7 @@ class PlayBilling {
         case PurchaseStatus.restored:
           await _deliver(p);
         case PurchaseStatus.error:
-          event.value = (kind: 'error', message: p.error?.message ?? 'Satın alma tamamlanamadı.');
+          event.value = (kind: 'error', message: p.error?.message ?? tx('Satın alma tamamlanamadı.'));
           await _finish(p);
         case PurchaseStatus.canceled:
           event.value = null;
@@ -58,7 +58,7 @@ class PlayBilling {
     try {
       final r = await Api.post('/api/billing/play/verify', {'productId': p.productID, 'purchaseToken': token});
       if (r['pending'] == true) {
-        event.value = (kind: 'pending', message: (r['message'] ?? 'Ödeme bekleniyor.').toString());
+        event.value = (kind: 'pending', message: (r['message'] ?? tx('Ödeme bekleniyor.')).toString());
         return; // tamamlanınca Google yeniden bildirir
       }
       event.value = r['already'] == true ? null : (kind: 'ok', message: '${r['coins']} Coin hesabına yüklendi.');
@@ -83,13 +83,13 @@ class PlayBilling {
 
   /// Satıştaki paketler: sunucudaki liste + Google'dan yerel fiyat. Hata olursa açıklayıcı istisna.
   Future<({String accountTag, List<({ProductDetails details, String coins, String bonus})> items})> load() async {
-    if (!supported) throw ApiException('Coin satın alma bu sürümde yok.');
+    if (!supported) throw ApiException(tx('Coin satın alma bu sürümde yok.'));
     final r = await Api.get('/api/billing/play/products');
     if (r['enabled'] != true) throw ApiException('Coin satışı şu an kapalı. Lütfen daha sonra deneyin.');
     final server = <String, Map<String, dynamic>>{
       for (final x in (r['products'] as List? ?? const [])) if (x is Map) x['productId'].toString(): Map<String, dynamic>.from(x),
     };
-    if (!await InAppPurchase.instance.isAvailable()) throw ApiException('Google Play şu an kullanılamıyor.');
+    if (!await InAppPurchase.instance.isAvailable()) throw ApiException(tx('Google Play şu an kullanılamıyor.'));
     final q = await InAppPurchase.instance.queryProductDetails(server.keys.toSet());
     final items = [
       for (final d in q.productDetails)

@@ -166,7 +166,7 @@ class SduiActions {
       final okUser = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          content: Text('${spec.label} işlemini onaylıyor musunuz?'),
+          content: Text(tx('{v1} işlemini onaylıyor musunuz?', {'v1': spec.label})),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tx('Vazgeç'))),
             TextButton(onPressed: () => Navigator.pop(c, true), child: Text(spec.label)),

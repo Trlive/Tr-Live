@@ -622,8 +622,8 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
         !accept
             ? 'Davet reddedildi.'
             : r['transfer'] == 'pending'
-                ? 'Transfer isteğin gönderildi; mevcut ajansın onaylayınca yeni ajansa geçersin.'
-                : 'Ajansa katıldın, artık yayıncısın! 🎉',
+                ? tx('Transfer isteğin gönderildi; mevcut ajansın onaylayınca yeni ajansa geçersin.')
+                : tx('Ajansa katıldın, artık yayıncısın! 🎉'),
       );
       Inbox.refresh();
       setState(() => _v++);
@@ -737,7 +737,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
                   time: yohoTime(r['createdAt'], withClock: true),
                   id: r['id'].toString(),
                   assistant: false,
-                  body: 'Seni yayıncı olarak ajansına davet ediyor. Kabul edersen bu ajansın yayıncısı olursun.',
+                  body: tx('Seni yayıncı olarak ajansına davet ediyor. Kabul edersen bu ajansın yayıncısı olursun.'),
                   extra: r['transfer'] == true ? 'Şu an başka bir ajanstasın: kabul edersen mevcut ajansına transfer isteği gider (onay ya da süre dolunca geçersin).' : null,
                 ),
               for (final a in assistants)
@@ -765,7 +765,7 @@ class OfficialChannelScreen extends StatefulWidget {
 
   static String titleOf(String kind) => switch (kind) {
         'event' => 'Etkinlik Promosyonu',
-        'reward' => 'Ödül Bildirimleri',
+        'reward' => tx('Ödül Bildirimleri'),
         _ => 'TR Live Ekibi',
       };
 
@@ -808,7 +808,7 @@ class _OfficialChannelScreenState extends State<OfficialChannelScreen> {
     }
     if (ok || !mounted) return;
     Clipboard.setData(ClipboardData(text: url));
-    toast(context, 'Bağlantı kopyalandı.');
+    toast(context, tx('Bağlantı kopyalandı.'));
   }
 
   Widget _action() {
@@ -988,7 +988,7 @@ class _OfficialChannelScreenState extends State<OfficialChannelScreen> {
       body: AsyncBody<List<Map<String, dynamic>>>(
         load: _load,
         builder: (context, items, reload) => items.isEmpty
-            ? const EmptyState(icon: Icons.notifications_none, text: 'Henüz bildirim yok.')
+            ? EmptyState(icon: Icons.notifications_none, text: tx('Henüz bildirim yok.'))
             : RefreshIndicator(
                 onRefresh: reload,
                 child: ListView.builder(

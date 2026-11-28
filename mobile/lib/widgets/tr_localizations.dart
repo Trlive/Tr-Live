@@ -1,4 +1,5 @@
 import 'package:flutter/cupertino.dart' show CupertinoLocalizations, DefaultCupertinoLocalizations;
+import '../l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
@@ -22,11 +23,11 @@ class TrMaterialLocalizations extends DefaultMaterialLocalizations {
   @override
   String get deleteButtonTooltip => 'Sil';
   @override
-  String get showMenuTooltip => 'Menüyü göster';
+  String get showMenuTooltip => tx('Menüyü göster');
   @override
   String get nextMonthTooltip => 'Sonraki ay';
   @override
-  String get previousMonthTooltip => 'Önceki ay';
+  String get previousMonthTooltip => tx('Önceki ay');
   @override
   String get okButtonLabel => 'TAMAM';
   @override
@@ -42,11 +43,11 @@ class TrMaterialLocalizations extends DefaultMaterialLocalizations {
   @override
   String get pasteButtonLabel => 'Yapıştır';
   @override
-  String get selectAllButtonLabel => 'Tümünü seç';
+  String get selectAllButtonLabel => tx('Tümünü seç');
   @override
   String get searchFieldLabel => 'Ara';
   @override
-  String get datePickerHelpText => 'TARİH SEÇ';
+  String get datePickerHelpText => tx('TARİH SEÇ');
   @override
   String get modalBarrierDismissLabel => 'Kapat';
   @override

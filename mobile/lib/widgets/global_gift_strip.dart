@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../l10n/l10n.dart';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
@@ -136,7 +137,7 @@ class _GlobalGiftStripState extends State<GlobalGiftStrip> with SingleTickerProv
       ),
       Text.rich(
         TextSpan(children: [
-          TextSpan(text: 'gönderdi → ', style: TextStyle(color: strong ? Colors.white : Colors.white70, fontWeight: FontWeight.w600, fontSize: fs * 0.82)),
+          TextSpan(text: tx('gönderdi → '), style: TextStyle(color: strong ? Colors.white : Colors.white70, fontWeight: FontWeight.w600, fontSize: fs * 0.82)),
           TextSpan(text: _to, style: TextStyle(color: to, fontWeight: FontWeight.w800, fontSize: fs * 0.88)),
         ]),
         maxLines: 1,

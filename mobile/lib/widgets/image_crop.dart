@@ -196,7 +196,7 @@ class _CropScreenState extends State<_CropScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Fotoğraf hazırlanamadı: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tx('Fotoğraf hazırlanamadı: {v1}', {'v1': e}))));
     }
   }
 

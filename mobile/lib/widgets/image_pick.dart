@@ -1,4 +1,5 @@
 import 'dart:typed_data';
+import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
@@ -45,7 +46,7 @@ Future<PickedImage?> pickImage(BuildContext context, {double maxWidth = 1280, Cr
   var mime = sniffImageMime(bytes);
   if (!context.mounted) return null;
   if (mime == null) {
-    toast(context, 'Yalnızca png, jpeg veya webp yüklenebilir.', error: true);
+    toast(context, tx('Yalnızca png, jpeg veya webp yüklenebilir.'), error: true);
     return null;
   }
   if (crop != null) {
@@ -55,7 +56,7 @@ Future<PickedImage?> pickImage(BuildContext context, {double maxWidth = 1280, Cr
     mime = 'image/jpeg';
   }
   if (bytes.length > 3 * 1024 * 1024) {
-    toast(context, 'Görsel 3 MB’tan küçük olmalı.', error: true);
+    toast(context, tx('Görsel 3 MB’tan küçük olmalı.'), error: true);
     return null;
   }
   return PickedImage(bytes, mime);

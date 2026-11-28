@@ -54,7 +54,7 @@ class WalletScreen extends StatelessWidget {
           return AlertDialog(
             title: const Text('Elmas Bozdur'),
             content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Elmasın: ${fmtNumber(diamonds)} 💎   •   Oran: 5 Elmas = 1 Coin'),
+              Text(tx('Elmasın: {v1} 💎   •   Oran: 5 Elmas = 1 Coin', {'v1': fmtNumber(diamonds)})),
               const SizedBox(height: 8),
               TextField(
                 controller: ctl,
@@ -433,7 +433,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
     if (!mounted) return;
     final r = await guard(context, () => Api.delete('/api/me/sessions/${s['id']}'));
     if (r == null || !mounted) return;
-    toast(context, 'Oturum kapatıldı.');
+    toast(context, tx('Oturum kapatıldı.'));
     setState(() => _v++);
   }
 
@@ -448,7 +448,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
       await AuthService.persistTokens();
     }
     if (!mounted) return;
-    toast(context, 'Diğer cihazlardan çıkış yapıldı.');
+    toast(context, tx('Diğer cihazlardan çıkış yapıldı.'));
     setState(() => _v++);
   }
 
@@ -472,10 +472,10 @@ class _SessionsScreenState extends State<SessionsScreen> {
         builder: (context, list, reload) => RefreshIndicator(
           onRefresh: reload,
           child: ListView(padding: const EdgeInsets.all(Gap.m), children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(4, 0, 4, Gap.m),
               child: Text(
-                'Hesabınızın açık olduğu cihazlar. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve şifrenizi değiştirin.',
+                tx('Hesabınızın açık olduğu cihazlar. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve şifrenizi değiştirin.'),
                 style: TextStyle(color: Pal.textDim, height: 1.35),
               ),
             ),

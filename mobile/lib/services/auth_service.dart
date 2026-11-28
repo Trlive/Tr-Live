@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'dart:convert';
 import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -102,7 +103,7 @@ class AuthService {
       if (!linkArrived.isCompleted) linkArrived.complete();
     });
     try {
-      if (!await launchUrl(url, mode: LaunchMode.externalApplication)) throw ApiException('Tarayıcı açılamadı.');
+      if (!await launchUrl(url, mode: LaunchMode.externalApplication)) throw ApiException(tx('Tarayıcı açılamadı.'));
       final until = DateTime.now().add(const Duration(minutes: 5));
       while (DateTime.now().isBefore(until)) {
         // Dönüş bağlantısı gelince hemen, gelmezse 3 sn'de bir sorulur.
@@ -123,15 +124,15 @@ class AuthService {
             await _save(r);
             return;
           case 'error':
-            throw ApiException((r['message'] ?? 'Giriş yapılamadı.').toString());
+            throw ApiException((r['message'] ?? tx('Giriş yapılamadı.')).toString());
           case 'expired':
-            throw ApiException('Giriş isteğinin süresi doldu. Tekrar deneyin.');
+            throw ApiException(tx('Giriş isteğinin süresi doldu. Tekrar deneyin.'));
           case 'waiting_app':
             // Onay verildi ama dönüş bağlantısı gelmedi (tarayıcı otomatik açmadı).
             onWaitingApp?.call();
         }
       }
-      throw ApiException('Giriş tamamlanmadı. Tekrar deneyin.');
+      throw ApiException(tx('Giriş tamamlanmadı. Tekrar deneyin.'));
     } finally {
       await sub.cancel();
     }
@@ -210,5 +211,5 @@ class AuthService {
 /// kutusu göstermek yerine kod istenir ve şifre alanı korunur.
 class TotpRequired implements Exception {
   @override
-  String toString() => 'Doğrulama kodu gerekli.';
+  String toString() => tx('Doğrulama kodu gerekli.');
 }

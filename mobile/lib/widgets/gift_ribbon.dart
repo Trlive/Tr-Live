@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
 import '../services/effect_prefs.dart';
@@ -232,7 +233,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
           onDone: () => _animDone(seq),
           onFail: (m) {
             ErrorLog.add('Hediye animasyonu oynatılamadı', '$m ${a['url']}');
-            if (mounted && Session.isStaff) toast(context, 'Animasyon oynatılamadı: $m', error: true);
+            if (mounted && Session.isStaff) toast(context, tx('Animasyon oynatılamadı: {v1}', {'v1': m}), error: true);
           },
         ),
       ),
@@ -850,7 +851,7 @@ class _BagGlobalStripState extends State<_BagGlobalStrip> with SingleTickerProvi
                           Text.rich(
                             TextSpan(children: [
                               TextSpan(text: '${sender?['displayName'] ?? 'Biri'} ', style: TextStyle(color: const Color(0xFFFFE082), fontWeight: FontWeight.w900, fontSize: 13 * k)),
-                              TextSpan(text: 'Süper Şanslı Çanta gönderdi!', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12 * k)),
+                              TextSpan(text: tx('Süper Şanslı Çanta gönderdi!'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12 * k)),
                             ]),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

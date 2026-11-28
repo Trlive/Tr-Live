@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
@@ -256,7 +257,7 @@ class MusicService {
         await _p.pause();
       }
     } catch (e) {
-      if (!stale()) error.value = 'Müzik çalınamadı. Bağlantınızı kontrol edin.';
+      if (!stale()) error.value = tx('Müzik çalınamadı. Bağlantınızı kontrol edin.');
     }
   }
 

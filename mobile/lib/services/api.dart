@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -116,9 +117,9 @@ class Api {
                 body: jsonEncode({'refreshToken': rt, 'device': {'appVersion': kAppVersion}}))
             .timeout(_timeout);
       } on TimeoutException {
-        throw ApiException('Sunucu yanıt vermedi. Lütfen tekrar deneyin.');
+        throw ApiException(tx('Sunucu yanıt vermedi. Lütfen tekrar deneyin.'));
       } catch (_) {
-        throw ApiException('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.');
+        throw ApiException(tx('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.'));
       }
       if (r.statusCode == 200) {
         dynamic data;
@@ -127,7 +128,7 @@ class Api {
         } catch (_) {
           data = null;
         }
-        if (data is! Map || data['token'] is! String) throw ApiException('Oturum yenilenemedi. Lütfen tekrar deneyin.');
+        if (data is! Map || data['token'] is! String) throw ApiException(tx('Oturum yenilenemedi. Lütfen tekrar deneyin.'));
         // Başka bir istek bu arada çıkış yaptırdıysa yeni token'lar yazılmaz.
         if (refreshToken != rt) return false;
         setTokens(Map<String, dynamic>.from(data));
@@ -137,7 +138,7 @@ class Api {
         return true;
       }
       if (r.statusCode == 401 || r.statusCode == 403) return false;
-      throw ApiException('Oturum yenilenemedi (${r.statusCode}). Lütfen tekrar deneyin.', r.statusCode);
+      throw ApiException(tx('Oturum yenilenemedi ({v1}). Lütfen tekrar deneyin.', {'v1': r.statusCode}), r.statusCode);
     } finally {
       _refreshing = null;
     }
@@ -176,15 +177,15 @@ class Api {
     } on TimeoutException {
       // Değişiklik yapan istekte (hediye, satın alma…) sunucu işlemi yapmış olabilir: körü körüne tekrar ettirme.
       throw ApiException(mutating
-          ? 'Sunucu zamanında yanıt vermedi; işlem gerçekleşmiş olabilir. Tekrar denemeden önce bakiyeni/sonucu kontrol et.'
-          : 'Sunucu yanıt vermedi. Lütfen tekrar deneyin.');
+          ? tx('Sunucu zamanında yanıt vermedi; işlem gerçekleşmiş olabilir. Tekrar denemeden önce bakiyeni/sonucu kontrol et.')
+          : tx('Sunucu yanıt vermedi. Lütfen tekrar deneyin.'));
     } catch (_) {
       // Okuma isteği: açık tutulan bağlantı bu arada kopmuş olabilir; yeni bağlantıyla bir kez daha dene.
       if (!mutating && !netRetried) {
         await Future<void>.delayed(const Duration(milliseconds: 300));
         return _send(request, timeout: timeout, mutating: mutating, retried: retried, netRetried: true);
       }
-      throw ApiException('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.');
+      throw ApiException(tx('Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.'));
     }
     dynamic data;
     try {
@@ -206,7 +207,7 @@ class Api {
       // Yalnızca reddedilen token hâlâ geçerli oturumsa çıkış yapılır (bu arada çıkış/yeniden giriş olduysa dokunulmaz).
       if (token != null && token == sentToken) onUnauthorized?.call();
     }
-    final message = data is Map && data['message'] is String ? data['message'] as String : 'İstek başarısız (${r.statusCode}).';
+    final message = data is Map && data['message'] is String ? data['message'] as String : tx('İstek başarısız ({v1}).', {'v1': r.statusCode});
     final errCode = data is Map && data['code'] is String ? data['code'] as String : null;
     if (r.statusCode == 426) {
       final url = data is Map && data['updateUrl'] is String ? data['updateUrl'] as String : null;

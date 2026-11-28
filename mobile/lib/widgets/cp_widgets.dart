@@ -16,7 +16,7 @@ const kCpRose = Color(0xFFFF7EB3);
 const kCpMaxLevel = 5;
 const kCpEffectLevel = 5; // odada kalp efekti
 
-String cpRelationLabel(String? r) => switch (r) { 'cp' => 'CP', 'friend' => 'En İyi Arkadaş', 'kanka' => 'Kanka', _ => '' };
+String cpRelationLabel(String? r) => switch (r) { 'cp' => 'CP', 'friend' => tx('En İyi Arkadaş'), 'kanka' => 'Kanka', _ => '' };
 
 /// İlişki renkleri (profildeki ilişki duvarıyla aynı anlam): CP pembe, En İyi Arkadaş mor, Kanka mavi.
 const kRelPurple = Color(0xFFB36BFF);
@@ -233,7 +233,7 @@ class _CpPanelState extends State<CpPanel> {
 
   Future<void> _end(String relation) async {
     final ok = await confirm(context, '${cpRelationLabel(relation)} ilişkisi bitirilsin mi? Yakınlık puanınız korunur.', action: tx('Bitir'), destructive: true);
-    if (ok) await _post('end', null, 'İlişki bitirildi.');
+    if (ok) await _post('end', null, tx('İlişki bitirildi.'));
   }
 
   @override
@@ -271,7 +271,7 @@ class _CpPanelState extends State<CpPanel> {
         Text('${widget.displayName ?? 'Bu kişi'} seni ${cpRelationLabel(req['kind'] as String?)} olarak seçti', style: const TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         Row(children: [
-          btn('Reddet', Icons.close, () => _post('decline', null, 'İstek reddedildi.'), color: Colors.white70),
+          btn('Reddet', Icons.close, () => _post('decline', null, tx('İstek reddedildi.')), color: Colors.white70),
           const SizedBox(width: 8),
           btn('Kabul et', Icons.favorite, () => _post('accept', null, 'Artık ${cpRelationLabel(req['kind'] as String?)}sınız!'), primary: true),
         ]),
@@ -288,12 +288,12 @@ class _CpPanelState extends State<CpPanel> {
         Row(children: [
           btn('Değiştir', Icons.swap_horiz, _invite, primary: true),
           const SizedBox(width: 8),
-          btn('İlişkiyi bitir', Icons.heart_broken_outlined, () => _end(relation), color: Colors.white60),
+          btn(tx('İlişkiyi bitir'), Icons.heart_broken_outlined, () => _end(relation), color: Colors.white60),
         ]),
       ];
     } else {
       actions = [
-        Row(children: [btn('İlişki kur (CP / En İyi Arkadaş / Kanka)', Icons.favorite, _invite, primary: true)]),
+        Row(children: [btn(tx('İlişki kur (CP / En İyi Arkadaş / Kanka)'), Icons.favorite, _invite, primary: true)]),
       ];
     }
 

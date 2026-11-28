@@ -244,7 +244,7 @@ class IdBadge extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
       onTap: () {
         Clipboard.setData(ClipboardData(text: id));
-        toast(context, 'Kimlik kopyalandı.');
+        toast(context, tx('Kimlik kopyalandı.'));
       },
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),

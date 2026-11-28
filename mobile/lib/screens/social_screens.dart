@@ -34,7 +34,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
   Future<void> _respond(String userId, bool accept) async {
     final r = await guard(context, () => Api.post('/api/friends/${accept ? 'accept' : 'decline'}/$userId'));
     if (r != null) {
-      if (mounted && accept) toast(context, 'Artık arkadaşsınız.');
+      if (mounted && accept) toast(context, tx('Artık arkadaşsınız.'));
       _reload();
     }
   }
@@ -174,7 +174,7 @@ class _LevelsScreenState extends State<LevelsScreen> {
               child: Container(
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(color: const Color(0xFFE0E0E0), borderRadius: BorderRadius.circular(8)),
-                child: Row(children: [seg('Yayıncı Seviyesi', _broadcaster, () => setState(() => _broadcaster = true)), seg('Kullanıcı Seviyesi', !_broadcaster, () => setState(() => _broadcaster = false))]),
+                child: Row(children: [seg(tx('Yayıncı Seviyesi'), _broadcaster, () => setState(() => _broadcaster = true)), seg(tx('Kullanıcı Seviyesi'), !_broadcaster, () => setState(() => _broadcaster = false))]),
               ),
             ),
             Container(
@@ -329,7 +329,7 @@ class _SocialListsScreenState extends State<SocialListsScreen> with SingleTicker
             list.sort((a, b) => at(b).compareTo(at(a)));
             return list;
           },
-          empty: 'Son 7 günde ziyaretçi yok.',
+          empty: tx('Son 7 günde ziyaretçi yok.'),
           subtitle: (v) {
             final t = DateTime.tryParse('${v['lastVisitedAt']}')?.toLocal();
             return t == null ? null : 'Son ziyaret: ${t.day.toString().padLeft(2, '0')}.${t.month.toString().padLeft(2, '0')} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} · ${v['visitCount'] ?? 1} kez';
@@ -337,7 +337,7 @@ class _SocialListsScreenState extends State<SocialListsScreen> with SingleTicker
         ),
         _SocialList(
           load: () async => listOf((await Api.get('/api/friends'))['users']).map((u) => {'user': u}).toList(),
-          empty: 'Henüz arkadaşın yok. Bir profile girip "Arkadaş ekle" diyebilirsin.',
+          empty: tx('Henüz arkadaşın yok. Bir profile girip "Arkadaş ekle" diyebilirsin.'),
           header: (context) => ListTile(
             leading: const Icon(Icons.person_add_alt_1_rounded, color: Pal.amber),
             title: Text(tx('Arkadaşlık istekleri'), style: TextStyle(fontWeight: FontWeight.w700)),

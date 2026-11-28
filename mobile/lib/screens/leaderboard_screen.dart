@@ -404,7 +404,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(
-        title: Text('${_t.label} sıralaması'),
+        title: Text(tx('{v1} sıralaması', {'v1': _t.label})),
         content: Text(
           '${text[_t.type]}\n\nGünlük sıralama her gün 00:00\'da, haftalık her Pazartesi 00:00\'da, aylık her ayın 1\'inde (İstanbul saati) yenilenir. Tutarlar gizlilik için kısmen gizlenir.',
           style: const TextStyle(color: Pal.textDim, height: 1.45),

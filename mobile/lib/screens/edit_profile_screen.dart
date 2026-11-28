@@ -76,7 +76,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final mime = _mime(bytes);
     if (!mounted) return;
     if (mime == null || (mime != 'image/gif' && mime != 'image/webp')) return toast(context, 'Hareketli fotoğraf için gif veya animasyonlu webp seçin.', error: true);
-    if (bytes.length > 5 * 1024 * 1024) return toast(context, 'Hareketli fotoğraf 5 MB’tan küçük olmalı.', error: true);
+    if (bytes.length > 5 * 1024 * 1024) return toast(context, tx('Hareketli fotoğraf 5 MB’tan küçük olmalı.'), error: true);
     setState(() => _uploading = true);
     final res = await guard(context, () => Api.putBytes('/api/me/avatar', bytes, mime));
     if (res != null) await guard(context, Session.refresh);
@@ -98,7 +98,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _save() async {
-    if (_name.text.trim().isEmpty) return toast(context, 'Görünen ad boş olamaz.', error: true);
+    if (_name.text.trim().isEmpty) return toast(context, tx('Görünen ad boş olamaz.'), error: true);
     setState(() => _saving = true);
     final r = await guard(context, () async {
       await Api.patch('/api/me', {

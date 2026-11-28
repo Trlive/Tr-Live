@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'dart:io' show File, ZLibCodec;
 import 'dart:math' as math;
 import 'dart:typed_data';
@@ -181,7 +182,7 @@ class SvgaMovie {
       m._refs++;
       return m;
     }
-    throw Exception('svga açılamadı');
+    throw Exception(tx('svga açılamadı'));
   }
 
   /// Kullanım bitti. Son kullanıcıysa animasyon kısa süre bekletilir (hemen yeniden oynarsa tekrar çözülmesin).
@@ -387,7 +388,7 @@ class SvgaMovie {
         rd.skip(wire);
       }
     }
-    if (vw <= 0 || vh <= 0 || frames <= 0) throw Exception('svga başlığı geçersiz');
+    if (vw <= 0 || vh <= 0 || frames <= 0) throw Exception(tx('svga başlığı geçersiz'));
     // Görsel baytları ana belleğin kopyası olarak taşınır (açılmış dosyanın tamamı tutulmasın).
     return _SvgaData(vw, vh, fps, frames, sprites, {for (final e in rawImages.entries) e.key: Uint8List.fromList(e.value)});
   }
@@ -582,7 +583,7 @@ class _SvgaLiteState extends State<SvgaLite> with SingleTickerProviderStateMixin
       }
     } catch (e) {
       if (mounted) {
-        widget.onFail?.call('SVGA açılamadı: $e');
+        widget.onFail?.call(tx('SVGA açılamadı: {v1}', {'v1': e}));
         widget.onDone?.call();
       }
     }

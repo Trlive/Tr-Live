@@ -113,7 +113,7 @@ class _IncomeCenterScreenState extends State<IncomeCenterScreen> {
                 ),
                 // Para Çekme: maaş bilgileri + dolar gönderme (bayi / admin) burada.
                 const SizedBox(width: 12),
-                Expanded(child: _bigBtn('Para Çekme', const [Color(0xFF05C150), Color(0xFF22E85F)], () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WithdrawScreen())))),
+                Expanded(child: _bigBtn(tx('Para Çekme'), const [Color(0xFF05C150), Color(0xFF22E85F)], () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WithdrawScreen())))),
               ]),
               const SizedBox(height: 20),
               Row(children: [
@@ -188,8 +188,8 @@ class _BroadcastSummaryScreenState extends State<BroadcastSummaryScreen> {
         Text('Toplam Elmas: ${fmtNumber(b['totalDiamonds'])} 💎', style: const TextStyle(color: Colors.lightBlueAccent, fontSize: 18, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
         Text(tx('Canlı Yayın Gelirleri'), style: TextStyle(fontWeight: FontWeight.w700)),
-        line('Video yayın', b['videoDiamonds']),
-        line('Sesli yayın', b['audioDiamonds']),
+        line(tx('Video yayın'), b['videoDiamonds']),
+        line(tx('Sesli yayın'), b['audioDiamonds']),
         const Divider(height: 22),
         line('Geçerli Aktif Gün', '${b['activeDays']} Gün', dia: false, size: 15, w: FontWeight.w800),
         line('Geçerli Aktif Süre', '${b['activeMinutes']} Dakika', dia: false, size: 15, w: FontWeight.w800),
@@ -284,7 +284,7 @@ class _BroadcastHistoryScreenState extends State<BroadcastHistoryScreen> {
                 ),
               );
           return ListView(padding: const EdgeInsets.all(14), children: [
-            Row(children: [tab('video', 'Video Yayın'), const SizedBox(width: 8), tab('audio', 'Sesli Yayın')]),
+            Row(children: [tab('video', tx('Video Yayın')), const SizedBox(width: 8), tab('audio', tx('Sesli Yayın'))]),
             const SizedBox(height: 14),
             Text(_type == 'video' ? 'VİDEO CANLI YAYIN' : 'SESLİ CANLI YAYIN', style: const TextStyle(fontWeight: FontWeight.w900)),
             const SizedBox(height: 8),
@@ -370,14 +370,14 @@ class WithdrawScreen extends StatelessWidget {
           return ListView(padding: const EdgeInsets.all(16), children: [
             const UsdSendCard(),
             Row(children: [
-              Expanded(child: _card('Bu dönem tahmini maaş', fmtMoney(p['estimatedCents'] ?? 0, cur), kGoldDeep)),
+              Expanded(child: _card(tx('Bu dönem tahmini maaş'), fmtMoney(p['estimatedCents'] ?? 0, cur), kGoldDeep)),
               const SizedBox(width: 12),
               Expanded(child: _card('Toplam elmas', fmtNumber(b['totalDiamonds']), const [Color(0xFF3A2E14), Color(0xFF6B5320)])),
             ]),
             // Kapanmış dönemlerden hak edilip henüz ödenmemiş maaş.
             if (unpaid > BigInt.zero) ...[
               const SizedBox(height: 12),
-              _card('Ödenmeyi bekleyen maaş', fmtMoney(b['unpaidSalaryCents'], cur), const [Color(0xFF05833A), Color(0xFF16B95A)]),
+              _card(tx('Ödenmeyi bekleyen maaş'), fmtMoney(b['unpaidSalaryCents'], cur), const [Color(0xFF05833A), Color(0xFF16B95A)]),
             ],
             const SizedBox(height: 16),
             if (mapOf(b['salaryStatus']) != null) ...[SalaryStatusCard(status: mapOf(b['salaryStatus'])!, currency: cur), const SizedBox(height: 10)],
@@ -391,7 +391,7 @@ class WithdrawScreen extends StatelessWidget {
                       onPressed: () async {
                         final r = await guard(context, () => Api.post('/api/me/kyc/request'));
                         if (r != null && context.mounted) {
-                          toast(context, 'Başvurunuz alındı.');
+                          toast(context, tx('Başvurunuz alındı.'));
                           await reload();
                         }
                       },

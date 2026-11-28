@@ -13,10 +13,10 @@ String timeAgo(dynamic iso) {
   final t = DateTime.tryParse('$iso')?.toLocal();
   if (t == null) return '';
   final d = DateTime.now().difference(t);
-  if (d.inMinutes < 1) return 'az önce';
-  if (d.inMinutes < 60) return '${d.inMinutes} dk önce';
-  if (d.inHours < 24) return '${d.inHours} sa. önce';
-  if (d.inDays < 7) return '${d.inDays} gün önce';
+  if (d.inMinutes < 1) return tx('az önce');
+  if (d.inMinutes < 60) return tx('{v1} dk önce', {'v1': d.inMinutes});
+  if (d.inHours < 24) return tx('{v1} sa. önce', {'v1': d.inHours});
+  if (d.inDays < 7) return tx('{v1} gün önce', {'v1': d.inDays});
   return '${t.day.toString().padLeft(2, '0')}.${t.month.toString().padLeft(2, '0')}.${t.year}';
 }
 
