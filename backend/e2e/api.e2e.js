@@ -2964,7 +2964,7 @@ test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokun
   assert.equal(gated.body.code, 'contract_required');
   assert.equal(gated.body.kind, 'dealer');
   const dv = await api('GET', '/api/contracts/dealer', { token: dealerOwner.token });
-  assert.match(dv.body.text, /Bayi seviyesi: Ana Bayi/);
+  assert.match(dv.body.text, /Dealer level: Main Dealer/);
   status(await api('POST', '/api/contracts/dealer/accept', { token: dealerOwner.token, body: { sha256: dv.body.sha256 } }), 201);
   ok(await api('GET', '/api/dealer/me', { token: dealerOwner.token }), 'kabulden sonra bayi paneli açık');
   assert.equal((await api('GET', '/api/contracts', { token: dealerOwner.token })).body.contracts.find((c) => c.kind === 'dealer').upToDate, true);

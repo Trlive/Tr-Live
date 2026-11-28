@@ -511,7 +511,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                     const SizedBox(height: 18),
                     // Topluluk Kuralları (Kullanıcı Sözleşmesi'nin parçası) ve Çocuk Güvenliği bağlantıları.
                     Wrap(alignment: WrapAlignment.center, spacing: 14, children: [
-                      for (final (page, label) in [('community.html', tx('Topluluk Kuralları')), ('child-safety.html', tx('Çocuk Güvenliği'))])
+                      for (final (page, label) in [('community.html', 'Community Guidelines'), ('child-safety.html', 'Child Safety')])
                         GestureDetector(
                           onTap: () => openLegal(context, page),
                           child: Text(label, style: const TextStyle(color: Color(0xFF8C7F66), fontSize: 12, decoration: TextDecoration.underline, decorationColor: Color(0xFF8C7F66))),

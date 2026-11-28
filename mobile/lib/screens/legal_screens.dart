@@ -17,11 +17,11 @@ const String kLegalSite = 'https://trlive.github.io';
 
 /// Sitedeki yasal sayfalar: (dosya, başlık, simge, renk).
 const List<(String, String, IconData, Color)> kLegalPages = [
-  ('terms.html', 'Kullanıcı Sözleşmesi', Icons.description_outlined, Color(0xFF2E9BFF)),
-  ('privacy.html', 'Gizlilik Politikası', Icons.privacy_tip_outlined, Color(0xFFFFA726)),
-  ('kvkk.html', 'KVKK Aydınlatma Metni', Icons.policy_outlined, Color(0xFF22C55E)),
-  ('community.html', 'Topluluk Kuralları', Icons.groups_outlined, Color(0xFFFF5C8A)),
-  ('child-safety.html', 'Çocuk Güvenliği', Icons.child_care_outlined, Color(0xFF29B6F6)),
+  ('terms.html', 'Terms of Service', Icons.description_outlined, Color(0xFF2E9BFF)),
+  ('privacy.html', 'Privacy Policy', Icons.privacy_tip_outlined, Color(0xFFFFA726)),
+  ('kvkk.html', 'KVKK Privacy Notice (Türkiye)', Icons.policy_outlined, Color(0xFF22C55E)),
+  ('community.html', 'Community Guidelines', Icons.groups_outlined, Color(0xFFFF5C8A)),
+  ('child-safety.html', 'Child Safety', Icons.child_care_outlined, Color(0xFF29B6F6)),
 ];
 
 /// Yasal sayfayı açar: Gizlilik Politikası uygulama içinde (alttan açılan pencere), diğerleri tarayıcıda.
@@ -34,7 +34,7 @@ Future<void> openLegal(BuildContext context, String page) async {
   } catch (_) {
     ok = false;
   }
-  if (!ok && context.mounted) toast(context, 'Sayfa açılamadı: $uri', error: true);
+  if (!ok && context.mounted) toast(context, tx('Sayfa açılamadı: {v1}', {'v1': uri}), error: true);
 }
 
 /// Sunucuya onay kaydı (sürüm + zaman). Başarılıysa oturumdaki profil de güncellenir.
@@ -93,16 +93,17 @@ class LegalConsent extends StatelessWidget {
               onTap: () => onChanged(!value),
               child: Text.rich(
                 TextSpan(children: [
-                  const TextSpan(text: '18 yaşını doldurduğumu ve '),
-                  tap('Kullanıcı Sözleşmesi', 'terms.html'),
-                  const TextSpan(text: "'ni (ekindeki "),
+                  // Yasal metinler her dilde İngilizce.
+                  const TextSpan(text: 'I confirm that I am at least 18 years old and that I have read and accept the '),
+                  tap('Terms of Service', 'terms.html'),
+                  const TextSpan(text: ' (including the annexed '),
                   // Ek, yalnızca uygulama içinde: kayıttan önce de okunabilsin.
-                  tapTo('Coin, Hediye ve Elmas Koşulları', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CoinTermsScreen()))),
-                  const TextSpan(text: ' dahil) okuyup kabul ettiğimi onaylıyorum. '),
-                  tap('Gizlilik Politikası', 'privacy.html'),
-                  const TextSpan(text: ' ve '),
-                  tap('KVKK Aydınlatma Metni', 'kvkk.html'),
-                  const TextSpan(text: "'ni okudum."),
+                  tapTo('Coin, Gift and Diamond Terms', () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const CoinTermsScreen()))),
+                  const TextSpan(text: '). I have read the '),
+                  tap('Privacy Policy', 'privacy.html'),
+                  const TextSpan(text: ' and the '),
+                  tap('KVKK Privacy Notice', 'kvkk.html'),
+                  const TextSpan(text: '.'),
                 ]),
                 style: TextStyle(color: text, fontSize: 12.5, height: 1.4),
               ),
@@ -390,9 +391,9 @@ class LegalHubScreen extends StatelessWidget {
           for (final p in kLegalPages) row(p.$3, p.$4, p.$2, () => openLegal(context, p.$1), external: p.$1 != 'privacy.html'),
         ]),
         group([
-          row(Icons.monetization_on_outlined, const Color(0xFFFFC43D), 'Coin, Hediye ve Elmas Koşulları',
+          row(Icons.monetization_on_outlined, const Color(0xFFFFC43D), 'Coin, Gift and Diamond Terms',
               () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoinTermsScreen()))),
-          row(Icons.person_remove_outlined, const Color(0xFFFF4D4F), 'Hesap silme',
+          row(Icons.person_remove_outlined, const Color(0xFFFF4D4F), 'Account deletion',
               () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountDeletionInfoScreen()))),
         ]),
         Padding(
@@ -440,62 +441,64 @@ class _Doc extends StatelessWidget {
   }
 }
 
-/// Coin, Hediye ve Elmas Koşulları (Kullanıcı Sözleşmesi'nin eki; yalnızca uygulama içinde).
+/// Coin, Gift and Diamond Terms (annex to the Terms of Service; in-app only). Legal texts are always in English.
 class CoinTermsScreen extends StatelessWidget {
   const CoinTermsScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    return _Doc(
-      title: tx('Coin, Hediye ve Elmas Koşulları'),
-      intro: 'Bu koşullar Kullanıcı Sözleşmesi\'nin ekidir. Coin, hediye, elmas ve diğer sanal ürünler yalnızca TR Live içinde '
-          'kullanılmak üzere verilen sanal öğelerdir; gerçek para, elektronik para veya değerli evrak değildir.',
+    return const _Doc(
+      title: 'Coin, Gift and Diamond Terms',
+      intro: 'These terms are an annex to the Terms of Service. Coins, gifts, diamonds and other virtual items are virtual items provided '
+          'for use only within TR Live; they are not real money, electronic money or securities.',
       sections: [
-        ('1. Tanımlar',
-            '• Coin: uygulama içinde satın alınan veya ödül olarak kazanılan sanal birimdir.\n'
-                '• Hediye: Coin ile başka bir kullanıcıya gönderilen sanal öğedir.\n'
-                '• Elmas: hediye alan kullanıcının hesabına, aldığı hediyenin değerine göre eklenen puandır.\n'
-                '• Sanal ürünler: WIP üyeliği, çerçeve, giriş efekti, renkli ID gibi görünüm öğeleri ve benzerleri.'),
-        ('2. Coin satın alma',
-            'Coin yalnızca uygulamada gösterilen resmî satın alma yöntemleriyle alınabilir. Fiyatlar satın alma anında gösterilir ve '
-                'vergiler dahildir. Coin, ödeme onaylandığında hesabına anında tanımlanır. Elektronik ortamda anında ifa edilen bu '
-                'işlemlerde, satın alma sırasında verdiğin onayla Mesafeli Sözleşmeler Yönetmeliği uyarınca cayma hakkı kullanılamaz. '
-                'TR Live dışındaki kişi veya sitelerden Coin, hesap veya sanal ürün satın almak yasaktır; bu yolla edinilen ürünler geri alınabilir.'),
-        ('3. Coin kullanımı',
-            'Coin; hediye göndermek, WIP üyeliği ve mağaza ürünleri almak gibi uygulama içi özelliklerde kullanılır. Coin nakde çevrilemez, '
-                'başka bir hesaba aktarılamaz veya satılamaz. Coin\'in bir son kullanma tarihi yoktur; ancak hesap silindiğinde veya kapatıldığında sona erer.'),
-        ('4. Hediyeler',
-            'Gönderilen hediye geri alınamaz ve iade edilmez. Hediye göndermek alıcıya yapılmış bir ödeme veya hizmet bedeli değildir; '
-                'karşılığında herhangi bir davranış, görüşme veya hizmet talep etmek Topluluk Kuralları\'na aykırıdır.'),
-        ('5. Şanslı hediyeler',
-            'Şanslı hediyelerde gönderilen her adet için rastgele bir çekiliş yapılır ve çıkan çarpan kadar Coin gönderenin hesabına eklenir. '
-                'Her çarpanın olasılığı hediye panelindeki "Olasılıklar" bölümünde gösterilir. Sonuçlar rastgeledir ve garanti edilmez; '
-                'kazanılan ödüller yalnızca Coin olarak verilir ve nakde çevrilemez. Tek gönderimde kazanılabilecek en yüksek tutar uygulamada belirtilir.'),
-        ('6. Elmas',
-            'Elmas, yalnızca hediye alan kullanıcıya verilen bir puandır ve nakit değeri yoktur. Yayıncı olmayan kullanıcılar elmaslarını '
-                'Gelir Merkezi\'ndeki "Elmas Bozdurma" ile belirtilen oranda Coin\'e çevirebilir. Onaylı yayıncılar için elmaslar maaş '
-                'sistemine göre değerlendirilir.'),
-        ('7. Yayıncı maaşları',
-            'Ajansa bağlı onaylı yayıncılar, her dönem sonunda uygulamada yayımlanan maaş tablosu ve koşullara (gün, saat, elmas) göre maaş '
-                'hak edebilir. Ödeme için kimlik doğrulamasının tamamlanmış olması gerekir. Hile, sahte veya kendine hediye, birden fazla hesap '
-                'kullanımı ve Topluluk Kuralları ihlalleriyle elde edilen elmas ve maaşlar iptal edilir. Ödemelerden doğan vergi yükümlülükleri, '
-                'mevzuat aksini öngörmedikçe yayıncıya aittir.'),
-        ('8. İade ve hatalı işlemler',
-            'Sanal ürün satın alımları, mevzuatın zorunlu kıldığı hâller dışında iade edilmez. Ödemen alındığı hâlde Coin hesabına '
-                'tanımlanmadıysa veya teknik bir hata olduysa, işlem bilgilerinle birlikte Ayarlar → Yardım üzerinden Müşteri Hizmetleri\'ne yaz; '
-                'inceleme sonucunda ürün tanımlanır veya bedel iade edilir.'),
-        ('9. Değişiklikler',
-            'Coin fiyatları, hediye değerleri, oranlar ve maaş tablosu ileriye dönük olarak değiştirilebilir; değişiklikler daha önce '
-                'tamamlanmış işlemleri etkilemez.'),
-        ('10. Hesabın sona ermesi',
-            'Hesabın silindiğinde veya Kullanıcı Sözleşmesi ihlali nedeniyle kapatıldığında, kullanılmamış Coin, elmas ve sanal ürünler '
-                'sona erer. Hesabın haksız olarak kapatıldığı tespit edilirse bu ürünler iade edilir.'),
+        ('1. Definitions',
+            '• Coin: a virtual unit purchased in the app or earned as a reward.\n'
+                '• Gift: a virtual item sent to another user with Coins.\n'
+                '• Diamond: points added to the account of the user who receives a gift, according to the value of the gift.\n'
+                '• Virtual items: appearance items such as WIP membership, frames, entrance effects, colored IDs and similar.'),
+        ('2. Buying Coins',
+            'Coins can only be bought through the official purchase methods shown in the app. Prices are shown at the time of purchase and '
+                'include taxes. Coins are credited to your account immediately once payment is confirmed. For these transactions, which are '
+                'performed immediately in electronic form, the right of withdrawal cannot be exercised once you give your consent at the time '
+                'of purchase, to the extent permitted by law. Buying Coins, accounts or virtual items from persons or sites other than TR Live '
+                'is prohibited; items obtained this way may be revoked.'),
+        ('3. Using Coins',
+            'Coins are used for in-app features such as sending gifts and buying WIP membership and store items. Coins cannot be exchanged '
+                'for cash, transferred to another account or sold. Coins do not expire; however, they end when the account is deleted or closed.'),
+        ('4. Gifts',
+            'A gift that has been sent cannot be taken back or refunded. Sending a gift is not a payment or a fee for a service to the '
+                'recipient; asking for any behaviour, meeting or service in return violates the Community Guidelines.'),
+        ('5. Lucky gifts',
+            'For lucky gifts, a random draw is made for each unit sent and Coins equal to the resulting multiplier are added to the '
+                'sender\'s account. The probability of each multiplier is shown in the "Odds" section of the gift panel. Results are random and '
+                'not guaranteed; rewards are given only as Coins and cannot be exchanged for cash. The maximum amount that can be won in a '
+                'single send is stated in the app.'),
+        ('6. Diamonds',
+            'Diamonds are points given only to the user who receives a gift and have no cash value. Users who are not hosts can convert '
+                'their diamonds to Coins at the stated rate with "Exchange Diamonds" in the Income Center. For approved hosts, diamonds are '
+                'assessed under the salary system.'),
+        ('7. Host salaries',
+            'Approved hosts belonging to an agency may earn a salary at the end of each period according to the salary table and '
+                'conditions (days, hours, diamonds) published in the app. Identity verification must be completed for payment. Diamonds and '
+                'salaries obtained through cheating, fake gifts, multiple accounts or breaches of the Community Guidelines are cancelled. Tax '
+                'obligations arising from payments belong to the host unless the law provides otherwise.'),
+        ('8. Refunds and erroneous transactions',
+            'Purchases of virtual items are not refunded except where required by law. If your payment was taken but Coins were not '
+                'credited to your account, or a technical error occurred, write to Customer Service via Settings → Help with your transaction '
+                'details; after review, the item is credited or the price is refunded.'),
+        ('9. Changes',
+            'Coin prices, gift values, rates and the salary table may be changed going forward; changes do not affect transactions already '
+                'completed.'),
+        ('10. End of the account',
+            'When your account is deleted or closed because of a breach of the Terms of Service, unused Coins, diamonds and virtual items '
+                'end. If it is established that the account was closed unjustly, these items are restored.'),
       ],
     );
   }
 }
 
-/// Hesap silme bilgisi: neler silinir, neler saklanır. [onDelete] verilirse altta silme düğmesi çıkar.
+/// Account deletion information: what is deleted and what is kept. If [onDelete] is given, a delete button appears at the bottom.
 class AccountDeletionInfoScreen extends StatelessWidget {
   final Future<void> Function()? onDelete;
   const AccountDeletionInfoScreen({super.key, this.onDelete});
@@ -504,27 +507,28 @@ class AccountDeletionInfoScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final del = onDelete;
     return _Doc(
-      title: tx('Hesap silme'),
-      intro: 'Hesabını silmek kalıcıdır ve geri alınamaz. Silmeden önce aşağıdaki bilgileri oku.',
+      title: 'Account deletion',
+      intro: 'Deleting your account is permanent and cannot be undone. Read the information below before deleting.',
       sections: const [
-        ('Nasıl silinir?',
-            'Profil → Ayarlar → Hesap & Güvenlik → Hesabı sil. Şifren varsa şifreni, Google/Facebook ile girdiysen onay için "SİL" yazman istenir. '
-                'Uygulamaya erişemiyorsan kullanıcı adın veya ID\'n ile trlivedestek@proton.me adresine "Hesap silme talebi" konulu e-posta gönderebilirsin; '
-                'kimliğin doğrulandıktan sonra talebin en geç 30 gün içinde sonuçlandırılır.'),
-        ('Neler silinir?',
-            'Profil bilgilerin (fotoğraflar, hakkımda, doğum tarihi, cinsiyet, ülke/şehir), şifren, telefon numaran, yüklediğin fotoğraflar, '
-                'takip ve aile üyeliklerin ve Google/Facebook bağlantıların silinir. Gönderilerin (Anlar) yayından kaldırılır. Görünen adın '
-                '"Silinmiş Kullanıcı" olur, kullanıcı adın rastgele bir koda dönüşür ve hesabına bir daha giriş yapılamaz.'),
-        ('Neler kalır?',
-            'Başkalarına gönderdiğin özel mesajlar, oda sohbetindeki mesajların ve yorumların karşı tarafta "Silinmiş Kullanıcı" adıyla görünmeye '
-                'devam edebilir. Satın alma, ödeme ve hediye kayıtları, destek yazışmaların ve güvenlik/ihlal kayıtları yasal yükümlülükler ve '
-                'olası uyuşmazlıklar için mevzuatın öngördüğü süre boyunca saklanır; giriş ve güvenlik kayıtları (IP, cihaz) en fazla 2 yıl tutulur.'),
-        ('Coin, elmas ve sanal ürünler',
-            'Hesabındaki kullanılmamış Coin, elmas, WIP üyeliği ve tüm sanal ürünler hesapla birlikte kalıcı olarak sona erer ve iade edilmez.'),
-        ('Silmeden önce',
-            '• Bir ailenin sahibiysen önce sahipliği devretmen veya aileyi dağıtman gerekir.\n'
-                '• Bir ajansın sahibiysen önce destek ile iletişime geçmelisin.\n'
-                '• Bekleyen yayıncı maaşın varsa, ödemen tamamlanmadan hesabını silme.'),
+        ('How to delete',
+            'Profile → Settings → Account & Security → Delete account. If you have a password you will be asked for it; if you signed in with '
+                'Google/Facebook you will be asked to type "DELETE" to confirm. If you cannot access the app, you can send an e-mail with the subject '
+                '"Account deletion request" and your username or ID to trlivedestek@proton.me; after your identity is verified, the request is '
+                'completed within 30 days at the latest.'),
+        ('What is deleted',
+            'Your profile information (photos, about me, date of birth, gender, country/city), password, phone number, uploaded photos, follows '
+                'and family memberships and Google/Facebook links are deleted. Your posts (Moments) are taken down. Your display name becomes '
+                '"Deleted User", your username is turned into a random code and the account can no longer be signed in to.'),
+        ('What is kept',
+            'Private messages you sent to others, your room chat messages and comments may remain visible to the other party under the name '
+                '"Deleted User". Purchase, payment and gift records, support conversations and security/violation records are kept for the period '
+                'required by law for legal obligations and possible disputes; sign-in and security records (IP, device) are kept for at most 2 years.'),
+        ('Coins, diamonds and virtual items',
+            'Unused Coins, diamonds, WIP membership and all virtual items in your account end permanently with the account and are not refunded.'),
+        ('Before deleting',
+            '• If you own a family, you must first transfer ownership or disband the family.\n'
+                '• If you own an agency, you must contact support first.\n'
+                '• If you have a pending host salary, do not delete your account before the payment is completed.'),
       ],
       footer: del == null ? null : _DeleteButton(onDelete: del),
     );

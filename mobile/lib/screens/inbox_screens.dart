@@ -705,7 +705,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
               child: Text.rich(
                 TextSpan(style: const TextStyle(color: Pal.textDim, fontSize: 11.5), children: [
                   TextSpan(text: tx('Kabul ederek ')),
-                  TextSpan(text: tx('TR LIVE Yayıncı Sözleşmesi'), style: const TextStyle(color: Pal.amber, decoration: TextDecoration.underline)),
+                  TextSpan(text: 'TR LIVE Host Agreement', style: const TextStyle(color: Pal.amber, decoration: TextDecoration.underline)),
                   TextSpan(text: tx("'ni kabul etmiş olursunuz.")),
                 ]),
               ),

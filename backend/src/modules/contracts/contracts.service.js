@@ -15,9 +15,9 @@ import { fail } from '../../shared/errors/http.js';
 import { getConfig } from '../system/app_config.service.js';
 
 export const KINDS = Object.freeze({
-  broadcaster: { prefix: 'YAY', title: 'TR LIVE Yayıncı Sözleşmesi', seq: 'contract_no_broadcaster', party: 'Yayıncı' },
-  agency: { prefix: 'AJS', title: 'TR LIVE Ajans Sahibi ve Yayıncı Yönetimi Sözleşmesi', seq: 'contract_no_agency', party: 'Ajans Sahibi' },
-  dealer: { prefix: 'BAY', title: 'TR LIVE Coin Bayilik Sözleşmesi', seq: 'contract_no_dealer', party: 'Bayi' },
+  broadcaster: { prefix: 'YAY', title: 'TR LIVE Host Agreement', seq: 'contract_no_broadcaster', party: 'Host' },
+  agency: { prefix: 'AJS', title: 'TR LIVE Agency Owner and Host Management Agreement', seq: 'contract_no_agency', party: 'Agency Owner' },
+  dealer: { prefix: 'BAY', title: 'TR LIVE Coin Dealer Agreement', seq: 'contract_no_dealer', party: 'Dealer' },
 });
 export const isKind = (k) => Object.hasOwn(KINDS, k);
 export const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -27,19 +27,19 @@ export async function relationOf(userId, kind, run = query) {
   if (kind === 'broadcaster') {
     const r = (await run(`SELECT b.status, a.name AS agency_name, a.agency_code FROM broadcasters b LEFT JOIN agencies a ON a.id = b.agency_id
                           WHERE b.user_id = $1 AND b.status IN ('pending','approved')`, [userId])).rows[0];
-    return r ? { label: 'Yayıncı', extra: r.agency_name ? [['Bağlı ajans', `${r.agency_name}${r.agency_code ? ` (${r.agency_code})` : ''}`]] : [] } : null;
+    return r ? { label: 'Host', extra: r.agency_name ? [['Agency', `${r.agency_name}${r.agency_code ? ` (${r.agency_code})` : ''}`]] : [] } : null;
   }
   if (kind === 'agency') {
     const r = (await run(`SELECT id, name, agency_code FROM agencies WHERE owner_id = $1 AND status IN ('pending','active') ORDER BY created_at LIMIT 1`, [userId])).rows[0];
-    return r ? { label: 'Ajans Sahibi', extra: [['Ajans', `${r.name}${r.agency_code ? ` (Ajans kodu ${r.agency_code})` : ''}`], ['Ajans ID', r.id]] } : null;
+    return r ? { label: 'Agency Owner', extra: [['Agency', `${r.name}${r.agency_code ? ` (agency code ${r.agency_code})` : ''}`], ['Agency ID', r.id]] } : null;
   }
   if (kind === 'dealer') {
     const r = (await run(`SELECT d.id, d.name, d.parent_dealer_id, p.name AS parent_name FROM dealer_accounts d LEFT JOIN dealer_accounts p ON p.id = d.parent_dealer_id
                           WHERE d.owner_user_id = $1 AND d.is_active ORDER BY d.created_at LIMIT 1`, [userId])).rows[0];
     return r ? {
-      label: 'Bayi',
-      extra: [['Bayi', r.name], ['Bayi ID', r.id], ['Bayi seviyesi', r.parent_dealer_id ? 'Alt Bayi' : 'Ana Bayi'],
-        ...(r.parent_dealer_id ? [['Üst bayi', `${r.parent_name ?? ''} (${r.parent_dealer_id})`]] : [])],
+      label: 'Dealer',
+      extra: [['Dealer', r.name], ['Dealer ID', r.id], ['Dealer level', r.parent_dealer_id ? 'Sub-dealer' : 'Main Dealer'],
+        ...(r.parent_dealer_id ? [['Parent dealer', `${r.parent_name ?? ''} (${r.parent_dealer_id})`]] : [])],
     } : null;
   }
   return null;
@@ -56,17 +56,17 @@ export async function currentTemplate(kind, run = query) {
 export function renderContract({ kind, template, user, relation, company }) {
   const k = KINDS[kind];
   const rows = [
-    ['Sözleşme', `${template.title} · Sürüm ${template.version}`],
-    ['Şablon özeti (SHA-256)', template.sha256],
-    ['TR LIVE işletmecisi', company || 'Madde 1.1\'de belirtilen işletmeci'],
-    [`${k.party} adı`, user.display_name || user.username],
-    ['TR LIVE kullanıcı ID', user.public_id ?? user.id],
-    ['Kullanıcı adı', user.username],
-    ...(user.phone ? [['Doğrulanmış telefon', user.phone]] : []),
+    ['Agreement', `${template.title} · Version ${template.version}`],
+    ['Template digest (SHA-256)', template.sha256],
+    ['TR LIVE operator', company || 'The operator stated in Article 1.1'],
+    [`${k.party} name`, user.display_name || user.username],
+    ['TR LIVE user ID', user.public_id ?? user.id],
+    ['Username', user.username],
+    ...(user.phone ? [['Verified phone', user.phone]] : []),
     ...(relation?.extra ?? []),
   ];
   const party = rows.map(([a, b]) => `${a}: ${b}`).join('\n');
-  return `## SİSTEM TARAFINDAN DOLDURULAN TARAF BİLGİLERİ\n\n${party}\n\nMadde 1'deki boş alanlar yukarıdaki bilgilerle doldurulmuş sayılır. Yasal ad, kimlik numarası ve adres, kimlik doğrulaması (KYC) kayıtlarından alınır.\n\n---\n\n${template.body}`;
+  return `## PARTY DETAILS FILLED IN BY THE SYSTEM\n\n${party}\n\nThe blank fields in Article 1 are deemed completed with the details above. Legal name, identity number and address are taken from identity verification (KYC) records.\n\n---\n\n${template.body}`;
 }
 
 /** Kullanıcının durumu: gereken her tür için güncel sürüm, son onay ve güncel mi. */
@@ -105,7 +105,7 @@ export async function hasAccepted(userId, kind, run = query) {
 export async function viewFor(user, kind, run = query) {
   if (!isKind(kind)) throw fail('Sözleşme türü geçersiz.', 404);
   let relation = await relationOf(user.id, kind, run);
-  if (!relation && kind === 'broadcaster') relation = { label: 'Yayıncı', extra: [] };
+  if (!relation && kind === 'broadcaster') relation = { label: 'Host', extra: [] };
   if (!relation) throw fail('Bu sözleşme sizin için geçerli değil.', 404);
   const template = await currentTemplate(kind, run);
   if (!template) throw fail('Bu sözleşme henüz yayımlanmadı.', 404);

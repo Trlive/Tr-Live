@@ -1,136 +1,135 @@
-# TR LIVE AJANS SAHİBİ VE YAYINCI YÖNETİMİ SÖZLEŞMESİ
+# TR LIVE AGENCY OWNER AND HOST MANAGEMENT AGREEMENT
 
-**Sözleşme No:** AJS-[otomatik] · **Sürüm:** 1.3 · **Metin özeti (SHA-256):** [sistem tarafından] · **Yürürlük:** Madde 18'deki kurulma anı
+**Agreement No:** AJS-[automatic] · **Version:** 2.0 · **Text digest (SHA-256):** [set by the system] · **Effective:** the moment of formation under Article 18
 
-> `[KARAR: …]` notları imzaya açılmadan önce doldurulmalı ve silinmelidir. Bu metin bir taslaktır; avukat ve mali müşavir incelemesinden
-> geçirilmelidir.
+> `[DECISION: …]` notes must be completed and removed before the agreement is opened for acceptance. This text is a draft and must be
+> reviewed by a lawyer and a financial advisor.
 
-## MADDE 1 – TARAFLAR
+## ARTICLE 1 – PARTIES
 
-**1.1. TR LIVE (platform işletmecisi):** Hukuki unvan: [●] · Vergi No / MERSİS: [●] · Adres: [●] · E-posta: [●] · KEP: [●]
-`[KARAR: Yayıncı sözleşmesi Madde 1.1'deki işletmeci sorusu burada da geçerli.]`
+**1.1. TR LIVE (platform operator):** Legal name: [●] · Tax No / Registry No: [●] · Address: [●] · E-mail: [●] · Registered e-mail (KEP): [●]
+`[DECISION: The operator question in Article 1.1 of the Host Agreement also applies here.]`
 
-**1.2. Ajans Sahibi:** Adı Soyadı / Ticari Unvan: [●] · T.C. / Vergi No: [●] · Tacir mi: [Evet / Hayır] · Ajans ID: [●] · Ajans kodu: [●] · Adres: [●] · E-posta: [●] · KEP (tacirse): [●]
+**1.2. Agency Owner:** Full name / Trade name: [●] · National ID / Tax No: [●] · Merchant: [Yes / No] · Agency ID: [●] · Agency code: [●] · Address: [●] · E-mail: [●] · Registered e-mail (if merchant): [●]
 
-## MADDE 2 – TANIMLAR
+## ARTICLE 2 – DEFINITIONS
 
-Coin, Diamond, Fasulye, Dönem ve Politikalar, Yayıncı Sözleşmesi'ndeki anlamdadır. Ayrıca:
-- **Ajans Primi:** Ajansa bağlı yayıncıların, ajansa bağlı oldukları süre içinde aldığı doğrulanmış Diamond üzerinden, Ajans Komisyon Politikası'na göre hesaplanan tutar.
-- **Referans Ajans (Alt Ajans):** TR LIVE onayıyla ajans sahibinin kazandırdığı, ayrı sözleşmesi olan ajans.
-- **Asistan:** Ajans sahibinin, TR LIVE'in tanıdığı yetkilerle panelde görevlendirdiği kişi.
+Coin, Diamond, Beans, Period and Policies have the meaning given in the Host Agreement. In addition:
+- **Agency Bonus:** The amount calculated under the Agency Commission Policy on the verified Diamonds received by the hosts belonging to the agency during the time they belong to the agency.
+- **Referral Agency (Sub-agency):** An agency, with its own separate agreement, brought to the platform by the agency owner with TR LIVE's approval.
+- **Assistant:** A person appointed by the agency owner in the panel with the permissions recognised by TR LIVE.
 
-## MADDE 3 – KONU
+## ARTICLE 3 – SUBJECT
 
-Ajans sahibinin platforma yayıncı kazandırması, yayıncıları yönetmesi, performanslarını izlemesi, ajans priminden yararlanması, TR LIVE onayıyla referans ajans kazandırması ve tarafların karşılıklı hak ve yükümlülükleri.
+The agency owner bringing hosts to the platform, managing hosts, monitoring their performance, benefiting from the agency bonus, bringing referral agencies with TR LIVE's approval, and the mutual rights and obligations of the parties.
 
-## MADDE 4 – YETKİLER
+## ARTICLE 4 – POWERS
 
-4.1. Ajans sahibi; ajans koduyla yayıncı başvurusu alabilir ve davet gönderebilir, bağlı yayıncıların performans ve kazanç raporlarını görebilir, ajans primini izleyebilir, TR LIVE onayıyla referans ajans kazandırabilir ve panelin tanımladığı sınırlar içinde asistan görevlendirebilir.
+4.1. The agency owner may receive host applications and send invitations with the agency code, view the performance and earnings reports of the hosts belonging to the agency, monitor the agency bonus, bring referral agencies with TR LIVE's approval and appoint assistants within the limits defined by the panel.
 
-4.2. Ajans sahibi; açık ve yazılı yetki olmadıkça TR LIVE adına sözleşme yapamaz, borç altına giremez, taahhütte veya kazanç garantisinde bulunamaz. Kendisini TR LIVE'in çalışanı, ortağı veya resmî temsilcisi olarak tanıtamaz.
+4.2. Without express written authorisation, the agency owner may not enter into contracts, incur debts, make commitments or guarantee earnings on behalf of TR LIVE. The agency owner may not present themselves as an employee, partner or official representative of TR LIVE.
 
-4.3. Asistanların panelde yaptığı işlemlerden ajans sahibi, TR LIVE'e karşı kendi işlemi gibi sorumludur.
+4.3. The agency owner is liable to TR LIVE for actions taken by assistants in the panel as if they were the owner's own actions.
 
-## MADDE 5 – YÜKÜMLÜLÜKLER
+## ARTICLE 5 – OBLIGATIONS
 
-Ajans sahibi;
-a) yayıncıları doğru bilgilerle kaydetmeyi ve 18 yaşından küçükleri yayıncı yapmamayı;
-b) sahte yayıncı, sahte izlenme, sahte hediye veya yayıncılar arası karşılıklı hediye döngüsü oluşturmamayı ve oluşturulmasına aracılık etmemeyi;
-c) yayıncı hesaplarını kullanmamayı; şifre, imza veya doğrulama kodu istememeyi (**hesap paylaşımı yasağı**);
-d) yayıncılara yanıltıcı kazanç veya ödeme garantisi vermemeyi;
-e) yayıncılardan veya kullanıcılardan ajanslık, kayıt veya eğitim bedeli adı altında ödeme almamayı;
-f) yayıncıların kazancını kendi hesabına almamayı;
-g) ajans panelini ve paneldeki verileri yalnızca bu sözleşme amacıyla kullanmayı
-kabul eder.
+The agency owner agrees:
+a) to register hosts with accurate information and not to make anyone under 18 a host;
+b) not to create, or act as an intermediary for, fake hosts, fake views, fake gifts or gift loops between hosts;
+c) not to use hosts' accounts and not to ask for passwords, signatures or verification codes (**account-sharing ban**);
+d) not to give hosts misleading earnings or payment guarantees;
+e) not to collect payments from hosts or users under the name of agency, registration or training fees;
+f) not to receive hosts' earnings into their own account;
+g) to use the agency panel and the data in the panel only for the purposes of this agreement.
 
-## MADDE 6 – AJANS PRİMİ
+## ARTICLE 6 – AGENCY BONUS
 
-6.1. Ajans primi, Ajans Komisyon Politikası'ndaki seviye tablosuna ve ajansa özel tanımlanmış orana göre hesaplanır. Ajans primi yayıncının kazancından düşülmez; TR LIVE tarafından ayrıca ödenir. `[KARAR: Sistemdeki işleyişle (ajans primi ayrı ödeniyor) uyumlu yazıldı; farklıysa düzeltin.]`
+6.1. The agency bonus is calculated according to the level table in the Agency Commission Policy and the rate defined specifically for the agency. The agency bonus is not deducted from the host's earnings; it is paid separately by TR LIVE. `[DECISION: Written to match the system (the agency bonus is paid separately); correct it if different.]`
 
-6.2. Yayıncının sesli odada kendisine gönderdiği hediyeler ajans primine, Yayıncı Sözleşmesi Madde 6.3'teki sınırla (dönemde sayılan toplamın en çok %20'si) dahil edilir.
+6.2. Gifts a host sends to themselves in a voice room count toward the agency bonus within the limit in Article 6.3 of the Host Agreement (at most 20% of the total counted in the period).
 
-6.3. Politika değişiklikleri en az 15 gün önce bildirilir ve ileriye dönük uygulanır. Kesinleşmiş primler geriye dönük azaltılamaz. Değişikliği kabul etmeyen ajans sahibi, sözleşmeyi bildirim süresi beklemeden feshedebilir.
+6.3. Policy changes are notified at least 15 days in advance and apply going forward. Finalised bonuses cannot be reduced retroactively. An agency owner who does not accept a change may terminate the agreement without observing the notice period.
 
-6.4. Aynı yayıncı ve aynı Diamond üzerinden mükerrer prim doğmaz. Yayıncı ajans değiştirdiğinde prim, Diamond'ın alındığı anda yayıncının bağlı olduğu ajansa aittir.
+6.4. No duplicate bonus arises from the same host and the same Diamond. When a host changes agency, the bonus belongs to the agency the host belonged to at the moment the Diamond was received.
 
-## MADDE 7 – REFERANS AJANS (ALT AJANS)
+## ARTICLE 7 – REFERRAL AGENCY (SUB-AGENCY)
 
-7.1. Referans ajans kazandırma yetkisi TR LIVE'in elektronik onayına bağlıdır. Her referans ajans ayrı sözleşme imzalar ve kendi yükümlülüklerinden kendisi sorumludur.
+7.1. The right to bring referral agencies is subject to TR LIVE's electronic approval. Each referral agency signs a separate agreement and is responsible for its own obligations.
 
-7.2. Referans primi, Politikada belirtilen oranda ve yalnızca referans ajansın yayıncılarının doğrulanmış performansı üzerinden doğar. Ajans kazandırmanın kendisi prim doğurmaz; ajanslık için giriş bedeli alınamaz.
+7.2. The referral bonus arises at the rate stated in the Policy and only on the verified performance of the referral agency's hosts. Bringing an agency does not by itself give rise to a bonus; no entry fee may be charged for becoming an agency.
 
-7.3. Ajans sahibi, referans ajans üzerinde TR LIVE'in tanıdığından fazla yetki kullanamaz.
+7.3. The agency owner may not exercise more authority over a referral agency than TR LIVE recognises.
 
-## MADDE 8 – YAYINCI DEVRİ VE AYRILMA
+## ARTICLE 8 – HOST TRANSFER AND LEAVING
 
-Yayıncının ajans değiştirmesi veya ajanstan ayrılması, Politikadaki bekleme süresi ve usule tabidir. Ajans sahibi, yayıncının ayrılmasını haksız şekilde engelleyemez ve ayrılma nedeniyle yayıncıdan bedel isteyemez.
+A host changing agency or leaving an agency is subject to the waiting period and procedure in the Policy. The agency owner may not unjustly prevent a host from leaving and may not ask the host for a fee because of leaving.
 
-## MADDE 9 – YAYINCI İLE İLİŞKİNİN NİTELİĞİ
+## ARTICLE 9 – NATURE OF THE RELATIONSHIP WITH HOSTS
 
-9.1. Ajans sahibi ile yayıncı arasındaki ilişki kendi aralarındadır. Ajans sahibi, yayıncıya çalışma saati, yer veya talimat dayatıyorsa bu ilişkiden doğan iş ve sosyal güvenlik yükümlülükleri ajans sahibine aittir. `[KARAR: Avukatınızla değerlendirin. Sözleşmede "bağımsızdır" yazması, fiilî iş ilişkisini ortadan kaldırmaz.]`
+9.1. The relationship between the agency owner and a host is between them. If the agency owner imposes working hours, a place or instructions on the host, the employment and social security obligations arising from that relationship belong to the agency owner. `[DECISION: Review with your lawyer. Stating "independent" in the agreement does not remove a de facto employment relationship.]`
 
-9.2. Yayıncıların kendi hesapları ve kazançları üzerindeki hakları saklıdır.
+9.2. Hosts' rights over their own accounts and earnings are reserved.
 
-## MADDE 10 – ÖDEME, HAKSIZ KAZANÇ VE MAHSUP
+## ARTICLE 10 – PAYMENT, UNJUST EARNINGS AND SET-OFF
 
-10.1. Hak edilmiş ajans primi, dönem kapanışı ve doğrulama işlemlerinden sonra, ajans sahibinin kendi adına kayıtlı ve doğrulanmış hesabına ödenir. Ödeme öncesinde kimlik ve hesap sahipliği doğrulanır.
+10.1. The vested agency bonus is paid, after the period closes and verification is complete, to a verified account registered in the agency owner's own name. Identity and account ownership are verified before payment.
 
-10.2. Primin dayandığı Coin satın alımı iade veya ters ibraza konu olursa, ya da prim Madde 5 ihlaline, teknik hataya veya mükerrer kayda dayanıyorsa, prim düzeltilir. Düzeltme gerekçesiyle yazılı olarak bildirilir. Ajans sahibinin 15 gün itiraz hakkı vardır; itiraz en geç 30 günde gerekçeli olarak sonuçlandırılır.
+10.2. If the Coin purchase on which the bonus is based is refunded or charged back, or if the bonus is based on a breach of Article 5, a technical error or a duplicate record, the bonus is corrected. The correction is notified in writing with its reason. The agency owner has 15 days to object; the objection is decided with reasons within 30 days at the latest.
 
-10.3. Düzeltme önce ödenmemiş primden, sonra sonraki dönem primlerinden mahsup edilir; kapanmayan tutar için iade istenebilir. Geri alma, işlemden itibaren 180 gün içinde tespit edilen durumlara uygulanır; kasıt ve dolandırıcılık hâlinde kanuni zamanaşımı saklıdır.
+10.3. The correction is set off first against unpaid bonuses, then against bonuses of following periods; repayment may be requested for any amount not covered. Recovery applies to cases detected within 180 days of the transaction; statutory limitation periods for intent and fraud are reserved.
 
-10.4. İtiraz konusu olmayan kesinleşmiş primler gereksiz yere bekletilemez.
+10.4. Finalised bonuses that are not subject to an objection may not be withheld without reason.
 
-10.5. Ajans sahibi, kendi kusuruyla yaptığı veya aracılık ettiği yasak işlemlerden doğan zararı kusuru oranında karşılar.
+10.5. The agency owner bears, in proportion to their fault, the damage arising from prohibited transactions they carried out or facilitated through their own fault.
 
-## MADDE 11 – VERGİ VE MALİ YÜKÜMLÜLÜKLER
+## ARTICLE 11 – TAX AND FINANCIAL OBLIGATIONS
 
-11.1. Ajans sahibi, primin vergisel niteliğini belirlemek; kendi vergi mükellefiyeti, beyan, fatura/belge düzenleme, muhasebe ve sosyal güvenlik yükümlülüklerini yerine getirmekle sorumludur. Tacir olan ajans sahibi, prim ödemesi için mevzuata uygun belge (fatura) düzenler.
+11.1. The agency owner is responsible for determining the tax treatment of the bonus and for fulfilling their own tax registration, filing, invoicing/documentation, accounting and social security obligations. An agency owner who is a merchant issues the legally required document (invoice) for bonus payments.
 
-11.2. TR LIVE'in kanundan doğan vergi kesintisi, bildirim ve belge yükümlülükleri saklıdır.
+11.2. TR LIVE's statutory tax withholding, reporting and documentation obligations are reserved.
 
-## MADDE 12 – KİŞİSEL VERİLER VE GİZLİLİK
+## ARTICLE 12 – PERSONAL DATA AND CONFIDENTIALITY
 
-12.1. Ajans sahibi, panelde eriştiği yayıncı ve kullanıcı verilerini yalnızca bu sözleşme amacıyla ve yetkisi ölçüsünde işler. Bu veriler bakımından TR LIVE'in talimatıyla hareket eden **veri işleyen** sıfatındadır; KVKK md. 12'deki güvenlik tedbirlerini alır, verileri üçüncü kişilere aktarmaz, sözleşme sona erince elindeki kopyaları siler. Ayrıntılar Ek: Veri İşleme Sözleşmesi'ndedir.
+12.1. The agency owner processes host and user data accessed in the panel only for the purposes of this agreement and within the limits of their authority. With respect to such data, the agency owner acts as a **data processor** on TR LIVE's instructions; takes the security measures required by applicable data-protection law, does not transfer the data to third parties and deletes any copies when the agreement ends. Details are in the Annex: Data Processing Agreement.
 
-12.2. Ticari koşullar ve panel verileri, sözleşme süresince ve sona ermesinden sonra 2 yıl gizli tutulur.
+12.2. Commercial terms and panel data are kept confidential during the term of the agreement and for 2 years after it ends.
 
-## MADDE 13 – MARKA VE FİKRİ MÜLKİYET
+## ARTICLE 13 – BRAND AND INTELLECTUAL PROPERTY
 
-TR LIVE markası, logosu, yazılımı ve diğer unsurları TR LIVE'e aittir. Ajans sahibi markayı yalnızca TR LIVE'in yazılı olarak izin verdiği tanıtım kapsamında kullanabilir; marka içeren alan adı, sosyal medya hesabı veya uygulama açamaz.
+The TR LIVE brand, logo, software and other elements belong to TR LIVE. The agency owner may use the brand only within promotion expressly permitted in writing by TR LIVE and may not open a domain name, social media account or application containing the brand.
 
-## MADDE 14 – DENETİM VE YAPTIRIMLAR
+## ARTICLE 14 – AUDIT AND SANCTIONS
 
-TR LIVE, ajans performansını, prim kayıtlarını ve panel kullanımını denetleyebilir. İhlalin ağırlığıyla orantılı olarak uyarı, yetki kısıtlaması, primin incelemesi süresince bekletilmesi veya fesih uygulanabilir. Yaptırım, gerekçesi ve itiraz yolu ile bildirilir; güvenlik nedeniyle bildirimin sakıncalı olduğu durumlar saklıdır.
+TR LIVE may audit agency performance, bonus records and panel use. In proportion to the seriousness of a breach, a warning, restriction of permissions, holding of the bonus during review or termination may be applied. The sanction is notified together with its reason and the means of appeal, except where notification would be harmful for security reasons.
 
-## MADDE 15 – SÜRE, FESİH VE HESAP KAPATMA
+## ARTICLE 15 – TERM, TERMINATION AND ACCOUNT CLOSURE
 
-15.1. Belirsiz sürelidir; taraflar 30 gün önceden yazılı bildirimle feshedebilir.
+15.1. The agreement is for an indefinite term; either party may terminate it with 30 days' written notice.
 
-15.2. Ağır ihlal, dolandırıcılık veya yetkisiz ödeme alma hâlinde TR LIVE haklı nedenle derhâl feshedebilir.
+15.2. In case of serious breach, fraud or receiving unauthorised payments, TR LIVE may terminate immediately for just cause.
 
-15.3. Sona ermeyle birlikte ajans paneli erişimi kapanır. Bağlı yayıncılar, kendi sözleşmeleri sürdüğü sürece ajanssız yayıncı olarak devam eder veya başka bir ajansa geçebilir. Fesih tarihine kadar hak edilmiş ve Madde 10'a göre düzeltmeye konu olmayan primler ödenir.
+15.3. Upon termination, access to the agency panel ends. Hosts belonging to the agency continue as hosts without an agency, as long as their own agreements continue, or may move to another agency. Bonuses vested up to the termination date and not subject to correction under Article 10 are paid.
 
-## MADDE 16 – ÇEŞİTLİ HÜKÜMLER
+## ARTICLE 16 – MISCELLANEOUS
 
-Mücbir sebep, sorumluluğun sınırı (TBK md. 115 saklı), devir yasağı, bildirim ve bölünebilirlik hükümleri Yayıncı Sözleşmesi Madde 18'deki gibidir. Tacir ajans sahibi ile bildirimler KEP ile yapılabilir.
+Force majeure, limitation of liability (statutory non-excludable liability reserved), the ban on assignment, notices and severability are as in Article 18 of the Host Agreement. Notices to an agency owner who is a merchant may be made by registered e-mail (KEP).
 
-## MADDE 17 – UYUŞMAZLIKLAR
+## ARTICLE 17 – DISPUTES
 
-17.1. Türkiye Cumhuriyeti hukuku uygulanır.
+17.1. The laws of the Republic of Türkiye apply.
 
-17.2. Ajans sahibi tacir ise: ticari uyuşmazlıklarda dava açılmadan önce arabulucuya başvurulur (TTK md. 5/A). Yetkili mahkeme [●] Mahkemeleri ve İcra Daireleridir (HMK md. 17). `[KARAR: Şehri seçin, örn. İstanbul (Çağlayan).]`
+17.2. If the agency owner is a merchant: in commercial disputes, mediation is applied for before a lawsuit is filed. The competent courts and enforcement offices are those of [●]. `[DECISION: Choose the city, e.g. Istanbul (Çağlayan).]`
 
-17.3. Ajans sahibi tacir değilse yetkili mahkeme kanuna göre belirlenir.
+17.3. If the agency owner is not a merchant, the competent court is determined by law.
 
-17.4. Tacirler arasında, TR LIVE'in usulüne uygun tutulmuş elektronik kayıtları, aksi ispat edilebilmek kaydıyla delil niteliğindedir (HMK md. 193).
+17.4. Between merchants, TR LIVE's duly kept electronic records constitute evidence, subject to proof to the contrary.
 
-## MADDE 18 – KURULMA, KABUL VE SÜRÜM
+## ARTICLE 18 – FORMATION, ACCEPTANCE AND VERSION
 
-18.1. Sözleşme elektronik ortamda kurulur: ajans sahibi, ajans panelini ilk açtığında gösterilen bu sözleşmeyi "Okudum, kabul ediyorum" düğmesiyle kabul eder. Sözleşme metni uygulamada her zaman okunabilir (Ayarlar → Sözleşmelerim). Kurulma anı, kabulün sistem kaydına geçtiği andır.
+18.1. The agreement is formed electronically: the agency owner accepts this agreement, shown when the agency panel is first opened, with the "I have read and accept" button. The text of the agreement can always be read in the application (Settings → My agreements). The moment of formation is the moment the acceptance is recorded in the system.
 
-18.2. TR LIVE; metnin sürümünü ve ajans sahibine gösterilen metnin özetini (SHA-256), kabul zamanını, IP adresini ve cihaz bilgisini değiştirilemez şekilde saklar. Bu kayıt, sözleşmenin kurulduğunun ve içeriğinin delilidir.
+18.2. TR LIVE stores, in a way that cannot be altered, the version of the text and the digest (SHA-256) of the text shown to the agency owner, the time of acceptance, the IP address and device information. This record is evidence of the formation and content of the agreement.
 
-18.3. Sözleşmenin yeni sürümü yeniden kabul ile yürürlüğe girer; önceki sürümle doğmuş haklar saklıdır.
+18.3. A new version of the agreement takes effect upon renewed acceptance; rights arising under the previous version are reserved.
 
-**Ekler:** Ajans Komisyon Politikası · Yetki Tablosu (asistan ve referans ajans) · Veri İşleme Sözleşmesi
+**Annexes:** Agency Commission Policy · Permission Table (assistants and referral agencies) · Data Processing Agreement
