@@ -77,6 +77,8 @@ class Api {
   static Map<String, String> _headers([String contentType = 'application/json']) => {
         'Content-Type': contentType,
         'X-App-Version': kAppVersion,
+        // Sunucu hata mesajlarını uygulamanın dilinde döndürür (Türkçe dışındaki diller şimdilik İngilizce).
+        'X-App-Lang': L10n.lang.value,
         if (token != null) 'Authorization': 'Bearer $token',
       };
 
@@ -113,7 +115,7 @@ class Api {
       try {
         r = await client
             .post(_uri('/api/auth/refresh'),
-                headers: {'Content-Type': 'application/json', 'X-App-Version': kAppVersion},
+                headers: {'Content-Type': 'application/json', 'X-App-Version': kAppVersion, 'X-App-Lang': L10n.lang.value},
                 body: jsonEncode({'refreshToken': rt, 'device': {'appVersion': kAppVersion}}))
             .timeout(_timeout);
       } on TimeoutException {

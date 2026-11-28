@@ -1,3 +1,26 @@
+## v2.159.0 — Dünya geneli uygulama (2. kısım): sözleşmeler ve hukuki metinler İngilizce, sunucu mesajları ve bildirimler kullanıcının dilinde
+
+**Sözleşmeler her dilde İngilizce (kalıcı karar)**
+- Yayıncı, ajans sahibi ve Coin bayilik sözleşmesi taslakları İngilizceye çevrildi (sürüm 2.0; `[DECISION: …]` notları
+  da İngilizce). Sistemin doldurduğu taraf bilgileri İngilizce ("PARTY DETAILS FILLED IN BY THE SYSTEM", "Dealer level:
+  Main Dealer"). Uygulama hangi dilde olursa olsun sözleşme İngilizce gösterilir.
+- **Yayımlanmış eski (Türkçe) sürümler ve kabul kayıtları değişmez** (değiştirilemez kayıt). İngilizce sürüm yönetim
+  panelinden yeni sürüm numarasıyla (ör. 2.0) yayımlanınca kullanıcılar yeniden onaylar.
+- Uygulama içi hukuki metinler İngilizce: Coin, Gift and Diamond Terms; Account deletion; kayıt onay kutusu; yasal sayfa
+  adları.
+- Web sitesi (`web/site`) tamamen İngilizce: Terms of Service, Privacy Policy, Community Guidelines, Child Safety
+  Standards, Contact, ana sayfa; KVKK metni "KVKK Privacy Notice (Türkiye)" olarak İngilizce (Türkiye'deki kullanıcılar
+  için ek bilgilendirme).
+
+**Sunucu mesajları ve bildirimler**
+- Uygulama dilini `X-App-Lang` başlığıyla bildirir; sunucunun tüm hata/uyarı mesajları (750 mesaj + veritabanı ve genel
+  hatalar) bu dile çevrilir. Türkçe dışındaki diller şimdilik İngilizce alır. Başlık göndermeyen eski uygulamalar ve web
+  panelleri Türkçe almaya devam eder.
+- Şablonlu mesajlar ("En az {0} Fasulye…") yakalanan değerlerle çevrilir. Sözlük: `backend/src/shared/i18n/messages.en.json`.
+  Yeni bir `fail('…')` mesajı eklenip sözlüğe eklenmezse birim testi uyarır.
+- Bildirimler (takip, arkadaşlık, aile, ajans, Coin yükleme, maaş…) alıcının dilinde üretilir. Uygulama dilini sunucuya
+  otomatik bildirir (telefon dili değişince de).
+
 ## v2.158.0 — Dünya geneli uygulama (1. kısım): ülke sekmeleri, 9 dil altyapısı, İngilizce tamamlandı
 
 **Ana sayfa ülke sekmeleri (Zula/Mico gibi)**

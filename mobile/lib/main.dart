@@ -132,6 +132,16 @@ Future<void> _boot() async {
   Session.me.addListener(() {
     if (Session.me.value != null) PlayBilling.instance.start();
   });
+  // Uygulama dili sunucuya bildirilir: bildirimler (ör. "X seni takip etmeye başladı") kişinin dilinde üretilsin.
+  void syncLang() {
+    final me = Session.me.value;
+    if (me == null || '${me['language'] ?? ''}' == L10n.lang.value) return;
+    Api.patch('/api/me', {'language': L10n.lang.value}).catchError((_) => <String, dynamic>{});
+    me['language'] = L10n.lang.value;
+  }
+
+  Session.me.addListener(syncLang);
+  L10n.lang.addListener(syncLang);
   if (Session.me.value != null) PlayBilling.instance.start();
   L10n.lang.addListener(() {
     WidgetsBinding.instance.addPostFrameCallback((_) {

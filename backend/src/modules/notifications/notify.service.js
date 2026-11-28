@@ -1,6 +1,7 @@
 // Kişiye özel telefon bildirimleri (arkadaşlık isteği, yeni takipçi, arkadaşın oda açması).
 // Kayıt veritabanına yazılır ve kullanıcıya soketten anında gönderilir; uygulama kapalıyken gelenler,
 // uygulama açılınca /api/me/notifications/pending ile alınır. Hata asıl işlemi bozmaz.
+import { translateMessage } from '../../shared/i18n/translate.js';
 import { query } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 
@@ -22,6 +23,10 @@ function push(row) {
 export async function notifyUser(userId, kind, title, body, data = {}) {
   try {
     const pref = NOTIFY_KINDS[kind];
+    // Bildirim alıcının dilinde saklanır (uygulamanın bildirdiği dil; Türkçe dışı diller şimdilik İngilizce).
+    const lang = String((await query(`SELECT language FROM users WHERE id = $1`, [userId])).rows[0]?.language ?? 'tr').slice(0, 2).toLowerCase();
+    title = translateMessage(title, lang);
+    body = translateMessage(body, lang);
     const r = await query(
       `INSERT INTO user_notifications(user_id, kind, title, body, data)
        SELECT $1, $2, $3, $4, $5 FROM users u

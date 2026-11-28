@@ -2912,7 +2912,7 @@ test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokun
   status(await api('POST', '/api/admin/contracts/templates', { token: U.d.token, body: { kind: 'broadcaster', version: '1.0', body } }), 409, 'aynı sürüm');
   await assert.rejects(sql(`UPDATE contract_templates SET body = 'değişti' WHERE id = $1`, [pub.body.template.id]), /değiştirilemez/);
   await assert.rejects(sql(`DELETE FROM contract_templates WHERE id = $1`, [pub.body.template.id]), /değiştirilemez/);
-  assert.match((await api('GET', '/api/admin/contracts/templates', { token: U.d.token })).body.drafts.dealer, /COIN BAYİLİK/, 'taslaklar sunucuda');
+  assert.match((await api('GET', '/api/admin/contracts/templates', { token: U.d.token })).body.drafts.dealer, /COIN DEALER AGREEMENT/, 'taslaklar sunucuda');
 
   // İşlemle birlikte kabul: ajans sahibi kendini yayıncı ekler. contract: true yoksa 428 ve HİÇBİR şey yazılmaz.
   const noConsent = await api('POST', `/api/agencies/${ag}/self-join`, { token: owner.token, body: {} });
