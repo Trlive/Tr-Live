@@ -1,3 +1,31 @@
+## v2.157.0 — Google Play'e hazırlık: uygulama içi Coin satışı (Google Play), imzalı Play paketi, yayın rehberi
+
+**Uygulama içi Coin satışı (Google Play Billing)**
+- Cüzdan → **Coin Yükle** (yalnızca Play sürümünde): paketler sunucudan, fiyatlar Google'dan (kullanıcının para birimi).
+- Sunucu her satın almayı Google'a doğrulatır (servis hesabı, ek paket yok: JWT + `androidpublisher` API), Coin'i
+  **bir kez** yükler (jeton birincil anahtar), sonra Google'da tüketir. Satın almaya kullanıcının özetlenmiş kimliği
+  eklenir: başka hesabın jetonuyla Coin alınamaz. Bekleyen ödeme (ör. nakit) tamamlanınca yüklenir; ağ koparsa satın
+  alma uygulama açılışında tamamlanır. Tüketilemeyen satın almalar ve **iadeler** saatte bir işlenir (iade edilen
+  Coin bakiyeden geri alınır; yetmezse yetenin kadarı, kayıtta görünür).
+- Göç 125: `coin_packages.play_product_id`, `bonus_coins`, `play_purchases`. Yönetim paneli → Coin paketleri: pakete
+  Play ürün kimliği + ek Coin. Sunucu paneli: `GOOGLE_PLAY_PACKAGE`, `GOOGLE_PLAY_SERVICE_ACCOUNT`.
+- Yükleme sıralaması artık web ve Google Play yüklemelerini de sayıyor (eskiden yalnızca bayi yüklemesi).
+
+**Play sürümü (CHANNEL=play)**
+- Uygulama içinden harici ödemeye gidilmez: bayi "Stok Yükle" Play sürümünde bilgi mesajı gösterir (stok web bayi
+  panelinden). Test APK'sı (CHANNEL=direct) değişmedi.
+- `apk_build.yml`: yükleme anahtarı tanımlıysa test APK'sına ek olarak imzalı **Google Play paketi (AAB)** derlenir ve
+  Releases → "Google Play paketi"ne konur. Sürüm kodu: 2.157.0 → 2157000.
+- `imza_anahtari.yml` iş akışlarına alındı (şifreli yükleme anahtarı). Eski, ayrılmış imzalı iş akışı kopyası
+  (`.github/imzali`) ve depoda şifresiyle açık duran, hiçbir derlemenin kullanmadığı eski anahtar (`mobile/imza`)
+  kaldırıldı. Play anahtarı yeni ve şifreli olacak.
+- `docs/GOOGLE_PLAY_YAYIN.md`: şirket/D-U-N-S, imza, uygulama içi ürünler, servis hesabı, mağaza formları (veri
+  güvenliği, içerik derecelendirme, 18+), son kontrol listesi.
+
+**Testler:** 4 yeni birim testi (hesap etiketi, satın alma değerlendirmesi, servis hesabı JWT imzası, biçimler) ve
+1 uçtan uca test (yapılandırma yokken kapalı, ürün kimliği bağlama/çakışma/yetki). Google'a gerçek istek gerektiren
+kısım (doğrulama/tüketme/iade) ancak Play Console'da iç testte denenebilir.
+
 ## v2.156.4 — Yük testi düzeltmeleri (ilk gerçek ölçümden sonra)
 
 - İlk ölçüm (2 çekirdek, sesli oda, 10 konuşmacı sürekli konuşurken): 500 dinleyiciye kadar 0 hata, 750'de 1, 1000'de 39.

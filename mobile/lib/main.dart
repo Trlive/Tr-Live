@@ -1,4 +1,5 @@
 import 'services/crash_report.dart';
+import 'services/play_billing.dart';
 import 'services/fx_load.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -127,6 +128,11 @@ Future<void> _boot() async {
   // Dil değişince açık sayfalar yeni dille baştan açılır (oturum korunur; ana sayfa ya da giriş ekranı).
   // Kişinin bölgesi öğrenilince (oturum / kayıt ekranındaki ülke) dil bölgeye göre ayarlanır (bkz. L10n).
   Session.me.addListener(() => L10n.applyRegion(Session.me.value?['region']?.toString()));
+  // Google Play sürümü: oturum açılınca satın alma akışı dinlenir (yarım kalan satın almalar sunucuya gönderilir).
+  Session.me.addListener(() {
+    if (Session.me.value != null) PlayBilling.instance.start();
+  });
+  if (Session.me.value != null) PlayBilling.instance.start();
   L10n.lang.addListener(() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       navigatorKey.currentState?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const _Boot()), (_) => false);

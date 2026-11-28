@@ -52,7 +52,7 @@ router.get('/', async (req, res) => {
       // Yükleme: bayi Coin yüklemeleri (dönem içinde).
       rows = (await query(
         `SELECT wt.user_id, SUM(wt.coin_amount) AS total FROM wallet_transactions wt
-         WHERE wt.transaction_type IN ('dealer_credit') AND wt.coin_amount > 0 AND ($1::timestamptz IS NULL OR wt.created_at >= $1::timestamptz)
+         WHERE wt.transaction_type IN ('dealer_credit', 'web_topup', 'play_topup') AND wt.coin_amount > 0 AND ($1::timestamptz IS NULL OR wt.created_at >= $1::timestamptz)
          GROUP BY wt.user_id ORDER BY total DESC LIMIT 50`,
         [start],
       )).rows;
@@ -108,7 +108,7 @@ router.get('/', async (req, res) => {
     let t;
     if (type === 'topups') {
       t = (await query(
-        `SELECT COALESCE(SUM(coin_amount), 0) AS total FROM wallet_transactions WHERE user_id = $1 AND transaction_type IN ('dealer_credit') AND coin_amount > 0
+        `SELECT COALESCE(SUM(coin_amount), 0) AS total FROM wallet_transactions WHERE user_id = $1 AND transaction_type IN ('dealer_credit', 'web_topup', 'play_topup') AND coin_amount > 0
            AND ($2::timestamptz IS NULL OR created_at >= $2::timestamptz)`,
         [req.user.id, start],
       )).rows[0].total;

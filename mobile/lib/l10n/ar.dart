@@ -988,4 +988,10 @@ const kAr = <String, String>{
   'Sesini kapat (bende)': 'كتم لدي',
   'Sesini aç (bende)': 'إلغاء الكتم لدي',
   'İnternet bağlantınız zayıf; ses/görüntü takılabilir.': 'اتصالك ضعيف؛ قد يتقطع الصوت/الفيديو.',
+  'Coin Yükle': 'شحن العملات',
+  'Coin bakiyen': 'رصيد العملات',
+  'Şu an satışta paket yok.': 'لا توجد باقات معروضة حاليًا.',
+  'ek Coin': 'عملات إضافية',
+  'Ödeme Google Play hesabınızdan alınır. Coin, ödeme onaylanınca hesabınıza yüklenir. Coin yalnızca uygulama içinde kullanılır, nakde çevrilemez.': 'يتم الدفع من حساب Google Play الخاص بك. تُضاف العملات بعد تأكيد الدفع. تُستخدم العملات داخل التطبيق فقط ولا يمكن تحويلها إلى نقود.',
+  'Stok alımı bu sürümde yapılmaz; yönetimin verdiği bayi paneli bağlantısını kullanın.': 'لا يمكن شراء المخزون في هذا الإصدار؛ استخدم رابط لوحة الوكيل المقدم من الإدارة.',
 };

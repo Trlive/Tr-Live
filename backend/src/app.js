@@ -59,6 +59,7 @@ import { router as sduiRouter } from './modules/sdui/sdui.routes.js';
 import { router as sduiV2Router } from './modules/sdui/v2/sdui_v2.routes.js';
 import { router as livekitWebhookRouter } from './modules/rooms/livekit_webhook.routes.js';
 import { router as payRouter } from './modules/payments/pay.routes.js';
+import { router as playBillingRouter } from './modules/payments/play.routes.js';
 import { router as dealerApiRouter } from './modules/dealers/dealer_api.routes.js';
 import { router as paymentsAdminRouter } from './modules/payments/payments_admin.routes.js';
 import { router as contractsRouter, adminRouter as contractsAdminRouter } from './modules/contracts/contracts.routes.js';
@@ -182,6 +183,7 @@ app.use('/api/friends', friendsRouter);
 app.use('/api/cp', cpRouter);
 app.use('/api/guardians', guardianRouter);
 app.use('/api/store', storeRouter);
+app.use('/api/billing/play', playBillingRouter); // uygulama içi Coin satışı (Google Play)
 app.use('/api/mic-skins', micSkinsRouter);
 app.use('/api/admin/mic-skins', micSkinsAdminRouter);
 app.use('/api/room-themes', roomThemesRouter);

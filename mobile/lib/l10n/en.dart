@@ -988,4 +988,10 @@ const kEn = <String, String>{
   'Sesini kapat (bende)': 'Mute for me',
   'Sesini aç (bende)': 'Unmute for me',
   'İnternet bağlantınız zayıf; ses/görüntü takılabilir.': 'Your connection is weak; audio/video may stutter.',
+  'Coin Yükle': 'Top up Coins',
+  'Coin bakiyen': 'Your Coin balance',
+  'Şu an satışta paket yok.': 'No packages on sale right now.',
+  'ek Coin': 'bonus Coins',
+  'Ödeme Google Play hesabınızdan alınır. Coin, ödeme onaylanınca hesabınıza yüklenir. Coin yalnızca uygulama içinde kullanılır, nakde çevrilemez.': 'Payment is charged to your Google Play account. Coins are added once the payment is confirmed. Coins can only be used in the app and cannot be exchanged for cash.',
+  'Stok alımı bu sürümde yapılmaz; yönetimin verdiği bayi paneli bağlantısını kullanın.': 'Stock purchases are not available in this version; use the dealer panel link provided by management.',
 };

@@ -31,6 +31,8 @@ const KEYS = [
   ['PAYTR_TEST_MODE', 'PayTR test modu (1 = test, 0 = canlı)', false],
   ['USDT_TRC20_ADDRESS', 'USDT (TRC20) tahsilat cüzdanı adresi (T...)', false],
   ['TRONGRID_API_KEY', 'TronGrid API anahtarı (isteğe bağlı)', true],
+  ['GOOGLE_PLAY_PACKAGE', 'Google Play uygulama kimliği (boşsa com.trlive.tr_live)', false],
+  ['GOOGLE_PLAY_SERVICE_ACCOUNT', 'Google Play servis hesabı anahtarı (JSON dosyasının içeriği; uygulama içi Coin satışı için)', true],
   ['BACKUP_REMOTE', 'Uzak yedek (isteğe bağlı): uç-nokta kova anahtar-kimliği gizli-anahtar [bölge] — boşlukla ayırın (KURULUM.md 7)', true],
 ];
 

@@ -988,4 +988,10 @@ const kHi = <String, String>{
   'Sesini kapat (bende)': 'मेरे लिए म्यूट करें',
   'Sesini aç (bende)': 'मेरे लिए अनम्यूट करें',
   'İnternet bağlantınız zayıf; ses/görüntü takılabilir.': 'आपका इंटरनेट कमज़ोर है; आवाज़/वीडियो अटक सकता है।',
+  'Coin Yükle': 'कॉइन जोड़ें',
+  'Coin bakiyen': 'आपका कॉइन बैलेंस',
+  'Şu an satışta paket yok.': 'अभी कोई पैकेज उपलब्ध नहीं है।',
+  'ek Coin': 'बोनस कॉइन',
+  'Ödeme Google Play hesabınızdan alınır. Coin, ödeme onaylanınca hesabınıza yüklenir. Coin yalnızca uygulama içinde kullanılır, nakde çevrilemez.': 'भुगतान आपके Google Play खाते से लिया जाता है। भुगतान की पुष्टि होने पर कॉइन जोड़े जाते हैं। कॉइन केवल ऐप में उपयोग होते हैं, नकद में नहीं बदले जा सकते।',
+  'Stok alımı bu sürümde yapılmaz; yönetimin verdiği bayi paneli bağlantısını kullanın.': 'इस संस्करण में स्टॉक खरीद उपलब्ध नहीं है; प्रबंधन द्वारा दिए गए डीलर पैनल लिंक का उपयोग करें।',
 };

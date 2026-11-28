@@ -51,7 +51,7 @@ jobs:
           T=$(mktemp -d)
           keytool -genkeypair -v -keystore "$T/upload-keystore.jks" -storetype PKCS12 \
             -keyalg RSA -keysize 2048 -validity 10000 -alias upload \
-            -dname "CN=TR Live, O=TR Live LLC, C=US" \
+            -dname "CN=TR Live, O=TR Live, C=TR" \
             -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$T/upload-keystore.jks" -out "$ENC" -pass env:KEYSTORE_PASSWORD
           # Doğrulama: şifre çözülünce aynı dosya çıkmalı.

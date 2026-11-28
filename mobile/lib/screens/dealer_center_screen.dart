@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/play_billing.dart';
 import '../hybrid/sdui/v2/sdui_screen_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -264,6 +265,11 @@ class _DealerCenterScreenState extends State<DealerCenterScreen> {
                     tool(Icons.person_search, tx('Müşteri Bul'), () => _open(const DealerSellScreen())),
                     tool(Icons.history, tx('İşlem Geçmişi'), () => _open(const DealerHistoryScreen())),
                     tool(Icons.add_card, tx('Stok Yükle'), () async {
+                      // Google Play sürümünde uygulama içinden harici ödemeye gidilmez (Play ödeme politikası).
+                      if (PlayBilling.instance.supported) {
+                        toast(context, tx('Stok alımı bu sürümde yapılmaz; yönetimin verdiği bayi paneli bağlantısını kullanın.'));
+                        return;
+                      }
                       await showDealerStockSheet(context, balance: balance);
                       if (mounted) setState(() => _v++);
                     }),

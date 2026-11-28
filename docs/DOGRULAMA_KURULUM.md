@@ -37,15 +37,13 @@ Ayarlar girilmeden önce uygulama eskisi gibi çalışır (telefonla kayıt kods
 **Yönetim > Uygulama ayarları > E-posta gönderimi** bölümüne sunucu, port, kullanıcı adı, şifre/anahtar ve gönderen
 (ör. `TR Live <no-reply@alanadiniz.com>`) yazın, kaydedin, **Deneme e-postası gönder** ile kontrol edin.
 
-## 3. Kalıcı imzalama anahtarı
+## 3. İmzalama anahtarı (v2.157.0'da değişti)
 
-`mobile/imza/upload.jks` + `mobile/imza/imza.properties` bu sürümle geldi. APK derlemesinin sonunda APK bu anahtarla
-yeniden imzalanır. **Bu iki dosyayı güvenli bir yere yedekleyin:** kaybolursa Play Store'daki uygulama güncellenemez.
-Bu sürümden önce kurulan APK'lar her derlemede farklı geçici anahtarla imzalanıyordu; telefondaki eski sürümü bir kez
-kaldırıp yeni APK'yı kurmak gerekir. Sonraki sürümler üstüne kurulur.
-
-> `.github/imzali/` klasöründeki eski (v2.79) imza taslakları **artık kullanılmamalı**: ayrı bir anahtar üretirler ve
-> Firebase'e kaydedilen parmak izi tutmaz. Kalıcı anahtar yalnızca `mobile/imza` içindekidir.
+Eski açık anahtar (`mobile/imza`) depodan kaldırıldı: şifresiyle birlikte depoda duruyordu ve hiçbir derleme onu
+kullanmıyordu. Google Play için yükleme anahtarı artık **şifreli** tutulur: Actions → "İmza anahtarı oluştur"
+(`.github/workflows/imza_anahtari.yml`) bir kez çalıştırılır; şifre GitHub gizli değeri `KEYSTORE_PASSWORD`'dadır.
+Play Console'da "Play Uygulama İmzalama" açılınca Google'ın **uygulama imzalama** sertifikasının SHA-1 / SHA-256'sı
+Firebase'e eklenir (Play Console → Uygulama bütünlüğü). Ayrıntı: `docs/GOOGLE_PLAY_YAYIN.md`.
 
 ## Uygulamada neler değişti
 

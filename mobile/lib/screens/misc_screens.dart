@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
+import 'coin_shop_screen.dart';
+import '../services/play_billing.dart';
 import 'package:flutter/services.dart';
 import '../services/api.dart';
 import '../services/auth_service.dart';
@@ -212,6 +215,19 @@ class _WalletViewState extends State<_WalletView> {
                             const Padding(
                               padding: EdgeInsets.only(bottom: 8),
                               child: Text('Bozdurduğun elmas o ayın maaş kotasına sayılmaz. Ay sonunda kota kadar elmas maaşa, kalanı otomatik Coin\'e çevrilir.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12)),
+                            ),
+                          if (PlayBilling.instance.supported)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black),
+                                onPressed: () async {
+                                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const CoinShopScreen()));
+                                  _reload();
+                                },
+                                icon: const Icon(Icons.add_circle_outline),
+                                label: Text(tx('Coin Yükle')),
+                              ),
                             ),
                           FilledButton.icon(
                               onPressed: () => WalletScreen.exchange(context, (_me['diamonds'] ?? '0').toString(), _reload),

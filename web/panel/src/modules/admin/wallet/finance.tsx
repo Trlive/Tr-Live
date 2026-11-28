@@ -232,7 +232,28 @@ function Gifts() {
   );
 }
 
-type Pkg = { id: string; coins: string; priceCents: string; currency: string; isActive: boolean };
+type Pkg = { id: string; coins: string; priceCents: string; currency: string; isActive: boolean; playProductId: string | null; bonusCoins: string };
+
+/** Google Play ürün kimliği ve ek Coin (paket başına). Boş kimlik: paket uygulamada satılmaz. */
+function PlayIdEditor({ p, onDone }: { p: Pkg; onDone: () => void }) {
+  const [id, setId] = useState(p.playProductId ?? "");
+  const [bonus, setBonus] = useState(p.bonusCoins === "0" ? "" : p.bonusCoins);
+  const { busy, msg, run } = useAction();
+  const changed = id !== (p.playProductId ?? "") || (bonus || "0") !== p.bonusCoins;
+  return (
+    <span className="mt-2 block space-y-1">
+      <input value={id} onChange={(e) => setId(e.target.value.toLowerCase().replace(/[^a-z0-9._]/g, ""))} placeholder="Play ürün kimliği (ör. coins_7000)" className={`${inputCls} py-1.5 text-xs`} aria-label="Google Play ürün kimliği" />
+      <input value={bonus} onChange={(e) => setBonus(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="Ek Coin (isteğe bağlı)" className={`${inputCls} py-1.5 text-xs`} aria-label="Ek Coin" />
+      {changed && (
+        <button type="button" disabled={busy} className={btnSmall} onClick={() => run("Kaydedildi.", async () => {
+          await api(`/api/admin/coin-packages/${p.id}/play`, { method: "POST", body: { playProductId: id, bonusCoins: bonus || "0" } });
+          onDone();
+        })}>Kaydet</button>
+      )}
+      <ActionMsg msg={msg} />
+    </span>
+  );
+}
 
 function Packages() {
   const { data, error, loading, reload } = useApi<{ packages: Pkg[] }>("/api/admin/coin-packages");
@@ -241,7 +262,7 @@ function Packages() {
   const [price, setPrice] = useState("");
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <Card title="Coin paketleri" subtitle="Uygulamadaki Coin satın alma ekranında görünen paketler">
+      <Card title="Coin paketleri" subtitle="Uygulamadaki Coin Yükle ekranı (Google Play). Bir paketin uygulamada görünmesi için Google Play ürün kimliği girilmeli ve aynı kimlik Play Console'da tanımlı olmalı; kullanıcıya gösterilen fiyatı Google belirler.">
         <ActionMsg msg={msg} />
         {loading && !data && <Loading />}
         {error && <ErrorBox message={error} onRetry={reload} />}
@@ -249,10 +270,11 @@ function Packages() {
         {data && data.packages.length > 0 && (
           <ul className="mt-2 grid gap-2 sm:grid-cols-2">
             {data.packages.map((p) => (
-              <li key={p.id} className="flex items-center justify-between gap-3 rounded-xl border border-[#262117] bg-[#141210] px-4 py-3">
+              <li key={p.id} className="flex items-start justify-between gap-3 rounded-xl border border-[#262117] bg-[#141210] px-4 py-3">
                 <span>
                   <span className="block font-semibold text-white">{fmtNumber(p.coins)} Coin</span>
                   <span className="text-xs text-gray-400">{fmtMoney(p.priceCents, p.currency)}</span>
+                  <PlayIdEditor p={p} onDone={reload} />
                 </span>
                 <span className="flex items-center gap-2">
                   <Badge tone={p.isActive ? "green" : "gray"}>{p.isActive ? "Satışta" : "Kapalı"}</Badge>
@@ -295,7 +317,7 @@ function Packages() {
           >
             <Plus size={15} /> Ekle
           </button>
-          <p className="text-xs text-gray-500">Google Play'de satış için ürünün Play Console'da da tanımlı olması gerekir.</p>
+          <p className="text-xs text-gray-500">Paketi ekledikten sonra listede Google Play ürün kimliğini girin. Play Console → Para kazanma → Uygulama içi ürünler'de aynı kimlikle tüketilebilir (consumable) ürün oluşturun.</p>
         </div>
       </Card>
     </div>

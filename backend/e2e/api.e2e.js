@@ -2970,3 +2970,23 @@ test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokun
   assert.equal((await api('GET', '/api/contracts', { token: dealerOwner.token })).body.contracts.find((c) => c.kind === 'dealer').upToDate, true);
   assert.notEqual((await api('GET', '/api/dealer/me', { token: host.token })).status, 428, 'kapı yalnızca tarafı etkiler');
 });
+
+test('Google Play Coin satışı: yapılandırma yokken kapalı, yönetici ürün kimliği bağlar, jeton biçimi denetlenir', { skip, timeout: 30000 }, async () => {
+  const p = await api('GET', '/api/billing/play/products', { token: U.a.token });
+  ok(p);
+  assert.equal(p.body.enabled, false, 'servis hesabı yokken kapalı');
+  assert.equal(p.body.accountTag.length, 64);
+  status(await api('POST', '/api/billing/play/verify', { token: U.a.token, body: { productId: 'Kötü Ürün', purchaseToken: 'x'.repeat(30) } }), 400);
+  status(await api('POST', '/api/billing/play/verify', { token: U.a.token, body: { productId: 'coins_7000', purchaseToken: 'kisa' } }), 400);
+  // Yönetici: pakete Play ürün kimliği + ek Coin bağlar; aynı kimlik ikinci pakete verilemez.
+  const pk = (await api('GET', '/api/admin/coin-packages', { token: U.d.token })).body.packages;
+  assert.ok(pk.length >= 2);
+  ok(await api('POST', `/api/admin/coin-packages/${pk[0].id}/play`, { token: U.d.token, body: { playProductId: 'coins_e2e', bonusCoins: '100' } }));
+  status(await api('POST', `/api/admin/coin-packages/${pk[1].id}/play`, { token: U.d.token, body: { playProductId: 'coins_e2e' } }), 409);
+  status(await api('POST', `/api/admin/coin-packages/${pk[1].id}/play`, { token: U.d.token, body: { playProductId: 'Boşluklu ad' } }), 400);
+  const after = (await api('GET', '/api/admin/coin-packages', { token: U.d.token })).body.packages.find((x) => x.id === pk[0].id);
+  assert.equal(after.playProductId, 'coins_e2e');
+  assert.equal(after.bonusCoins, '100');
+  status(await api('POST', `/api/admin/coin-packages/${pk[0].id}/play`, { token: U.a.token, body: { playProductId: 'x' } }), 403);
+  ok(await api('POST', `/api/admin/coin-packages/${pk[0].id}/play`, { token: U.d.token, body: { playProductId: '' } }), 'kimlik silinebilir');
+});
