@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import '../hybrid/sdui/v2/sdui_screen_view.dart';
 import '../services/api.dart';
@@ -27,7 +28,7 @@ class CustomerServiceScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Müşteri Hizmetleri Merkezi')),
+      appBar: AppBar(title: Text(tx('Müşteri Hizmetleri Merkezi'))),
       // SDUI v2 pilotu: bu ekranın içeriği sunucudan gelebilir (konu başlıkları, sıraları,
       // duyurular APK çıkmadan değişir). Sunucuda yayın yoksa, uygulama sürümü yetmiyorsa
       // ya da kullanıcı kademeli açılış diliminde değilse AŞAĞIDAKİ yerleşik ekran çizilir.
@@ -67,7 +68,7 @@ class CustomerServiceScreen extends StatelessWidget {
           child: FilledButton(
             style: FilledButton.styleFrom(backgroundColor: const Color(0xFF26262A), foregroundColor: Colors.white, shape: const StadiumBorder(), padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16)),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SupportChatScreen())),
-            child: const Text('Çevrimiçi müşteri hizmetleri', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            child: Text(tx('Çevrimiçi müşteri hizmetleri'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
           ),
         ),
     ]);
@@ -155,7 +156,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
         child: Row(children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Text('Müşteri Hizmetleri Merkezi', style: TextStyle(color: Color(0xFF3DDC84), fontSize: 19, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic)),
+              Text(tx('Müşteri Hizmetleri Merkezi'), style: TextStyle(color: Color(0xFF3DDC84), fontSize: 19, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic)),
               const SizedBox(height: 2),
               Text(widget.category == null ? 'Hemen Yardım Al!' : 'Konu: ${widget.category}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
             ]),
@@ -171,10 +172,10 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
     return Scaffold(
       appBar: AppBar(
         centerTitle: true,
-        title: const Text('Çevrimiçi Müşteri Hizmetleri', maxLines: 1, overflow: TextOverflow.ellipsis),
+        title: Text(tx('Çevrimiçi Müşteri Hizmetleri'), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           IconButton(
-            tooltip: 'Konu seç',
+            tooltip: tx('Konu seç'),
             onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CustomerServiceScreen())),
             icon: const Icon(Icons.home_repair_service_outlined, size: 28),
           ),
@@ -201,7 +202,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                         constraints: BoxConstraints(maxWidth: w * 0.7),
                         decoration: BoxDecoration(color: m['fromStaff'] == true ? Pal.surfaceHi : mine, borderRadius: BorderRadius.circular(16)),
                         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          if (m['fromStaff'] == true) const Text('Müşteri Hizmetleri', style: TextStyle(fontSize: 11, color: Color(0xFFFFE04B), fontWeight: FontWeight.w800)),
+                          if (m['fromStaff'] == true) Text(tx('Müşteri Hizmetleri'), style: TextStyle(fontSize: 11, color: Color(0xFFFFE04B), fontWeight: FontWeight.w800)),
                           if (m['category'] != null && m['fromStaff'] != true) Text('[${m['category']}]', style: const TextStyle(fontSize: 11, color: Colors.white70, fontWeight: FontWeight.w800)),
                           Text((m['text'] ?? '').toString(), style: const TextStyle(color: Colors.white, fontSize: 15, height: 1.3)),
                         ]),
@@ -215,10 +216,10 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
               margin: const EdgeInsets.only(top: 10),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: const Color(0xFF3D321A), borderRadius: BorderRadius.circular(14)),
-              child: const Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Icon(Icons.campaign, color: Color(0xFFFFC43D)),
                 SizedBox(width: 8),
-                Expanded(child: Text('Merhaba, müşteri hizmetleri ile iletişime geçtiğiniz için teşekkür ediyoruz. Çalışma saatlerimiz her gün saat 09:00\'dan saat 01:00\'a kadardır. Lütfen sorununuzu detaylı bir şekilde bize iletiniz.', style: TextStyle(color: Color(0xFFFFE6A8), height: 1.35))),
+                Expanded(child: Text(tx('Merhaba, müşteri hizmetleri ile iletişime geçtiğiniz için teşekkür ediyoruz. Çalışma saatlerimiz her gün saat 09:00\'dan saat 01:00\'a kadardır. Lütfen sorununuzu detaylı bir şekilde bize iletiniz.'), style: TextStyle(color: Color(0xFFFFE6A8), height: 1.35))),
               ]),
             ),
           ]),
@@ -241,8 +242,8 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
                       maxLines: 4,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(),
-                      decoration: const InputDecoration(
-                        hintText: 'Bir şeyler yazın...',
+                      decoration: InputDecoration(
+                        hintText: tx('Bir şeyler yazın...'),
                         isDense: true,
                         filled: false,
                         border: InputBorder.none,
@@ -293,7 +294,7 @@ class _SupportAdminTabState extends State<SupportAdminTab> {
       builder: (context, th, reload) => RefreshIndicator(
         onRefresh: reload,
         child: th.isEmpty
-            ? ListView(children: const [Padding(padding: EdgeInsets.all(40), child: Center(child: Text('Henüz destek mesajı yok.')))])
+            ? ListView(children: [Padding(padding: EdgeInsets.all(40), child: Center(child: Text(tx('Henüz destek mesajı yok.'))))])
             : ListView(children: [
                 for (final t in th)
                   ListTile(
@@ -379,7 +380,7 @@ class _SupportThreadPageState extends State<_SupportThreadPage> {
           child: Padding(
             padding: const EdgeInsets.all(8),
             child: Row(children: [
-              Expanded(child: TextField(controller: _ctl, minLines: 1, maxLines: 4, decoration: const InputDecoration(hintText: 'Yanıt yaz...', isDense: true, border: OutlineInputBorder()))),
+              Expanded(child: TextField(controller: _ctl, minLines: 1, maxLines: 4, decoration: InputDecoration(hintText: tx('Yanıt yaz...'), isDense: true, border: OutlineInputBorder()))),
               const SizedBox(width: 8),
               IconButton.filled(onPressed: _reply, icon: const Icon(Icons.send)),
             ]),
@@ -407,12 +408,12 @@ class _CoinPackagesPageState extends State<CoinPackagesPage> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => AlertDialog(
-        title: const Text('Coin paketi ekle'),
+        title: Text(tx('Coin paketi ekle')),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: coins, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Coin miktarı (örn. 7000)')),
-          TextField(controller: price, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Fiyat ₺ (örn. 42.99)')),
+          TextField(controller: coins, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tx('Coin miktarı (örn. 7000)'))),
+          TextField(controller: price, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: tx('Fiyat ₺ (örn. 42.99)'))),
         ]),
-        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')), FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Ekle'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tx('Vazgeç'))), FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tx('Ekle')))],
       ),
     );
     final cText = coins.text.trim();
@@ -428,7 +429,7 @@ class _CoinPackagesPageState extends State<CoinPackagesPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Coin paketleri')),
+      appBar: AppBar(title: Text(tx('Coin paketleri'))),
       floatingActionButton: FloatingActionButton(onPressed: _add, child: const Icon(Icons.add)),
       body: AsyncBody<List<Map<String, dynamic>>>(
         version: _v,

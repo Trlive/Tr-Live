@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import '../hybrid/sdui/v2/sdui_screen_view.dart';
 import '../services/api.dart';
@@ -43,7 +44,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
         key: ValueKey('f$_version'),
         load: () async => listOf((await Api.get('/api/friends'))['users']),
         builder: (context, users, reload) => users.isEmpty
-            ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Henüz arkadaşın yok. Bir profile girip "Arkadaş ekle" diyebilirsin.', textAlign: TextAlign.center)))
+            ? Center(child: Padding(padding: EdgeInsets.all(24), child: Text(tx('Henüz arkadaşın yok. Bir profile girip "Arkadaş ekle" diyebilirsin.'), textAlign: TextAlign.center)))
             : RefreshIndicator(
                 onRefresh: reload,
                 child: ListView(children: [
@@ -68,7 +69,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        appBar: AppBar(title: const Text('Arkadaşlar'), bottom: const TabBar(tabs: [Tab(text: 'Arkadaşlarım'), Tab(text: 'İstekler')])),
+        appBar: AppBar(title: Text(tx('Arkadaşlar')), bottom: const TabBar(tabs: [Tab(text: 'Arkadaşlarım'), Tab(text: 'İstekler')])),
         body: TabBarView(children: [
           // SDUI v2: YALNIZCA arkadaş listesi sunucudan gelebilir. İstekler sekmesi
           // (kabul/ret) yerel kalıyor — orası bir işlem akışı, görünüm değil.
@@ -79,7 +80,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
             key: ValueKey('r$_version'),
             load: () async => listOf((await Api.get('/api/friends/requests'))['requests']),
             builder: (context, reqs, reload) => reqs.isEmpty
-                ? const Center(child: Text('Bekleyen istek yok.'))
+                ? Center(child: Text(tx('Bekleyen istek yok.')))
                 : RefreshIndicator(
                     onRefresh: reload,
                     child: ListView(children: [
@@ -87,7 +88,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                         ListTile(
                           leading: UserAvatar(user: mapOf(r['user'])),
                           title: UserName(user: mapOf(r['user'])),
-                          subtitle: const Text('Arkadaşlık isteği gönderdi'),
+                          subtitle: Text(tx('Arkadaşlık isteği gönderdi')),
                           onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => UserProfileScreen(userId: mapOf(r['user'])?['id'] as String))),
                           trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                             IconButton(icon: const Icon(Icons.check_circle, color: Colors.greenAccent), onPressed: () => _respond(mapOf(r['user'])?['id'] as String, true)),
@@ -136,7 +137,7 @@ class _LevelsScreenState extends State<LevelsScreen> {
     final rowColor = _broadcaster ? const Color(0xFF05052E) : const Color(0xFF2E0505);
     return Scaffold(
       backgroundColor: Colors.black,
-      appBar: AppBar(backgroundColor: Colors.black, title: const Text('Seviye Merkezi')),
+      appBar: AppBar(backgroundColor: Colors.black, title: Text(tx('Seviye Merkezi'))),
       body: AsyncBody<Map<String, dynamic>>(
         load: () async {
           final me = mapOf((await Api.get('/api/me'))['user']) ?? {};
@@ -207,7 +208,7 @@ class _LevelsScreenState extends State<LevelsScreen> {
                 ),
               ]),
             ),
-            const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Center(child: Text('Ayrıcalıklar', style: TextStyle(color: Color(0xFFFFEB3B), fontSize: 17, fontWeight: FontWeight.w700)))),
+            Padding(padding: EdgeInsets.symmetric(vertical: 12), child: Center(child: Text(tx('Ayrıcalıklar'), style: TextStyle(color: Color(0xFFFFEB3B), fontSize: 17, fontWeight: FontWeight.w700)))),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Table(
@@ -215,10 +216,10 @@ class _LevelsScreenState extends State<LevelsScreen> {
                 columnWidths: const {0: FlexColumnWidth(1), 1: FlexColumnWidth(1), 2: FlexColumnWidth(2.2)},
                 defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                 children: [
-                  const TableRow(decoration: BoxDecoration(color: Color(0xFF1C1C1C)), children: [
-                    Padding(padding: EdgeInsets.all(12), child: Center(child: Text('Seviye', style: TextStyle(fontWeight: FontWeight.w800)))),
-                    Padding(padding: EdgeInsets.all(12), child: Center(child: Text('Etiket', style: TextStyle(fontWeight: FontWeight.w800)))),
-                    Padding(padding: EdgeInsets.all(12), child: Center(child: Text('Ödül', style: TextStyle(fontWeight: FontWeight.w800)))),
+                  TableRow(decoration: BoxDecoration(color: Color(0xFF1C1C1C)), children: [
+                    Padding(padding: EdgeInsets.all(12), child: Center(child: Text(tx('Seviye'), style: TextStyle(fontWeight: FontWeight.w800)))),
+                    Padding(padding: EdgeInsets.all(12), child: Center(child: Text(tx('Etiket'), style: TextStyle(fontWeight: FontWeight.w800)))),
+                    Padding(padding: EdgeInsets.all(12), child: Center(child: Text(tx('Ödül'), style: TextStyle(fontWeight: FontWeight.w800)))),
                   ]),
                   for (var i = 0; i < _ranges.length; i++)
                     TableRow(
@@ -309,7 +310,7 @@ class _SocialListsScreenState extends State<SocialListsScreen> with SingleTicker
     final id = widget.userId;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Bağlantılarım'),
+        title: Text(tx('Bağlantılarım')),
         bottom: TabBar(
           controller: _tabs,
           isScrollable: true,
@@ -339,7 +340,7 @@ class _SocialListsScreenState extends State<SocialListsScreen> with SingleTicker
           empty: 'Henüz arkadaşın yok. Bir profile girip "Arkadaş ekle" diyebilirsin.',
           header: (context) => ListTile(
             leading: const Icon(Icons.person_add_alt_1_rounded, color: Pal.amber),
-            title: const Text('Arkadaşlık istekleri', style: TextStyle(fontWeight: FontWeight.w700)),
+            title: Text(tx('Arkadaşlık istekleri'), style: TextStyle(fontWeight: FontWeight.w700)),
             trailing: const Icon(Icons.chevron_right),
             onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FriendsScreen())),
           ),

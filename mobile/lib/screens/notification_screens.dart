@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import '../hybrid/sdui/v2/sdui_screen_view.dart';
 import '../services/api.dart';
@@ -131,7 +132,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Pal.bg,
-      appBar: AppBar(backgroundColor: Pal.bg, title: const Text('Bildirimler')),
+      appBar: AppBar(backgroundColor: Pal.bg, title: Text(tx('Bildirimler'))),
       // SDUI v2: bu listenin düzeni sunucudan gelebilir (başlık, sıralama, boş durum
       // metni APK çıkmadan değişir). Yayın yoksa, sürüm yetmiyorsa ya da kullanıcı
       // kademeli açılış diliminde değilse AŞAĞIDAKİ yerleşik liste çizilir.
@@ -146,7 +147,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
           : items == null
               ? const Center(child: CircularProgressIndicator())
               : items.isEmpty
-                  ? const Center(child: Text('Son 7 günde bildirimin yok.', style: TextStyle(color: Pal.textDim)))
+                  ? Center(child: Text(tx('Son 7 günde bildirimin yok.'), style: TextStyle(color: Pal.textDim)))
                   : RefreshIndicator(
                       onRefresh: _load,
                       child: ListView.separated(
@@ -155,9 +156,9 @@ class _NotificationsPageState extends State<NotificationsPage> {
                         separatorBuilder: (_, i) => i == 0 ? const SizedBox.shrink() : const Divider(height: 1, indent: 72, color: Color(0x1FFFFFFF)),
                         itemBuilder: (_, idx) {
                           if (idx == 0) {
-                            return const Padding(
+                            return Padding(
                               padding: EdgeInsets.fromLTRB(16, 4, 16, 6),
-                              child: Text('Son 7 gün', style: TextStyle(color: Pal.textDim, fontSize: 12, fontWeight: FontWeight.w600)),
+                              child: Text(tx('Son 7 gün'), style: TextStyle(color: Pal.textDim, fontSize: 12, fontWeight: FontWeight.w600)),
                             );
                           }
                           final n = items[idx - 1];
@@ -282,7 +283,7 @@ class _FamilyChatPageState extends State<FamilyChatPage> {
         backgroundColor: Pal.bg,
         title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(widget.familyName, style: const TextStyle(fontWeight: FontWeight.w700)),
-          const Text('Aile sohbeti', style: TextStyle(fontSize: 12, color: Pal.textDim)),
+          Text(tx('Aile sohbeti'), style: TextStyle(fontSize: 12, color: Pal.textDim)),
         ]),
       ),
       body: Column(children: [
@@ -292,7 +293,7 @@ class _FamilyChatPageState extends State<FamilyChatPage> {
               : _error != null
                   ? LoadError(message: _error!, onRetry: _load)
                   : _msgs.isEmpty
-                      ? const Center(child: Text('Aile sohbetine ilk mesajı sen yaz!', style: TextStyle(color: Pal.textDim)))
+                      ? Center(child: Text(tx('Aile sohbetine ilk mesajı sen yaz!'), style: TextStyle(color: Pal.textDim)))
                       : ListView.builder(
                           controller: _scroll,
                           padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
@@ -359,7 +360,7 @@ class _FamilyChatPageState extends State<FamilyChatPage> {
                   style: const TextStyle(color: Pal.text),
                   decoration: InputDecoration(
                     counterText: '',
-                    hintText: 'Ailene yaz...',
+                    hintText: tx('Ailene yaz...'),
                     filled: true,
                     fillColor: Pal.surface,
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),

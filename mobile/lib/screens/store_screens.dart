@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
 import '../services/session.dart';
@@ -82,7 +83,7 @@ void _preview(BuildContext context, String category, String name, String? url, {
                 : (u == null ? const SizedBox.shrink() : AnimAsset(url: u, repeat: true, cache: false)),
           ),
           const SizedBox(height: 10),
-          FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Kapat')),
+          FilledButton(onPressed: () => Navigator.pop(c), child: Text(tx('Kapat'))),
         ]),
       ),
     ),
@@ -112,7 +113,7 @@ class _Tile extends StatelessWidget {
           const Icon(Icons.schedule, size: 11, color: Pal.textDim),
           const SizedBox(width: 2),
           Expanded(child: Text(topLeft, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Pal.textDim))),
-          InkWell(onTap: () => _preview(context, category, name, url, art: previewArt), child: const Text('Önizleme', style: TextStyle(fontSize: 10, color: Colors.greenAccent, fontWeight: FontWeight.w700))),
+          InkWell(onTap: () => _preview(context, category, name, url, art: previewArt), child: Text(tx('Önizleme'), style: TextStyle(fontSize: 10, color: Colors.greenAccent, fontWeight: FontWeight.w700))),
         ]),
         Expanded(child: Padding(padding: const EdgeInsets.all(4), child: art ?? _itemImage(url, category))),
         middle,
@@ -176,7 +177,7 @@ class _StoreScreenState extends State<StoreScreen> {
       builder: (c) => SizedBox(
         height: MediaQuery.sizeOf(context).height * 0.6,
         child: Column(children: [
-          const Padding(padding: EdgeInsets.all(8), child: Text('Kime gönderilsin?', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+          Padding(padding: EdgeInsets.all(8), child: Text(tx('Kime gönderilsin?'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
           Expanded(
             child: ListView(children: [
               for (final u in list) ListTile(leading: UserAvatar(user: u), title: UserName(user: u), onTap: () => Navigator.pop(c, u)),
@@ -193,7 +194,7 @@ class _StoreScreenState extends State<StoreScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Mağaza'),
+        title: Text(tx('Mağaza')),
         actions: [
           ValueListenableBuilder<Map<String, dynamic>?>(
             valueListenable: Session.me,
@@ -216,12 +217,12 @@ class _StoreScreenState extends State<StoreScreen> {
         ),
         Expanded(
           child: _points
-              ? const Center(child: Text('Puan Mağazası çok yakında.', style: TextStyle(color: Pal.textDim)))
+              ? Center(child: Text(tx('Puan Mağazası çok yakında.'), style: TextStyle(color: Pal.textDim)))
               : AsyncBody<List<Map<String, dynamic>>>(
                   key: ValueKey('$_cat-$_version'),
                   load: () async => listOf((await Api.get('/api/store/items', query: {'category': _cat}))['items']),
                   builder: (context, items, reload) => items.isEmpty
-                      ? const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Bu kategoride henüz ürün yok.', style: TextStyle(color: Pal.textDim))))
+                      ? Center(child: Padding(padding: EdgeInsets.all(24), child: Text(tx('Bu kategoride henüz ürün yok.'), style: TextStyle(color: Pal.textDim))))
                       : RefreshIndicator(
                           onRefresh: reload,
                           child: GridView.builder(
@@ -307,8 +308,8 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
     final cats = [for (final k in order) [..._cats, ...extra].firstWhere((c) => c[0] == k)];
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Görünüm'),
-        actions: [IconButton(tooltip: 'Mağaza', icon: const Icon(Icons.storefront), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreScreen())))],
+        title: Text(tx('Görünüm')),
+        actions: [IconButton(tooltip: tx('Mağaza'), icon: const Icon(Icons.storefront), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreScreen())))],
       ),
       body: Column(children: [
         _catBar([for (final c in cats) [c[0], c[2]]], _cat, 1, (v) => setState(() => _cat = v)),
@@ -326,7 +327,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                       Text(_cat == 'colored_id' ? 'Renkli ID\'n yok. Renkli ID yönetim tarafından verilir.' : 'Bu kategoride ürünün yok.', textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)),
                       if (_cat != 'colored_id' && _cat != 'badge') ...[
                         const SizedBox(height: 10),
-                        FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreScreen())), icon: const Icon(Icons.storefront), label: const Text('Mağazaya git')),
+                        FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreScreen())), icon: const Icon(Icons.storefront), label: Text(tx('Mağazaya git'))),
                       ],
                     ]),
                   ),

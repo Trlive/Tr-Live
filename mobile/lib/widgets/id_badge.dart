@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 import 'package:flutter/services.dart';
 import 'common.dart';
 
@@ -90,7 +91,7 @@ class ColoredIdText extends StatelessWidget {
         gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: colors),
         border: Border.all(color: colors.last.withValues(alpha: 0.9), width: 1),
       ),
-      child: Text('ID', style: TextStyle(fontSize: f * 0.9, height: 1.0, fontWeight: FontWeight.w900, color: _idTagText[tier] ?? const Color(0xFF5A3600))),
+      child: Text(tx('ID'), style: TextStyle(fontSize: f * 0.9, height: 1.0, fontWeight: FontWeight.w900, color: _idTagText[tier] ?? const Color(0xFF5A3600))),
     );
     return Row(mainAxisSize: MainAxisSize.min, children: [
       tag,
@@ -179,7 +180,7 @@ class _HiddenIdPillState extends State<HiddenIdPill> with SingleTickerProviderSt
               // Gizli kullanıcının altın maskesi (avatarıyla aynı).
               HiddenAvatar(radius: (h - 3) / 2),
               SizedBox(width: h * 0.25),
-              Text('Gizli', style: TextStyle(fontSize: h * 0.48, height: 1.0, fontWeight: FontWeight.w800, color: const Color(0xFFF2B92A))),
+              Text(tx('Gizli'), style: TextStyle(fontSize: h * 0.48, height: 1.0, fontWeight: FontWeight.w800, color: const Color(0xFFF2B92A))),
               if (alias.isNotEmpty) ...[
                 SizedBox(width: h * 0.22),
                 Text(
@@ -196,7 +197,7 @@ class _HiddenIdPillState extends State<HiddenIdPill> with SingleTickerProviderSt
                 ),
               ] else ...[
                 SizedBox(width: h * 0.18),
-                Text('ID', style: TextStyle(fontSize: h * 0.56, height: 1.0, fontWeight: FontWeight.w900, color: Colors.white)),
+                Text(tx('ID'), style: TextStyle(fontSize: h * 0.56, height: 1.0, fontWeight: FontWeight.w900, color: Colors.white)),
               ],
             ]),
           );

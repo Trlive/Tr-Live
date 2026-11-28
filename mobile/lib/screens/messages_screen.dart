@@ -309,7 +309,7 @@ class _ChatScreenState extends State<ChatScreen> {
           if (!mine)
             ListTile(
               leading: const Icon(Icons.flag_outlined),
-              title: const Text('Mesajı şikâyet et'),
+              title: Text(tx('Mesajı şikâyet et')),
               onTap: () {
                 Navigator.pop(c);
                 reportDialog(context, kind: 'dm', targetUserId: _peerId, messageId: m['id'] as String?);
@@ -439,11 +439,11 @@ class _ChatScreenState extends State<ChatScreen> {
                       onChanged: _onInput,
                       textInputAction: TextInputAction.send,
                       onSubmitted: (_) => _send(),
-                      decoration: const InputDecoration(
+                      decoration: InputDecoration(
                         isDense: true,
                         filled: false,
                         counterText: '',
-                        hintText: 'Bir şey söyle...',
+                        hintText: tx('Bir şey söyle...'),
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
@@ -481,14 +481,14 @@ class _ChatScreenState extends State<ChatScreen> {
             style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17),
           ),
           if (_peerTyping)
-            const Text('yazıyor...', style: TextStyle(fontSize: 11, color: Pal.green, fontStyle: FontStyle.italic))
+            Text(tx('yazıyor...'), style: TextStyle(fontSize: 11, color: Pal.green, fontStyle: FontStyle.italic))
           else
             PresenceLine(userId: _peerId, fontSize: 11),
         ]),
         actions: [
           // Yakınlık: seviye, görevler ve ilişki daveti (CP / En İyi Arkadaş / Kanka).
           IconButton(
-            tooltip: 'Yakınlık',
+            tooltip: tx('Yakınlık'),
             onPressed: () => showIntimacySheet(context, _peerId),
             icon: const Icon(Icons.favorite, color: Color(0xFFFF6FB5), size: 28),
           ),
@@ -497,7 +497,7 @@ class _ChatScreenState extends State<ChatScreen> {
             child: PresenceAvatar(userId: _peerId, dotSize: 10, child: UserAvatar(user: peer, radius: 17)),
           ),
           PopupMenuButton<String>(
-            tooltip: 'Diğer',
+            tooltip: tx('Diğer'),
             onSelected: (a) async {
               if (a == 'block') {
                 if (await blockUserDialog(context, _peerId, (peer['displayName'] ?? 'Kullanıcı').toString()) && context.mounted) Navigator.pop(context);
@@ -507,8 +507,8 @@ class _ChatScreenState extends State<ChatScreen> {
                 if (context.mounted) reportDialog(context, kind: 'dm', targetUserId: _peerId, messageId: last['id'] as String?);
               }
             },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'report', child: Text('Şikâyet et')),
+            itemBuilder: (_) => [
+              PopupMenuItem(value: 'report', child: Text(tx('Şikâyet et'))),
               PopupMenuItem(value: 'block', child: Text('Engelle')),
             ],
           ),
@@ -521,7 +521,7 @@ class _ChatScreenState extends State<ChatScreen> {
               : _error != null
                   ? LoadError(message: _error!, onRetry: _load)
                   : _messages.isEmpty
-                      ? const Center(child: Text('Sohbeti başlatmak için bir mesaj yaz.', style: TextStyle(color: Pal.textDim)))
+                      ? Center(child: Text(tx('Sohbeti başlatmak için bir mesaj yaz.'), style: TextStyle(color: Pal.textDim)))
                       : ListView.builder(
                           controller: _scroll,
                           padding: EdgeInsets.fromLTRB(homeMargin(w), 4, homeMargin(w), 12),

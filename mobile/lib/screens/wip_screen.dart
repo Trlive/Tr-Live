@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 import '../services/api.dart';
 import '../services/session.dart';
 import '../widgets/common.dart';
@@ -45,7 +46,7 @@ class _WipScreenState extends State<WipScreen> {
     final msg = extending
         ? '${tier['name']} süreniz ${plan['durationDays']} gün uzatılacak. $price Coin harcanacak.'
         : '${tier['name']} satın alınacak (${plan['durationDays']} gün). $price Coin harcanacak.';
-    if (!await confirm(context, msg, action: 'Satın al')) return;
+    if (!await confirm(context, msg, action: tx('Satın al'))) return;
     if (!mounted) return;
     final r = await guard(context, () => Api.postOnce('/api/wip/purchase', {'planId': plan['id']}));
     if (r == null || !mounted) return;
@@ -58,13 +59,13 @@ class _WipScreenState extends State<WipScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: const Color(0xFF0B1220),
-      appBar: AppBar(title: const Text('WIP Ayrıcalıkları'), backgroundColor: const Color(0xFF0B1220)),
+      appBar: AppBar(title: Text(tx('WIP Ayrıcalıkları')), backgroundColor: const Color(0xFF0B1220)),
       body: AsyncBody<Map<String, dynamic>>(
         version: _version,
         load: _load,
         builder: (context, data, reload) {
           final tiers = listOf(data['tiers']).where((t) => WipStyle.of(wipLevelOf(t['level'])) != null).toList();
-          if (tiers.isEmpty) return const Center(child: Text('WIP kademesi tanımlı değil.'));
+          if (tiers.isEmpty) return Center(child: Text(tx('WIP kademesi tanımlı değil.')));
           final current = mapOf(data['current']);
           final currentLevel = wipLevelOf(current?['level']);
           final levels = [for (final t in tiers) wipLevelOf(t['level'])!];
@@ -207,7 +208,7 @@ class _WipScreenState extends State<WipScreen> {
         ]),
         const SizedBox(height: 12),
         // Önizleme: giriş şeridi (fotoğraf, ad, WIP rozeti, seviye). Araç ayrı bir mağaza efektidir.
-        const Text('Giriş efekti: odaya girince adın, WIP rozetin ve seviyen duyurulur', style: TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600)),
+        Text(tx('Giriş efekti: odaya girince adın, WIP rozetin ve seviyen duyurulur'), style: TextStyle(color: Colors.white70, fontSize: 12.5, fontWeight: FontWeight.w600)),
         const SizedBox(height: 6),
         ClipRRect(
           borderRadius: BorderRadius.circular(10),
@@ -291,7 +292,7 @@ class _WipScreenState extends State<WipScreen> {
     final s = WipStyle.of(sel)!;
     final lower = currentLevel != null && currentLevel > sel;
     if (plans.isEmpty) {
-      return const Padding(padding: EdgeInsets.all(16), child: Text('Bu kademe için satışta paket yok.', style: TextStyle(color: Colors.white54)));
+      return Padding(padding: EdgeInsets.all(16), child: Text(tx('Bu kademe için satışta paket yok.'), style: TextStyle(color: Colors.white54)));
     }
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),

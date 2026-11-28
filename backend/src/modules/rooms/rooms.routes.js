@@ -13,6 +13,18 @@ import { router as mediaRouter } from './rooms_media.routes.js';
 
 export const router = Router();
 
+// Ana sayfa ülke sekmeleri: en çok açık odası olan ülkeler (oda sahibinin ülkesi). Uygulama: Global · kendi ülken · ilk
+// ülkeler · Diğer (tüm dünya listesi).
+router.get('/countries', async (_req, res) => {
+  const r = await query(
+    `SELECT upper(u.country_code) AS code, COUNT(*)::int AS rooms FROM rooms r JOIN users u ON u.id = r.owner_id
+     WHERE r.is_active = TRUE AND r.is_hidden = FALSE AND u.country_code ~ '^[A-Za-z]{2}$'
+     GROUP BY upper(u.country_code) ORDER BY rooms DESC LIMIT 20`,
+  );
+  res.set('Cache-Control', 'public, max-age=60');
+  res.json({ countries: r.rows });
+});
+
 router.get('/', optionalAuth, async (req, res) => {
   const type = req.query.type === 'video' ? 'video' : req.query.type === 'audio' ? 'audio' : null;
   const tag = req.query.tag ? String(req.query.tag).trim().toLocaleLowerCase('tr').slice(0, 20) : null;
@@ -21,7 +33,9 @@ router.get('/', optionalAuth, async (req, res) => {
   // Yoho gibi: oda kimliği = sahibinin kimliği. Rakamla aranınca sahibin normal / özel ID'si (veya eski oda numarası) tam eşleşir.
   const idq = /^\d{3,12}$/.test(q) ? q : null;
   // Bölge sekmeleri (uz / ar / in / eu: oda sahibinin bölgesi), eski 'tr' / 'other', takip ettiklerim, yakındakiler.
+  // 'global' = süzgeç yok. Ülke sekmesi: country=XX (oda sahibinin ISO ülke kodu); eski bölge değerleri eski uygulamalar için.
   const region = ['uz', 'ar', 'in', 'eu', 'tr', 'other', 'friends', 'near'].includes(req.query.region) ? req.query.region : null;
+  const country = /^[A-Za-z]{2}$/.test(String(req.query.country ?? '')) ? String(req.query.country).toUpperCase() : null;
   if ((region === 'friends' || region === 'near') && !req.user) throw fail('Arkadaşları görmek için giriş yapın.', 401);
   // "Yeni yayıncı" süzgeci (Yoho): hesabı son 30 günde açılmış kişilerin odaları.
   const fresh = req.query.fresh === '1' || req.query.fresh === 'true';
@@ -60,8 +74,9 @@ router.get('/', optionalAuth, async (req, res) => {
             OR ($5 = 'friends' AND u.is_hidden = FALSE AND EXISTS (SELECT 1 FROM follows f WHERE f.follower_id = $3::uuid AND f.followed_id = r.owner_id))
             OR ($5 = 'near' AND EXISTS (SELECT 1 FROM users me WHERE me.id = $3::uuid AND me.city IS NOT NULL AND lower(me.city) = lower(COALESCE(u.city, '')))))
        AND ($6::boolean IS FALSE OR u.created_at > NOW() - INTERVAL '30 days')
+       AND ($8::text IS NULL OR upper(COALESCE(u.country_code, '')) = $8)
      ORDER BY member_count DESC, r.created_at DESC LIMIT 300`,
-    [type, tag, req.user?.id ?? null, like, region, fresh, idq],
+    [type, tag, req.user?.id ?? null, like, region, fresh, idq, country],
   );
   // Odalar puana göre sıralanır: kişi sayısı, mikrofondakiler, son 30 dakikadaki hediyeler ve PK; son 5 dakikada büyük
   // hediye atılan oda "yükseliyor" olur ve anında en üste çıkar.

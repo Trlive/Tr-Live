@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 import '../hybrid/webview/navigation_policy.dart';
 import '../hybrid/feature_flags/feature_flags.dart';
 import 'package:flutter/services.dart';
@@ -28,7 +29,7 @@ class UpdateRequiredScreen extends StatelessWidget {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.system_update, size: 64, color: Pal.cyan),
                 const SizedBox(height: Gap.l),
-                const Text('Güncelleme gerekli', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                Text(tx('Güncelleme gerekli'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                 const SizedBox(height: Gap.m),
                 Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim, height: 1.4)),
                 const SizedBox(height: Gap.s),
@@ -43,7 +44,7 @@ class UpdateRequiredScreen extends StatelessWidget {
                       if (context.mounted) toast(context, 'İndirme bağlantısı kopyalandı. Tarayıcıya yapıştırın.');
                     },
                     icon: const Icon(Icons.copy),
-                    label: const Text('İndirme bağlantısını kopyala'),
+                    label: Text(tx('İndirme bağlantısını kopyala')),
                   ),
                   const SizedBox(height: Gap.s),
                 ],
@@ -74,7 +75,7 @@ Future<void> checkOptionalUpdate(BuildContext context) async {
     await showDialog<void>(
       context: context,
       builder: (d) => AlertDialog(
-        title: const Text('Yeni sürüm var'),
+        title: Text(tx('Yeni sürüm var')),
         content: Text('TR Live $latest yayında (sizdeki: $kAppVersion). Yenilikler ve düzeltmeler için güncellemenizi öneririz.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(d), child: const Text('Sonra')),
@@ -85,7 +86,7 @@ Future<void> checkOptionalUpdate(BuildContext context) async {
                 if (d.mounted) Navigator.pop(d);
                 if (context.mounted) toast(context, 'İndirme bağlantısı kopyalandı. Tarayıcıya yapıştırın.');
               },
-              child: const Text('Bağlantıyı kopyala'),
+              child: Text(tx('Bağlantıyı kopyala')),
             ),
         ],
       ),

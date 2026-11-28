@@ -111,10 +111,10 @@ class EventResultsCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 6)],
           ),
-          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.emoji_events_rounded, size: 15, color: Pal.onBright),
             SizedBox(width: 3),
-            Text('SONUÇLAR', style: TextStyle(color: Pal.onBright, fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1)),
+            Text(tx('SONUÇLAR'), style: TextStyle(color: Pal.onBright, fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1)),
           ]),
         ),
       ),

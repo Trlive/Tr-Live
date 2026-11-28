@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../services/api.dart';
@@ -231,7 +232,7 @@ class _CpPanelState extends State<CpPanel> {
   }
 
   Future<void> _end(String relation) async {
-    final ok = await confirm(context, '${cpRelationLabel(relation)} ilişkisi bitirilsin mi? Yakınlık puanınız korunur.', action: 'Bitir', destructive: true);
+    final ok = await confirm(context, '${cpRelationLabel(relation)} ilişkisi bitirilsin mi? Yakınlık puanınız korunur.', action: tx('Bitir'), destructive: true);
     if (ok) await _post('end', null, 'İlişki bitirildi.');
   }
 
@@ -279,7 +280,7 @@ class _CpPanelState extends State<CpPanel> {
       actions = [
         Row(children: [
           Expanded(child: Text('${cpRelationLabel(req['kind'] as String?)} daveti gönderildi, yanıt bekleniyor', style: const TextStyle(color: Colors.white70, fontSize: 13))),
-          TextButton(onPressed: _busy ? null : () => _post('decline', null, 'Davet geri çekildi, Coin iade edildi.'), child: const Text('Geri çek')),
+          TextButton(onPressed: _busy ? null : () => _post('decline', null, 'Davet geri çekildi, Coin iade edildi.'), child: Text(tx('Geri çek'))),
         ]),
       ];
     } else if (relation != 'none') {
@@ -324,7 +325,7 @@ class _CpPanelState extends State<CpPanel> {
           Text(maxed ? '${fmtNumber(s['exp'])} exp · en yüksek' : '${fmtNumber(s['exp'])} / ${fmtNumber(s['nextLevelExp'])} exp', style: const TextStyle(fontSize: 12, color: Colors.white70)),
         ]),
         const SizedBox(height: 4),
-        const Text('Günde 10 mesaj 100 puan · hediyeler Coin değeri kadar · CP hediyesi 1,5 kat', style: TextStyle(fontSize: 11, color: Colors.white54)),
+        Text(tx('Günde 10 mesaj 100 puan · hediyeler Coin değeri kadar · CP hediyesi 1,5 kat'), style: TextStyle(fontSize: 11, color: Colors.white54)),
         const SizedBox(height: 10),
         ...actions,
       ]),

@@ -176,12 +176,12 @@ class _AppWebViewModalState extends State<AppWebViewModal> {
         child: Row(children: [
           Expanded(child: Text(widget.title, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Pal.text))),
           IconButton(
-            tooltip: 'Yenile',
+            tooltip: tx('Yenile'),
             icon: const Icon(Icons.refresh, size: 20, color: Pal.textDim),
             onPressed: _load,
           ),
           IconButton(
-            tooltip: 'Kapat',
+            tooltip: tx('Kapat'),
             icon: const Icon(Icons.close, size: 22, color: Pal.text),
             onPressed: () => Navigator.of(context).maybePop(),
           ),
@@ -202,7 +202,7 @@ class _AppWebViewModalState extends State<AppWebViewModal> {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   const Icon(Icons.wifi_off, size: 34, color: Pal.textDim),
                   const SizedBox(height: 8),
-                  const Text('Sayfa yüklenemedi.', style: TextStyle(color: Pal.textDim)),
+                  Text(tx('Sayfa yüklenemedi.'), style: TextStyle(color: Pal.textDim)),
                   const SizedBox(height: 10),
                   FilledButton(onPressed: _load, child: const Text('Tekrar dene')),
                 ]),

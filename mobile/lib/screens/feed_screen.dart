@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 import '../services/screen_guard.dart';
 import '../services/api.dart';
 import '../services/session.dart';
@@ -52,12 +53,12 @@ class _FeedScreenState extends State<FeedScreen> {
 
   Widget _guardedBuild(BuildContext context) {
     return Scaffold(
-      floatingActionButton: FloatingActionButton(onPressed: _compose, tooltip: 'Paylaş', child: const Icon(Icons.add_a_photo)),
+      floatingActionButton: FloatingActionButton(onPressed: _compose, tooltip: tx('Paylaş'), child: const Icon(Icons.add_a_photo)),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
           child: Row(children: [
-            const Expanded(child: Text('Akış', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Pal.text))),
+            Expanded(child: Text(tx('Akış'), style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Pal.text))),
             Container(
               width: 220,
               padding: const EdgeInsets.all(3),
@@ -150,7 +151,7 @@ class _FeedListState extends State<FeedList> {
             if (_error != null) {
               return Padding(
                 padding: const EdgeInsets.all(12),
-                child: Center(child: TextButton.icon(onPressed: () => setState(() { _error = null; _load(); }), icon: const Icon(Icons.refresh), label: const Text('Yüklenemedi, tekrar dene'))),
+                child: Center(child: TextButton.icon(onPressed: () => setState(() { _error = null; _load(); }), icon: const Icon(Icons.refresh), label: Text(tx('Yüklenemedi, tekrar dene')))),
               );
             }
             _load();
@@ -215,7 +216,7 @@ class _PostCardState extends State<PostCard> {
   }
 
   Future<void> _delete() async {
-    if (!await confirm(context, 'Bu gönderi silinsin mi?', action: 'Sil')) return;
+    if (!await confirm(context, 'Bu gönderi silinsin mi?', action: tx('Sil'))) return;
     if (!mounted) return;
     final r = await guard(context, () => Api.delete('/api/posts/${widget.post['id']}'));
     if (r != null) widget.onDeleted();
@@ -302,12 +303,12 @@ class _PostCardState extends State<PostCard> {
                       child: InkWell(
                         borderRadius: BorderRadius.circular(18),
                         onTap: _follow,
-                        child: const Padding(
+                        child: Padding(
                           padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
                             Icon(Icons.add, size: 16, color: Color(0xFF22C55E)),
                             SizedBox(width: 2),
-                            Text('Takip et', style: TextStyle(color: Color(0xFF22C55E), fontWeight: FontWeight.w700, fontSize: 13.5)),
+                            Text(tx('Takip et'), style: TextStyle(color: Color(0xFF22C55E), fontWeight: FontWeight.w700, fontSize: 13.5)),
                           ]),
                         ),
                       ),
@@ -348,7 +349,7 @@ class _PostCardState extends State<PostCard> {
                   label: Text('$_comments'),
                 ),
                 const Spacer(),
-                if (mine || staff) IconButton(tooltip: 'Sil', visualDensity: VisualDensity.compact, icon: const Icon(Icons.delete_outline, color: Pal.textDim, size: 20), onPressed: _delete),
+                if (mine || staff) IconButton(tooltip: tx('Sil'), visualDensity: VisualDensity.compact, icon: const Icon(Icons.delete_outline, color: Pal.textDim, size: 20), onPressed: _delete),
               ]),
             ]);
           }),
@@ -440,7 +441,7 @@ class _CommentsSheetState extends State<CommentsSheet> {
                   : _error != null
                       ? LoadError(message: _error!, onRetry: _load)
                       : _items.isEmpty
-                          ? const Center(child: Text('İlk yorumu sen yaz.', style: TextStyle(color: Pal.textDim)))
+                          ? Center(child: Text(tx('İlk yorumu sen yaz.'), style: TextStyle(color: Pal.textDim)))
                           : ListView(children: [
                               for (final c in _items)
                                 ListTile(
@@ -507,11 +508,11 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Yeni gönderi'),
-        actions: [TextButton(onPressed: _busy ? null : _publish, child: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Paylaş', style: TextStyle(fontWeight: FontWeight.w800)))],
+        title: Text(tx('Yeni gönderi')),
+        actions: [TextButton(onPressed: _busy ? null : _publish, child: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Text(tx('Paylaş'), style: TextStyle(fontWeight: FontWeight.w800)))],
       ),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        TextField(controller: _text, maxLines: 6, maxLength: 1000, decoration: const InputDecoration(hintText: 'Ne düşünüyorsun?')),
+        TextField(controller: _text, maxLines: 6, maxLength: 1000, decoration: InputDecoration(hintText: tx('Ne düşünüyorsun?'))),
         const SizedBox(height: 12),
         if (_image != null)
           Stack(children: [
@@ -519,7 +520,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
             Positioned(top: 6, right: 6, child: IconButton.filled(onPressed: () => setState(() => _image = null), icon: const Icon(Icons.close))),
           ])
         else
-          OutlinedButton.icon(onPressed: _pick, icon: const Icon(Icons.photo_library_outlined), label: const Text('Görsel ekle')),
+          OutlinedButton.icon(onPressed: _pick, icon: const Icon(Icons.photo_library_outlined), label: Text(tx('Görsel ekle'))),
       ]),
     );
   }

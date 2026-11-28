@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'api.dart';
@@ -38,7 +39,7 @@ class PlayBilling {
     for (final p in list) {
       switch (p.status) {
         case PurchaseStatus.pending:
-          event.value = (kind: 'pending', message: 'Ödeme bekleniyor. Tamamlanınca Coin otomatik yüklenir.');
+          event.value = (kind: 'pending', message: tx('Ödeme bekleniyor. Tamamlanınca Coin otomatik yüklenir.'));
         case PurchaseStatus.purchased:
         case PurchaseStatus.restored:
           await _deliver(p);
@@ -69,7 +70,7 @@ class PlayBilling {
       event.value = (kind: 'error', message: e.message);
       if (code >= 400 && code < 500) await _finish(p);
     } catch (e) {
-      event.value = (kind: 'error', message: 'Bağlantı hatası. Coin, uygulama yeniden açıldığında yüklenir.');
+      event.value = (kind: 'error', message: tx('Bağlantı hatası. Coin, uygulama yeniden açıldığında yüklenir.'));
     }
   }
 

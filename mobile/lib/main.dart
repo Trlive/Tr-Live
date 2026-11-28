@@ -163,7 +163,7 @@ class TRLiveApp extends StatelessWidget {
       // Aynı sayfanın art arda iki kez açılmasını engeller.
       navigatorObservers: [DuplicateRouteGuard()],
       debugShowCheckedModeBanner: false,
-      title: 'TR Live',
+      title: tx('TR Live'),
       theme: buildAppTheme(),
       themeMode: ThemeMode.dark,
       locale: Locale(lang),

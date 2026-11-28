@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
 import 'app_theme.dart';
@@ -143,7 +144,7 @@ Future<bool> confirm(BuildContext context, String message, {String action = 'Ona
     builder: (c) => AlertDialog(
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tx('Vazgeç'))),
         FilledButton(
           style: destructive ? FilledButton.styleFrom(backgroundColor: Pal.red, foregroundColor: Colors.white) : null,
           onPressed: () => Navigator.pop(c, true),
@@ -169,8 +170,8 @@ Future<String?> askText(BuildContext context, String title, {String? hint, bool 
         decoration: InputDecoration(hintText: hint),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: const Text('Vazgeç')),
-        FilledButton(onPressed: () => Navigator.pop(c, controller.text.trim()), child: const Text('Tamam')),
+        TextButton(onPressed: () => Navigator.pop(c), child: Text(tx('Vazgeç'))),
+        FilledButton(onPressed: () => Navigator.pop(c, controller.text.trim()), child: Text(tx('Tamam'))),
       ],
     ),
   );
@@ -684,7 +685,7 @@ Future<Map<String, dynamic>?> pickUser(BuildContext context, {bool admin = false
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, setS) => AlertDialog(
-        title: const Text('Kullanıcı ara'),
+        title: Text(tx('Kullanıcı ara')),
         content: SizedBox(
           width: double.maxFinite,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -721,7 +722,7 @@ Future<Map<String, dynamic>?> pickUser(BuildContext context, {bool admin = false
             ),
           ]),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Kapat'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(tx('Kapat')))],
       ),
     ),
   );
@@ -742,8 +743,8 @@ Future<Map<String, String>?> formDialog(BuildContext context, String title, List
         ]),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
-        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Tamam')),
+        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tx('Vazgeç'))),
+        FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tx('Tamam'))),
       ],
     ),
   );

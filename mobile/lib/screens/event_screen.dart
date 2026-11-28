@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import '../hybrid/sdui/v2/sdui_screen_view.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
@@ -242,7 +243,7 @@ class _EventScreenState extends State<EventScreen> {
             else if (d == null)
               const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
             else if (d['enabled'] != true)
-              const Padding(padding: EdgeInsets.all(40), child: Center(child: Text('Bu etkinlik şu an kapalı.', style: TextStyle(color: Colors.white70))))
+              Padding(padding: EdgeInsets.all(40), child: Center(child: Text(tx('Bu etkinlik şu an kapalı.'), style: TextStyle(color: Colors.white70))))
             else if (_royal)
               _royalPanel(k, list)
             else if (_star)
@@ -759,16 +760,16 @@ class _EventRulesPageState extends State<_EventRulesPage> {
                     ),
                   SizedBox(height: 6 * k),
                   Center(
-                    child: Text('Etkinlik Zamanı\nHer Pazartesi 00:00 - Pazar 23:59:59', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14 * k, height: 1.5)),
+                    child: Text(tx('Etkinlik Zamanı\nHer Pazartesi 00:00 - Pazar 23:59:59'), textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14 * k, height: 1.5)),
                   ),
                 ])
               : Column(children: [
-                  if (couple) Padding(padding: EdgeInsets.only(bottom: 10 * k), child: Text('Ödüller çiftin iki kişisine de verilir.', style: TextStyle(color: Colors.white70, fontSize: 12 * k))),
+                  if (couple) Padding(padding: EdgeInsets.only(bottom: 10 * k), child: Text(tx('Ödüller çiftin iki kişisine de verilir.'), style: TextStyle(color: Colors.white70, fontSize: 12 * k))),
                   for (var r = 1; r <= 3; r++) ...[
                     _ribbon('Top$r $title Ödülleri', k),
                     SizedBox(height: 12 * k),
                     if (listOf(rewards['$r']).isEmpty)
-                      Padding(padding: EdgeInsets.only(bottom: 16 * k), child: const Text('Ödül tanımlanmadı.', style: TextStyle(color: Colors.white54)))
+                      Padding(padding: EdgeInsets.only(bottom: 16 * k), child: Text(tx('Ödül tanımlanmadı.'), style: TextStyle(color: Colors.white54)))
                     else
                       Padding(
                         padding: EdgeInsets.only(bottom: 18 * k),

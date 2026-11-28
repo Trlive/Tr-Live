@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api.dart';
 import '../services/auth_service.dart';
@@ -283,7 +284,7 @@ class _PrivacySheetState extends State<_PrivacySheet> {
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)),
                   const SizedBox(height: 12),
-                  OutlinedButton(onPressed: _load, child: const Text('Try again')),
+                  OutlinedButton(onPressed: _load, child: Text(tx('Try again'))),
                 ]),
               ),
       );
@@ -304,12 +305,12 @@ class _PrivacySheetState extends State<_PrivacySheet> {
         if (widget.gate) ...[
           const SizedBox(height: 18),
           Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
-            const Text('By confirming, you confirm that you are at least 18 years old and accept the current ', style: TextStyle(color: Pal.textDim, fontSize: 12.5)),
+            Text(tx('By confirming, you confirm that you are at least 18 years old and accept the current '), style: TextStyle(color: Pal.textDim, fontSize: 12.5)),
             GestureDetector(
               onTap: () => openLegal(context, 'terms.html'),
-              child: const Text('Terms of Service', style: TextStyle(color: Pal.cyan, fontSize: 12.5, fontWeight: FontWeight.w800, decoration: TextDecoration.underline, decorationColor: Pal.cyan)),
+              child: Text(tx('Terms of Service'), style: TextStyle(color: Pal.cyan, fontSize: 12.5, fontWeight: FontWeight.w800, decoration: TextDecoration.underline, decorationColor: Pal.cyan)),
             ),
-            const Text(' and this Privacy Policy.', style: TextStyle(color: Pal.textDim, fontSize: 12.5)),
+            Text(tx(' and this Privacy Policy.'), style: TextStyle(color: Pal.textDim, fontSize: 12.5)),
           ]),
         ],
       ]);
@@ -330,7 +331,7 @@ class _PrivacySheetState extends State<_PrivacySheet> {
           ),
           Expanded(child: body),
           if (widget.gate)
-            TextButton(onPressed: _busy || _leaving ? null : _logout, child: const Text('I do not agree, sign out')),
+            TextButton(onPressed: _busy || _leaving ? null : _logout, child: Text(tx('I do not agree, sign out'))),
           Padding(
             padding: const EdgeInsets.fromLTRB(18, 6, 18, 12),
             child: SizedBox(
@@ -383,7 +384,7 @@ class LegalHubScreen extends StatelessWidget {
         );
     return Scaffold(
       backgroundColor: Pal.bg,
-      appBar: AppBar(backgroundColor: Pal.bg, title: const Text('Sözleşmeler ve politikalar')),
+      appBar: AppBar(backgroundColor: Pal.bg, title: Text(tx('Sözleşmeler ve politikalar'))),
       body: ListView(padding: const EdgeInsets.only(bottom: 28), children: [
         group([
           for (final p in kLegalPages) row(p.$3, p.$4, p.$2, () => openLegal(context, p.$1), external: p.$1 != 'privacy.html'),
@@ -394,9 +395,9 @@ class LegalHubScreen extends StatelessWidget {
           row(Icons.person_remove_outlined, const Color(0xFFFF4D4F), 'Hesap silme',
               () => Navigator.push(context, MaterialPageRoute(builder: (_) => const AccountDeletionInfoScreen()))),
         ]),
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(18, 14, 18, 0),
-          child: Text('Sorun ve talepler için: Ayarlar → Yardım ya da trlivedestek@proton.me', style: TextStyle(color: Pal.textDim, fontSize: 12)),
+          child: Text(tx('Sorun ve talepler için: Ayarlar → Yardım ya da trlivedestek@proton.me'), style: TextStyle(color: Pal.textDim, fontSize: 12)),
         ),
       ]),
     );
@@ -418,7 +419,7 @@ class _Doc extends StatelessWidget {
       backgroundColor: Pal.bg,
       appBar: AppBar(backgroundColor: Pal.bg, title: Text(title)),
       body: ListView(padding: const EdgeInsets.fromLTRB(18, 8, 18, 32), children: [
-        const Text('Son güncelleme: 31 Ekim 2026', style: TextStyle(color: Pal.textDim, fontSize: 12)),
+        Text(tx('Son güncelleme: 31 Ekim 2026'), style: TextStyle(color: Pal.textDim, fontSize: 12)),
         if (intro != null) ...[
           const SizedBox(height: 12),
           Container(
@@ -445,8 +446,8 @@ class CoinTermsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const _Doc(
-      title: 'Coin, Hediye ve Elmas Koşulları',
+    return _Doc(
+      title: tx('Coin, Hediye ve Elmas Koşulları'),
       intro: 'Bu koşullar Kullanıcı Sözleşmesi\'nin ekidir. Coin, hediye, elmas ve diğer sanal ürünler yalnızca TR Live içinde '
           'kullanılmak üzere verilen sanal öğelerdir; gerçek para, elektronik para veya değerli evrak değildir.',
       sections: [
@@ -503,7 +504,7 @@ class AccountDeletionInfoScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final del = onDelete;
     return _Doc(
-      title: 'Hesap silme',
+      title: tx('Hesap silme'),
       intro: 'Hesabını silmek kalıcıdır ve geri alınamaz. Silmeden önce aşağıdaki bilgileri oku.',
       sections: const [
         ('Nasıl silinir?',
@@ -556,7 +557,7 @@ class _DeleteButtonState extends State<_DeleteButton> {
               }
             },
       icon: const Icon(Icons.delete_forever_rounded),
-      label: const Text('Hesabımı kalıcı olarak sil', style: TextStyle(fontWeight: FontWeight.w800)),
+      label: Text(tx('Hesabımı kalıcı olarak sil'), style: TextStyle(fontWeight: FontWeight.w800)),
     );
   }
 }
