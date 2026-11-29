@@ -6,6 +6,8 @@ export const txText: Record<string, string> = {
   admin_topup: "Bakiye talebi onayı",
   credit: "Yönetici yüklemesi",
   usd_transfer: "Fasulye ile gelen",
+  bonus: "Paket bonusu",
+  promo: "Etkinlik / promosyon ödülü",
 };
 
 /** Satış ve iade gibi bakiyeden düşen hareketler eksi gösterilir. */

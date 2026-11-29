@@ -838,5 +838,11 @@
 "Stok alımı bu uygulama sürümünde yapılamaz.": "इस ऐप संस्करण में स्टॉक खरीदना उपलब्ध नहीं है।",
 "İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "व्यवसाय स्वामी के खाते पर केवल व्यवसाय स्वामी ही कार्रवाई कर सकता है।",
 "Bu işlem yalnızca işletme sahibine aittir.": "यह कार्रवाई केवल व्यवसाय स्वामी के लिए है।",
-"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "इस कार्रवाई के लिए दो-चरणीय सत्यापन ज़रूरी है। एडमिन पैनल में इसे चालू करें और सत्यापन कोड से फिर साइन इन करें।"
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "इस कार्रवाई के लिए दो-चरणीय सत्यापन ज़रूरी है। एडमिन पैनल में इसे चालू करें और सत्यापन कोड से फिर साइन इन करें।",
+"En az bir bayi ID girin.": "कम से कम एक डीलर ID दर्ज करें।",
+"Tek seferde en fazla {0} bayiye ödül verilebilir.": "एक बार में अधिकतम {0} डीलरों को इनाम दिया जा सकता है।",
+"Bayi ID geçersiz: {0}": "अमान्य डीलर ID: {0}",
+"Haftalık bayi ödül sınırı 10.000.000 Coin. Bu hafta kalan: {0} Coin.": "साप्ताहिक डीलर इनाम सीमा 10,000,000 कॉइन है। इस सप्ताह शेष: {0} कॉइन।",
+"Bayi bulunamadı: {0}": "डीलर नहीं मिला: {0}",
+"Durdurulmuş bayiye ödül verilemez: {0}": "निलंबित डीलर को इनाम नहीं दिया जा सकता: {0}"
 }

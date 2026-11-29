@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import { approveTopupRequest, assertUser, auditStaff, bigAmount, dealerSell, fail, idempotent, oneOf, query, rejectTopupRequest, requireSuperAdmin, setDealerParent, text, topupRequestView, tx, uuid } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
+import { PROMO_KINDS, PROMO_WEEK_START_SQL, WEEKLY_PROMO_LIMIT, assertWeeklyPromo, parsePromoTargets } from './dealer_promo.rules.js';
 
 export const router = Router();
 
@@ -88,6 +89,69 @@ router.post('/dealers/:dealerId/coins', requireSuperAdmin, requireOwner, idempot
       [req.user.id, dealer.id, amount.toString(), before.toString(), balance.toString()],
     );
     return { balance: balance.toString() };
+  });
+  res.json(result);
+});
+
+// Etkinlik / promosyon ödülü: yalnızca işletme sahibi, bayi ID'leriyle, tüm bayiler için haftalık 10.000.000 Coin sınırı.
+// Bu haftanın kullanımı ve son ödüller.
+router.get('/dealer-promos', requireSuperAdmin, requireOwner, async (req, res) => {
+  const used = (await query(`SELECT COALESCE(SUM(coin_amount), 0)::text AS n FROM dealer_transactions WHERE type = 'promo' AND created_at >= ${PROMO_WEEK_START_SQL}`)).rows[0].n;
+  const week = (await query(`SELECT ${PROMO_WEEK_START_SQL} AS s`)).rows[0].s;
+  const r = await query(
+    `SELECT t.id, t.coin_amount, t.description, t.created_at, d.name AS dealer_name, o.public_id AS dealer_public_id, a.username AS admin_username
+       FROM dealer_transactions t JOIN dealer_accounts d ON d.id = t.dealer_id LEFT JOIN users o ON o.id = d.owner_user_id
+       LEFT JOIN users a ON a.id = t.admin_id
+      WHERE t.type = 'promo' ORDER BY t.created_at DESC LIMIT 100`,
+  );
+  res.json({
+    weeklyLimit: WEEKLY_PROMO_LIMIT.toString(), usedThisWeek: used, remainingThisWeek: (WEEKLY_PROMO_LIMIT - BigInt(used) > 0n ? WEEKLY_PROMO_LIMIT - BigInt(used) : 0n).toString(),
+    weekStartsAt: week,
+    promos: r.rows.map((t) => ({ id: t.id, coinAmount: String(t.coin_amount), description: t.description, dealerName: t.dealer_name,
+      dealerPublicId: t.dealer_public_id, adminUsername: t.admin_username, createdAt: t.created_at })),
+  });
+});
+
+// Ödül ver: { dealerIds: "123456, 234567" | [..], amount (her bayiye), kind: event|promotion, title }.
+// Hepsi ya da hiçbiri: bir ID bulunamazsa ya da sınır aşılırsa hiçbir bayiye yüklenmez.
+router.post('/dealer-promos', requireSuperAdmin, requireOwner, idempotent('dealer_promo'), async (req, res) => {
+  const ids = parsePromoTargets(req.body?.dealerIds);
+  const amount = bigAmount(req.body?.amount, 'Ödül miktarı');
+  const kind = oneOf(req.body?.kind, Object.keys(PROMO_KINDS), 'Ödül türü');
+  const title = text(req.body?.title, 'Etkinlik / promosyon adı', { min: 3, max: 120, required: true });
+  const result = await tx(async (c) => {
+    // Aynı anda iki ödül isteği sınırı birlikte aşamasın.
+    await c.query(`SELECT pg_advisory_xact_lock(hashtext('dealer_promo_week'))`);
+    const found = (await c.query(
+      `SELECT d.id, d.name, d.coin_balance, d.is_active, o.public_id, lower(d.id::text) AS uid
+         FROM dealer_accounts d LEFT JOIN users o ON o.id = d.owner_user_id
+        WHERE lower(d.id::text) = ANY($1::text[]) OR o.public_id = ANY($1::text[])
+        ORDER BY d.id FOR UPDATE OF d`,
+      [ids.map((x) => (/-/.test(x) ? x.toLowerCase() : x))],
+    )).rows;
+    const missing = ids.filter((x) => !found.some((d) => d.uid === x.toLowerCase() || d.public_id === x));
+    if (missing.length) throw fail(`Bayi bulunamadı: ${missing.join(', ')}`, 404);
+    const passive = found.filter((d) => !d.is_active);
+    if (passive.length) throw fail(`Durdurulmuş bayiye ödül verilemez: ${passive.map((d) => d.name).join(', ')}`);
+    const total = amount * BigInt(found.length);
+    const used = (await c.query(`SELECT COALESCE(SUM(coin_amount), 0)::text AS n FROM dealer_transactions WHERE type = 'promo' AND created_at >= ${PROMO_WEEK_START_SQL}`)).rows[0].n;
+    const remaining = assertWeeklyPromo(used, total);
+    const description = `${PROMO_KINDS[kind]}: ${title}`;
+    const out = [];
+    for (const d of found) {
+      const before = BigInt(d.coin_balance);
+      const balance = before + amount;
+      await c.query(`UPDATE dealer_accounts SET coin_balance = $1 WHERE id = $2`, [balance.toString(), d.id]);
+      await c.query(`INSERT INTO dealer_transactions(dealer_id, admin_id, type, coin_amount, description, cost_try) VALUES($1,$2,'promo',$3,$4,0)`,
+        [d.id, req.user.id, amount.toString(), description]);
+      await c.query(
+        `INSERT INTO financial_audit_logs(admin_id, action, reference_type, reference_id, amount_coins, balance_before, balance_after, metadata)
+         VALUES($1,'dealer_promo','dealer',$2,$3,$4,$5,$6)`,
+        [req.user.id, d.id, amount.toString(), before.toString(), balance.toString(), JSON.stringify({ kind, title })],
+      );
+      out.push({ dealerId: d.id, dealerName: d.name, dealerPublicId: d.public_id, balance: balance.toString() });
+    }
+    return { dealers: out, total: total.toString(), remainingThisWeek: remaining.toString() };
   });
   res.json(result);
 });

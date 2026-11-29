@@ -839,5 +839,11 @@
 "Ülke kodları virgülle ayrılmış 2 harfli kodlar olmalı (ör. US,GB,DE).": "Country codes must be 2-letter codes separated by commas (e.g. US,GB,DE).",
 "İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "Only the business owner can act on the business owner's account.",
 "Bu işlem yalnızca işletme sahibine aittir.": "This action is reserved for the business owner.",
-"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "Two-step verification is required for this action. Turn on two-step verification in the admin panel and sign in again with your verification code."
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "Two-step verification is required for this action. Turn on two-step verification in the admin panel and sign in again with your verification code.",
+"En az bir bayi ID girin.": "Enter at least one dealer ID.",
+"Tek seferde en fazla {0} bayiye ödül verilebilir.": "You can reward at most {0} dealers at once.",
+"Bayi ID geçersiz: {0}": "Invalid dealer ID: {0}",
+"Haftalık bayi ödül sınırı 10.000.000 Coin. Bu hafta kalan: {0} Coin.": "The weekly dealer reward limit is 10,000,000 Coins. Remaining this week: {0} Coins.",
+"Bayi bulunamadı: {0}": "Dealer not found: {0}",
+"Durdurulmuş bayiye ödül verilemez: {0}": "A suspended dealer cannot be rewarded: {0}"
 }

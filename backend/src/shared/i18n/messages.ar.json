@@ -838,5 +838,11 @@
 "Stok alımı bu uygulama sürümünde yapılamaz.": "شراء المخزون غير متاح في هذا الإصدار من التطبيق.",
 "İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "لا يمكن إجراء أي عملية على حساب مالك النشاط إلا من قِبل المالك نفسه.",
 "Bu işlem yalnızca işletme sahibine aittir.": "هذا الإجراء مخصص لمالك النشاط فقط.",
-"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "يتطلب هذا الإجراء التحقق بخطوتين. فعّله من لوحة الإدارة ثم سجّل الدخول مجددًا برمز التحقق."
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "يتطلب هذا الإجراء التحقق بخطوتين. فعّله من لوحة الإدارة ثم سجّل الدخول مجددًا برمز التحقق.",
+"En az bir bayi ID girin.": "أدخل معرّف وكيل واحدًا على الأقل.",
+"Tek seferde en fazla {0} bayiye ödül verilebilir.": "يمكن مكافأة {0} وكلاء كحد أقصى في المرة الواحدة.",
+"Bayi ID geçersiz: {0}": "معرّف الوكيل غير صالح: {0}",
+"Haftalık bayi ödül sınırı 10.000.000 Coin. Bu hafta kalan: {0} Coin.": "الحد الأسبوعي لمكافآت الوكلاء 10,000,000 عملة. المتبقي هذا الأسبوع: {0} عملة.",
+"Bayi bulunamadı: {0}": "الوكيل غير موجود: {0}",
+"Durdurulmuş bayiye ödül verilemez: {0}": "لا يمكن مكافأة وكيل موقوف: {0}"
 }

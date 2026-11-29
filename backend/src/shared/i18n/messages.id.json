@@ -838,5 +838,11 @@
 "Stok alımı bu uygulama sürümünde yapılamaz.": "Pembelian stok tidak tersedia di versi aplikasi ini.",
 "İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "Hanya pemilik bisnis yang dapat bertindak atas akun pemilik bisnis.",
 "Bu işlem yalnızca işletme sahibine aittir.": "Tindakan ini hanya untuk pemilik bisnis.",
-"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "Tindakan ini memerlukan verifikasi dua langkah. Aktifkan di panel admin dan masuk lagi dengan kode verifikasi."
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "Tindakan ini memerlukan verifikasi dua langkah. Aktifkan di panel admin dan masuk lagi dengan kode verifikasi.",
+"En az bir bayi ID girin.": "Masukkan setidaknya satu ID dealer.",
+"Tek seferde en fazla {0} bayiye ödül verilebilir.": "Maksimal {0} dealer dapat diberi hadiah sekaligus.",
+"Bayi ID geçersiz: {0}": "ID dealer tidak valid: {0}",
+"Haftalık bayi ödül sınırı 10.000.000 Coin. Bu hafta kalan: {0} Coin.": "Batas hadiah dealer mingguan adalah 10.000.000 Koin. Sisa minggu ini: {0} Koin.",
+"Bayi bulunamadı: {0}": "Dealer tidak ditemukan: {0}",
+"Durdurulmuş bayiye ödül verilemez: {0}": "Dealer yang dihentikan tidak dapat diberi hadiah: {0}"
 }

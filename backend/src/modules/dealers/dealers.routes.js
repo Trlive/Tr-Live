@@ -447,8 +447,8 @@ router.get('/finance', async (req, res) => {
   const r = (await query(
     `SELECT
        COALESCE(SUM(price_try) FILTER (WHERE type IN ('stock_purchase', 'admin_topup', 'sub_transfer_in', 'credit')), 0)::text AS spent,
-       COALESCE(SUM(coin_amount) FILTER (WHERE type IN ('stock_purchase', 'admin_topup', 'sub_transfer_in', 'bonus', 'credit')), 0)::text AS coins_in,
-       COALESCE(SUM(coin_amount) FILTER (WHERE type = 'bonus'), 0)::text AS bonus,
+       COALESCE(SUM(coin_amount) FILTER (WHERE type IN ('stock_purchase', 'admin_topup', 'sub_transfer_in', 'bonus', 'promo', 'credit')), 0)::text AS coins_in,
+       COALESCE(SUM(coin_amount) FILTER (WHERE type IN ('bonus', 'promo')), 0)::text AS bonus,
        COALESCE(SUM(coin_amount) FILTER (WHERE type IN ('sale', 'sub_transfer_out') AND status IN ('done', 'scheduled')), 0)::text AS coins_out,
        COUNT(*) FILTER (WHERE type IN ('sale', 'sub_transfer_out') AND status IN ('done', 'scheduled'))::int AS sales,
        COALESCE(SUM(price_try) FILTER (WHERE type IN ('sale', 'sub_transfer_out') AND status IN ('done', 'scheduled') AND price_try IS NOT NULL), 0)::text AS revenue,
