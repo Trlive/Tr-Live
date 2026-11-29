@@ -4,7 +4,7 @@ Tarih: 2026-11-29 · Sürüm: 2.163.3. Canlı Oracle'a bağlanılmadı, canlı v
 gerçek bakiye değiştirilmedi, gerçek anahtar üretilmedi. Tüm testler bu ortamda gerçek PostgreSQL ile çalıştırıldı;
 madde 1 ve 3 için doğrudan PostgreSQL rol testleri sunulmuştur.
 
-Kod commit'i: `COMMIT_KODU` (dal `ccr-80e047e0-r0c4op`). Migration'lar: 128 (finance_guard), 129, **130 (ayrı finans rolü)**.
+Kod commit'i: `0c9e570` (tam: 0c9e5702e318be0c3a7b6af37623a20b29df991b) (dal `ccr-80e047e0-r0c4op`). Migration'lar: 128 (finance_guard), 129, **130 (ayrı finans rolü)**.
 
 | Madde | Sonuç |
 |---|---|
