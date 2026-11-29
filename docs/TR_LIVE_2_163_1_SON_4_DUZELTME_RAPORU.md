@@ -5,7 +5,7 @@ migration çalıştırılmadı, rol değiştirilmedi, yedek silinmedi/alınmadı
 canlı veritabanında silme yapılmadı. Tüm testler bu ortamda, gerçek PostgreSQL, gerçek openssl ve belirtilen yerlerde gerçek
 Node 24.22.3 ile çalıştırıldı.
 
-Kod commit'i: `bf1ca78` (tam: bf1ca7801e92c738c9d32a18e616ccba69bfd70b) · Rapor commit'i: `COMMIT_RAPOR` (dal `ccr-80e047e0-r0c4op`).
+Kod commit'i: `bf1ca78` (tam: bf1ca7801e92c738c9d32a18e616ccba69bfd70b) · Rapor commit'i: `78c0eab` (dal `ccr-80e047e0-r0c4op`).
 
 | Konu | Sonuç |
 |---|---|
