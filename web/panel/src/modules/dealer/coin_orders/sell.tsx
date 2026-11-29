@@ -6,6 +6,7 @@ import { api, fmtDate, fmtNumber } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Card, Empty, ErrorBox, Loading, PageHeader, StatCard, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
 import { ActionMsg, newKey, useAction } from "@/shared/components/kit";
+import { useConfirm } from "@/shared/components/confirm";
 import { Avatar } from "@/modules/admin/users/user-picker";
 import { isOut, txText, type DealerMe } from "@/modules/dealer/shell/common";
 
@@ -29,6 +30,7 @@ export default function DealerSell() {
   const { data, error, loading, reload } = useApi<DealerMe>("/api/dealer/me");
   const stats = useApi<Stats>("/api/dealer/stats");
   const { busy, msg, run } = useAction();
+  const { ask, confirmNode } = useConfirm();
   const [q, setQ] = useState("");
   const [buyer, setBuyer] = useState<Buyer | null>(null);
   const [findErr, setFindErr] = useState("");
@@ -77,7 +79,7 @@ export default function DealerSell() {
     if (!b || !coins || coins === "0" || tooMuch) return;
     const label = `${b.displayName || b.username} (ID ${b.publicId ?? "—"})`;
     run(`${label} hesabına ${fmtNumber(coins)} Coin gönderildi.`, async () => {
-      if (!window.confirm(`${label} hesabına ${fmtNumber(coins)} Coin gönderilsin mi?\nBu işlem geri alınamaz.`)) return false;
+      if (!(await ask({ title: `${label} hesabına ${fmtNumber(coins)} Coin gönderilsin mi?`, body: 'Bu işlem geri alınamaz.', okLabel: 'Gönder' }))) return false;
       await api("/api/dealer/sell", {
         method: "POST",
         body: { userId: b.id, amount: coins, description: note.trim() || undefined, priceTry: price.trim().replace(",", ".") || undefined },
@@ -98,6 +100,7 @@ export default function DealerSell() {
   const s = stats.data;
   return (
     <div>
+      {confirmNode}
       <PageHeader icon={<Coins size={18} />} kicker="Bayi" title="Coin Satışı" description="Bakiyenizden kullanıcıya Coin gönderin." />
       {loading && !data && <Loading />}
       {error && <ErrorBox message={error} onRetry={reload} />}

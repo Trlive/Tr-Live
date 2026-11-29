@@ -7,7 +7,8 @@
 // Alt dosyalar: admin_agencies, admin_catalog, admin_coins, admin_dealers, admin_events, admin_finance, admin_moderation, admin_security, admin_support, admin_users, admin_wip
 // Ortak yardımcılar: admin.shared.js
 import { Router } from 'express';
-import { SUPPORT_COIN_LIMIT, SUPPORT_COIN_LOADS_PER_HOUR, SUPPORT_LEVEL_LIMIT, config, fail, mountPanelRoutes, requireAuth, requireStaff, supportMayCall } from './admin.shared.js';
+import { SUPPORT_LEVEL_LIMIT, fail, mountPanelRoutes, requireAuth, requireStaff, supportMayCall } from './admin.shared.js';
+import { auditDenied, isOwnerId } from '../../middleware/authentication/privilege.js';
 import { router as agenciesRouter } from './admin_agencies.routes.js';
 import { router as catalogRouter } from './admin_catalog.routes.js';
 import { router as coinsRouter } from './admin_coins.routes.js';
@@ -27,25 +28,39 @@ import { router as wipRouter } from './admin_wip.routes.js';
 export const router = Router();
 
 router.use(requireAuth, requireStaff);
-// Yardımcı admin ('support') yalnızca dar yetkilere sahiptir (nick, profil fotoğrafı, ban). Diğer her şey yöneticiye aittir.
+
+// Paket 1: işletme sahibinin hesabına (ban, ad, fotoğraf, rol, oturum, silme…) işletme sahibinden başkası dokunamaz.
+router.use(async (req, res, next) => {
+  try {
+    const m = /^\/users\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})(\/|$)/i.exec(req.path);
+    if (m && req.method !== 'GET' && !req.user.is_owner && (await isOwnerId(m[1]))) {
+      await auditDenied(req, 'owner_account_protected');
+      return next(fail('İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.', 403));
+    }
+    next();
+  } catch (e) { next(e); }
+});
 
 // Yardımcı admin ('support') yalnızca dar yetkilere sahiptir (nick, profil fotoğrafı, ban). Diğer her şey yöneticiye aittir.
 router.use((req, res, next) => {
   if (req.user.system_role === 'admin') return next();
   if (supportMayCall(req.method, req.path)) return next();
+  // Yardımcı adminin para / Coin yollarına denemesi denetim kaydına yazılır (Paket 1).
+  if (/^\/(users\/[^/]+\/coins|dealers\/[^/]+\/coins|topup-requests\/[^/]+\/review|app-config)\/?$/.test(req.path)) {
+    return auditDenied(req, 'support_finance_denied').finally(() => next(fail('Bu işlem yalnızca yöneticiye aittir.', 403)));
+  }
   next(fail('Bu işlem yalnızca yöneticiye aittir.', 403));
 });
 
 router.get('/me/permissions', (req, res) => {
   const admin = req.user.system_role === 'admin';
+  // owner: Coin üretme / düşme, Fasulye düzeltme, bayi stoğu yükleme ve onayı, havale onayı ve ekonomi ayarları yalnızca
+  // işletme sahibine aittir (Paket 1). Arayüz bu düğmeleri buna göre gösterir; sunucu her uçta ayrıca denetler.
   res.json({
-    role: req.user.system_role, full: admin,
+    role: req.user.system_role, full: admin, owner: req.user.is_owner === true,
     can: admin ? ['all'] : ['search_users', 'ban', 'unban', 'change_display_name', 'change_avatar', 'chat_restriction',
-      'load_coins', 'grant_level', 'grant_wip', 'grant_items'],
-    limits: admin ? null : {
-      coinsPerLoad: Number(SUPPORT_COIN_LIMIT), coinsPerDay: Number(config.supportCoinDailyLimit), loadsPerHour: SUPPORT_COIN_LOADS_PER_HOUR,
-      maxLevel: SUPPORT_LEVEL_LIMIT,
-    },
+      'grant_level', 'grant_wip', 'grant_items'],
+    limits: admin ? null : { maxLevel: SUPPORT_LEVEL_LIMIT },
   });
 });
 

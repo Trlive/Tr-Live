@@ -7,6 +7,8 @@ import { fail, bigAmount, text, uuid } from '../../shared/errors/http.js';
 import crypto from 'node:crypto';
 import { dealerSell, deliverScheduled, transferToSub, cancelScheduled } from './dealers.service.js';
 import { createOrder, orderView, dealerShop } from '../payments/payments.service.js';
+import { getConfig } from '../system/app_config.service.js';
+import { clientChannel, externalPaymentAllowed } from '../payments/billing_choice.rules.js';
 import { ORDER_NO_RE, toScaled4, profitSummary } from '../payments/payments.rules.js';
 import { clientIp } from '../../middleware/security/firewall.js';
 import { newApiKey, cleanAllowEntry } from './dealer_api.rules.js';
@@ -39,13 +41,17 @@ router.get('/me', async (req, res) => {
   const d = await myDealer(req.user.id);
   const tr = (await query(
     `SELECT t.id, t.type, t.coin_amount, t.description, t.created_at, u.username
-     FROM dealer_transactions t LEFT JOIN users u ON u.id = t.user_id WHERE t.dealer_id = $1 ORDER BY t.created_at DESC LIMIT 50`,
+     FROM dealer_transactions t LEFT JOIN users u ON u.id = t.user_id
+     WHERE t.dealer_id = $1 AND t.type <> 'promo' -- etkinlik / promosyon ödülü listelerde gösterilmez (kullanıcı basımıyla aynı kural)
+     ORDER BY t.created_at DESC LIMIT 50`,
     [d.id],
   )).rows;
   res.json({
     dealer: { id: d.id, name: d.name, coinBalance: String(d.coin_balance), isSub: !!d.parent_dealer_id,
       stockCostTry: Number(d.stock_cost_try ?? 0).toFixed(2),
       avgCostPer1000: BigInt(d.coin_balance) > 0n ? (Number(d.stock_cost_try ?? 0) * 1000 / Number(d.coin_balance)).toFixed(2) : null },
+    // Bu istemcide stok alımı (kart / USDT / havale) gösterilebilir mi (bkz. payments/billing_choice.rules.js).
+    stockPurchase: externalPaymentAllowed(clientChannel(req), await getConfig()),
     transactions: tr.map((t) => ({ id: t.id, type: t.type, coinAmount: String(t.coin_amount), description: t.description, username: t.username, createdAt: t.created_at })),
   });
 });
@@ -213,7 +219,7 @@ router.get('/transactions', async (req, res) => {
     `SELECT t.id, t.type, t.coin_amount, t.description, t.created_at, t.status, t.deliver_at, t.price_try, t.cost_try,
             u.id AS uid, u.username, u.display_name, u.public_id, u.avatar_url
      FROM dealer_transactions t LEFT JOIN users u ON u.id = t.user_id
-     WHERE t.dealer_id = $1
+     WHERE t.dealer_id = $1 AND t.type <> 'promo'
        AND ($2::date IS NULL OR t.created_at >= ($2::date AT TIME ZONE 'Europe/Istanbul'))
        AND ($3::date IS NULL OR t.created_at < (($3::date + 1) AT TIME ZONE 'Europe/Istanbul'))
        AND ($4 = 'all' OR ($4 = 'out' AND t.type IN ('sale', 'sub_transfer_out')) OR ($4 = 'in' AND t.type NOT IN ('sale', 'sub_transfer_out')))
@@ -254,19 +260,32 @@ export function startDealerDeliveryTicker() {
   return t;
 }
 
+// Google Play sürümü, Play dışı ödemeyle stok alımını yalnızca Google'ın izin verdiği ve panelde açılan ülkelerde yapabilir
+// (bkz. payments/billing_choice.rules.js). Web bayi paneli ve yan yüklenen APK etkilenmez. Uygulama ve WebView sayfası bu
+// bölümleri kurala göre zaten göstermez; bu denetim eski / değiştirilmiş istemciye karşı ikinci kattır.
+const PLAY_STOCK_BLOCKED = 'Stok alımı bu uygulama sürümünde yapılamaz.';
+async function noPlayPurchase(req, res, next) {
+  try {
+    if (!externalPaymentAllowed(clientChannel(req), await getConfig())) return next(fail(PLAY_STOCK_BLOCKED, 403));
+    next();
+  } catch (e) {
+    next(e);
+  }
+}
+
 // ---------------- Bayi Bakiye Talepleri ----------------
 // Aktif bayi, toptan paket seçip bakiye talebi oluşturur. Uygulama içinde tahsilat YAPILMAZ; yönetici onayıyla
 // bayinin coin_balance'ı artar (ödeme platform dışında teyit edilir). Görünürlük tamamen rol bazlıdır.
 
 // Toptan paket listesi (bayi ekranı için).
-router.get('/topup-packages', async (req, res) => {
+router.get('/topup-packages', noPlayPurchase, async (req, res) => {
   await myDealer(req.user.id);
   const methods = (await query(`SELECT * FROM dealer_pay_methods WHERE active ORDER BY sort_order, created_at`).catch(() => ({ rows: [] }))).rows;
   res.json({ packages: (await loadPackages(query)).map(packageView), methods: methods.map((m) => methodView(m)) });
 });
 
 // Yeni talep oluştur.
-router.post('/topup-requests', userLimit('dealer_topup', 30, 3600e3), idempotent('dealer_topup'), async (req, res) => {
+router.post('/topup-requests', noPlayPurchase, userLimit('dealer_topup', 30, 3600e3), idempotent('dealer_topup'), async (req, res) => {
   const d = await myDealer(req.user.id);
   const packageCode = text(req.body?.packageCode, 'Paket', { required: true, max: 40 });
   const referenceNote = text(req.body?.referenceNote, 'Referans notu', { max: 500 });
@@ -380,12 +399,12 @@ shopAdminRouter.delete('/methods/:id', async (req, res) => {
 // Bayi paketi ve ödeme yöntemini seçer; sipariş açılır. Kart: ödeme sayfası bağlantısı; USDT: adres + tam tutar; havale: IBAN +
 // sipariş no. Ödeme doğrulanınca stok OTOMATİK yüklenir (yönetici onayı gerekmez; havale hariç). Bonus siparişte sabitlenir.
 
-router.get('/shop', async (req, res) => {
+router.get('/shop', noPlayPurchase, async (req, res) => {
   const d = await myDealer(req.user.id);
   res.json({ dealer: { id: d.id, name: d.name, coinBalance: String(d.coin_balance) }, ...(await dealerShop(query, d)) });
 });
 
-router.post('/orders', userLimit('dealer_order', 30, 3600e3), async (req, res) => {
+router.post('/orders', noPlayPurchase, userLimit('dealer_order', 30, 3600e3), async (req, res) => {
   const d = await myDealer(req.user.id);
   const order = await createOrder({
     kind: 'dealer', provider: String(req.body?.provider ?? ''), packageCode: text(req.body?.packageCode, 'Paket', { required: true, max: 40 }),

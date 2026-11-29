@@ -87,7 +87,7 @@ app.use(timing);
 app.use('/api/activity-play', cors({ origin: true, allowedHeaders: ['Content-Type'], maxAge: 600 }));
 app.use(cors({
   origin: config.corsOrigin.includes('*') ? true : config.corsOrigin,
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version', 'X-App-Lang', 'Idempotency-Key', 'X-Client', 'X-Totp-Code'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version', 'X-App-Lang', 'X-App-Channel', 'X-Play-Country', 'Idempotency-Key', 'X-Client', 'X-Totp-Code'],
 }));
 // LiveKit webhook'u gövdeyi HAM okur (imza baytlar üzerinden doğrulanır): JSON ayrıştırıcıdan ÖNCE ve /api dışında
 // (zorunlu güncelleme kapısı sürüm başlığı bekler; ses sunucusu göndermez).
@@ -279,7 +279,7 @@ app.use((error, req, res, next) => {
   if (error.type === 'entity.too.large') return res.status(413).json({ message: 'İstek çok büyük.' });
   // Sözleşme gerekli (428): uygulama hangi sözleşmeyi açacağını bilsin (contracts.service.js acceptWithAction).
   if (error.contractKind) return res.status(error.status).json({ message: error.message, code: 'contract_required', kind: error.contractKind });
-  if (error.status && error.status >= 400 && error.status < 500) return res.status(error.status).json({ message: error.message });
+  if (error.status && error.status >= 400 && error.status < 500) return res.status(error.status).json({ message: error.message, ...(error.appCode ? { code: error.appCode } : {}) });
   if (error.status === 503) return res.status(503).json({ message: error.message });
   const pg = PG_ERRORS[error.code];
   if (pg) return res.status(pg[0]).json({ message: pg[1] });

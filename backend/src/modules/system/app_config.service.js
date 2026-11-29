@@ -111,6 +111,11 @@ export const CONFIG_DEFAULTS = Object.freeze({
   payUsdtRateKurus: 4200, // 1 USDT kaç kuruş (4200 = 42,00 TL)
   payOrderTtlMin: 30, // kart ve USDT siparişinin geçerlilik süresi (dakika); havale 48 saat
   payBankInfo: '', // havale bilgisi (banka, IBAN, alıcı adı) — siparişte gösterilir
+  // Google Play sürümünde Play dışı ödeme yöntemleri (kart / USDT / havale / bayi stok alımı) yalnızca Google'ın resmi
+  // ödeme seçimi programının açık olduğu ve uygulamanın kayıtlı olduğu ülkelerde gösterilir. altBillingCountries: ISO
+  // ülke kodları, virgülle (ör. "US,GB,DE"). Yan yüklenen APK (direct) bu ayardan etkilenmez.
+  altBillingEnabled: false,
+  altBillingCountries: '',
   // Medya bütçesi: hediye / çerçeve / efekt dosyalarının üst sınırları. Telefonun belleği ve video çözücüsü sınırlı;
   // sınırı aşan dosya yüklenirken (ve "Medya bütçesi" ekranından mevcutlarda) otomatik olarak bu sınıra indirilir.
   mediaBudgetAuto: true, // yüklenen dosyayı otomatik sınıra indir
@@ -168,7 +173,7 @@ export function clearConfigCache() { cache = null; }
 export function validateConfigPatch(body) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) throw fail('Ayarlar nesne olmalı.');
   const out = {};
-  for (const [k, v] of Object.entries(body)) {
+  for (let [k, v] of Object.entries(body)) {
     if (!(k in CONFIG_DEFAULTS)) throw fail(`Bilinmeyen ayar: ${k}`);
     const def = CONFIG_DEFAULTS[k];
     if (k === 'minAppVersion' || k === 'latestAppVersion') {
@@ -199,6 +204,9 @@ export function validateConfigPatch(body) {
       if (typeof v !== 'string' || v.length > 200) throw fail(`${k} en fazla 200 karakter olmalı.`);
     } else if (k === 'payBankInfo') {
       if (typeof v !== 'string' || v.length > 500) throw fail('Havale bilgisi en fazla 500 karakter olmalı.');
+    } else if (k === 'altBillingCountries') {
+      if (typeof v !== 'string' || v.length > 1000 || !/^\s*([A-Za-z]{2}\s*(,\s*[A-Za-z]{2}\s*)*)?$/.test(v)) throw fail('Ülke kodları virgülle ayrılmış 2 harfli kodlar olmalı (ör. US,GB,DE).');
+      v = [...new Set(v.split(',').map((x) => x.trim().toUpperCase()).filter(Boolean))].join(',');
     } else if (k === 'contractCompany') {
       if (typeof v !== 'string' || v.length > 500 || /[\u0000-\u001f]/.test(v)) throw fail('İşletmeci bilgisi en fazla 500 karakterlik tek satır olmalı.');
     } else if (k === 'smtpHost') {

@@ -11,7 +11,7 @@ export type MTab = { key: string; label: string; render: () => ReactNode; hidden
  * Uygulama içi (WebView) sayfa çerçevesi: oturumu uygulamadan alır, dili ve yönü (Arapça sağdan sola) ayarlar,
  * üstte kaydırılabilir sekmeler gösterir. Sekme seçimi adreste (#sekme) tutulur; yenilemede aynı sekme açılır.
  */
-export default function MobileShell({ panel, tabs }: { panel: "agency" | "host"; tabs: (s: PanelSession) => MTab[] }) {
+export default function MobileShell({ panel, tabs }: { panel: "agency" | "host" | "dealer"; tabs: (s: PanelSession) => MTab[] }) {
   const [session, setSession] = useState<PanelSession | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("");

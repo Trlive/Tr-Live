@@ -834,5 +834,15 @@
 "🛡️ Yeni koruyucu": "🛡️ Новый опекун",
 "🤝 Arkadaşlık kabul edildi": "🤝 Запрос в друзья принят",
 "🎙️ Arkadaşın oda açtı": "🎙️ Ваш друг открыл комнату",
-"{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} сейчас в комнате «{1}». Присоединяйтесь!"
+"{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} сейчас в комнате «{1}». Присоединяйтесь!",
+"Stok alımı bu uygulama sürümünde yapılamaz.": "Покупка запаса недоступна в этой версии приложения.",
+"İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "Действия с аккаунтом владельца бизнеса может выполнять только сам владелец.",
+"Bu işlem yalnızca işletme sahibine aittir.": "Это действие доступно только владельцу бизнеса.",
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "Для этого действия нужна двухэтапная проверка. Включите её в панели управления и войдите снова с кодом подтверждения.",
+"En az bir bayi ID girin.": "Введите хотя бы один ID дилера.",
+"Tek seferde en fazla {0} bayiye ödül verilebilir.": "За один раз можно наградить не более {0} дилеров.",
+"Bayi ID geçersiz: {0}": "Неверный ID дилера: {0}",
+"Bayi bulunamadı: {0}": "Дилер не найден: {0}",
+"Durdurulmuş bayiye ödül verilemez: {0}": "Приостановленного дилера нельзя наградить: {0}",
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Специальное начисление/списание монет владельцем бизнеса пользователю выполняется в серверной панели («Специальные операции владельца с монетами»). Там же 7-дневное хранение и удаление с подтверждением."
 }

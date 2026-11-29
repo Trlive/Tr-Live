@@ -834,5 +834,15 @@
 "🛡️ Yeni koruyucu": "🛡️ Nuevo guardián",
 "🤝 Arkadaşlık kabul edildi": "🤝 Solicitud de amistad aceptada",
 "🎙️ Arkadaşın oda açtı": "🎙️ Tu amigo abrió una sala",
-"{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} está ahora en la sala \"{1}\". ¡Únete ya!"
+"{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} está ahora en la sala \"{1}\". ¡Únete ya!",
+"Stok alımı bu uygulama sürümünde yapılamaz.": "Las compras de stock no están disponibles en esta versión de la app.",
+"İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "Solo el propietario del negocio puede actuar sobre la cuenta del propietario.",
+"Bu işlem yalnızca işletme sahibine aittir.": "Esta acción está reservada al propietario del negocio.",
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "Esta acción requiere verificación en dos pasos. Actívala en el panel de administración e inicia sesión de nuevo con el código.",
+"En az bir bayi ID girin.": "Introduce al menos un ID de distribuidor.",
+"Tek seferde en fazla {0} bayiye ödül verilebilir.": "Se puede premiar como máximo a {0} distribuidores a la vez.",
+"Bayi ID geçersiz: {0}": "ID de distribuidor no válido: {0}",
+"Bayi bulunamadı: {0}": "Distribuidor no encontrado: {0}",
+"Durdurulmuş bayiye ödül verilemez: {0}": "No se puede premiar a un distribuidor suspendido: {0}",
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "La carga/deducción especial de monedas del propietario a un usuario se hace desde el panel del servidor (\"Operaciones especiales de monedas del propietario\"). La retención de 7 días y la eliminación aprobada también están allí."
 }

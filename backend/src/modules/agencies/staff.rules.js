@@ -6,8 +6,8 @@ const SUPPORT_ROUTES = [
   ['GET', /^\/users\/list$/],
   ['GET', /^\/users\/[^/]+\/detail$/],
   ['GET', /^\/overview\/pending$/],
-  // v2.71: Coin yükleme (en fazla 100.000, düşemez), WIP verme / alma, öğe verme, seviye verme (en fazla 100).
-  ['POST', /^\/users\/[^/]+\/coins$/],
+  // v2.71: WIP verme / alma, öğe verme, seviye verme (en fazla 100). Paket 1: Coin yükleme yardımcı adminden KALDIRILDI
+  // (Coin üretimi yalnızca işletme sahibine aittir; bkz. middleware/authentication/privilege.js).
   ['POST', /^\/users\/[^/]+\/wip$/],
   ['DELETE', /^\/users\/[^/]+\/wip$/],
   ['GET', /^\/grantables$/],

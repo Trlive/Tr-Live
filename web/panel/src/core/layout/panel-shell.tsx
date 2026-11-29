@@ -47,6 +47,7 @@ import { FileSignature, KeyRound,
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, getSession, logout, type PanelSession, type PanelType } from "@/core/api/api";
+import TwoFactor from "@/modules/admin/security/two-factor";
 
 type NavLink = { label: string; href: string; icon: LucideIcon; match?: string[]; adminOnly?: boolean; badge?: string; keys?: string };
 type NavGroup = { title: string; links: NavLink[] };
@@ -213,6 +214,9 @@ export default function PanelShell({ panel, children }: PanelShellProps) {
   const [closed, setClosed] = useState<string[]>([]);
   const [recent, setRecent] = useState<string[]>([]);
   const [palette, setPalette] = useState(false);
+  // Paket 1: iki adımlı doğrulama zorunlu; işletme sahibine ait işlemler.
+  const [mfaNeeded, setMfaNeeded] = useState(false);
+  const [owner, setOwner] = useState<boolean | null>(null);
 
   const active: DesktopPanel = panel;
   const here = pathname.replace(/\/+$/, "");
@@ -227,8 +231,16 @@ export default function PanelShell({ panel, children }: PanelShellProps) {
     setChecked(true);
     setClosed(readLS<string[]>(`trp_closed_${active}`, []));
     const onLogout = () => router.replace(`/${active}/login`);
+    const onMfa = () => setMfaNeeded(true);
     window.addEventListener("trlive-logout", onLogout);
-    return () => window.removeEventListener("trlive-logout", onLogout);
+    window.addEventListener("trlive-mfa-required", onMfa);
+    if (active === "admin") {
+      api<{ owner?: boolean }>("/api/admin/me/permissions").then((p) => setOwner(p.owner === true)).catch(() => {});
+    }
+    return () => {
+      window.removeEventListener("trlive-logout", onLogout);
+      window.removeEventListener("trlive-mfa-required", onMfa);
+    };
   }, [active, router]);
 
   // Son açılan sayfalar (hızlı aramada en üstte).
@@ -445,7 +457,27 @@ export default function PanelShell({ panel, children }: PanelShellProps) {
             )}
           </header>
 
-          <section className="p-4 md:p-8">{children}</section>
+          <section className="p-4 md:p-8">
+            {mfaNeeded && (
+              <div className="mb-6 rounded-2xl border border-amber-500/40 bg-amber-500/5 p-4">
+                <p className="font-semibold text-amber-300">İki adımlı doğrulama gerekli</p>
+                <p className="mt-1 text-sm text-gray-400">
+                  Yönetim işlemleri yalnızca iki adımlı doğrulamayla açılmış oturumda yapılabilir. Aşağıdan doğrulamayı açın; kod onaylanınca bu
+                  oturum yetkili olur ve sayfayı yenilemeniz yeterlidir. Doğrulama zaten açıksa çıkış yapıp doğrulama koduyla yeniden giriş yapın
+                  (Google / Facebook ile açılan oturumlar yönetim işlemi yapamaz).
+                </p>
+                <div className="mt-3"><TwoFactor /></div>
+                <button type="button" className="gold-button mt-3 px-5" onClick={() => window.location.reload()}>Sayfayı yenile</button>
+              </div>
+            )}
+            {active === "admin" && owner === false && !mfaNeeded && (
+              <p className="mb-4 rounded-xl border border-[#30291e] px-4 py-2 text-xs text-gray-500">
+                Coin üretme / düşme, Fasulye düzeltme, bayi stoğu yükleme ve stok talebi onayı, havale onayı, Coin paketleri, maaş tablosu ve
+                ekonomi ayarları yalnızca işletme sahibine aittir; bu işlemler sunucu tarafından reddedilir.
+              </p>
+            )}
+            {children}
+          </section>
         </main>
       </div>
 

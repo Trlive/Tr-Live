@@ -15,7 +15,14 @@ const LOCK_ID = 727001; // aynı anda iki süreç migration çalıştırmasın
 // Migration'larda sorgu süre sınırı yok: büyük tabloya indeks/sütun eklemek 30 sn'yi aşabilir (bkz. database.js).
 process.env.DB_STATEMENT_TIMEOUT_MS = '0';
 process.env.DB_IDLE_TX_TIMEOUT_MS = '0';
+// Paket 1: migration, uygulamanın çalışma hesabından AYRI bir hesapla çalışır (MIGRATION_DATABASE_URL) ve oturum başında
+// şema sahibi role geçer (MIGRATION_SET_ROLE, ör. trlive_owner): yeni tablolar o rolün olur, uygulama rolü yalnızca
+// varsayılan yetkileri alır. Tanımlı değilse eski davranış (DATABASE_URL) sürer.
+if (process.env.MIGRATION_DATABASE_URL) process.env.DATABASE_URL = process.env.MIGRATION_DATABASE_URL;
+const setRole = String(process.env.MIGRATION_SET_ROLE ?? '').trim();
+if (setRole && !/^[a-z_][a-z0-9_]{0,62}$/.test(setRole)) throw new Error('MIGRATION_SET_ROLE geçersiz.');
 const client = await db().connect();
+if (setRole) await client.query(`SET ROLE ${setRole}`);
 client.on('error', (e) => console.error('Migration bağlantısı koptu:', e.message));
 let failed = false;
 try {

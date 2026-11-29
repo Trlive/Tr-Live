@@ -2,6 +2,8 @@
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
 import { CONFIG_DEFAULTS, DASH_SQL, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, OWN_IMAGE_RE, PKG_VERSION, SECRET_MASK, USERNAME_RE, assertUser, auditStaff, banIpPersist, bigAmount, compareVersions, config, cpuPercent, defaultRules, express, fail, getConfig, hashPassword, httpsUrl, hub, isStar, listBans, livekitHealth, mailOn, maskSecrets, mayActOnUser, mb, mediaCacheStats, net, normalizeEmail, normalizePhone, oneOf, os, passwordRules, poolStats, positiveInt, query, removeUpload, requireSuperAdmin, revokeAllSessions, rewardsView, saveConfig, saveUpload, securityStats, sendMail, text, tx, unbanIp, userLimit, uuid, validateConfigPatch, validateRewards } from './admin.shared.js';
+import { auditDenied, OWNER_ONLY_MESSAGE, requireOwner } from '../../middleware/authentication/privilege.js';
+import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
 
 export const router = Router();
 
@@ -253,6 +255,8 @@ router.get('/actions', requireSuperAdmin, async (req, res) => {
      FROM financial_audit_logs l LEFT JOIN users a ON a.id = l.admin_id LEFT JOIN users t ON t.id = l.user_id
      WHERE ($1::uuid IS NULL OR l.user_id = $1 OR l.admin_id = $1)
        AND ($2::text IS NULL OR ($2 = 'staff' AND l.admin_id IS NOT NULL) OR ($2 = 'user' AND l.admin_id IS NULL))
+       -- Owner'ın MALİ işlemleri (Coin/Fasulye/bayi ekleme, silme makbuzu) görünmez; diğer owner işlemleri görünür.
+       AND NOT (l.admin_id IN (SELECT user_id FROM finance_owners) AND l.action IN ('dealer_credit', 'dealer_promo', 'usd_admin_adjust', 'admin_coin_adjustment', 'owner_grant_purge'))
      ORDER BY l.created_at DESC LIMIT $3`,
     [userId, scope, limit],
   );
@@ -272,6 +276,16 @@ router.get('/app-config', requireSuperAdmin, async (req, res) => {
   res.json({ config: maskSecrets(await getConfig()), defaults: CONFIG_DEFAULTS });
 });
 
+/** Paket 1: yalnızca işletme sahibinin değiştirebileceği ayarlar (Coin ekonomisi, Fasulye, ödeme kanalları). */
+export const OWNER_CONFIG_KEYS = new Set([
+  'luckyEnabled', 'luckyRtpBps', 'luckyJackpotShareBps', 'luckyReceiverBps', 'luckyMaxWin',
+  'checkinEnabled', 'checkinCoins', 'flyTextCoins',
+  'usdEnabled', 'usdAutoCredit', 'usdWithdrawMinCents', 'usdDealerMinCents', 'usdDealerCoinsPerUsd', 'usdCoinsPerUsd',
+  'usdCoinsPerUsdOthers', 'usdExchangeMinCents', 'usdDailyOutCents',
+  'payPaytrEnabled', 'payUsdtEnabled', 'payBankEnabled', 'payWebTopupEnabled', 'payUsdtRateKurus', 'payOrderTtlMin', 'payBankInfo',
+  'altBillingEnabled', 'altBillingCountries',
+]);
+
 router.put('/app-config', requireSuperAdmin, async (req, res) => {
   // Maskeli SMTP şifresi geri geldiyse şifre değiştirilmez.
   const body = { ...(req.body ?? {}) };
@@ -279,6 +293,16 @@ router.put('/app-config', requireSuperAdmin, async (req, res) => {
   // gerçek anahtar noktalarla ezilir ve depo çalışmaz durumda kalır.
   for (const k of ['smtpPass', 'r2SecretKey', 'r2AccessKey']) if (body[k] === SECRET_MASK) delete body[k];
   const patch = validateConfigPatch(body);
+  // Paket 1: Coin ekonomisini, para birimi dönüşümünü ve ödeme kanallarını değiştiren ayarlar yalnızca işletme sahibine
+  // aittir. Yalnızca DEĞİŞEN anahtarlar denetlenir (panel tüm ayarları birlikte gönderebilir).
+  if (!req.user.is_owner) {
+    const cur = await getConfig();
+    const touched = Object.keys(patch).filter((k) => OWNER_CONFIG_KEYS.has(k) && JSON.stringify(patch[k]) !== JSON.stringify(cur[k]));
+    if (touched.length) {
+      await auditDenied(req, 'owner_config_denied', { keys: touched });
+      throw fail(OWNER_ONLY_MESSAGE, 403);
+    }
+  }
   // Kendi sürümünden yüksek bir "en düşük sürüm" yönetici dahil herkesi uygulamadan kilitlerdi.
   if (patch.minAppVersion && compareVersions(patch.minAppVersion, '0.0.0') > 0) {
     const mine = req.get('X-App-Version');
@@ -292,7 +316,15 @@ router.put('/app-config', requireSuperAdmin, async (req, res) => {
   if (merged.luckyRtpBps + merged.luckyReceiverBps > 9500) {
     throw fail('Şanslı hediyede geri dönüş (RTP) + alıcı payı en fazla %95 olabilir.');
   }
-  const cfg = await saveConfig(patch, req.user.id);
+  // Değişmeyen ekonomi anahtarları yazılmaz (veritabanı koruması değeri değişmeyen satıra da işaret isterdi, migration 128).
+  // Owner'ın değişikliği mali işlem işaretiyle yazılır (owner'ın 2FA'lı oturumu requireRole'de denetlendi).
+  {
+    const cur = await getConfig();
+    for (const k of Object.keys(patch)) if (OWNER_CONFIG_KEYS.has(k) && JSON.stringify(patch[k]) === JSON.stringify(cur[k])) delete patch[k];
+  }
+  const cfg = req.user.is_owner
+    ? await runAsFinanceActor(req.user.id, () => saveConfig(patch, req.user.id))
+    : await saveConfig(patch, req.user.id);
   // Kayıtta gizli anahtarlar maskelenir: denetim defteri sırları saklamamalı.
   const safe = { ...patch };
   for (const k of ['smtpPass', 'r2SecretKey', 'r2AccessKey']) if (safe[k] !== undefined) safe[k] = SECRET_MASK;

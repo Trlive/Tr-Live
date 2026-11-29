@@ -834,5 +834,15 @@
 "🛡️ Yeni koruyucu": "🛡️ Neuer Beschützer",
 "🤝 Arkadaşlık kabul edildi": "🤝 Freundschaftsanfrage angenommen",
 "🎙️ Arkadaşın oda açtı": "🎙️ Dein Freund hat einen Raum eröffnet",
-"{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} ist gerade im Raum „{1}“. Komm jetzt dazu!"
+"{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} ist gerade im Raum „{1}“. Komm jetzt dazu!",
+"Stok alımı bu uygulama sürümünde yapılamaz.": "Bestandskäufe sind in dieser App-Version nicht möglich.",
+"İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "Nur der Geschäftsinhaber kann am Konto des Geschäftsinhabers Änderungen vornehmen.",
+"Bu işlem yalnızca işletme sahibine aittir.": "Diese Aktion ist dem Geschäftsinhaber vorbehalten.",
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "Für diese Aktion ist die Zwei-Faktor-Bestätigung erforderlich. Aktiviere sie im Verwaltungspanel und melde dich mit dem Bestätigungscode erneut an.",
+"En az bir bayi ID girin.": "Gib mindestens eine Händler-ID ein.",
+"Tek seferde en fazla {0} bayiye ödül verilebilir.": "Es können höchstens {0} Händler auf einmal belohnt werden.",
+"Bayi ID geçersiz: {0}": "Ungültige Händler-ID: {0}",
+"Bayi bulunamadı: {0}": "Händler nicht gefunden: {0}",
+"Durdurulmuş bayiye ödül verilemez: {0}": "Ein gesperrter Händler kann nicht belohnt werden: {0}",
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Die spezielle Coin-Aufladung/-Abbuchung des Geschäftsinhabers an einen Nutzer erfolgt über das Server-Panel (\"Spezielle Coin-Vorgänge des Inhabers\"). Die 7-Tage-Aufbewahrung und die bestätigte Löschung sind ebenfalls dort."
 }

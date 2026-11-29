@@ -269,7 +269,11 @@ export function mountPanelRoutes(router) {
         `SELECT l.id, l.action, l.reference_type, l.reference_id, l.amount_coins, l.balance_before, l.balance_after, l.metadata, l.created_at,
                 a.id AS a_id, a.username AS a_username, a.display_name AS a_name, t.id AS t_id, t.username AS t_username, t.display_name AS t_name
          FROM financial_audit_logs l LEFT JOIN users a ON a.id = l.admin_id LEFT JOIN users t ON t.id = l.user_id
-         WHERE l.user_id = $1 OR l.admin_id = $1 ORDER BY l.created_at DESC, l.id LIMIT ${PANEL_PAGE + 1} OFFSET $2`, [id, off],
+         -- Owner'ın MALİ işlemleri (Coin/Fasulye/bayi ekleme, silme makbuzu) yönetim ekranlarında görünmez; diğer owner
+         -- işlemleri (moderasyon vb.) görünür. Kayıt yalnızca veritabanında (mutabakat).
+         WHERE (l.user_id = $1 OR l.admin_id = $1)
+           AND NOT (l.admin_id IN (SELECT user_id FROM finance_owners) AND l.action IN ('dealer_credit', 'dealer_promo', 'usd_admin_adjust', 'admin_coin_adjustment', 'owner_grant_purge'))
+         ORDER BY l.created_at DESC, l.id LIMIT ${PANEL_PAGE + 1} OFFSET $2`, [id, off],
       );
       const p = paged(r.rows, page);
       return res.json({ ...p, rows: undefined, items: p.rows.map((x) => ({

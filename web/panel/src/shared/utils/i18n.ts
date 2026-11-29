@@ -21,6 +21,12 @@ export function lang(): Lang {
       current = q;
       return q;
     }
+    // Uygulama panelde çevirisi olmayan bir dil gönderdiyse (de, ru, id, pt, es): İngilizce.
+    if (q && /^[a-z]{2}$/.test(q)) {
+      window.sessionStorage.setItem(KEY, "en");
+      current = "en";
+      return "en";
+    }
     const s = window.sessionStorage.getItem(KEY);
     if (valid(s)) {
       current = s;

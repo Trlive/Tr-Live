@@ -30,7 +30,8 @@ export async function hiddenTxTypes() {
   if (Date.now() - hiddenCache.at < 60_000 && hiddenCache.keys.length) return hiddenCache.keys;
   try {
     const r = await query(`SELECT key FROM coin_budgets`);
-    hiddenCache = { at: Date.now(), keys: r.rows.map((x) => x.key) };
+    // 'event_reward': migration 128 öncesindeki bütçe anahtarı (bütçe artık 'event_prize'). Eski satırlar gizli kalır.
+    hiddenCache = { at: Date.now(), keys: [...new Set([...r.rows.map((x) => x.key), 'event_reward'])] };
   } catch {
     // Veritabanı okunamadıysa eldeki liste kullanılır; boşsa gizleme yapılmaz (liste görünür kalır,
     // veri kaybı ya da yanlış sayı olmaz).
@@ -50,6 +51,7 @@ export async function listBudgets(period = periodKey()) {
     `SELECT b.key, b.name, b.monthly_limit, b.enabled, b.note, b.updated_at,
             COALESCE(u.used, 0) AS used, COALESCE(u.grants, 0) AS grants
        FROM coin_budgets b
+      WHERE b.key NOT LIKE 'owner\\_%'
        LEFT JOIN (SELECT transaction_type AS budget_key, SUM(coin_amount) AS used, COUNT(*)::int AS grants
                     FROM wallet_transactions
                    WHERE ${PERIOD_SQL} = $1

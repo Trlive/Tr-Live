@@ -834,5 +834,15 @@
 "🛡️ Yeni koruyucu": "🛡️ حارس جديد",
 "🤝 Arkadaşlık kabul edildi": "🤝 تم قبول طلب الصداقة",
 "🎙️ Arkadaşın oda açtı": "🎙️ صديقك فتح غرفة",
-"{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} الآن في غرفة \"{1}\". انضم الآن!"
+"{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} الآن في غرفة \"{1}\". انضم الآن!",
+"Stok alımı bu uygulama sürümünde yapılamaz.": "شراء المخزون غير متاح في هذا الإصدار من التطبيق.",
+"İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "لا يمكن إجراء أي عملية على حساب مالك النشاط إلا من قِبل المالك نفسه.",
+"Bu işlem yalnızca işletme sahibine aittir.": "هذا الإجراء مخصص لمالك النشاط فقط.",
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "يتطلب هذا الإجراء التحقق بخطوتين. فعّله من لوحة الإدارة ثم سجّل الدخول مجددًا برمز التحقق.",
+"En az bir bayi ID girin.": "أدخل معرّف وكيل واحدًا على الأقل.",
+"Tek seferde en fazla {0} bayiye ödül verilebilir.": "يمكن مكافأة {0} وكلاء كحد أقصى في المرة الواحدة.",
+"Bayi ID geçersiz: {0}": "معرّف الوكيل غير صالح: {0}",
+"Bayi bulunamadı: {0}": "الوكيل غير موجود: {0}",
+"Durdurulmuş bayiye ödül verilemez: {0}": "لا يمكن مكافأة وكيل موقوف: {0}",
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "يتم شحن/خصم العملات الخاص من مالك العمل إلى المستخدم من لوحة الخادم (\"عمليات العملات الخاصة بالمالك\"). والاحتفاظ لمدة 7 أيام والحذف بالموافقة هناك أيضًا."
 }

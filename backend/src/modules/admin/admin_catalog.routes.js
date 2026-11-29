@@ -1,7 +1,9 @@
+// Paket 1: Coin paketleri (fiyat / miktar / bonus) yalnızca işletme sahibine aittir.
 // Yönetici paneli — katalog ve mağaza.
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
 import { COLORED_IDS, GIFT_TABS, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, ensureVapc, equipIfNone, express, fail, filling, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packBusy, packStatus, positiveInt, prepareMp4, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel } from './admin.shared.js';
+import { requireOwner } from '../../middleware/authentication/privilege.js';
 
 export const router = Router();
 
@@ -11,7 +13,7 @@ router.get('/coin-packages', requireSuperAdmin, async (_req, res) => {
   res.json({ packages: r.rows.map((x) => ({ id: x.id, coins: String(x.coins), priceCents: String(x.price_cents), currency: x.currency, isActive: x.is_active, playProductId: x.play_product_id ?? null, bonusCoins: String(x.bonus_coins ?? 0) })) });
 });
 
-router.post('/coin-packages', requireSuperAdmin, async (req, res) => {
+router.post('/coin-packages', requireSuperAdmin, requireOwner, async (req, res) => {
   const coins = bigAmount(req.body?.coins, 'Coin');
   const price = bigAmount(req.body?.priceCents, 'Fiyat (kuruş)');
   const r = await query(`INSERT INTO coin_packages(coins, price_cents, sort_order) VALUES($1,$2,(SELECT COALESCE(MAX(sort_order),0)+1 FROM coin_packages)) RETURNING id`, [coins.toString(), price.toString()]);
@@ -19,7 +21,7 @@ router.post('/coin-packages', requireSuperAdmin, async (req, res) => {
 });
 
 // Google Play ürün kimliği (Play Console'daki "uygulama içi ürün" kimliğiyle aynı) ve ek Coin. Boş kimlik = Play'de satılmaz.
-router.post('/coin-packages/:id/play', requireSuperAdmin, async (req, res) => {
+router.post('/coin-packages/:id/play', requireSuperAdmin, requireOwner, async (req, res) => {
   const raw = String(req.body?.playProductId ?? '').trim().toLowerCase();
   if (raw && !/^[a-z0-9][a-z0-9._]{0,138}$/.test(raw)) throw fail('Ürün kimliği: küçük harf, rakam, nokta ve alt çizgi (ör. coins_7000).');
   const b = String(req.body?.bonusCoins ?? '').trim();
@@ -34,7 +36,7 @@ router.post('/coin-packages/:id/play', requireSuperAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-router.post('/coin-packages/:id/active', requireSuperAdmin, async (req, res) => {
+router.post('/coin-packages/:id/active', requireSuperAdmin, requireOwner, async (req, res) => {
   if (typeof req.body?.isActive !== 'boolean') throw fail('isActive true/false olmalı.');
   const r = await query(`UPDATE coin_packages SET is_active = $2 WHERE id = $1 RETURNING id`, [uuid(req.params.id, 'Kimlik'), req.body.isActive]);
   if (!r.rowCount) throw fail('Paket bulunamadı.', 404);

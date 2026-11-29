@@ -4,8 +4,7 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
 import { ipLimit, logSecurityEvent, clientIp } from '../../middleware/security/firewall.js';
 import { publicTextProblem } from '../../middleware/security/safe_text.js';
-import { selfUser } from '../../shared/utils/views.js';
-import { tokensFor, createAccount, checkAccount } from './auth.routes.js';
+import { tokensFor, createAccount, checkAccount, selfUser } from './auth.routes.js';
 
 /**
  * Google ve Facebook ile giriş (SDK'sız, tarayıcı üzerinden):
@@ -188,5 +187,5 @@ router.post('/oauth/poll', ipLimit('oauth_poll', 400, 15 * 60e3), async (req, re
   const del = await query(`DELETE FROM oauth_states WHERE state = $1 AND status = 'done'`, [state]);
   if (!del.rowCount || !acct) return res.json({ status: 'expired' });
   logSecurityEvent('oauth_login', clientIp(req), acct.id, { provider: st.provider });
-  res.json({ status: 'done', ...(await tokensFor(acct, req)), user: selfUser(acct) });
+  res.json({ status: 'done', ...(await tokensFor(acct, req)), user: await selfUser(acct) });
 });

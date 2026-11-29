@@ -20,10 +20,74 @@ env_get() {   # $1 = anahtar, $2 = extra.env yolu → değer (tırnaksız; yoksa
 }
 # </backup-helpers>
 
-mkdir -p "$ROOT/backups"
+mkdir -p "$ROOT/backups" "$ROOT/state"
+status() { printf '%s %s\n' "$(date '+%F %T')" "$*" > "$ROOT/state/backup.status" 2>/dev/null || true; }
+trap 'rc=$?; rm -f "$ROOT/state/backup-request"; [ $rc -ne 0 ] && status "HATA (kod $rc) — ayrıntı: journalctl -u trlive-backup"' EXIT
 
-# 1) Yerel yedek. Sessizce bozuk/boş yedek bırakmamak için üç denetim yapılır; başarısızsa hata verilir ve ESKİ YEDEKLER SİLİNMEZ.
-if ! docker exec trlive-postgres-1 pg_dump -U trlive --no-owner trlive | gzip -6 > "$F.tmp"; then
+# Paket 1: şifreli yedek (TRLB2: AES-256-GCM + RSA-4096 OAEP-SHA256; biçim: panel/backup_crypto.mjs).
+# Açık anahtar (env/backup_pub.pem) sunucu panelinde işletme sahibinin TARAYICISINDA üretilir; özel anahtar yalnızca onda.
+#   - Şifreleme KURULDUYSA (env/backup_encryption var ya da açık anahtar var): yalnızca şifreli yedek alınır. Açık anahtar
+#     yoksa / bozuksa yedek ALINMAZ, hata verilir. Şifresiz yedeğe ASLA kendiliğinden dönülmez.
+#   - Şifresiz eski yedekler (yerel ve uzak) ancak geri yükleme provası başarılı olduktan sonra silinir (state/backup_drill_ok).
+#   - Şifreleme hiç kurulmadıysa (ilk kurulum öncesi) eski şifresiz yedek sürer; panelde alarm gösterilir.
+PUB="$ROOT/env/backup_pub.pem"
+DUMP=${TRLIVE_DUMP_CMD:-"docker exec trlive-postgres-1 pg_dump -U trlive --no-owner trlive"}
+SUMQ=${TRLIVE_SUM_CMD:-"docker exec trlive-postgres-1 psql -U trlive -d trlive -At -c"}
+crypt() {   # şifreleme / doğrulama panel imajındaki Node ile (openssl enc GCM desteklemez)
+  if [ -n "${TRLIVE_CRYPT_CMD:-}" ]; then $TRLIVE_CRYPT_CMD "$@"
+  elif docker exec trlive-panel-1 true >/dev/null 2>&1; then docker exec -i trlive-panel-1 node /app/backup_crypto.mjs "$@"
+  else docker run --rm -i --network none --entrypoint node trlive-panel /app/backup_crypto.mjs "$@"; fi
+}
+ENC_REQUIRED=0
+{ [ -e "$ROOT/env/backup_encryption" ] || [ -e "$PUB" ]; } && ENC_REQUIRED=1
+DRILL_OK=0
+[ -s "$ROOT/state/backup_drill_ok" ] && DRILL_OK=1
+if [ "$ENC_REQUIRED" = 1 ]; then
+  if ! { [ -s "$PUB" ] && openssl pkey -pubin -in "$PUB" -noout 2>/dev/null; }; then
+    log "HATA: yedek şifrelemesi kurulu ama açık anahtar yok ya da bozuk. Yedek ALINMADI (şifresiz yedek alınmaz)."
+    status "HATA: şifreleme anahtarı yok — yedek ALINMADI. Sunucu panelinden yeni anahtar üretin."
+    trap - EXIT; rm -f "$ROOT/state/backup-request"; exit 1
+  fi
+  E="$ROOT/backups/trlive-$STAMP.sql.gz.enc"
+  M="$ROOT/backups/trlive-$STAMP.manifest"
+  T=$(mktemp -d /dev/shm/trlb.XXXXXX 2>/dev/null || mktemp -d)
+  chmod 700 "$T"
+  cleanup() { rm -rf "$T" "$E.body" "$E.tmp"; }
+  # Her yedeğe ayrı 32 baytlık rastgele veri anahtarı: yalnızca bellek dosya sisteminde (tmpfs), iş bitince silinir.
+  # Anahtar şifreleyiciye standart girdinin ilk 32 baytı olarak verilir (komut satırında / ortamda görünmez).
+  openssl rand 32 > "$T/k"
+  if ! { cat "$T/k"; $DUMP | gzip -6; } | crypt encrypt > "$E.body"; then
+    cleanup; log "HATA: şifreli yedek alınamadı."; exit 1
+  fi
+  SIZE=$(stat -c %s "$E.body")
+  if [ "$SIZE" -lt 1024 ]; then cleanup; log "HATA: yedek şüpheli derecede küçük ($SIZE bayt)."; exit 1; fi
+  # Doğrulama: her kayıt GCM etiketiyle doğrulanarak çözülür ve gzip bütünlüğü denetlenir (anahtar hâlâ bellekte).
+  if ! { cat "$T/k"; cat "$E.body"; } | crypt decrypt | gzip -t 2>/dev/null; then
+    cleanup; log "HATA: şifreli yedek doğrulanamadı (GCM / gzip)."; exit 1
+  fi
+  W=$(openssl pkeyutl -encrypt -pubin -inkey "$PUB" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 \
+      -pkeyopt rsa_mgf1_md:sha256 -in "$T/k" | base64 -w0)
+  [ -n "$W" ] || { cleanup; log "HATA: yedek anahtarı kilitlenemedi (açık anahtar)."; exit 1; }
+  { printf 'TRLB2\n%s\n' "$W"; cat "$E.body"; } > "$E.tmp" && mv "$E.tmp" "$E"
+  cleanup
+  # Geri yükleme provasında karşılaştırmak için özet (gizli değil: sayılar ve toplamlar).
+  $SUMQ "SELECT 'users='||count(*)||' coins='||coalesce(sum(coins),0)||' diamonds='||coalesce(sum(diamonds),0)||' usd_cents='||coalesce(sum(usd_cents),0) FROM users" > "$M" 2>/dev/null || true
+  log "Şifreli yedek tamam (TRLB2): $E ($SIZE bayt)"
+  ls -1t "$ROOT"/backups/trlive-*.sql.gz.enc 2>/dev/null | tail -n +8 | xargs -r rm -f
+  ls -1t "$ROOT"/backups/trlive-*.manifest 2>/dev/null | tail -n +8 | xargs -r rm -f
+  if [ "$DRILL_OK" = 1 ]; then
+    # Prova başarılı: şifresiz eski yedekler artık gerekmez.
+    rm -f "$ROOT"/backups/trlive-*.sql.gz
+    status "TAMAM (şifreli) $(basename "$E")"
+  else
+    status "TAMAM (şifreli) $(basename "$E") — kurulum tamamlanmadı: geri yükleme provası bekleniyor (şifresiz eski yedekler korunuyor)"
+  fi
+  F="$E"
+  SUFFIX=".sql.gz.enc"
+else
+
+# 1) Yerel yedek (şifreleme kurulmadıysa). Sessizce bozuk/boş yedek bırakmamak için üç denetim yapılır; başarısızsa hata verilir ve ESKİ YEDEKLER SİLİNMEZ.
+if ! $DUMP | gzip -6 > "$F.tmp"; then
   rm -f "$F.tmp"; log "HATA: pg_dump başarısız oldu; yedek alınmadı."; exit 1
 fi
 if ! gzip -t "$F.tmp" 2>/dev/null; then
@@ -35,7 +99,11 @@ if [ "$SIZE" -lt 1024 ]; then
 fi
 mv "$F.tmp" "$F"
 log "Yerel yedek tamam: $F ($SIZE bayt)"
+log "UYARI: yedek ŞİFRESİZ (şifreleme henüz kurulmadı). Sunucu panelinden yedek şifreleme anahtarını oluşturun."
+status "UYARI: yedek ŞİFRESİZ — şifreleme kurulmadı $(basename "$F")"
 ls -1t "$ROOT"/backups/trlive-*.sql.gz | tail -n +8 | xargs -r rm -f
+SUFFIX=".sql.gz"
+fi
 
 # 2) Uzak kopya (isteğe bağlı): panelde "Uzak yedek" alanı doluysa. Biçim (boşlukla ayrılmış): uç-nokta kova anahtar-kimliği gizli-anahtar [bölge]
 #    Örnek: https://s3.us-west-004.backblazeb2.com kovam AKIA... gizli... us-west-004
@@ -55,10 +123,17 @@ export RCLONE_CONFIG_OFFSITE_TYPE=s3 RCLONE_CONFIG_OFFSITE_PROVIDER=Other
 export RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID="$KID" RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY="$SEC"
 export RCLONE_CONFIG_OFFSITE_ENDPOINT="$EP" RCLONE_CONFIG_OFFSITE_REGION="$REG"
 REMOTE="offsite:$BK/trlive"
-if ! rclone copyto "$F" "$REMOTE/trlive-$STAMP.sql.gz" --s3-no-check-bucket; then
+if ! rclone copyto "$F" "$REMOTE/trlive-$STAMP$SUFFIX" --s3-no-check-bucket; then
   log "HATA: uzak kopya yüklenemedi (yerel yedek duruyor)."; exit 3
 fi
-log "Uzak kopya tamam: $REMOTE/trlive-$STAMP.sql.gz"
-if ! rclone delete "$REMOTE" --min-age "${DAYS}d" --s3-no-check-bucket; then
+log "Uzak kopya tamam: $REMOTE/trlive-$STAMP$SUFFIX"
+# Uzak kopya da aynı kurala uyar: şifreleme kurulduysa yalnızca şifreli dosya yüklenir (yukarıda $F). Şifresiz uzak yedekler
+# prova başarılı olana kadar yaşından bağımsız korunur; prova başarılıysa silinir.
+if [ "$ENC_REQUIRED" = 1 ] && [ "$DRILL_OK" = 1 ]; then
+  rclone delete "$REMOTE" --include 'trlive-*.sql.gz' --s3-no-check-bucket || log "UYARI: şifresiz uzak yedekler silinemedi."
+fi
+KEEP=()
+[ "$ENC_REQUIRED" = 1 ] && [ "$DRILL_OK" = 0 ] && KEEP=(--exclude 'trlive-*.sql.gz')
+if ! rclone delete "$REMOTE" --min-age "${DAYS}d" "${KEEP[@]}" --s3-no-check-bucket; then
   log "UYARI: $DAYS günden eski uzak yedekler temizlenemedi."; exit 3
 fi

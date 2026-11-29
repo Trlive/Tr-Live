@@ -55,6 +55,8 @@ services:
     volumes:
       - /opt/trlive/env:/data/env
       - /opt/trlive/state:/data/state
+      # Paket 1: şifreli yedeklerin geri yükleme provası için (salt okunur).
+      - /opt/trlive/backups:/data/backups:ro
     networks: [internal]
 
   # Web: yönetim / ajans paneli (/yonetim) ve tanıtım sitesi (/). Statik dosyalar; veritabanına erişmez.

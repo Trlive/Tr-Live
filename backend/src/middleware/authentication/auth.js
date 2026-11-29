@@ -6,6 +6,7 @@ import { fail } from '../../shared/errors/http.js';
 import { banExpired, banMessage } from '../../modules/agencies/staff.rules.js';
 import { touchSession } from '../../modules/users/sessions.service.js';
 import { passwordRules } from './password_policy.js';
+import { isOwnerId, staffMfaRequired, privilegedMfaOk, mfaRequiredError, auditDenied } from './privilege.js';
 
 // bcrypt ana iş parçacığının dışında (infrastructure/crypto/password_pool.js): tek işlem ~290 ms işlemci harcar ve ana
 // iş parçacığında çalışınca o süre boyunca tüm istekler (canlı odalar dahil) beklerdi. Özet biçimi değişmedi.
@@ -41,15 +42,18 @@ export async function authenticateToken(token) {
   if (payload.sid) {
     // Cihaz oturumlu token: oturum kapatılmışsa (uzaktan çıkış, şifre değişimi) token süresi dolmamış olsa da geçersiz.
     const r = await query(
-      `SELECT u.*, s.revoked_at AS session_revoked_at FROM users u JOIN user_sessions s ON s.id = $2 AND s.user_id = u.id WHERE u.id = $1`,
+      `SELECT u.*, s.revoked_at AS session_revoked_at, s.mfa_at AS session_mfa_at FROM users u JOIN user_sessions s ON s.id = $2 AND s.user_id = u.id WHERE u.id = $1`,
       [payload.sub, payload.sid],
     );
     user = r.rows[0] || null;
     if (user) {
       const revoked = user.session_revoked_at;
+      const mfaAt = user.session_mfa_at;
       delete user.session_revoked_at;
+      delete user.session_mfa_at;
       if (revoked) throw fail('Bu cihazdaki oturum kapatıldı. Lütfen yeniden giriş yapın.', 401);
       user.session_id = payload.sid;
+      user.session_mfa = Boolean(mfaAt);
     }
   } else {
     user = await loadUser(payload.sub);
@@ -60,6 +64,13 @@ export async function authenticateToken(token) {
     throw fail('Hesap aktif değil veya oturum sona erdi.', 401);
   }
   touchSession(user.session_id);
+  // İşletme sahibi (OWNER_USER_IDS): uygulamada yönetici yetkileriyle çalışır + yalnızca ona ait işlemler (requireOwner).
+  // Veritabanındaki rol değişmez; db_role gerçek rolü taşır.
+  user.db_role = user.system_role;
+  if (await isOwnerId(user.id)) {
+    user.is_owner = true;
+    user.system_role = 'admin';
+  }
   return user;
 }
 
@@ -85,9 +96,18 @@ export async function optionalAuth(req, res, next) {
 }
 
 // requireAuth'tan SONRA kullanılır.
-export const requireRole = (...roles) => (req, res, next) => {
-  if (!req.user || !roles.includes(req.user.system_role)) return next(fail('Bu işlem için yetkiniz yok.', 403));
-  next();
+// Ayrıcalıklı rollerde (admin, support) iki adımlı doğrulama zorunludur: hesapta 2FA açık olmalı ve oturum kodla açılmış
+// olmalı (bkz. privilege.js). Owner için her zaman; yönetici ve yardımcı admin için STAFF_MFA_REQUIRED=0 değilse.
+export const requireRole = (...roles) => async (req, res, next) => {
+  try {
+    if (!req.user || !roles.includes(req.user.system_role)) return next(fail('Bu işlem için yetkiniz yok.', 403));
+    const privileged = roles.includes('admin') || roles.includes('support');
+    if (privileged && (req.user.is_owner || staffMfaRequired()) && !(await privilegedMfaOk(req.user))) {
+      await auditDenied(req, 'staff_mfa_denied');
+      return next(mfaRequiredError());
+    }
+    next();
+  } catch (e) { next(e); }
 };
 // Yönetici = uygulama sahibi (tam yetki). Yardımcı admin ('support') yalnızca staff_logic.js'teki dar yetkilere sahiptir.
 export const requireStaff = requireRole('admin', 'support');

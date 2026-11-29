@@ -16,11 +16,12 @@ type Tx = { id: string; type: string; coinAmount: string; description?: string |
 type Req = { id: string; requestedCoins: string; packageCode: string; referenceNote?: string | null; status: string; reviewNote?: string | null; createdAt: string; reviewedAt?: string | null; dealerName?: string; username?: string };
 
 const txText: Record<string, string> = { sale: "Satış", admin_topup: "Talep onayı", credit: "Yönetici yüklemesi", usd_transfer: "Fasulye ile gelen",
-  sub_transfer_out: "Alt bayiye aktarım", sub_transfer_in: "Ana bayiden gelen" };
+  sub_transfer_out: "Alt bayiye aktarım", sub_transfer_in: "Ana bayiden gelen", bonus: "Paket bonusu" };
 
 export default function AdminDealers() {
-  const [tab, setTab] = useState<"dealers" | "requests" | "history">("dealers");
+  const [tab, setTab] = useState<"dealers" | "requests" | "history" | "promo">("dealers");
   const pend = useApi<{ requests: Req[] }>("/api/admin/topup-requests?status=pending");
+  const perms = useApi<{ owner?: boolean }>("/api/admin/me/permissions");
   return (
     <div>
       <PageHeader icon={<Store size={18} />} kicker="Para" title="Bayiler" description="Coin bayileri, bakiye yükleme ve bayi bakiye talepleri." />
@@ -30,6 +31,7 @@ export default function AdminDealers() {
           { key: "dealers", label: "Bayiler" },
           { key: "requests", label: "Bekleyen talepler", count: pend.data?.requests.length ?? null },
           { key: "history", label: "Sonuçlanan talepler" },
+          ...(perms.data?.owner ? [{ key: "promo" as const, label: "Etkinlik ödülü" }] : []),
         ]}
         value={tab}
         onChange={setTab}
@@ -37,6 +39,7 @@ export default function AdminDealers() {
       {tab === "dealers" && <DealerList />}
       {tab === "requests" && <Requests status="pending" onChanged={pend.reload} />}
       {tab === "history" && <Requests status="done" onChanged={pend.reload} />}
+      {tab === "promo" && perms.data?.owner && <DealerPromos />}
     </div>
   );
 }
@@ -391,5 +394,78 @@ function Requests({ status, onChanged }: { status: "pending" | "done"; onChanged
           </div>
         ))}
     </Card>
+  );
+}
+
+// Etkinlik / promosyon ödülü (yalnızca işletme sahibi). Bayi, bayi sahibinin uygulamadaki ID'siyle seçilir.
+// Haftalık Coin sınırı yoktur (işletme sahibinin kararı). "Bu hafta verilen" yalnızca bilgi.
+type PromoSummary = { weeklyLimit: string | null; usedThisWeek: string; remainingThisWeek: string | null; weekStartsAt: string };
+
+function DealerPromos() {
+  const sum = useApi<PromoSummary>("/api/admin/dealer-promos");
+  const { busy, msg, run } = useAction();
+  const [ids, setIds] = useState("");
+  const [amount, setAmount] = useState("");
+  const [kind, setKind] = useState<"event" | "promotion">("event");
+  const [title, setTitle] = useState("");
+  const [key, setKey] = useState(newKey);
+  const coins = amount.replace(/\D/g, "");
+  const list = [...new Set(ids.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean))];
+  const total = coins ? BigInt(coins) * BigInt(list.length) : BigInt(0);
+  const over = false; // haftalık sınır kaldırıldı
+  if (sum.loading && !sum.data) return <Loading />;
+  if (sum.error) return <ErrorBox message={sum.error} />;
+  const d = sum.data!;
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <StatCard label="Haftalık sınır" value="Yok" />
+        <StatCard label="Bu hafta verilen (bilgi)" value={`${fmtNumber(d.usedThisWeek)} Coin`} />
+      </div>
+      <Card>
+        <div className="space-y-3">
+          <p className="text-xs text-gray-500">Ödül bayinin stoğuna maliyetsiz girer. Kullanıcıya bütçeden yüklenen Coin gibi hiçbir hareket listesinde (bayinin kendi ekranı, gelir-gider, bayi hareketleri) görünmez; yalnızca mali denetim kaydında durur. Bir ID bulunamazsa hiçbir bayiye yüklenmez. Haftalık Coin sınırı yoktur.</p>
+          <Field label="Bayi ID'leri" hint="Bayi sahibinin uygulamadaki ID numarası. Birden fazlaysa virgülle ya da alt alta yazın (en fazla 50).">
+            <textarea className={inputCls} rows={3} value={ids} onChange={(e) => setIds(e.target.value)} placeholder="123456, 234567" />
+          </Field>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Her bayiye (Coin)">
+              <input className={inputCls} inputMode="numeric" value={coins ? fmtNumber(coins) : ""} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
+            </Field>
+            <Field label="Tür">
+              <select className={inputCls} value={kind} onChange={(e) => setKind(e.target.value as "event" | "promotion")}>
+                <option value="event">Etkinlik ödülü</option>
+                <option value="promotion">Promosyon ödülü</option>
+              </select>
+            </Field>
+          </div>
+          <Field label="Etkinlik / promosyon adı" hint="Mali denetim kaydında görünür (ör. Yılbaşı satış yarışması 1.si).">
+            <input className={inputCls} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
+          </Field>
+          <div className={`text-sm ${over ? "text-red-400" : "text-gray-400"}`}>
+            {list.length} bayi × {fmtNumber(coins || "0")} = <b>{fmtNumber(total.toString())} Coin</b>{over && " — haftalık kalan sınırı aşıyor"}
+          </div>
+          <button
+            type="button"
+            className={btnOk}
+            disabled={busy || !list.length || !coins || coins === "0" || title.trim().length < 3 || over}
+            onClick={() =>
+              run(`${list.length} bayiye toplam ${fmtNumber(total.toString())} Coin ödül verildi.`, async () => {
+                if (!window.confirm(`${list.length} bayiye, her birine ${fmtNumber(coins)} Coin (toplam ${fmtNumber(total.toString())}) "${title.trim()}" ödülü verilsin mi?`)) return false;
+                await api("/api/admin/dealer-promos", { method: "POST", body: { dealerIds: list, amount: coins, kind, title: title.trim() }, headers: { "Idempotency-Key": key } });
+                setKey(newKey());
+                setIds("");
+                setAmount("");
+                setTitle("");
+                sum.reload();
+              })
+            }
+          >
+            Ödülü ver
+          </button>
+          <ActionMsg msg={msg} />
+        </div>
+      </Card>
+    </div>
   );
 }

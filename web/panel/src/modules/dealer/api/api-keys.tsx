@@ -6,6 +6,7 @@ import { api, fmtDate, fmtNumber } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
 import { ActionMsg, Field, btnDangerOutline, btnSmall, useAction } from "@/shared/components/kit";
+import { useConfirm } from "@/shared/components/confirm";
 
 type Key = { id: string; prefix: string; label: string; ipAllow: string[]; dailyLimit: string; createdAt: string; lastUsedAt: string | null; lastIp: string | null; revokedAt: string | null };
 
@@ -20,9 +21,11 @@ export default function DealerApiKeys() {
   const [limit, setLimit] = useState("");
   const [fresh, setFresh] = useState<string | null>(null);
   const { busy, msg, run } = useAction();
+  const { ask, confirmNode } = useConfirm();
   const base = typeof window !== "undefined" ? window.location.origin : "";
   return (
     <div>
+      {confirmNode}
       <PageHeader icon={<KeyRound size={18} />} kicker="Bayi" title="API Anahtarları"
         description="Kendi sitenizden ya da botunuzdan, Coin stoğunuzdan müşterinin ID'sine otomatik yükleme." />
       {loading && !data && <Loading />}
@@ -72,7 +75,7 @@ export default function DealerApiKeys() {
                         <td className={tdCls}>{k.revokedAt ? <Badge tone="gray">İptal</Badge> : <Badge tone="green">Etkin</Badge>}</td>
                         <td className={tdCls}>{!k.revokedAt && (
                           <button type="button" disabled={busy} className={`${btnDangerOutline} inline-flex items-center gap-1`} onClick={() => run("Anahtar iptal edildi.", async () => {
-                            if (!window.confirm(`${k.prefix} iptal edilsin mi? Bu anahtarla yapılan istekler hemen reddedilir.`)) return false;
+                            if (!(await ask({ title: `${k.prefix} iptal edilsin mi?`, body: 'Bu anahtarla yapılan istekler hemen reddedilir.', danger: true, okLabel: 'İptal et' }))) return false;
                             await api(`/api/dealer/api-keys/${k.id}`, { method: "DELETE" }); reload();
                           })}><Trash2 size={14} /> İptal</button>
                         )}</td>

@@ -27,6 +27,9 @@ Map<String, dynamic>? mapOf(dynamic v) => v is Map ? Map<String, dynamic>.from(v
 
 class Api {
   static const baseUrl = String.fromEnvironment('API_URL', defaultValue: 'http://10.0.2.2:3000');
+
+  /// Google Play hesabının ülkesi (ISO, ör. "TR"). Play sürümünde [PlayBilling] doldurur; sunucuya X-Play-Country ile gider.
+  static String? playCountry;
   static const _timeout = Duration(seconds: 20);
 
   /// Tüm uygulamanın paylaştığı HTTP istemcisi. Bağlantı açık tutulur (keep-alive): her istekte yeniden TLS el sıkışması
@@ -78,7 +81,7 @@ class Api {
         'Content-Type': contentType,
         'X-App-Version': kAppVersion,
         // Sunucu hata mesajlarını uygulamanın dilinde döndürür (Türkçe dışındaki diller şimdilik İngilizce).
-        'X-App-Lang': L10n.lang.value,
+        'X-App-Lang': L10n.lang.value, 'X-App-Channel': kAppChannel, if (Api.playCountry != null) 'X-Play-Country': Api.playCountry!,
         if (token != null) 'Authorization': 'Bearer $token',
       };
 
@@ -115,7 +118,7 @@ class Api {
       try {
         r = await client
             .post(_uri('/api/auth/refresh'),
-                headers: {'Content-Type': 'application/json', 'X-App-Version': kAppVersion, 'X-App-Lang': L10n.lang.value},
+                headers: {'Content-Type': 'application/json', 'X-App-Version': kAppVersion, 'X-App-Lang': L10n.lang.value, 'X-App-Channel': kAppChannel, if (Api.playCountry != null) 'X-Play-Country': Api.playCountry!},
                 body: jsonEncode({'refreshToken': rt, 'device': {'appVersion': kAppVersion}}))
             .timeout(_timeout);
       } on TimeoutException {

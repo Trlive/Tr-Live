@@ -834,5 +834,15 @@
 "🛡️ Yeni koruyucu": "🛡️ Novo guardião",
 "🤝 Arkadaşlık kabul edildi": "🤝 Pedido de amizade aceito",
 "🎙️ Arkadaşın oda açtı": "🎙️ Seu amigo abriu uma sala",
-"{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} está na sala \"{1}\" agora. Entre já!"
+"{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} está na sala \"{1}\" agora. Entre já!",
+"Stok alımı bu uygulama sürümünde yapılamaz.": "Compras de estoque não estão disponíveis nesta versão do app.",
+"İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "Somente o proprietário do negócio pode agir na conta do proprietário.",
+"Bu işlem yalnızca işletme sahibine aittir.": "Esta ação é exclusiva do proprietário do negócio.",
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "Esta ação exige verificação em duas etapas. Ative-a no painel de administração e entre novamente com o código de verificação.",
+"En az bir bayi ID girin.": "Informe pelo menos um ID de revendedor.",
+"Tek seferde en fazla {0} bayiye ödül verilebilir.": "É possível premiar no máximo {0} revendedores de uma vez.",
+"Bayi ID geçersiz: {0}": "ID de revendedor inválido: {0}",
+"Bayi bulunamadı: {0}": "Revendedor não encontrado: {0}",
+"Durdurulmuş bayiye ödül verilemez: {0}": "Um revendedor suspenso não pode ser premiado: {0}",
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "A adição/dedução especial de moedas do proprietário a um usuário é feita no painel do servidor (\"Operações especiais de moedas do proprietário\"). A retenção de 7 dias e a exclusão aprovada também ficam lá."
 }

@@ -1,3 +1,111 @@
+## v2.163.3 — Finansal yazmalar için ayrı, sınırlı yetkili bağlantı (finance_guard tam kapanış)
+
+- Güvenlik: Coin/Fasulye/bayi mint, bayi/talep onayı, Coin paketleri, maaş tabloları ve ekonomi ayarları artık yalnızca
+  AYRI bir veritabanı bağlantısından (trlive_finance) yazılabilir. Uygulamanın normal rolü (trlive_app) bu kayıtları
+  oturum değişkenini taklit etse bile yazamaz ve finans rolüne geçemez (migration 130 + trlive_minter işaret rolü).
+  Doğrudan PostgreSQL rol testleriyle kanıtlandı. Bayi promosyon/ödül akışı, API'si ve kullanıcı deneyimi DEĞİŞMEDİ
+  (yalnızca arkadaki DB bağlantısı değişti).
+- İşletme sahibi mali istekleri uygulamada otomatik olarak ayrı finans havuzundan yürür (FINANCE_DATABASE_URL).
+- Owner 7 günlük kayıt saklama/silme politikası ve mutabakat bütünlüğü yeniden doğrulandı (değiştirilmedi).
+- Rapor: docs/TR_LIVE_2_163_3_FINANS_YETKI_RAPORU.md.
+
+## v2.163.2 — finance_guard taklit açığının kapatılması (owner Coin üretimi) + rapor çelişkilerinin düzeltilmesi
+
+- Güvenlik: owner→kullanıcı Coin üretimi (owner_adjust) artık yalnızca owner yetkili veritabanı bağlantısından (sunucu
+  paneli = süper kullanıcı) yazılabilir (migration 129). Uygulama rolü oturum değişkenini taklit etse bile bu satırları
+  yazamaz (doğrudan PostgreSQL testiyle kanıtlandı). Owner özel Coin'i artık sunucu panelinden ("Sahip özel Coin işlemleri"
+  → Kullanıcıya özel Coin yükle/düş) yapar; uygulama ucu panele yönlendirir.
+- 7 günlük saklama + onaylı silme ve haftalık 10M sınırının kaldırılması (2.163.1) doğrulandı; önceki rapordaki çelişkili
+  cümleler düzeltildi.
+- Not: bayi stok/ödül/talep onayı, Fasulye düzeltmesi ve ekonomi ayarları hâlâ uygulama tarafındadır ve aynı yöntemle taklit
+  edilebilir; bunların da panele taşınması owner onayına bağlıdır (bayi ödülünün işleyişi korunacağı için).
+- Rapor: docs/TR_LIVE_2_163_2_DUZELTME_RAPORU.md.
+
+## v2.163.1 — Owner 7 günlük saklama politikası + geri dönüş/güncelleme/yedek güvenliği
+
+**Owner özel Coin işlemleri (işletme sahibinin kararı)**
+- Owner'ın kullanıcıya doğrudan Coin yüklemesi/düşmesi gizli `owner_adjust` kanalıyla yazılır: kullanıcı geçmişi, yönetim
+  ve destek ekranları, bayi/ajans hareketleri, raporlar ve dışa aktarımların hiçbirinde görünmez.
+- Sunucu panelinde (yalnızca owner) "Sahip özel Coin işlemleri": 7 gün inceleme; 7 günü dolan kayıtlar owner onayıyla
+  ("SIL") silinebilir, 7 günü dolmayanlar silinemez. Silme; kullanıcı bakiyesini, hediye/Diamond/maaş/çekim kayıtlarını ve
+  günlük mutabakatı bozmaz (mutabakat tabanı aynı işlemde düzeltilir). Her silme için değiştirilemez özet makbuz.
+- Bayi etkinlik/promosyon ödülünde haftalık 10.000.000 Coin sınırı kaldırıldı (gizli denetim kaydı korunur).
+
+**Geri dönüş güvenliği (veritabanı düzeyinde)**
+- `migration 128`: Coin üretimi/mali işlemler yalnızca işletme sahibinin 2FA'lı oturumuyla yazılabilir (finance_guard
+  tetikleyicisi + finance_owners). Eski sürüme (2.160.0) dönülse bile yardımcı admin/admin Coin üretemez.
+
+**Otomatik güncelleme ve geri dönüş**
+- Yeni sürüm açıldıktan sonra 90 sn sağlık kontrolü; sağlıksızsa otomatik olarak önceki çalışan sürüme dönülür ve bozuk
+  sürüm işaretlenip tekrar kurulmaz. Web paneli derleme hatası backend güncellemesini durdurmaz.
+
+**Yedek**
+- Yedek şifrelemesi gerçek Node 24.22.3 ile doğrulandı (öz-test + 9 test + panel provası).
+- Ayrı ortam felaket kurtarma betiği `deploy/oracle/restore.sh` (uzak şifreli yedek + çevrimdışı anahtar → yeni veritabanı).
+- Rapor: `docs/TR_LIVE_2_163_1_SON_4_DUZELTME_RAPORU.md`.
+
+## v2.163.0 — Paket 1: owner, zorunlu iki adımlı doğrulama, veritabanı rolleri, şifreli yedek
+
+**Coin üretimi yalnızca işletme sahibinde (owner)**
+- Owner, sunucu panelindeki `OWNER_USER_IDS` ayarıyla belirlenir; arayüzden veya bir yöneticiden verilemez.
+- Yalnızca owner: Coin yükleme/düşme, Fasulye düzeltme, bayi stok yükleme, bayi talep onayı, elle ödeme onayı, Coin
+  paketleri, maaş kademeleri, ekonomi ayarları. Denetim sunucuda; reddedilen denemeler `financial_audit_logs`'a yazılır.
+- Yardımcı admin (support) Coin yetkisi tamamen kaldırıldı. Owner hesabını owner olmayan yöneticiler değiştiremez.
+
+**Zorunlu iki adımlı doğrulama**
+- Owner, admin ve support için yönetim API'si: hesapta 2FA açık + oturum 2FA koduyla açılmış olmalı (`mfa_required`).
+  Google/Facebook girişiyle yönetim işlemi yapılamaz. Acil durum: `STAFF_MFA_REQUIRED=0` (owner için geçerli değil).
+- Migration 126: `user_sessions.mfa_at`.
+
+**Sunucu**
+- PostgreSQL rol ayrımı (`db_roles.sql` / `db_roles.sh`): `trlive_owner` (NOLOGIN), `trlive_migrator`, `trlive_app`
+  (süper değil), `trlive_ro`. Mali denetim kaydı uygulama için yalnızca eklenebilir. Panelden yedek + sınama + otomatik
+  geri dönüşle uygulanır.
+- Şifreli yedek (TRLB1: AES-256 + RSA-4096 OAEP). Anahtar panelde işletme sahibinin tarayıcısında üretilir; sunucuya
+  yalnızca açık anahtar gider. Panelde geri yükleme provası (geçici veritabanı, özet karşılaştırma) ve yedek durumu.
+- Rapor: `docs/TR_LIVE_PAKET_1_TESLIM_RAPORU.md`.
+
+**Canlı öncesi son güvenlik düzeltmesi**
+- Yedek biçimi TRLB2: AES-256-GCM (1 MiB parçalar, her parça etiketle doğrulanır; kesme / yer değiştirme / ekleme reddedilir),
+  her yedekte yeni veri anahtarı ve nonce, RSA-4096 OAEP-SHA256 ile kilit. TRLB1 yalnızca okunur.
+- Şifreleme kurulduktan sonra şifresiz yedek alınmaz (anahtar yoksa yedek başarısız + panelde alarm). Şifresiz eski yedekler
+  (yerel + uzak) ancak başarılı geri yükleme provasından sonra silinir. Panelde "Şimdi yedek al".
+- `trlive_app`: finansal defter tabloları yalnızca eklenebilir; durum tablolarında yalnızca durum / onay sütunları
+  güncellenebilir; bakiye tabloları ve `agencies` silinemez. Politika testi: `backend/test/db_roles_grants.test.js`.
+
+## v2.162.0 — Coins Bayisi Merkezi sunucuya taşındı (WebView)
+
+**Bayi Merkezi artık sunucudan**
+- Profil → Coins Bayisi Merkezi, sunucudaki `/yonetim/m/dealer/` sayfasını uygulama içinde (WebView) açıyor; Ajans ve
+  Yayıncı Merkezi ile aynı yapı. Tasarım ve özellikler artık uygulama güncellemesi gerekmeden sunucudan değişir.
+- Sekmeler: Coin Sat (müşteri arama, sık alanlar, bugün / 7 gün / 30 gün özet), Hareketler, Gelir-Gider, Stok Al,
+  Alt Bayiler (yeni web bölümü: liste + stoktan alt bayiye aktarım), API.
+- Eski native bayi ekranları (`dealer_center_screen.dart`, `dealer_subs_screen.dart`) silindi.
+- Kart ödeme sayfası (PayTR) uygulama içinden dış tarayıcıda açılıyor (köprü yalnızca paytr.com'a izin verir).
+- Sayfa, uygulamanın dilini alıyor; panelde çevirisi olmayan dillerde (de, ru, id, pt, es) İngilizce gösteriyor.
+
+**Stok alımı ülkeye göre (Google Play sürümü)**
+- Yeni kural: `payments/billing_choice.rules.js`. Yan yüklenen APK ve web panelinde stok alımı her zaman açık. Google Play
+  sürümünde yalnızca Panel → Uygulama ayarları → "Google Play: ödeme seçimi ülkeleri" açıksa ve kullanıcının Google Play
+  ülkesi listedeyse açık (Google'ın ödeme seçimi programı: ABD / İngiltere / AB açık, Türkiye Eylül 2027). Liste boş başlar.
+- Uygulama Google Play ülkesini Play'den alıp `X-Play-Country` ile bildiriyor. `/api/dealer/me` yanıtında `stockPurchase`.
+- Testler: kural için birim testi, e2e'de ülkeye göre açılma ve kapanma, geçersiz ülke kodu reddi.
+
+## v2.161.0 — Bayi sistemi Google Play kurallarına uygun
+
+**Google Play sürümünde uygulama içinden Play dışı ödeme yok**
+- Bayi merkezinde "Stok Yükle", "Taleplerim" ve "Siparişlerim" Play sürümünde görünmez. Stok alımı (kart / USDT /
+  havale) web bayi panelinden yapılır. Önceki "bayi paneli bağlantısını kullanın" uyarısı da kaldırıldı, çünkü o da
+  yönlendirme sayılıyordu.
+- Uygulama kanalını sunucuya bildiriyor (`X-App-Channel`). Sunucu, Play sürümünden gelen stok alma isteklerini
+  reddediyor (403, mesaj 9 dilde). Web bayi paneli ve yan yüklenen APK etkilenmez.
+- Yeni e2e testi: Play kanalıyla stok mağazası, sipariş ve paket listesi kapalı.
+
+**Belge:** `docs/BAYI_PLAY_UYUM.md`
+- Modelin özeti (Bigo, Yoho ve Mico ile aynı), bayiliğin uygulama dışında nasıl duyurulacağı, panelde
+  yapılmaması gerekenler (banner veya duyuruya yükleme linki, IBAN, WhatsApp koymamak) ve hukuki yapı (toptan satış +
+  fatura; bayi kendi adına satar).
+
 ## v2.160.0 — Dünya geneli uygulama (3. kısım): 9 dilin tamamı, sunucu mesajları her dilde, maaş ve Coin çizelgesi
 
 **Uygulama 9 dilde tam**

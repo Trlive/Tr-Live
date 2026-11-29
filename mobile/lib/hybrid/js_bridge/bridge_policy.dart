@@ -33,7 +33,7 @@ class BridgePolicy {
   BridgePolicy._();
 
   /// Kendi sayfalarımızın çağırabileceği komutlar.
-  static const _own = {'getToken', 'refreshBalance', 'close', 'open', 'openActivity'};
+  static const _own = {'getToken', 'refreshBalance', 'close', 'open', 'openActivity', 'openExternal'};
 
   /// Dış sayfaların çağırabileceği komutlar. Oturum bileti ve ekran açma burada YOK.
   static const _external = {'close'};

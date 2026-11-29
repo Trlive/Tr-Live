@@ -11,6 +11,8 @@ import '../l10n/l10n.dart';
 import '../screens/usd_wallet_screen.dart';
 import '../screens/user_screens.dart';
 import 'external_webview.dart';
+import 'package:url_launcher/url_launcher.dart';
+import '../services/play_billing.dart';
 
 /// Kendi sunucumuzdaki bir H5 sayfasını uygulama içinde gösteren genel pencere.
 ///
@@ -26,6 +28,8 @@ import 'external_webview.dart';
 ///  {"type":"close"}           → pencere kapanır
 ///  {"type":"open","screen":"usd_wallet"}            → Fasulye cüzdanı açılır
 ///  {"type":"open","screen":"profile","userId":"…"}  → kullanıcının profili açılır
+///  {"type":"openExternal","url":"https://…"}        → yalnızca ödeme sağlayıcısının sayfası dış tarayıcıda açılır
+///                                                     (WebView yeni pencere açamaz; bkz. [_externalHosts])
 class AppWebViewModal extends StatefulWidget {
   final String url;
   final String title;
@@ -41,6 +45,9 @@ class AppWebViewModal extends StatefulWidget {
   @override
   State<AppWebViewModal> createState() => _AppWebViewModalState();
 }
+
+/// Sayfanın dış tarayıcıda açtırabileceği adresler: yalnızca kart ödeme sağlayıcısı (bayi stok siparişi ödeme sayfası).
+const _externalHosts = {'www.paytr.com', 'paytr.com'};
 
 class _AppWebViewModalState extends State<AppWebViewModal> {
   late final WebViewController _controller;
@@ -115,6 +122,11 @@ class _AppWebViewModalState extends State<AppWebViewModal> {
         if (mounted) Navigator.of(context).maybePop();
       case 'open':
         _openScreen(data);
+      case 'openExternal':
+        final u = Uri.tryParse(data?['url']?.toString() ?? '');
+        if (u != null && u.scheme == 'https' && _externalHosts.contains(u.host)) {
+          await launchUrl(u, mode: LaunchMode.externalApplication).catchError((_) => false);
+        }
       case 'openActivity':
         // Yönetimin bağlantı yapıştırdığı etkinlik: sunucudan dolu bağlantı alınır, ayrı (dış) pencerede açılır.
         final id = data?['id']?.toString() ?? '';
@@ -249,7 +261,10 @@ class AppWebPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final url = '${Api.baseUrl}$path?lang=${L10n.lang.value}${tab != null ? '#$tab' : ''}';
+    // Kanal ve Google Play ülkesi sayfaya iletilir: sayfa bunları sunucuya başlık olarak gönderir, sunucu Play sürümünde
+    // hangi bölümlerin görüneceğine buna göre karar verir (bkz. backend payments/billing_choice.rules.js).
+    final cc = Api.playCountry;
+    final url = '${Api.baseUrl}$path?lang=${L10n.lang.value}&ch=$kAppChannel${cc != null ? '&cc=$cc' : ''}${tab != null ? '#$tab' : ''}';
     return Scaffold(
       backgroundColor: Pal.bg,
       body: SafeArea(child: AppWebViewModal(url: url, title: title, fullPage: true)),
@@ -259,6 +274,12 @@ class AppWebPage extends StatelessWidget {
 
 /// Ajans Merkezi (sunucudan).
 AppWebPage agencyCenterPage() => AppWebPage(path: '/yonetim/m/agency/', title: tx('Ajans Merkezi'));
+
+/// Coins Bayisi Merkezi (sunucudan). Google Play ülkesi önce alınır: stok alımı bölümü ülkeye göre gösterilir.
+Future<AppWebPage> dealerCenterPage() async {
+  await PlayBilling.instance.country();
+  return AppWebPage(path: '/yonetim/m/dealer/', title: tx('Coins Bayisi Merkezi'));
+}
 
 /// Yayıncı Merkezi (sunucudan). tab: 'home' | 'history' | 'paytable'.
 AppWebPage hostCenterPage({String? tab}) => AppWebPage(path: '/yonetim/m/host/', title: tx('Yayıncı Merkezi'), tab: tab);
