@@ -36,6 +36,22 @@ const env = {
 
 let server; let pool;
 const sql = (q, p = []) => pool.query(q, p);
+// Owner→kullanıcı Coin üretimi (owner_adjust) artık yalnızca owner yetkili bağlantıdan (sunucu paneli = süper kullanıcı)
+// yapılır; uygulama ucu 409 döner (migration 129). Testte panelin yaptığını taklit eder: süper kullanıcı havuzuyla
+// finance_actor ayarlanıp owner_adjust yazılır.
+async function ownerMintUser(userId, amount, reason = 'e2e owner özel') {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query(`SELECT set_config('trlive.finance_actor', (SELECT user_id::text FROM finance_owners LIMIT 1), true)`);
+    const cur = (await c.query(`SELECT coins FROM users WHERE id = $1 FOR UPDATE`, [userId])).rows[0];
+    const after = BigInt(cur.coins) + BigInt(amount);
+    if (after < 0n) throw new Error('bakiye negatife düşemez');
+    await c.query(`UPDATE users SET coins = $1, updated_at = now() WHERE id = $2`, [after.toString(), userId]);
+    await c.query(`INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, description) VALUES($1,'owner_adjust',$2,$3)`, [userId, String(amount), reason]);
+    await c.query('COMMIT');
+  } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
+}
 const giveWip = (u, level) => sql(
   `INSERT INTO user_wip(user_id, level, starts_at, expires_at, is_active) VALUES($1,$2,NOW(),NOW()+INTERVAL '1 day',TRUE)
    ON CONFLICT (user_id) DO UPDATE SET level=$2, expires_at=NOW()+INTERVAL '1 day', is_active=TRUE`, [u.id, level]);
@@ -1105,10 +1121,13 @@ test('şikâyet ve yönetim', { skip, timeout: 60000 }, async () => {
   status(await api('GET', '/api/me', { token: U.g.token }), 401, 'yasaklı token geçersiz');
   // coin düzenleme yalnızca admin; negatif bakiye olmaz
   const c0 = await coins(U.b);
-  ok(await api('POST', `/api/admin/users/${U.b.id}/coins`, { token: U.d.token, body: { amount: 500, reason: 'test' } }));
+  // Owner özel Coin üretimi uygulamadan yapılamaz (409, panele yönlendirir); panel yolunu taklit edip yüklüyoruz.
+  status(await api('POST', `/api/admin/users/${U.b.id}/coins`, { token: U.d.token, body: { amount: 500, reason: 'test' } }), 409, 'owner özel Coin panelden');
+  await ownerMintUser(U.b.id, 500);
   assert.equal(await coins(U.b), c0 + 500n);
-  status(await api('POST', `/api/admin/users/${U.b.id}/coins`, { token: U.d.token, body: { amount: '0x10' } }), 400, 'onaltılık reddedilir');
-  status(await api('POST', `/api/admin/users/${U.b.id}/coins`, { token: U.d.token, body: { amount: -99999999999 } }), 400, 'bakiye negatife düşemez');
+  // Bütçe basımı (test/telafi/pazarlama) uygulamada kalır; doğrulama bu yolla sınanır.
+  status(await api('POST', `/api/admin/users/${U.b.id}/coins`, { token: U.d.token, body: { amount: '0x10', budgetKey: 'system_test' } }), 400, 'onaltılık reddedilir');
+  status(await api('POST', `/api/admin/users/${U.b.id}/coins`, { token: U.d.token, body: { amount: -99999999999, budgetKey: 'system_test' } }), 400, 'bakiye negatife düşemez');
   // güvenlik uç noktaları
   ok(await api('GET', '/api/admin/security/events', { token: U.d.token }));
   status(await api('POST', '/api/admin/security/blocks', { token: U.d.token, body: { ip: '203.0.113.9', minutes: 5, reason: 'e2e' } }), 201);
@@ -3113,7 +3132,9 @@ test('Paket 1: Coin, Fasulye, bayi stoğu ve ekonomi ayarları yalnızca işletm
   const denied = await sql(`SELECT action FROM financial_audit_logs WHERE admin_id = $1`, [adm.id]);
   assert.ok(denied.rows.filter((r) => /denied/.test(r.action)).length >= 4, 'reddedilenler denetim kaydında');
   // Owner (2FA'lı): Coin yükleyebilir
-  ok(await api('POST', `/api/admin/users/${target.id}/coins`, { token: U.d.token, body: { amount: 10, reason: 'owner' }, headers: key() }), 'owner Coin yükler');
+  // Owner özel Coin üretimi uygulamadan yapılamaz (409); panel yolunu taklit edip yüklüyoruz.
+  status(await api('POST', `/api/admin/users/${target.id}/coins`, { token: U.d.token, body: { amount: 10, reason: 'owner' }, headers: key() }), 409, 'owner özel Coin uygulamadan yapılamaz, panelden');
+  await ownerMintUser(target.id, 10);
   assert.equal(await coins(target), before + 10n);
   // Owner'ın 2FA'sız oturumu (eski token) owner işlemi yapamaz
   const plain = await api('POST', '/api/auth/login', { body: { username: U.d.username, password: 'sifre123', totpCode: codeFor(U.d.totpSecret, Math.floor(Date.now() / 30000)) } });

@@ -842,7 +842,7 @@
 "En az bir bayi ID girin.": "Introduce al menos un ID de distribuidor.",
 "Tek seferde en fazla {0} bayiye ödül verilebilir.": "Se puede premiar como máximo a {0} distribuidores a la vez.",
 "Bayi ID geçersiz: {0}": "ID de distribuidor no válido: {0}",
-"Haftalık bayi ödül sınırı 10.000.000 Coin. Bu hafta kalan: {0} Coin.": "El límite semanal de premios a distribuidores es de 10.000.000 Monedas. Restante esta semana: {0} Monedas.",
 "Bayi bulunamadı: {0}": "Distribuidor no encontrado: {0}",
-"Durdurulmuş bayiye ödül verilemez: {0}": "No se puede premiar a un distribuidor suspendido: {0}"
+"Durdurulmuş bayiye ödül verilemez: {0}": "No se puede premiar a un distribuidor suspendido: {0}",
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "La carga/deducción especial de monedas del propietario a un usuario se hace desde el panel del servidor (\"Operaciones especiales de monedas del propietario\"). La retención de 7 días y la eliminación aprobada también están allí."
 }

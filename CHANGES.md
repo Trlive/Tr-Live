@@ -1,3 +1,15 @@
+## v2.163.2 — finance_guard taklit açığının kapatılması (owner Coin üretimi) + rapor çelişkilerinin düzeltilmesi
+
+- Güvenlik: owner→kullanıcı Coin üretimi (owner_adjust) artık yalnızca owner yetkili veritabanı bağlantısından (sunucu
+  paneli = süper kullanıcı) yazılabilir (migration 129). Uygulama rolü oturum değişkenini taklit etse bile bu satırları
+  yazamaz (doğrudan PostgreSQL testiyle kanıtlandı). Owner özel Coin'i artık sunucu panelinden ("Sahip özel Coin işlemleri"
+  → Kullanıcıya özel Coin yükle/düş) yapar; uygulama ucu panele yönlendirir.
+- 7 günlük saklama + onaylı silme ve haftalık 10M sınırının kaldırılması (2.163.1) doğrulandı; önceki rapordaki çelişkili
+  cümleler düzeltildi.
+- Not: bayi stok/ödül/talep onayı, Fasulye düzeltmesi ve ekonomi ayarları hâlâ uygulama tarafındadır ve aynı yöntemle taklit
+  edilebilir; bunların da panele taşınması owner onayına bağlıdır (bayi ödülünün işleyişi korunacağı için).
+- Rapor: docs/TR_LIVE_2_163_2_DUZELTME_RAPORU.md.
+
 ## v2.163.1 — Owner 7 günlük saklama politikası + geri dönüş/güncelleme/yedek güvenliği
 
 **Owner özel Coin işlemleri (işletme sahibinin kararı)**

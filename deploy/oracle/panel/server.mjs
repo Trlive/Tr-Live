@@ -165,6 +165,12 @@ async function ownerGrantsSection() {
 burada görürsünüz. <b>7 günden eskiler</b> onayınızla silinebilir; 7 günü dolmayanlar silinemez. Silme; kullanıcı bakiyesini,
 hediye/Diamond/maaş/çekim kayıtlarını ve mutabakatı BOZMAZ (mutabakat tabanı aynı anda düzeltilir). Bayi ödülleri bu bölümün
 dışındadır, etkilenmez.</p>
+<form method="post" action="/panel/owner-grant-mint" style="margin:10px 0;padding:10px;border:1px solid #30291e;border-radius:10px">
+<b>Kullanıcıya özel Coin yükle / düş</b> (yalnızca buradan yapılır; uygulamadan yapılamaz)
+<label>Kullanıcı ID ya da kullanıcı adı<input name="target" autocomplete="off" required></label>
+<label>Miktar (düşmek için başına - koyun, ör. -5000)<input name="amount" autocomplete="off" required></label>
+<label>Açıklama (size özel; kimse görmez)<input name="reason" autocomplete="off" maxlength="100"></label>
+<button>Yükle / düş</button></form>
 <p>Silinebilir (7 gün dolmuş): <b>${esc(eligN)}</b> işlem, <b>${esc(eligSum)}</b> Coin · Kilitli (7 gün dolmadı): ${esc(lockN)} işlem, ${esc(lockSum)} Coin</p>
 <form method="post" action="/panel/owner-grants-purge">
 <label>Onay için <b>SIL</b> yazın (yalnızca 7 günü dolanları siler)<input name="confirm" autocomplete="off"></label>
@@ -567,6 +573,31 @@ async function handle(req, res) {
     try { fs.renameSync(`${ENV_DIR}/backup_pub.pem`, `${ENV_DIR}/backup_pub.pem.old-${Date.now()}`); } catch { /* yok */ }
     try { fs.unlinkSync(`${STATE}/backup_drill_ok`); } catch { /* yok */ }
     return back('Anahtar kaldırıldı. Yeni anahtar üretilene kadar YEDEK ALINMAZ (şifresiz yedek alınmaz). Hemen yeni anahtar üretin.');
+  }
+  if (url.pathname === '/panel/owner-grant-mint') {
+    const target = String(f.get('target') ?? '').trim();
+    const amount = String(f.get('amount') ?? '').trim();
+    let reason = String(f.get('reason') ?? '').trim().slice(0, 100);
+    if (!/^[A-Za-z0-9_.]{3,30}$/.test(target)) return back('Kullanıcı ID / adı geçersiz.');
+    if (!/^-?\d{1,12}$/.test(amount) || amount === '0' || amount === '-0') return back('Miktar geçersiz (sıfır olamaz).');
+    reason = reason.replace(/'/g, "''").replace(/[\x00-\x1f\\]/g, ' ') || 'Sahip özel Coin';
+    const T = target.replace(/'/g, "''");
+    // İki ifade tek işlemde: önce owner işareti (finance_actor), sonra atomik yükleme. Guard (migration 129) bu satırı
+    // yalnızca owner yetkili bağlantıdan (bu panel = süper kullanıcı) kabul eder.
+    const sql = `SELECT set_config('trlive.finance_actor',(SELECT user_id::text FROM finance_owners LIMIT 1),true);
+      WITH tgt AS (SELECT id, coins FROM users WHERE (public_id='${T}' OR lower(username)=lower('${T}')) AND account_status='active' ORDER BY (public_id='${T}') DESC LIMIT 1),
+        upd AS (UPDATE users u SET coins = u.coins + (${amount}), updated_at = now() FROM tgt WHERE u.id = tgt.id AND u.coins + (${amount}) >= 0 RETURNING u.id, tgt.coins AS bef, u.coins AS aft),
+        ins AS (INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, description) SELECT id,'owner_adjust',(${amount}),'${reason}' FROM upd RETURNING 1)
+      SELECT CASE WHEN NOT EXISTS(SELECT 1 FROM tgt) THEN 'NO_USER'
+                  WHEN NOT EXISTS(SELECT 1 FROM upd) THEN 'NEG'
+                  ELSE 'OK '||(SELECT bef FROM upd)||'->'||(SELECT aft FROM upd) END`;
+    const r = await psql(DB, sql);
+    if (r.error) return back('Yükleme yapılamadı: ' + r.error.split('\n')[0]);
+    const out = (r.out || '').trim().split('\n').pop();
+    if (out === 'NO_USER') return back('Kullanıcı bulunamadı: ' + target);
+    if (out === 'NEG') return back('Bakiye negatife düşemez; işlem yapılmadı.');
+    fs.appendFileSync(`${STATE}/owner-grants.log`, `[${new Date().toLocaleString('tr-TR')}] Yükleme: ${target} ${amount} Coin (${out}). Kimse görmez; 7 gün sonra silinebilir.\n`);
+    return back(`Tamam: ${target} → ${amount} Coin (${out}).`);
   }
   if (url.pathname === '/panel/owner-grants-purge') {
     if (String(f.get('confirm') ?? '').trim().toLocaleUpperCase('tr-TR').replace(/İ/g, 'I') !== 'SIL') return back('Onay için SIL yazmalısınız.');

@@ -842,7 +842,7 @@
 "En az bir bayi ID girin.": "أدخل معرّف وكيل واحدًا على الأقل.",
 "Tek seferde en fazla {0} bayiye ödül verilebilir.": "يمكن مكافأة {0} وكلاء كحد أقصى في المرة الواحدة.",
 "Bayi ID geçersiz: {0}": "معرّف الوكيل غير صالح: {0}",
-"Haftalık bayi ödül sınırı 10.000.000 Coin. Bu hafta kalan: {0} Coin.": "الحد الأسبوعي لمكافآت الوكلاء 10,000,000 عملة. المتبقي هذا الأسبوع: {0} عملة.",
 "Bayi bulunamadı: {0}": "الوكيل غير موجود: {0}",
-"Durdurulmuş bayiye ödül verilemez: {0}": "لا يمكن مكافأة وكيل موقوف: {0}"
+"Durdurulmuş bayiye ödül verilemez: {0}": "لا يمكن مكافأة وكيل موقوف: {0}",
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "يتم شحن/خصم العملات الخاص من مالك العمل إلى المستخدم من لوحة الخادم (\"عمليات العملات الخاصة بالمالك\"). والاحتفاظ لمدة 7 أيام والحذف بالموافقة هناك أيضًا."
 }

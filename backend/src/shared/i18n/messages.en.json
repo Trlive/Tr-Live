@@ -843,7 +843,7 @@
 "En az bir bayi ID girin.": "Enter at least one dealer ID.",
 "Tek seferde en fazla {0} bayiye ödül verilebilir.": "You can reward at most {0} dealers at once.",
 "Bayi ID geçersiz: {0}": "Invalid dealer ID: {0}",
-"Haftalık bayi ödül sınırı 10.000.000 Coin. Bu hafta kalan: {0} Coin.": "The weekly dealer reward limit is 10,000,000 Coins. Remaining this week: {0} Coins.",
 "Bayi bulunamadı: {0}": "Dealer not found: {0}",
-"Durdurulmuş bayiye ödül verilemez: {0}": "A suspended dealer cannot be rewarded: {0}"
+"Durdurulmuş bayiye ödül verilemez: {0}": "A suspended dealer cannot be rewarded: {0}",
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "The business owner's special coin top-up/deduction to a user is done from the server panel (\"Owner special coin operations\"). The 7-day retention and approved deletion are there too."
 }

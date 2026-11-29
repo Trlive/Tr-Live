@@ -842,7 +842,7 @@
 "En az bir bayi ID girin.": "Informe pelo menos um ID de revendedor.",
 "Tek seferde en fazla {0} bayiye ödül verilebilir.": "É possível premiar no máximo {0} revendedores de uma vez.",
 "Bayi ID geçersiz: {0}": "ID de revendedor inválido: {0}",
-"Haftalık bayi ödül sınırı 10.000.000 Coin. Bu hafta kalan: {0} Coin.": "O limite semanal de prêmios para revendedores é 10.000.000 Moedas. Restante nesta semana: {0} Moedas.",
 "Bayi bulunamadı: {0}": "Revendedor não encontrado: {0}",
-"Durdurulmuş bayiye ödül verilemez: {0}": "Um revendedor suspenso não pode ser premiado: {0}"
+"Durdurulmuş bayiye ödül verilemez: {0}": "Um revendedor suspenso não pode ser premiado: {0}",
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "A adição/dedução especial de moedas do proprietário a um usuário é feita no painel do servidor (\"Operações especiais de moedas do proprietário\"). A retenção de 7 dias e a exclusão aprovada também ficam lá."
 }

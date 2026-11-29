@@ -842,7 +842,7 @@
 "En az bir bayi ID girin.": "कम से कम एक डीलर ID दर्ज करें।",
 "Tek seferde en fazla {0} bayiye ödül verilebilir.": "एक बार में अधिकतम {0} डीलरों को इनाम दिया जा सकता है।",
 "Bayi ID geçersiz: {0}": "अमान्य डीलर ID: {0}",
-"Haftalık bayi ödül sınırı 10.000.000 Coin. Bu hafta kalan: {0} Coin.": "साप्ताहिक डीलर इनाम सीमा 10,000,000 कॉइन है। इस सप्ताह शेष: {0} कॉइन।",
 "Bayi bulunamadı: {0}": "डीलर नहीं मिला: {0}",
-"Durdurulmuş bayiye ödül verilemez: {0}": "निलंबित डीलर को इनाम नहीं दिया जा सकता: {0}"
+"Durdurulmuş bayiye ödül verilemez: {0}": "निलंबित डीलर को इनाम नहीं दिया जा सकता: {0}",
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "व्यवसाय स्वामी द्वारा उपयोगकर्ता को विशेष कॉइन जोड़/कटौती सर्वर पैनल (\"स्वामी विशेष कॉइन कार्य\") से की जाती है। 7-दिन प्रतिधारण और स्वीकृत विलोपन भी वहीं हैं।"
 }

@@ -238,14 +238,14 @@ bir veritabanını `--force` olmadan reddeder.
 
 ## Owner mali hareketlerinin gizlenmesi (istediğiniz davranış)
 
-- Owner'ın kullanıcıya doğrudan yüklemesi/düşmesi varsayılan olarak gizli `owner_adjust` kanalıyla yazılır: **kullanıcı kendi
-  geçmişinde, yönetici panelinin hiçbir listesinde ve bütçe kartlarında görmez.**
-- Owner'ın bayi ödülleri (önceki tur) ve tüm owner mali işlemlerinin denetim kaydı satırları, üç yönetim denetim
-  görüntüleyicisinin hepsinden gizlenir (admin/yardımcı admin göremez).
-- Kayıt **yalnızca veritabanında**, değiştirilemez/silinemez olarak kalır. Gerekçe: günlük mutabakat (bakiye ↔ defter) ve
-  bir sızma şüphesinde inceleme buna bağlıdır. Talebiniz üzerine silme/otomatik silme eklenmedi; bunun neden güvenliği
-  bozacağı ayrıca iletildi.
-- Haftalık 10.000.000 Coin ödül sınırı, "zaten geçmem" dediğiniz için emniyet freni olarak korundu (sizi engellemez).
+- Owner'ın kullanıcıya doğrudan yüklemesi/düşmesi gizli `owner_adjust` kanalıyla yazılır: **kullanıcı kendi geçmişinde,
+  yönetici panelinin hiçbir listesinde ve bütçe kartlarında görmez.**
+- Owner'ın bayi ödülleri ve owner mali işlemlerinin denetim kaydı satırları, üç yönetim denetim görüntüleyicisinin hepsinden
+  gizlenir (admin/yardımcı admin göremez).
+- Kayıt 7 gün veritabanında tutulur (bölüm Konu 0); **7 günü dolanlar owner onayıyla veritabanından gerçekten silinir.**
+  Silme, mutabakatı ve bağımlılıkları bozmadan yapılır (Konu 0). Önceki raporlarda "silme eklenmedi" yazan ifadeler GEÇERSİZDİR.
+- Haftalık 10.000.000 Coin ödül sınırı **tamamen kaldırıldı** (Konu 0b). Önceki raporda "korundu / emniyet freni" yazan
+  ifade GEÇERSİZDİR.
 
 ## Canlı kurulumdan önce sizin yapmanız gerekenler (bu sürüme özel ek)
 

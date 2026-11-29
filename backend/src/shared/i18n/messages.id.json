@@ -842,7 +842,7 @@
 "En az bir bayi ID girin.": "Masukkan setidaknya satu ID dealer.",
 "Tek seferde en fazla {0} bayiye ödül verilebilir.": "Maksimal {0} dealer dapat diberi hadiah sekaligus.",
 "Bayi ID geçersiz: {0}": "ID dealer tidak valid: {0}",
-"Haftalık bayi ödül sınırı 10.000.000 Coin. Bu hafta kalan: {0} Coin.": "Batas hadiah dealer mingguan adalah 10.000.000 Koin. Sisa minggu ini: {0} Koin.",
 "Bayi bulunamadı: {0}": "Dealer tidak ditemukan: {0}",
-"Durdurulmuş bayiye ödül verilemez: {0}": "Dealer yang dihentikan tidak dapat diberi hadiah: {0}"
+"Durdurulmuş bayiye ödül verilemez: {0}": "Dealer yang dihentikan tidak dapat diberi hadiah: {0}",
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Penambahan/pengurangan Koin khusus oleh pemilik usaha ke pengguna dilakukan dari panel server (\"Operasi Koin khusus pemilik\"). Penyimpanan 7 hari dan penghapusan dengan persetujuan juga di sana."
 }

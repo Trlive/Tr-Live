@@ -842,7 +842,7 @@
 "En az bir bayi ID girin.": "Gib mindestens eine Händler-ID ein.",
 "Tek seferde en fazla {0} bayiye ödül verilebilir.": "Es können höchstens {0} Händler auf einmal belohnt werden.",
 "Bayi ID geçersiz: {0}": "Ungültige Händler-ID: {0}",
-"Haftalık bayi ödül sınırı 10.000.000 Coin. Bu hafta kalan: {0} Coin.": "Das wöchentliche Händler-Belohnungslimit beträgt 10.000.000 Coins. Diese Woche verbleibend: {0} Coins.",
 "Bayi bulunamadı: {0}": "Händler nicht gefunden: {0}",
-"Durdurulmuş bayiye ödül verilemez: {0}": "Ein gesperrter Händler kann nicht belohnt werden: {0}"
+"Durdurulmuş bayiye ödül verilemez: {0}": "Ein gesperrter Händler kann nicht belohnt werden: {0}",
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Die spezielle Coin-Aufladung/-Abbuchung des Geschäftsinhabers an einen Nutzer erfolgt über das Server-Panel (\"Spezielle Coin-Vorgänge des Inhabers\"). Die 7-Tage-Aufbewahrung und die bestätigte Löschung sind ebenfalls dort."
 }

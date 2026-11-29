@@ -13,9 +13,14 @@ router.post('/users/:userId/coins', requireOwner, idempotent('admin_coins'), asy
   const userId = uuid(req.params.userId, 'Kullanıcı');
   const delta = bigAmount(req.body?.amount, 'Coin miktarı', { allowNegative: true });
   const reason = text(req.body?.reason, 'Neden', { max: 300 }) || 'Admin Coin düzenlemesi';
-  // Basım bütçesi: sıfırdan üretilen Coin hangi bütçeden çıkıyor? İşletme sahibi (bu uç yalnızca ona açık) bir bütçe
-  // seçmezse 'owner_adjust' (gizli) kullanılır: kullanıcı ve yönetici hiçbir ekranda görmez, kayıt defterde kalır.
+  // Basım bütçesi: sıfırdan üretilen Coin hangi bütçeden çıkıyor? Test/telafi/pazarlama basımları (bütçe seçilerek) burada
+  // kalır. İşletme sahibinin kullanıcıya ÖZEL Coin yüklemesi/düşmesi (owner_adjust) ise ARTIK sunucu panelinden yapılır:
+  // bu satırlar veritabanı düzeyinde yalnızca owner yetkili bir bağlantı (panel) tarafından yazılabilir (migration 129),
+  // böylece ele geçirilmiş/enjeksiyonlu bir uygulama bağlantısı owner kimliğini taklit edip Coin basamaz.
   const budgetKey = text(req.body?.budgetKey, 'Bütçe', { max: 40 }) || 'owner_adjust';
+  if (budgetKey === 'owner_adjust') {
+    throw fail('İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden ("Sahip özel Coin işlemleri") yapılır. 7 günlük saklama ve onaylı silme de oradadır.', 409);
+  }
   const result = await tx(async (c) => {
     const user = (await c.query(`SELECT coins FROM users WHERE id = $1 AND account_status = 'active' FOR UPDATE`, [userId])).rows[0];
     if (!user) throw fail('Kullanıcı bulunamadı.', 404);
