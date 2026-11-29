@@ -25,7 +25,9 @@ export async function ownerIds() {
   const pub = parts.filter((x) => /^\d{3,20}$/.test(x));
   let resolved = 0;
   if (pub.length) {
-    const r = await query(`SELECT id FROM users WHERE public_id = ANY($1::text[])`, [pub]);
+    // Kullanıcı adından türemiş ID (yönetici rolü verilince tetikleyici public_id'yi kullanıcı adı yapar; kullanıcı adı rakam
+    // olabilir) owner sayılmaz: yoksa henüz açılmamış bir owner numarasını kullanıcı adı yapıp yönetici olan biri owner olurdu.
+    const r = await query(`SELECT id FROM users WHERE public_id = ANY($1::text[]) AND public_id IS DISTINCT FROM username`, [pub]);
     for (const row of r.rows) ids.add(String(row.id).toLowerCase());
     resolved = r.rowCount;
   }

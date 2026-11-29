@@ -41,7 +41,9 @@ router.get('/me', async (req, res) => {
   const d = await myDealer(req.user.id);
   const tr = (await query(
     `SELECT t.id, t.type, t.coin_amount, t.description, t.created_at, u.username
-     FROM dealer_transactions t LEFT JOIN users u ON u.id = t.user_id WHERE t.dealer_id = $1 ORDER BY t.created_at DESC LIMIT 50`,
+     FROM dealer_transactions t LEFT JOIN users u ON u.id = t.user_id
+     WHERE t.dealer_id = $1 AND t.type <> 'promo' -- etkinlik / promosyon ödülü listelerde gösterilmez (kullanıcı basımıyla aynı kural)
+     ORDER BY t.created_at DESC LIMIT 50`,
     [d.id],
   )).rows;
   res.json({
@@ -217,7 +219,7 @@ router.get('/transactions', async (req, res) => {
     `SELECT t.id, t.type, t.coin_amount, t.description, t.created_at, t.status, t.deliver_at, t.price_try, t.cost_try,
             u.id AS uid, u.username, u.display_name, u.public_id, u.avatar_url
      FROM dealer_transactions t LEFT JOIN users u ON u.id = t.user_id
-     WHERE t.dealer_id = $1
+     WHERE t.dealer_id = $1 AND t.type <> 'promo'
        AND ($2::date IS NULL OR t.created_at >= ($2::date AT TIME ZONE 'Europe/Istanbul'))
        AND ($3::date IS NULL OR t.created_at < (($3::date + 1) AT TIME ZONE 'Europe/Istanbul'))
        AND ($4 = 'all' OR ($4 = 'out' AND t.type IN ('sale', 'sub_transfer_out')) OR ($4 = 'in' AND t.type NOT IN ('sale', 'sub_transfer_out')))
@@ -447,8 +449,8 @@ router.get('/finance', async (req, res) => {
   const r = (await query(
     `SELECT
        COALESCE(SUM(price_try) FILTER (WHERE type IN ('stock_purchase', 'admin_topup', 'sub_transfer_in', 'credit')), 0)::text AS spent,
-       COALESCE(SUM(coin_amount) FILTER (WHERE type IN ('stock_purchase', 'admin_topup', 'sub_transfer_in', 'bonus', 'promo', 'credit')), 0)::text AS coins_in,
-       COALESCE(SUM(coin_amount) FILTER (WHERE type IN ('bonus', 'promo')), 0)::text AS bonus,
+       COALESCE(SUM(coin_amount) FILTER (WHERE type IN ('stock_purchase', 'admin_topup', 'sub_transfer_in', 'bonus', 'credit')), 0)::text AS coins_in,
+       COALESCE(SUM(coin_amount) FILTER (WHERE type = 'bonus'), 0)::text AS bonus,
        COALESCE(SUM(coin_amount) FILTER (WHERE type IN ('sale', 'sub_transfer_out') AND status IN ('done', 'scheduled')), 0)::text AS coins_out,
        COUNT(*) FILTER (WHERE type IN ('sale', 'sub_transfer_out') AND status IN ('done', 'scheduled'))::int AS sales,
        COALESCE(SUM(price_try) FILTER (WHERE type IN ('sale', 'sub_transfer_out') AND status IN ('done', 'scheduled') AND price_try IS NOT NULL), 0)::text AS revenue,

@@ -69,8 +69,8 @@ chmod 600 "$ENVD/db_roles.env"
 APP=$(val APP_DB_PASSWORD); MIG=$(val MIGRATOR_DB_PASSWORD); RO=$(val RO_DB_PASSWORD)
 [ -n "$APP" ] && [ -n "$MIG" ] && [ -n "$RO" ] || { say "HATA: rol şifre dosyası okunamadı."; mv -f "$ENVD/db_roles.env" "$ENVD/db_roles.env.disabled"; done_ 1; }
 if ! { printf "\\\\set app_pw '%s'\n\\\\set mig_pw '%s'\n\\\\set ro_pw '%s'\n" "$APP" "$MIG" "$RO"; cat "$SRC/deploy/oracle/db_roles.sql"; } \
-     | docker exec -i "$PG" psql -U trlive -d trlive -q -v ON_ERROR_STOP=1 >> "$LOG" 2>&1; then
-  say "HATA: roller uygulanamadı (işlem kısmen yapılmış olabilir, uygulama hâlâ eski bağlantıda çalışıyor)."
+     | docker exec -i "$PG" psql -U trlive -d trlive -q -1 -v ON_ERROR_STOP=1 >> "$LOG" 2>&1; then
+  say "HATA: roller uygulanamadı (tek işlemde uygulandığı için hiçbir değişiklik kalmadı; uygulama hâlâ eski bağlantıda)."
   mv -f "$ENVD/db_roles.env" "$ENVD/db_roles.env.disabled"; done_ 1
 fi
 
@@ -95,6 +95,7 @@ if [ "$bad" -ne 0 ]; then say "HATA: rol sınaması başarısız; uygulama eski 
 say "  ✓ uygulama süper değil, tablo oluşturamıyor; mali defterler yalnızca eklenebilir, tutarlar değiştirilemiyor, bakiye tabloları silinemiyor; salt okunur rol yazamıyor"
 
 say "5/6 Uygulama yeni rolle başlatılıyor (1-3 dk)…"
+STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
 apply_stack
 
 say "6/6 Sağlık ve veri kontrolü…"
@@ -103,6 +104,19 @@ healthy || { say "  ✗ uygulama yanıt vermiyor"; ok=0; }
 if [ "$ok" = 1 ]; then
   n=$(su_q "SELECT count(*) FROM pg_stat_activity WHERE usename = 'trlive_app'")
   [ "${n:-0}" -gt 0 ] || { say "  ✗ uygulama trlive_app ile bağlanmamış"; ok=0; }
+fi
+if [ "$ok" = 1 ]; then
+  # Sağlık kontrolü geçse de bazı akışlar yetki hatası verebilir: 3 dakika boyunca uygulama kaydında "permission denied" aranır.
+  say "  uygulama kaydı 3 dakika izleniyor (yetki hatası var mı)…"
+  sleep 180
+  pd=$(docker logs --since "$STARTED" trlive-backend-1 2>&1 | grep -ci "permission denied" || true)
+  if [ "${pd:-0}" -gt 0 ]; then
+    say "  ✗ uygulama kaydında $pd yetki hatası:"
+    docker logs --since "$STARTED" trlive-backend-1 2>&1 | grep -i "permission denied" | head -n 5 | sed 's/^/      /' >> "$LOG"
+    ok=0
+  else
+    say "  ✓ uygulama kaydında yetki hatası yok"
+  fi
 fi
 AFTER=$(su_q "$SUMMARY_SQL" 2>/dev/null || echo "?")
 say "    sonra: $AFTER"

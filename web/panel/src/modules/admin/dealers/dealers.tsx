@@ -16,7 +16,7 @@ type Tx = { id: string; type: string; coinAmount: string; description?: string |
 type Req = { id: string; requestedCoins: string; packageCode: string; referenceNote?: string | null; status: string; reviewNote?: string | null; createdAt: string; reviewedAt?: string | null; dealerName?: string; username?: string };
 
 const txText: Record<string, string> = { sale: "Satış", admin_topup: "Talep onayı", credit: "Yönetici yüklemesi", usd_transfer: "Fasulye ile gelen",
-  sub_transfer_out: "Alt bayiye aktarım", sub_transfer_in: "Ana bayiden gelen", bonus: "Paket bonusu", promo: "Etkinlik / promosyon ödülü" };
+  sub_transfer_out: "Alt bayiye aktarım", sub_transfer_in: "Ana bayiden gelen", bonus: "Paket bonusu" };
 
 export default function AdminDealers() {
   const [tab, setTab] = useState<"dealers" | "requests" | "history" | "promo">("dealers");
@@ -399,8 +399,7 @@ function Requests({ status, onChanged }: { status: "pending" | "done"; onChanged
 
 // Etkinlik / promosyon ödülü (yalnızca işletme sahibi). Bayi, bayi sahibinin uygulamadaki ID'siyle seçilir.
 // Haftalık sınır tüm bayilerin toplamıdır (sunucu denetler): 10.000.000 Coin, hafta Pazartesi 00:00 başlar.
-type PromoSummary = { weeklyLimit: string; usedThisWeek: string; remainingThisWeek: string; weekStartsAt: string;
-  promos: { id: string; coinAmount: string; description?: string | null; dealerName: string; dealerPublicId?: string | null; adminUsername?: string | null; createdAt: string }[] };
+type PromoSummary = { weeklyLimit: string; usedThisWeek: string; remainingThisWeek: string; weekStartsAt: string };
 
 function DealerPromos() {
   const sum = useApi<PromoSummary>("/api/admin/dealer-promos");
@@ -427,7 +426,7 @@ function DealerPromos() {
       </div>
       <Card>
         <div className="space-y-3">
-          <p className="text-xs text-gray-500">Ödül bayinin stoğuna maliyetsiz girer; bayi hareketlerinde ve mali kayıtlarda "Etkinlik / promosyon ödülü" olarak görünür. Bir ID bulunamazsa ya da sınır aşılırsa hiçbir bayiye yüklenmez. Hafta {fmtDate(d.weekStartsAt)} itibarıyla başladı.</p>
+          <p className="text-xs text-gray-500">Ödül bayinin stoğuna maliyetsiz girer. Kullanıcıya bütçeden yüklenen Coin gibi hiçbir hareket listesinde (bayinin kendi ekranı, gelir-gider, bayi hareketleri) görünmez; yalnızca mali denetim kaydında durur. Bir ID bulunamazsa ya da sınır aşılırsa hiçbir bayiye yüklenmez. Hafta {fmtDate(d.weekStartsAt)} itibarıyla başladı.</p>
           <Field label="Bayi ID'leri" hint="Bayi sahibinin uygulamadaki ID numarası. Birden fazlaysa virgülle ya da alt alta yazın (en fazla 50).">
             <textarea className={inputCls} rows={3} value={ids} onChange={(e) => setIds(e.target.value)} placeholder="123456, 234567" />
           </Field>
@@ -442,7 +441,7 @@ function DealerPromos() {
               </select>
             </Field>
           </div>
-          <Field label="Etkinlik / promosyon adı" hint="Kayıtlarda görünür (ör. Yılbaşı satış yarışması 1.si).">
+          <Field label="Etkinlik / promosyon adı" hint="Mali denetim kaydında görünür (ör. Yılbaşı satış yarışması 1.si).">
             <input className={inputCls} value={title} maxLength={120} onChange={(e) => setTitle(e.target.value)} />
           </Field>
           <div className={`text-sm ${over ? "text-red-400" : "text-gray-400"}`}>
@@ -468,30 +467,6 @@ function DealerPromos() {
           </button>
           <ActionMsg msg={msg} />
         </div>
-      </Card>
-      <Card>
-        {d.promos.length === 0 ? (
-          <Empty title="Henüz ödül verilmedi." />
-        ) : (
-          <div className={tableWrap}>
-            <table className={tableCls}>
-              <thead>
-                <tr><th className={thCls}>Tarih</th><th className={thCls}>Bayi</th><th className={thCls}>Coin</th><th className={thCls}>Açıklama</th><th className={thCls}>Veren</th></tr>
-              </thead>
-              <tbody>
-                {d.promos.map((p) => (
-                  <tr key={p.id}>
-                    <td className={tdCls}>{fmtDate(p.createdAt)}</td>
-                    <td className={tdCls}>{p.dealerName}{p.dealerPublicId ? ` · ${p.dealerPublicId}` : ""}</td>
-                    <td className={tdCls}>{fmtNumber(p.coinAmount)}</td>
-                    <td className={tdCls}>{p.description ?? ""}</td>
-                    <td className={tdCls}>{p.adminUsername ? `@${p.adminUsername}` : ""}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
       </Card>
     </div>
   );

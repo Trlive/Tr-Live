@@ -3171,16 +3171,27 @@ test('Bayi etkinlik / promosyon ödülü: yalnızca owner, bayi ID ile, haftalı
   ok(sum);
   assert.equal(sum.body.usedThisWeek, '10000000');
   assert.equal(sum.body.remainingThisWeek, '0');
-  assert.equal(sum.body.promos.length, 3);
-  assert.equal((await sql(`SELECT count(*)::int AS n FROM financial_audit_logs WHERE action = 'dealer_promo'`)).rows[0].n, 3, 'mali denetim kaydı');
-  // Bayi kendi hareketlerinde görür; gelir-giderde ödül (maliyetsiz) olarak sayılır
+  assert.equal(sum.body.promos, undefined, 'tek tek ödüller listelenmez');
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM financial_audit_logs WHERE action = 'dealer_promo'`)).rows[0].n, 3, 'mali denetim kaydında durur');
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM dealer_transactions WHERE type = 'promo'`)).rows[0].n, 3, 'defterde durur (sınır ve mutabakat)');
+  // Kullanıcıya bütçeden basılan Coin gibi: hiçbir hareket listesinde görünmez
   // Bayi sözleşmesi yayımlanmışsa (önceki test) bayi paneli önce onay ister.
   const dv = await api('GET', '/api/contracts/dealer', { token: o1.token });
   if (dv.status === 200 && dv.body.sha256) await api('POST', '/api/contracts/dealer/accept', { token: o1.token, body: { sha256: dv.body.sha256 } });
   const fin = await api('GET', '/api/dealer/finance', { token: o1.token });
   ok(fin);
-  assert.equal(fin.body.bonusCoins, '6000000');
-  assert.equal(fin.body.spentTry, '0.00');
+  assert.equal(fin.body.bonusCoins, '0', 'gelir-giderde görünmez');
+  assert.equal(fin.body.coinsIn, '0', 'gelir-giderde görünmez');
+  const me1 = await api('GET', '/api/dealer/me', { token: o1.token });
+  ok(me1);
+  assert.equal(me1.body.dealer.coinBalance, '6000000', 'stok bakiyesinde var');
+  assert.ok(!me1.body.transactions.some((t) => t.type === 'promo'), 'bayinin son hareketlerinde yok');
+  const tl = await api('GET', '/api/dealer/transactions', { token: o1.token });
+  ok(tl);
+  assert.ok(!JSON.stringify(tl.body).includes('"promo"'), 'bayinin hareket listesinde yok');
+  const adm1 = await api('GET', `/api/admin/dealers/${d1}/transactions`, { token: U.d.token });
+  ok(adm1);
+  assert.ok(!adm1.body.transactions.some((t) => t.type === 'promo'), 'panelde bayi hareketlerinde yok');
 });
 
 

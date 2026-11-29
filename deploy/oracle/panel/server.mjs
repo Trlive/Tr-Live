@@ -63,6 +63,91 @@ function psql(url, sql) {
   });
 }
 
+// ---- Paket 1: mutabakat kanıtı (canlı kurulumdan önce ve sonra; SALT OKUNUR) ----
+// Taban: kesim anı C = şimdi. Karşılaştırma: aynı C ile tekrar sayılır. C'den ÖNCEKİ defter satırlarının sayısı ve tutarları
+// birebir aynı olmalı (geçmiş değişmedi); canlı trafik C'den sonraki satırları etkiler, karşılaştırmayı bozmaz.
+// Sorgular yalnızca SELECT'tir ve salt okunur oturumda çalışır (default_transaction_read_only).
+const RECON_LEDGERS = [
+  ['wallet_transactions', 'Coin / Diamond defteri', ['coin_amount', 'diamond_amount']],
+  ['gift_transactions', 'Hediye kayıtları', ['coin_amount', 'diamond_amount']],
+  ['usd_transactions', 'Fasulye defteri', ['amount_cents']],
+  ['usd_coin_exchanges', 'Fasulye → Coin', ['amount_cents', 'coins']],
+  ['usd_dealer_transfers', 'Fasulye → bayi', ['amount_cents', 'coins']],
+  ['usd_withdrawals', 'Fasulye çekim talepleri', ['amount_cents']],
+  ['period_diamond_conversions', 'Dönem sonu Diamond çevirimi', ['diamonds', 'coins']],
+  ['agency_commissions', 'Ajans komisyonları', ['diamond_amount']],
+  ['dealer_transactions', 'Bayi hareketleri', ['coin_amount']],
+  ['payment_orders', 'Ödeme siparişleri', ['coins']],
+  ['play_purchases', 'Google Play satın almaları', ['coins']],
+  ['game_wallet_tx', 'Oyun cüzdanı', ['delta']],
+  ['financial_audit_logs', 'Mali denetim kaydı', []],
+];
+function roQuery(sql) {
+  return new Promise((resolve) => {
+    execFile('psql', [DB, '-At', '-c', sql], { timeout: 600000, env: { ...process.env, PGOPTIONS: '-c default_transaction_read_only=on -c statement_timeout=600000' } },
+      (err, stdout, stderr) => resolve(err ? { error: (stderr || err.message).trim() } : { out: stdout.trim() }));
+  });
+}
+async function reconSnapshot(cutoff) {
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d+)?Z$/.test(cutoff)) throw new Error('Kesim anı geçersiz.');
+  const parts = RECON_LEDGERS.map(([t, , cols]) => `'${t}', (SELECT json_build_array(count(*)${cols.map((c) => `, coalesce(sum(${c}), 0)::text`).join('')}) FROM ${t} WHERE created_at < '${cutoff}'::timestamptz)`);
+  const sql = `SELECT json_build_object(${parts.join(', ')},
+    '_bakiye', (SELECT json_build_array(count(*), coalesce(sum(coins),0)::text, coalesce(sum(diamonds),0)::text, coalesce(sum(usd_cents),0)::text) FROM users),
+    '_bayi_stok', (SELECT coalesce(sum(coin_balance),0)::text FROM dealer_accounts),
+    '_fasulye_fark', (SELECT count(*) FROM users u JOIN LATERAL (SELECT balance_after FROM usd_transactions t WHERE t.user_id = u.id ORDER BY created_at DESC, id DESC LIMIT 1) l ON true WHERE l.balance_after <> u.usd_cents),
+    '_mutabakat', (SELECT json_build_array(r.finished_at, r.mismatches, (SELECT count(*) FROM wallet_recon_items WHERE NOT resolved)) FROM wallet_recon_runs r ORDER BY r.id DESC LIMIT 1))`;
+  const r = await roQuery(sql);
+  if (r.error) throw new Error(r.error.split('\n')[0]);
+  return JSON.parse(r.out);
+}
+let reconBusy = false;
+const reconLog = (line) => fs.appendFileSync(`${STATE}/recon.log`, `${line}\n`);
+async function runRecon(mode) {
+  reconBusy = true;
+  try {
+    if (mode === 'base') {
+      const cutoff = new Date(Date.now() - 1000).toISOString();
+      const v = await reconSnapshot(cutoff);
+      fs.writeFileSync(`${STATE}/recon-baseline.json`, JSON.stringify({ cutoff, takenAt: new Date().toISOString(), v }));
+      fs.writeFileSync(`${STATE}/recon.log`, `TABAN alındı · kesim anı ${cutoff}\n`);
+      reconLog(`  Bakiye (kullanıcı | Coin | Diamond | Fasulye kuruş): ${v._bakiye.join(' | ')} · bayi stoğu: ${v._bayi_stok}`);
+      reconLog(`  Fasulye bakiye ↔ defter farklı kullanıcı: ${v._fasulye_fark} · son Coin/Diamond mutabakatı: ${JSON.stringify(v._mutabakat)}`);
+      reconLog('Bitti.');
+      return;
+    }
+    const b = JSON.parse(readText(`${STATE}/recon-baseline.json`) || 'null');
+    if (!b) throw new Error('Önce taban alın.');
+    const v = await reconSnapshot(b.cutoff);
+    fs.writeFileSync(`${STATE}/recon.log`, `KARŞILAŞTIRMA · kesim anı ${b.cutoff} (taban ${b.takenAt}) · şimdi ${new Date().toISOString()}\n`);
+    let bad = 0;
+    for (const [t, label] of RECON_LEDGERS) {
+      const same = JSON.stringify(v[t]) === JSON.stringify(b.v[t]);
+      if (!same) bad += 1;
+      reconLog(`  ${same ? '✅' : '❌'} ${label}: kesimden önceki satırlar ${same ? 'aynı' : `DEĞİŞMİŞ (önce ${JSON.stringify(b.v[t])} → şimdi ${JSON.stringify(v[t])})`}`);
+    }
+    const fas = Number(v._fasulye_fark) <= Number(b.v._fasulye_fark);
+    if (!fas) bad += 1;
+    reconLog(`  ${fas ? '✅' : '❌'} Fasulye bakiye ↔ defter farklı kullanıcı: önce ${b.v._fasulye_fark}, şimdi ${v._fasulye_fark}`);
+    const m = v._mutabakat;
+    reconLog(`  ${m && Number(m[1]) === 0 && Number(m[2]) === 0 ? '✅' : '⚠️'} Son Coin/Diamond mutabakatı: ${m ? `${m[0]} · fark ${m[1]} · açık ${m[2]}` : 'hiç çalışmamış'} (yönetim paneli → Mutabakat → Şimdi çalıştır)`);
+    reconLog(`  ℹ️ Bakiye şimdi: ${v._bakiye.join(' | ')} (taban ${b.v._bakiye.join(' | ')}) · bayi stoğu ${v._bayi_stok} (taban ${b.v._bayi_stok}) — canlı işlemlerle değişebilir`);
+    reconLog(bad ? `❌ ${bad} kalemde fark var: DURUN, rol ayrımını geri alın ve inceleyin.` : '✅ Geçmiş finansal kayıtlar değişmemiş.');
+    reconLog('Bitti.');
+  } catch (e) {
+    reconLog(`❌ ${e.message}`); reconLog('Bitti.');
+  } finally { reconBusy = false; }
+}
+function reconSection() {
+  const b = JSON.parse(readText(`${STATE}/recon-baseline.json`) || 'null');
+  return `<section><h2>Mutabakat kanıtı (salt okunur)</h2>
+<p>Canlı kurulumdan <b>önce</b> "Taban al", her adımdan sonra "Karşılaştır". Kesim anından önceki tüm finansal kayıtların sayısı ve
+tutarları aynı kalmalı. Hiçbir veri değiştirilmez. Büyük veritabanında birkaç dakika sürebilir.</p>
+<p>Taban: ${b ? `<code>${esc(b.takenAt)}</code>` : 'yok'}</p>
+<form method="post" action="/panel/recon"><input type="hidden" name="mode" value="base"><button ${reconBusy ? 'disabled' : ''}>Taban al</button></form>
+<form method="post" action="/panel/recon"><input type="hidden" name="mode" value="compare"><button ${reconBusy || !b ? 'disabled' : ''}>Karşılaştır</button></form>
+<pre>${esc(readText(`${STATE}/recon.log`).split('\n').slice(-30).join('\n')) || 'Henüz yapılmadı.'}</pre></section>`;
+}
+
 // ---- Giriş (HTTP Basic) + kaba kuvvet koruması ----
 const fails = new Map();
 setInterval(() => { const now = Date.now(); for (const [k, v] of fails) if (now - v.t > 15 * 60e3) fails.delete(k); }, 60e3).unref();
@@ -316,6 +401,8 @@ ${backupSection()}
 
 ${drillSection()}
 
+${reconSection()}
+
 <section><h2>Ayarlar</h2><form method="post" action="/panel/env">${fields}
 <label>Alan adı (değiştirmeyin; kendi alan adınızı aldıysanız yazın)<input name="DOMAIN" value="${esc(d)}"></label>
 <button>Kaydet ve uygula</button></form></section>
@@ -442,6 +529,12 @@ async function handle(req, res) {
     try { fs.renameSync(`${ENV_DIR}/backup_pub.pem`, `${ENV_DIR}/backup_pub.pem.old-${Date.now()}`); } catch { /* yok */ }
     try { fs.unlinkSync(`${STATE}/backup_drill_ok`); } catch { /* yok */ }
     return back('Anahtar kaldırıldı. Yeni anahtar üretilene kadar YEDEK ALINMAZ (şifresiz yedek alınmaz). Hemen yeni anahtar üretin.');
+  }
+  if (url.pathname === '/panel/recon') {
+    if (reconBusy) return back('Mutabakat zaten sürüyor.');
+    const mode = f.get('mode') === 'compare' ? 'compare' : 'base';
+    runRecon(mode).catch(() => {});
+    return back(mode === 'base' ? 'Taban alınıyor. Birkaç dakika sonra sayfayı yenileyin.' : 'Karşılaştırma başladı. Birkaç dakika sonra sayfayı yenileyin.');
   }
   if (url.pathname === '/panel/backupnow') {
     if (backingUp()) return back('Yedek zaten alınıyor.');

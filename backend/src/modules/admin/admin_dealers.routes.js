@@ -94,21 +94,15 @@ router.post('/dealers/:dealerId/coins', requireSuperAdmin, requireOwner, idempot
 });
 
 // Etkinlik / promosyon ödülü: yalnızca işletme sahibi, bayi ID'leriyle, tüm bayiler için haftalık 10.000.000 Coin sınırı.
-// Bu haftanın kullanımı ve son ödüller.
+// Bu haftanın kullanımı (yalnızca toplamlar). Tek tek ödüller hiçbir listede gösterilmez — kullanıcıya bütçeden basılan
+// Coin ile aynı kural: defterde (dealer_transactions 'promo') ve mali denetim kaydında (dealer_promo) durur; haftalık sınır
+// ve mutabakat buna bağlıdır, ama bayinin hareketlerinde, gelir-giderinde ve paneldeki bayi hareketlerinde görünmez.
 router.get('/dealer-promos', requireSuperAdmin, requireOwner, async (req, res) => {
   const used = (await query(`SELECT COALESCE(SUM(coin_amount), 0)::text AS n FROM dealer_transactions WHERE type = 'promo' AND created_at >= ${PROMO_WEEK_START_SQL}`)).rows[0].n;
   const week = (await query(`SELECT ${PROMO_WEEK_START_SQL} AS s`)).rows[0].s;
-  const r = await query(
-    `SELECT t.id, t.coin_amount, t.description, t.created_at, d.name AS dealer_name, o.public_id AS dealer_public_id, a.username AS admin_username
-       FROM dealer_transactions t JOIN dealer_accounts d ON d.id = t.dealer_id LEFT JOIN users o ON o.id = d.owner_user_id
-       LEFT JOIN users a ON a.id = t.admin_id
-      WHERE t.type = 'promo' ORDER BY t.created_at DESC LIMIT 100`,
-  );
   res.json({
     weeklyLimit: WEEKLY_PROMO_LIMIT.toString(), usedThisWeek: used, remainingThisWeek: (WEEKLY_PROMO_LIMIT - BigInt(used) > 0n ? WEEKLY_PROMO_LIMIT - BigInt(used) : 0n).toString(),
     weekStartsAt: week,
-    promos: r.rows.map((t) => ({ id: t.id, coinAmount: String(t.coin_amount), description: t.description, dealerName: t.dealer_name,
-      dealerPublicId: t.dealer_public_id, adminUsername: t.admin_username, createdAt: t.created_at })),
   });
 });
 
@@ -185,7 +179,7 @@ router.get('/dealers/:dealerId/transactions', requireSuperAdmin, async (req, res
   const r = await query(
     `SELECT t.id, t.type, t.coin_amount, t.description, t.created_at, u.username, a.username AS admin_username
        FROM dealer_transactions t LEFT JOIN users u ON u.id = t.user_id LEFT JOIN users a ON a.id = t.admin_id
-      WHERE t.dealer_id = $1 AND ($2::timestamptz IS NULL OR t.created_at < $2) ORDER BY t.created_at DESC LIMIT 100`,
+      WHERE t.dealer_id = $1 AND t.type <> 'promo' AND ($2::timestamptz IS NULL OR t.created_at < $2) ORDER BY t.created_at DESC LIMIT 100`,
     [dealerId, before ? before.toISOString() : null],
   );
   res.json({ transactions: r.rows.map((t) => ({

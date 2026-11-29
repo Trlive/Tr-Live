@@ -168,6 +168,38 @@ export function decryptStream(file, header, secret) {
   return src.pipe(dec).pipe(gz);
 }
 
+/** İmaj derlenirken çalışır (Dockerfile): bu Node sürümünde TRLB2 doğru çalışmıyorsa imaj DERLENMEZ, eski panel çalışmaya devam
+ *  eder. Denetlenen: RSA-OAEP-SHA256 sarma/açma, çok parçalı GCM gidiş-dönüş, tek bayt değişikliği, kesilme, yanlış ve sıfır anahtar. */
+async function selfTest() {
+  const run = (t, input) => new Promise((resolve, reject) => {
+    const parts = []; t.on('data', (d) => parts.push(d)); t.on('end', () => resolve(Buffer.concat(parts))); t.on('error', reject);
+    t.end(input);
+  });
+  const ok = (c, m) => { if (!c) throw new Error(`öz-test: ${m}`); };
+  const { publicKey, privateKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 3072 });
+  const key = crypto.randomBytes(32);
+  const wrapped = crypto.publicEncrypt({ key: publicKey, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, key);
+  ok(unwrapKey(privateKey.export({ type: 'pkcs8', format: 'pem' }), wrapped).equals(key), 'RSA-OAEP anahtar açma');
+  const data = Buffer.concat([crypto.randomBytes(CHUNK + 12345), Buffer.alloc(CHUNK, 7)]);
+  const body = await run(gcmEncryptor(key), data);
+  ok((await run(gcmDecryptor(key), body)).equals(data), 'gidiş-dönüş');
+  const fails = async (b, k = key) => { try { await run(gcmDecryptor(k), b); return false; } catch { return true; } };
+  const flip = Buffer.from(body); flip[Math.floor(body.length / 2)] ^= 1;
+  ok(await fails(flip), 'tek bayt değişikliği reddedilmeli');
+  ok(await fails(body.subarray(0, body.length - 20)), 'kesilmiş dosya reddedilmeli');
+  ok(await fails(body, crypto.randomBytes(32)), 'yanlış anahtar reddedilmeli');
+  ok(await fails(body, Buffer.alloc(32)), 'sıfır anahtar reddedilmeli');
+  // backup.sh'nin kullandığı komut satırı yolu (anahtar standart girdiden): üretilen gövde gerçek anahtarla açılmalı.
+  const { spawnSync } = await import('node:child_process');
+  const self = fileURLToPath(import.meta.url);
+  const enc = spawnSync(process.execPath, [self, 'encrypt'], { input: Buffer.concat([key, data]), maxBuffer: 1 << 26 });
+  ok(enc.status === 0, 'komut satırı şifreleme');
+  ok((await run(gcmDecryptor(key), enc.stdout)).equals(data), 'komut satırı gövdesi gerçek anahtarla açılmalı');
+  ok(await fails(enc.stdout, Buffer.alloc(32)), 'komut satırı gövdesi sıfır anahtarla açılmamalı');
+  const dec = spawnSync(process.execPath, [self, 'decrypt'], { input: Buffer.concat([key, enc.stdout]), maxBuffer: 1 << 26 });
+  ok(dec.status === 0 && dec.stdout.equals(data), 'komut satırı çözme');
+}
+
 /** Standart girdinin ilk 32 baytını anahtar olarak ayırır, kalanını dönüştürücüye verir. */
 function keyedStdin(make) {
   return new Promise((resolve, reject) => {
@@ -204,8 +236,10 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(proces
       // Çıktı gzip'lidir (yedek.sql.gz). Çıkış kodu 0 değilse çıktıyı KULLANMAYIN.
       pipeline(src, h.version === 2 ? gcmDecryptor(secret) : opensslDecipher(secret), process.stdout, (e) => (e ? die(e) : null));
     })().catch(die);
+  } else if (cmd === 'selftest') {
+    selfTest().then(() => process.stdout.write(`TRLB2 öz-test tamam (Node ${process.version})\n`)).catch(die);
   } else {
-    process.stderr.write('Kullanım: encrypt | decrypt | open <yedek> <ozel-anahtar.pem>\n');
+    process.stderr.write('Kullanım: encrypt | decrypt | open <yedek> <ozel-anahtar.pem> | selftest\n');
     process.exit(64);
   }
 }

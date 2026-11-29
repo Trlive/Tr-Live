@@ -6,6 +6,7 @@ import { api, appMessage, fmtDate, fmtNumber, inApp } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
 import { ActionMsg, newKey, useAction } from "@/shared/components/kit";
+import { useConfirm } from "@/shared/components/confirm";
 
 type Pkg = { code: string; coins: string; label: string; priceTry: number; listTry: number; discountPct: number };
 type Req = { id: string; requestedCoins: string; packageCode: string; referenceNote?: string | null; status: string; reviewNote?: string | null; reviewedAt?: string | null; createdAt: string };
@@ -20,6 +21,7 @@ const tl = (n: number) => `${n.toLocaleString("tr-TR")} ₺`;
 function LegacyTopup() {
   const { data, error, loading, reload } = useApi<{ requests: Req[]; packages: Pkg[] }>("/api/dealer/topup-requests");
   const { busy, msg, run } = useAction();
+  const { ask, confirmNode } = useConfirm();
   const [pick, setPick] = useState("");
   const [note, setNote] = useState("");
   const [key, setKey] = useState(newKey);
@@ -29,7 +31,7 @@ function LegacyTopup() {
   function send() {
     if (!pkg) return;
     run("Talebiniz alındı. Ödeme teyit edilince bakiyenize eklenecek.", async () => {
-      if (!window.confirm(`${pkg.label} için ${tl(pkg.priceTry)} tutarında bakiye talebi oluşturulsun mu?`)) return false;
+      if (!(await ask({ title: `${pkg.label} için ${tl(pkg.priceTry)} tutarında bakiye talebi oluşturulsun mu?`, okLabel: 'Talep oluştur' }))) return false;
       await api("/api/dealer/topup-requests", {
         method: "POST",
         body: { packageCode: pkg.code, referenceNote: note.trim() || undefined },
@@ -44,6 +46,7 @@ function LegacyTopup() {
 
   return (
     <div>
+      {confirmNode}
       <PageHeader icon={<Wallet size={18} />} kicker="Bayi" title="Bakiye Talebi" description="Toptan paket seçin, ödemeyi yapın; yönetim onaylayınca Coin bakiyenize eklenir." />
       {loading && !data && <Loading />}
       {error && <ErrorBox message={error} onRetry={reload} />}
