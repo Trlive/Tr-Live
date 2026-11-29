@@ -7,6 +7,8 @@ import { fail, bigAmount, text, uuid } from '../../shared/errors/http.js';
 import crypto from 'node:crypto';
 import { dealerSell, deliverScheduled, transferToSub, cancelScheduled } from './dealers.service.js';
 import { createOrder, orderView, dealerShop } from '../payments/payments.service.js';
+import { getConfig } from '../system/app_config.service.js';
+import { clientChannel, externalPaymentAllowed } from '../payments/billing_choice.rules.js';
 import { ORDER_NO_RE, toScaled4, profitSummary } from '../payments/payments.rules.js';
 import { clientIp } from '../../middleware/security/firewall.js';
 import { newApiKey, cleanAllowEntry } from './dealer_api.rules.js';
@@ -46,6 +48,8 @@ router.get('/me', async (req, res) => {
     dealer: { id: d.id, name: d.name, coinBalance: String(d.coin_balance), isSub: !!d.parent_dealer_id,
       stockCostTry: Number(d.stock_cost_try ?? 0).toFixed(2),
       avgCostPer1000: BigInt(d.coin_balance) > 0n ? (Number(d.stock_cost_try ?? 0) * 1000 / Number(d.coin_balance)).toFixed(2) : null },
+    // Bu istemcide stok alımı (kart / USDT / havale) gösterilebilir mi (bkz. payments/billing_choice.rules.js).
+    stockPurchase: externalPaymentAllowed(clientChannel(req), await getConfig()),
     transactions: tr.map((t) => ({ id: t.id, type: t.type, coinAmount: String(t.coin_amount), description: t.description, username: t.username, createdAt: t.created_at })),
   });
 });
@@ -254,13 +258,17 @@ export function startDealerDeliveryTicker() {
   return t;
 }
 
-// Google Play sürümü (X-App-Channel: play) uygulama içinden Play dışı ödemeyle stok alamaz (Play ödeme politikası).
-// Bayi stoğu web bayi panelinden alınır; panel bu başlığı göndermez. Uygulama bu ekranları Play sürümünde zaten göstermez,
-// bu denetim eski / değiştirilmiş istemciye karşı ikinci kattır.
+// Google Play sürümü, Play dışı ödemeyle stok alımını yalnızca Google'ın izin verdiği ve panelde açılan ülkelerde yapabilir
+// (bkz. payments/billing_choice.rules.js). Web bayi paneli ve yan yüklenen APK etkilenmez. Uygulama ve WebView sayfası bu
+// bölümleri kurala göre zaten göstermez; bu denetim eski / değiştirilmiş istemciye karşı ikinci kattır.
 const PLAY_STOCK_BLOCKED = 'Stok alımı bu uygulama sürümünde yapılamaz.';
-function noPlayPurchase(req, res, next) {
-  if (String(req.get?.('x-app-channel') ?? '').trim().toLowerCase() === 'play') return next(fail(PLAY_STOCK_BLOCKED, 403));
-  next();
+async function noPlayPurchase(req, res, next) {
+  try {
+    if (!externalPaymentAllowed(clientChannel(req), await getConfig())) return next(fail(PLAY_STOCK_BLOCKED, 403));
+    next();
+  } catch (e) {
+    next(e);
+  }
 }
 
 // ---------------- Bayi Bakiye Talepleri ----------------

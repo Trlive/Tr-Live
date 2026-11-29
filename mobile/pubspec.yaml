@@ -1,7 +1,7 @@
 name: tr_live
 description: TR Live - canlı sesli/görüntülü odalar, aile, WIP, ajans/yayıncı, hediyeler ve yönetim
 publish_to: none
-version: 2.161.0+135
+version: 2.162.0+136
 environment:
   sdk: '>=3.8.0 <4.0.0'
   flutter: '>=3.32.0'
@@ -58,6 +58,8 @@ dependencies:
   firebase_auth: ^6.0.0
   flutter_secure_storage: ^10.3.4
   in_app_purchase: ^3.3.1
+  # Google Play hesabının ülkesi (BillingConfig.getCountryCode): sunucu ödeme bölümlerini ülkeye göre gösterir.
+  in_app_purchase_android: ^0.5.5
 # shared_preferences_android 2.5.0 (16 Ekim 2026) yeni JNI yöntemine geçti; yayın APK'sında küçültme (R8) yüzünden
 # "NoSuchMethodError ... SharedPreferencesApiRegistrar.getAll" ile açılışta çöküyor. Sorunsuz son yayınlanmış sürüme (2.4.28) sabitlendi.
 dependency_overrides:

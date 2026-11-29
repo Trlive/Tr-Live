@@ -32,6 +32,19 @@ Kodda alınan önlemler (v2.161.0):
 - Kullanıcının "Coin Yükle" ekranı yalnızca Google Play paketlerini gösterir.
 - Yan yüklenen APK (`direct`) eskisi gibi çalışır; bayi uygulamadan da stok alabilir.
 
+### v2.162.0: Bayi Merkezi sunucuda
+
+- Uygulamadaki Coins Bayisi Merkezi artık sunucudaki sayfadır (`/yonetim/m/dealer/`), uygulama WebView ile açar. Eski
+  native bayi ekranları silindi. Sekmeler: Coin Sat, Hareketler, Gelir-Gider, Stok Al, Alt Bayiler, API.
+- **Stok Al** sekmesini sunucu açar ya da kapatır (`/api/dealer/me` → `stockPurchase`). Kural tek yerde:
+  `backend/src/modules/payments/billing_choice.rules.js`.
+  - Yan yüklenen APK ve web bayi paneli: her zaman açık.
+  - Google Play sürümü: yalnızca Panel → Uygulama ayarları → "Google Play: ödeme seçimi ülkeleri" açıkken ve kullanıcının
+    Google Play ülkesi listedeyse açık. Liste başlangıçta boştur.
+- Uygulama Google Play ülkesini Play'den alır ve sunucuya `X-Play-Country` ile bildirir.
+- Kart ödeme sayfası (PayTR) WebView'de açılamadığı için uygulama onu dış tarayıcıda açar. Köprü yalnızca paytr.com
+  adreslerine izin verir.
+
 ## 3. Bayiliği nasıl duyurmalı (lansman)
 
 - **Adı:** Uygulama dışında İngilizce "Official Coin Reseller" (Resmi Coin Bayisi). Uygulamanın içinde bayiler yalnızca

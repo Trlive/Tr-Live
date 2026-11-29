@@ -2624,6 +2624,22 @@ test('bayilik v2: otomatik ödeme (havale teyidi, PayTR bildirimi, USDT zinciri)
   assert.equal(pShop.body.message, 'Stock purchases are not available in this app version.');
   status(await api('POST', '/api/dealer/orders', { token: owner.token, headers: play, body: { packageCode: 'Y_480K', provider: 'bank' } }), 403, 'Play sürümünde sipariş açılmaz');
   status(await api('GET', '/api/dealer/topup-packages', { token: owner.token, headers: play }), 403);
+  // Google'ın ödeme seçimi programı açık ve panelde işaretli ülke: Play sürümünde de stok alımı görünür.
+  const meTr = await api('GET', '/api/dealer/me', { token: owner.token, headers: { ...play, 'X-Play-Country': 'TR' } });
+  assert.equal(meTr.body.stockPurchase, false, 'Türkiye listede değil');
+  status(await api('PUT', '/api/admin/app-config', { token: U.d.token, body: { altBillingCountries: 'us, gb,US' } }), 200);
+  const cfgNow = await api('GET', '/api/admin/app-config', { token: U.d.token });
+  assert.equal((cfgNow.body.config ?? cfgNow.body).altBillingCountries, 'US,GB', 'ülke kodları düzenlenir');
+  status(await api('PUT', '/api/admin/app-config', { token: U.d.token, body: { altBillingCountries: 'Türkiye' } }), 400, 'geçersiz ülke kodu');
+  status(await api('GET', '/api/dealer/shop', { token: owner.token, headers: { ...play, 'X-Play-Country': 'US' } }), 403, 'program kapalıyken ABD de kapalı');
+  ok(await api('PUT', '/api/admin/app-config', { token: U.d.token, body: { altBillingEnabled: true } }));
+  ok(await api('GET', '/api/dealer/shop', { token: owner.token, headers: { ...play, 'X-Play-Country': 'US' } }), 'ABD: izinli');
+  const meUs = await api('GET', '/api/dealer/me', { token: owner.token, headers: { ...play, 'X-Play-Country': 'US' } });
+  assert.equal(meUs.body.stockPurchase, true);
+  status(await api('GET', '/api/dealer/shop', { token: owner.token, headers: { ...play, 'X-Play-Country': 'TR' } }), 403, 'Türkiye: kapalı');
+  status(await api('GET', '/api/dealer/shop', { token: owner.token, headers: play }), 403, 'ülkesi bilinmeyen: kapalı');
+  ok(await api('PUT', '/api/admin/app-config', { token: U.d.token, body: { altBillingEnabled: false, altBillingCountries: '' } }));
+  assert.equal((await api('GET', '/api/dealer/me', { token: owner.token })).body.stockPurchase, true, 'web paneli her zaman');
 
   // 1) Havale: sipariş açılır, Coin YOK; yönetici dekontu teyit edince stok + bonus + maliyet.
   const o1 = await api('POST', '/api/dealer/orders', { token: owner.token, body: { packageCode: 'Y_480K', provider: 'bank' } });

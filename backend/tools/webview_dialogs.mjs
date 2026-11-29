@@ -31,7 +31,7 @@ const SRC = join(PANEL, 'src');
 // Uygulamanın WebView'de açtığı yollar: mobile/lib/widgets/app_webview_modal.dart içindeki
 // AppWebPage(path: ...) çağrıları. Yeni bir sayfa eklenirse buraya da eklenmeli; bu liste
 // ile gerçeğin ayrışmaması için aşağıda mobil dosyayla karşılaştırılıyor.
-const WEBVIEW_ROUTES = ['m/host', 'm/agency'];
+const WEBVIEW_ROUTES = ['m/host', 'm/agency', 'm/dealer'];
 
 const DART = new URL('../../mobile/lib/widgets/app_webview_modal.dart', import.meta.url).pathname;
 if (existsSync(DART)) {

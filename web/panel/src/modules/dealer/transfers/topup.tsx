@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Copy, Wallet } from "lucide-react";
-import { api, fmtDate, fmtNumber } from "@/core/api/api";
+import { api, appMessage, fmtDate, fmtNumber, inApp } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
 import { ActionMsg, newKey, useAction } from "@/shared/components/kit";
@@ -130,6 +130,12 @@ type Shop = {
   tiers: { name: string; minTry: string; bonusBps: number }[];
   campaign: { title: string; bonusBps: number; endsAt: string } | null;
 };
+/** Kart ödeme sayfası: tarayıcıda yeni sekme; uygulama içinde (WebView yeni pencere açamaz) uygulamadan dış tarayıcı. */
+function openPay(url: string) {
+  if (inApp()) appMessage({ type: "openExternal", url });
+  else window.open(url, "_blank", "noopener");
+}
+
 type Pay = { type: "redirect"; url: string } | { type: "crypto"; network: string; address: string; amount: string; warning: string } | { type: "bank"; info: string; amount: string; reference: string; warning: string };
 type DOrder = { orderNo: string; status: string; provider: string; totalCoins: string; bonusCoins: string; priceTry: string; currency: string; amount: string; pay: Pay | null; expiresAt: string; createdAt: string; paidAt: string | null };
 
@@ -171,7 +177,7 @@ function AutoTopup({ shop, reload }: { shop: Shop; reload: () => void }) {
     run("Sipariş oluşturuldu.", async () => {
       const r = await api<{ order: DOrder }>("/api/dealer/orders", { method: "POST", body: { packageCode: pkg.code, provider: prov } });
       setActive(r.order);
-      if (r.order.pay?.type === "redirect") window.open(r.order.pay.url, "_blank", "noopener");
+      if (r.order.pay?.type === "redirect") openPay(r.order.pay.url);
       orders.reload();
     });
   }
@@ -274,7 +280,20 @@ function OrderBox({ o }: { o: DOrder }) {
         <span className="text-gray-400">{o.currency === "USDT" ? `${o.amount} USDT` : tl(Number(o.amount))}</span>
       </div>
       {o.status === "created" && p?.type === "redirect" && (
-        <a className="gold-button mt-3 inline-block" href={p.url} target="_blank" rel="noreferrer">Ödeme sayfasını aç</a>
+        <a
+          className="gold-button mt-3 inline-block"
+          href={p.url}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(e) => {
+            if (inApp()) {
+              e.preventDefault();
+              openPay(p.url);
+            }
+          }}
+        >
+          Ödeme sayfasını aç
+        </a>
       )}
       {o.status === "created" && p?.type === "crypto" && (
         <div>

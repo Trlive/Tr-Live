@@ -57,6 +57,14 @@ const GROUPS: { title: string; note?: string; fields: FieldDef[] }[] = [
     ],
   },
   {
+    title: "Google Play: ödeme seçimi ülkeleri",
+    note: "Google Play sürümünde bayi stok alımı (kart / USDT / havale) yalnızca buradaki ülkelerde, uygulamanın Bayi Merkezi'nde görünür. Ülke, kullanıcının Google Play hesabının ülkesidir. Bir ülkeyi eklemeden önce Google'ın ödeme seçimi programının o ülkede açık olduğunu ve uygulamanın Play Console'da bu programa kayıtlı olduğunu doğrulayın (takvim: ABD / İngiltere / AB 30 Haziran 2026; Avustralya Eylül 2026; Japonya / Kore Aralık 2026; Türkiye dahil diğerleri Eylül 2027). Web bayi paneli ve yan yüklenen APK bu ayardan etkilenmez.",
+    fields: [
+      { key: "altBillingEnabled", label: "Google Play sürümünde izinli ülkelerde stok alımını göster", kind: "bool" },
+      { key: "altBillingCountries", label: "İzinli ülkeler", hint: "2 harfli ülke kodları, virgülle: US,GB,DE,FR", kind: "text" },
+    ],
+  },
+  {
     title: "Medya deposu (Cloudflare R2)",
     note: "Beşi birden dolu olmadan depo kapalıdır; görseller veritabanından sunulmaya devam eder. Dolduğunda taşıma saatte bir kendiliğinden ilerler, durumu Özellik Bayrakları ekranından izlenir. Yarım yapılandırma ile başlanmaz: dosyaların yarısını R2'de yarısını veritabanında bırakmak, temizlemesi taşımaktan zor bir karışıklık yaratır.",
     fields: [

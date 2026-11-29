@@ -2,6 +2,7 @@ import 'dart:async';
 import '../l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
+import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'api.dart';
 import '../version.dart';
 import 'error_log.dart';
@@ -26,9 +27,23 @@ class PlayBilling {
 
   bool get supported => isPlayBuild && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  /// Google Play hesabının ülkesi (bir kez sorulur, [Api.playCountry]'ye yazılır). Alınamazsa null.
+  Future<String?> country() async {
+    if (!supported) return null;
+    if (Api.playCountry != null) return Api.playCountry;
+    try {
+      final c = await InAppPurchase.instance.getPlatformAddition<InAppPurchaseAndroidPlatformAddition>().getCountryCode();
+      if (RegExp(r'^[A-Za-z]{2}$').hasMatch(c)) Api.playCountry = c.toUpperCase();
+    } catch (e) {
+      ErrorLog.add('Google Play ülkesi alınamadı', e);
+    }
+    return Api.playCountry;
+  }
+
   /// Oturum açıldıktan sonra bir kez çağrılır.
   void start() {
     if (!supported || _sub != null) return;
+    country();
     try {
       _sub = InAppPurchase.instance.purchaseStream.listen(_onPurchases, onError: (Object e) => ErrorLog.add('Google Play', e));
     } catch (e, s) {

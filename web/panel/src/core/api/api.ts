@@ -23,6 +23,10 @@ export type PanelSession = {
   agencyRole?: "owner" | "assistant";
   dealerId?: string;
   dealerName?: string;
+  /** Uygulama içi bayi sayfası: stok alımı bu istemcide gösterilebilir mi (sunucu karar verir). */
+  stockPurchase?: boolean;
+  /** Alt bayi mi (alt bayinin kendi alt bayisi olmaz). */
+  isSub?: boolean;
 };
 
 // "same-origin": panel, uygulama sunucusuyla aynı adresten yayınlanır (https://SUNUCU/yonetim); istekler aynı adrese gider.
@@ -69,11 +73,39 @@ export function clearSession() {
   }
 }
 
+// ---------- Uygulama bağlamı (WebView) ----------
+// Uygulama sayfayı ?ch=play|direct&cc=TR&lang=.. ile açar. Sayfa bunları sunucuya, uygulamanın kendi istekleri gibi
+// başlıkla iletir: sunucu Google Play sürümünde hangi bölümlerin gösterileceğine (ör. bayi stok alımı) buna göre karar verir.
+const CTX_KEY = "trlive.appctx";
+type AppCtx = { ch?: string; cc?: string; lang?: string };
+function appCtx(): AppCtx {
+  if (typeof window === "undefined") return {};
+  try {
+    const q = new URLSearchParams(window.location.search);
+    if (q.get("ch")) {
+      const c: AppCtx = {
+        ch: /^(play|direct)$/.test(q.get("ch") ?? "") ? (q.get("ch") as string) : undefined,
+        cc: /^[A-Za-z]{2}$/.test(q.get("cc") ?? "") ? (q.get("cc") as string).toUpperCase() : undefined,
+        lang: /^[a-z]{2}$/.test(q.get("lang") ?? "") ? (q.get("lang") as string) : undefined,
+      };
+      window.sessionStorage.setItem(CTX_KEY, JSON.stringify(c));
+      return c;
+    }
+    return JSON.parse(window.sessionStorage.getItem(CTX_KEY) ?? "{}") as AppCtx;
+  } catch {
+    return {};
+  }
+}
+
 async function raw(
   path: string,
   init: { method?: string; body?: unknown; token?: string; headers?: Record<string, string> } = {}
 ): Promise<Response> {
   const headers: Record<string, string> = { ...(init.headers ?? {}), "X-Client": "web-panel" };
+  const ctx = appCtx();
+  if (ctx.ch) headers["X-App-Channel"] = ctx.ch;
+  if (ctx.cc) headers["X-Play-Country"] = ctx.cc;
+  if (ctx.lang) headers["X-App-Lang"] = ctx.lang;
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
   return fetch(`${API_BASE}${path}`, {
@@ -253,6 +285,18 @@ export async function appSession(panel: PanelType): Promise<PanelSession> {
   if (!data.user) throw new ApiError("Oturum alınamadı.", 401);
   const session: PanelSession = { panel, token: tok, user: data.user };
   saveSession(session);
+  if (panel === "dealer") {
+    const me = await api<{ dealer?: { id: string; name: string; isSub?: boolean }; stockPurchase?: boolean }>("/api/dealer/me").catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 403) throw new ApiError("Bu hesabın aktif bir bayi hesabı yok.", 403);
+      throw e;
+    });
+    if (!me.dealer) throw new ApiError("Bu hesabın aktif bir bayi hesabı yok.", 403);
+    session.dealerId = me.dealer.id;
+    session.dealerName = me.dealer.name;
+    session.isSub = me.dealer.isSub === true;
+    session.stockPurchase = me.stockPurchase === true;
+    saveSession(session);
+  }
   if (panel === "agency") {
     const me = await api<{
       owned?: { id: string; name: string; status: string } | null;

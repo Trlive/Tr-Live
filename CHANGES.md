@@ -1,3 +1,21 @@
+## v2.162.0 — Coins Bayisi Merkezi sunucuya taşındı (WebView)
+
+**Bayi Merkezi artık sunucudan**
+- Profil → Coins Bayisi Merkezi, sunucudaki `/yonetim/m/dealer/` sayfasını uygulama içinde (WebView) açıyor; Ajans ve
+  Yayıncı Merkezi ile aynı yapı. Tasarım ve özellikler artık uygulama güncellemesi gerekmeden sunucudan değişir.
+- Sekmeler: Coin Sat (müşteri arama, sık alanlar, bugün / 7 gün / 30 gün özet), Hareketler, Gelir-Gider, Stok Al,
+  Alt Bayiler (yeni web bölümü: liste + stoktan alt bayiye aktarım), API.
+- Eski native bayi ekranları (`dealer_center_screen.dart`, `dealer_subs_screen.dart`) silindi.
+- Kart ödeme sayfası (PayTR) uygulama içinden dış tarayıcıda açılıyor (köprü yalnızca paytr.com'a izin verir).
+- Sayfa, uygulamanın dilini alıyor; panelde çevirisi olmayan dillerde (de, ru, id, pt, es) İngilizce gösteriyor.
+
+**Stok alımı ülkeye göre (Google Play sürümü)**
+- Yeni kural: `payments/billing_choice.rules.js`. Yan yüklenen APK ve web panelinde stok alımı her zaman açık. Google Play
+  sürümünde yalnızca Panel → Uygulama ayarları → "Google Play: ödeme seçimi ülkeleri" açıksa ve kullanıcının Google Play
+  ülkesi listedeyse açık (Google'ın ödeme seçimi programı: ABD / İngiltere / AB açık, Türkiye Eylül 2027). Liste boş başlar.
+- Uygulama Google Play ülkesini Play'den alıp `X-Play-Country` ile bildiriyor. `/api/dealer/me` yanıtında `stockPurchase`.
+- Testler: kural için birim testi, e2e'de ülkeye göre açılma ve kapanma, geçersiz ülke kodu reddi.
+
 ## v2.161.0 — Bayi sistemi Google Play kurallarına uygun
 
 **Google Play sürümünde uygulama içinden Play dışı ödeme yok**
