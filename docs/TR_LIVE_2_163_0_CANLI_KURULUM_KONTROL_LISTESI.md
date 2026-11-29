@@ -41,7 +41,7 @@ Bu denetim sırasında yapılan küçük düzeltmeler (hepsi testli):
 | | |
 |---|---|
 | Sürüm | 2.163.0 (+137) |
-| Yüklenecek commit (dal `ccr-80e047e0-r0c4op`) | `RELEASE_COMMIT` (bu belgeyi içeren commit; kod commit'i `CODE_COMMIT`) |
+| Yüklenecek commit (dal `ccr-80e047e0-r0c4op`) | Kod: `ca6898e463e2fc85e349a31677d0b533ae71e840`. Zip, bu belgenin kimlik bilgisini işleyen bir sonraki commit'ten (yalnızca bu belge değişir) üretilir; tam kimliği teslim mesajında. Güncelleme kaydındaki kısa kimlik onunla aynı olmalı (E1) |
 | Canlıdaki (GitHub `main`) | `a1a9dd7` = 2.160.0+134. Ağacı bu daldaki `41465fc` (v2.160.0) ile birebir aynı (`.github` hariç): main'de bu dalda olmayan değişiklik **yok** |
 | Fark | 2.160.0 → 2.163.0: 2.161.0, 2.162.0 ve 2.163.0 birlikte gider |
 | Yeni migration | `126_owner_mfa_session.sql` (sütun ekler), `127_dealer_promo.sql` (dizin ekler). İkisi de yalnızca ekleme yapar; eski kodla uyumlu |
@@ -54,7 +54,7 @@ Değişiklik listesi (CHANGES.md ayrıntılı):
 - **2.163.0 (Paket 1):** Coin ve mali işlemler yalnızca owner'da; admin/support için zorunlu 2FA; owner hesabı korumalı;
   PostgreSQL rol ayrımı (panelden); şifreli yedek TRLB2 + geri yükleme provası; şifresiz yedek engeli; finansal tablolarda
   en az yetki; mutabakat kanıtı; bayi etkinlik/promosyon ödülü (yalnızca owner, haftalık 10.000.000 Coin).
-- Commit'ler: `0b3f57f`, `878d4a9`, `a7fd2be`, `1b8b2ae`, `CODE_COMMIT`, `RELEASE_COMMIT`.
+- Commit'ler (2.160.0 `41465fc`'den sonra, bu dalda): 2.161.0 `68768db`, 2.162.0 `445dc9e`, Paket 1 `0b3f57f` `878d4a9` `a7fd2be` `1b8b2ae` `ca6898e` + bu belgenin kimlik commit'i.
 
 ---
 
