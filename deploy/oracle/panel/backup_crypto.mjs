@@ -1,19 +1,33 @@
-// Paket 1: şifreli yedek biçimi (backup.sh yazar, sunucu paneli geri yükleme provasında okur).
+// Şifreli yedek biçimleri (backup.sh yazar; sunucu paneli geri yükleme provasında okur; işletme sahibi elle açabilir).
 //
-//   TRLB1\n
-//   base64( RSA-OAEP-SHA256( yedek parolası ) )\n   ← açık anahtarla kilitlenir; yalnızca işletme sahibinin özel anahtarı açar
-//   sha256( gövde )\n                               ← kazara bozulmayı yakalar (gizli değil)
-//   gövde = openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -md sha256 -salt   ("Salted__" + 8 bayt tuz + şifreli veri)
+// TRLB2 (v2.163.0+, YENİ YEDEKLER) — doğrulanmış şifreleme:
+//   "TRLB2\n" + base64( RSA-OAEP-SHA256( 32 baytlık veri anahtarı ) ) + "\n" + gövde
+//   gövde = nonce öneki (8 bayt, rastgele) + kayıtlar
+//   kayıt = başlık (4 bayt, big-endian: üst bit = son kayıt, alt 31 bit = düz metin uzunluğu ≤ 1 MiB)
+//           + AES-256-GCM şifreli metin + 16 bayt etiket
+//   nonce (12 bayt) = önek (8) + kayıt sırası (4, big-endian) → her yedekte yeni anahtar, her kayıtta farklı nonce.
+//   AAD = "TRLB2" + önek + sıra + kayıt başlığı → kayıtların yeri değiştirilemez, kesilemez, sonuna ekleme yapılamaz.
+//   Her kayıt etiketi doğrulanmadan dışarı TEK BAYT verilmez; son kayıt yoksa (kesilmiş dosya) hata.
 //
-// Özel anahtar hiçbir zaman diske yazılmaz: çağıran bellekte tutar ve iş bitince bırakır.
+// TRLB1 (yalnızca ESKİ yedekleri okumak için; artık üretilmez):
+//   "TRLB1\n" + base64(RSA-OAEP(parola)) + "\n" + sha256(gövde) + "\n" + openssl enc -aes-256-cbc -pbkdf2 -iter 200000 gövdesi
+//
+// Komut satırı (backup.sh, panel konteynerinde çalıştırır; anahtar standart girdinin ilk 32 baytıdır, diske yazılmaz):
+//   node backup_crypto.mjs encrypt   < anahtar+veri   > gövde
+//   node backup_crypto.mjs decrypt   < anahtar+gövde  > veri       (doğrulama başarısızsa çıkış kodu ≠ 0)
+//   node backup_crypto.mjs open <yedek> <ozel-anahtar.pem> > yedek.sql.gz   (işletme sahibi, elle geri yükleme için)
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
-import { Transform } from 'node:stream';
+import { Transform, pipeline } from 'node:stream';
+import { fileURLToPath } from 'node:url';
 
 export const ITER = 200000;
+export const CHUNK = 1 << 20;
+const MAGIC2 = Buffer.from('TRLB2');
+const FINAL = 0x80000000;
 
-/** Dosya başlığını okur: { wrapped, sha, bodyOffset }. */
+/** Dosya başlığını okur: { version: 1|2, wrapped, sha?, bodyOffset }. */
 export function readHeader(file) {
   const fd = fs.openSync(file, 'r');
   try {
@@ -21,18 +35,23 @@ export function readHeader(file) {
     const n = fs.readSync(fd, buf, 0, buf.length, 0);
     const text = buf.subarray(0, n).toString('latin1');
     const lines = text.split('\n');
-    if (lines[0] !== 'TRLB1' || lines.length < 4) throw new Error('Şifreli yedek biçimi tanınmadı.');
-    const bodyOffset = lines[0].length + lines[1].length + lines[2].length + 3;
-    return { wrapped: Buffer.from(lines[1], 'base64'), sha: lines[2].trim(), bodyOffset };
+    if (lines[0] === 'TRLB2' && lines.length >= 3 && /^[A-Za-z0-9+/=]+$/.test(lines[1])) {
+      return { version: 2, wrapped: Buffer.from(lines[1], 'base64'), bodyOffset: lines[0].length + lines[1].length + 2 };
+    }
+    if (lines[0] === 'TRLB1' && lines.length >= 4) {
+      return { version: 1, wrapped: Buffer.from(lines[1], 'base64'), sha: lines[2].trim(), bodyOffset: lines[0].length + lines[1].length + lines[2].length + 3 };
+    }
+    throw new Error('Şifreli yedek biçimi tanınmadı.');
   } finally { fs.closeSync(fd); }
 }
 
-/** Özel anahtarla yedek parolasını açar. */
-export function unwrapPassphrase(privatePem, wrapped) {
+/** Özel anahtarla veri anahtarını (TRLB2) ya da parolayı (TRLB1) açar. Yanlış anahtar → hata. */
+export function unwrapKey(privatePem, wrapped) {
   return crypto.privateDecrypt({ key: privatePem, padding: crypto.constants.RSA_PKCS1_OAEP_PADDING, oaepHash: 'sha256' }, wrapped);
 }
+export const unwrapPassphrase = unwrapKey;
 
-/** Gövdenin özetini denetler. */
+/** TRLB1: gövdenin özetini denetler. */
 export async function verifyBody(file, bodyOffset, sha) {
   const h = crypto.createHash('sha256');
   await new Promise((resolve, reject) => {
@@ -41,7 +60,78 @@ export async function verifyBody(file, bodyOffset, sha) {
   return h.digest('hex') === sha;
 }
 
-/** "Salted__" başlığını okuyup openssl enc ile aynı anahtarı türeten çözücü akış. */
+const nonceFor = (prefix, i) => { const n = Buffer.alloc(12); prefix.copy(n, 0); n.writeUInt32BE(i, 8); return n; };
+const aadFor = (prefix, i, head) => { const s = Buffer.alloc(4); s.writeUInt32BE(i, 0); return Buffer.concat([MAGIC2, prefix, s, head]); };
+
+/** TRLB2 şifreleyici: düz veri → gövde (önek + kayıtlar). Son kayıt bir sonraki parça görülene kadar bekletilir. */
+export function gcmEncryptor(key) {
+  if (key.length !== 32) throw new Error('Veri anahtarı 32 bayt olmalı.');
+  const prefix = crypto.randomBytes(8);
+  let i = 0; let pend = Buffer.alloc(0); let started = false;
+  const seal = (pt, last) => {
+    if (i >= 0xffffffff) throw new Error('Yedek çok büyük.');
+    const head = Buffer.alloc(4); head.writeUInt32BE((last ? FINAL : 0) + pt.length, 0);
+    const c = crypto.createCipheriv('aes-256-gcm', key, nonceFor(prefix, i));
+    c.setAAD(aadFor(prefix, i, head));
+    const out = Buffer.concat([head, c.update(pt), c.final(), c.getAuthTag()]);
+    i += 1;
+    return out;
+  };
+  return new Transform({
+    transform(chunk, _e, cb) {
+      try {
+        const out = [];
+        if (!started) { out.push(prefix); started = true; }
+        pend = Buffer.concat([pend, chunk]);
+        // CHUNK'tan büyük kısım varsa (son olmadığı kesin) mühürle.
+        while (pend.length > CHUNK) { out.push(seal(pend.subarray(0, CHUNK), false)); pend = pend.subarray(CHUNK); }
+        cb(null, out.length ? Buffer.concat(out) : undefined);
+      } catch (e) { cb(e); }
+    },
+    flush(cb) {
+      try { cb(null, Buffer.concat([started ? Buffer.alloc(0) : prefix, seal(pend, true)])); } catch (e) { cb(e); }
+    },
+  });
+}
+
+/** TRLB2 çözücü: gövde → düz veri. Her kayıt etiketiyle doğrulanır; doğrulanmayan veri dışarı verilmez. */
+export function gcmDecryptor(key) {
+  if (key.length !== 32) throw new Error('Veri anahtarı 32 bayt olmalı.');
+  let prefix = null; let i = 0; let buf = Buffer.alloc(0); let done = false;
+  return new Transform({
+    transform(chunk, _e, cb) {
+      try {
+        buf = Buffer.concat([buf, chunk]);
+        if (!prefix) { if (buf.length < 8) return cb(); prefix = buf.subarray(0, 8); buf = buf.subarray(8); }
+        const out = [];
+        while (buf.length >= 4) {
+          if (done) throw new Error('Yedek doğrulanamadı: son kayıttan sonra fazladan veri var.');
+          const head = buf.subarray(0, 4);
+          const v = head.readUInt32BE(0);
+          const last = (v & FINAL) !== 0; const len = v & 0x7fffffff;
+          if (len > CHUNK) throw new Error('Yedek doğrulanamadı: kayıt boyu geçersiz.');
+          if (buf.length < 4 + len + 16) break;
+          const d = crypto.createDecipheriv('aes-256-gcm', key, nonceFor(prefix, i));
+          d.setAAD(aadFor(prefix, i, head));
+          d.setAuthTag(buf.subarray(4 + len, 4 + len + 16));
+          const pt = d.update(buf.subarray(4, 4 + len));
+          try { d.final(); } catch { throw new Error('Yedek doğrulanamadı: veri değiştirilmiş ya da anahtar yanlış.'); }
+          out.push(pt);
+          buf = buf.subarray(4 + len + 16);
+          i += 1;
+          if (last) done = true;
+        }
+        cb(null, out.length ? Buffer.concat(out) : undefined);
+      } catch (e) { cb(e); }
+    },
+    flush(cb) {
+      if (!done || buf.length) return cb(new Error('Yedek doğrulanamadı: dosya eksik (kesilmiş) ya da bozuk.'));
+      cb();
+    },
+  });
+}
+
+/** TRLB1: "Salted__" başlığını okuyup openssl enc ile aynı anahtarı türeten çözücü (yalnızca eski yedekler). */
 function opensslDecipher(passphrase) {
   let head = Buffer.alloc(0);
   let decipher = null;
@@ -68,7 +158,54 @@ function opensslDecipher(passphrase) {
   });
 }
 
-/** Şifreli yedeği düz SQL akışına çevirir (gunzip dahil). */
-export function decryptStream(file, bodyOffset, passphrase) {
-  return fs.createReadStream(file, { start: bodyOffset }).pipe(opensslDecipher(passphrase)).pipe(zlib.createGunzip());
+/** Şifreli yedeği düz SQL akışına çevirir (gunzip dahil). TRLB1 için önce verifyBody çağrılmalıdır. */
+export function decryptStream(file, header, secret) {
+  const src = fs.createReadStream(file, { start: header.bodyOffset });
+  const dec = header.version === 2 ? gcmDecryptor(secret) : opensslDecipher(secret);
+  const gz = zlib.createGunzip();
+  src.on('error', (e) => gz.destroy(e));
+  dec.on('error', (e) => gz.destroy(e));
+  return src.pipe(dec).pipe(gz);
+}
+
+/** Standart girdinin ilk 32 baytını anahtar olarak ayırır, kalanını dönüştürücüye verir. */
+function keyedStdin(make) {
+  return new Promise((resolve, reject) => {
+    let kb = Buffer.alloc(0); let t = null;
+    process.stdin.on('data', (d) => {
+      if (t) { if (!t.write(d)) { process.stdin.pause(); t.once('drain', () => process.stdin.resume()); } return; }
+      kb = Buffer.concat([kb, d]);
+      if (kb.length < 32) return;
+      // Anahtar AYRI bir tampona kopyalanır; giriş tamponundaki kopya hemen sıfırlanır.
+      t = make(Buffer.from(kb.subarray(0, 32)));
+      kb.fill(0, 0, 32);
+      t.on('error', reject);
+      t.pipe(process.stdout);
+      t.on('end', resolve);
+      if (kb.length > 32) t.write(kb.subarray(32));
+    });
+    process.stdin.on('end', () => (t ? t.end() : reject(new Error('Anahtar okunamadı.'))));
+    process.stdin.on('error', reject);
+  });
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
+  const [cmd, a, b] = process.argv.slice(2);
+  const die = (e) => { process.stderr.write(`HATA: ${e.message}\n`); process.exit(2); };
+  if (cmd === 'encrypt') keyedStdin(gcmEncryptor).catch(die);
+  else if (cmd === 'decrypt') keyedStdin(gcmDecryptor).catch(die);
+  else if (cmd === 'open' && a && b) {
+    (async () => {
+      const h = readHeader(a);
+      if (h.version === 1 && !(await verifyBody(a, h.bodyOffset, h.sha))) throw new Error('Yedek bozuk (özet tutmuyor).');
+      let secret;
+      try { secret = unwrapKey(fs.readFileSync(b, 'utf8'), h.wrapped); } catch { throw new Error('Bu anahtar bu yedeği açamıyor.'); }
+      const src = fs.createReadStream(a, { start: h.bodyOffset });
+      // Çıktı gzip'lidir (yedek.sql.gz). Çıkış kodu 0 değilse çıktıyı KULLANMAYIN.
+      pipeline(src, h.version === 2 ? gcmDecryptor(secret) : opensslDecipher(secret), process.stdout, (e) => (e ? die(e) : null));
+    })().catch(die);
+  } else {
+    process.stderr.write('Kullanım: encrypt | decrypt | open <yedek> <ozel-anahtar.pem>\n');
+    process.exit(64);
+  }
 }

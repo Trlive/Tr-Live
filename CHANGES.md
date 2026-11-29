@@ -19,6 +19,14 @@
   yalnızca açık anahtar gider. Panelde geri yükleme provası (geçici veritabanı, özet karşılaştırma) ve yedek durumu.
 - Rapor: `docs/TR_LIVE_PAKET_1_TESLIM_RAPORU.md`.
 
+**Canlı öncesi son güvenlik düzeltmesi**
+- Yedek biçimi TRLB2: AES-256-GCM (1 MiB parçalar, her parça etiketle doğrulanır; kesme / yer değiştirme / ekleme reddedilir),
+  her yedekte yeni veri anahtarı ve nonce, RSA-4096 OAEP-SHA256 ile kilit. TRLB1 yalnızca okunur.
+- Şifreleme kurulduktan sonra şifresiz yedek alınmaz (anahtar yoksa yedek başarısız + panelde alarm). Şifresiz eski yedekler
+  (yerel + uzak) ancak başarılı geri yükleme provasından sonra silinir. Panelde "Şimdi yedek al".
+- `trlive_app`: finansal defter tabloları yalnızca eklenebilir; durum tablolarında yalnızca durum / onay sütunları
+  güncellenebilir; bakiye tabloları ve `agencies` silinemez. Politika testi: `backend/test/db_roles_grants.test.js`.
+
 ## v2.162.0 — Coins Bayisi Merkezi sunucuya taşındı (WebView)
 
 **Bayi Merkezi artık sunucudan**

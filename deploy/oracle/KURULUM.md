@@ -73,6 +73,11 @@ Yedek yalnızca sunucuda durursa sunucu kaybolunca (disk arızası, hesap kapanm
 - **Geri yükleme (yeni, boş bir veritabanına):** yedek dosyasını sunucuya alıp
   `gunzip -c trlive-2026-11-30.sql.gz | docker exec -i trlive-postgres-1 psql -U trlive trlive`
   Çalışan bir veritabanının üzerine yüklemeden önce mutlaka güncel bir yedek alın.
+- **Şifreli yedekten geri yükleme (`.sql.gz.enc`, TRLB2 / eski TRLB1):** önce dosyayı TAMAMEN çözün, çıkış kodu 0 ise yükleyin
+  (doğrulanmamış veri asla veritabanına gitmez; dosya değiştirilmiş ya da eksikse araç hata verir):
+  `node deploy/oracle/panel/backup_crypto.mjs open trlive-2026-11-30.sql.gz.enc ozel-anahtar.pem > yedek.sql.gz && echo DOGRULANDI`
+  `gunzip -c yedek.sql.gz | docker exec -i trlive-postgres-1 psql -U trlive trlive`
+  Özel anahtarı sunucuya kalıcı olarak koymayın; işlemden sonra silin. Önce panelden **geri yükleme provası** yapmak daha güvenlidir.
 
 ## 8. Medya depolama (R2): veritabanı şişmesin
 Avatar, hediye animasyonu, müzik gibi dosyalar önce veritabanına yazılır, arka plan işi onları Cloudflare R2'ye taşır. R2'yi yönetim panelinde bir kez yapılandırın

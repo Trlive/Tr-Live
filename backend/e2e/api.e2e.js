@@ -16,6 +16,7 @@ import crypto0 from 'node:crypto';
 const run = promisify(execFile);
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DB = process.env.TEST_DATABASE_URL;
+let APP_DB = null; // E2E_DB_ROLES=1: uygulamanın (trlive_app) bağlantısı
 const PORT = Number(process.env.E2E_PORT || 3199);
 const BASE = `http://127.0.0.1:${PORT}`;
 const skip = !DB ? 'TEST_DATABASE_URL tanımlı değil' : false;
@@ -94,6 +95,7 @@ before(async () => {
       cwd: dir, env: { ...env, MIGRATION_DATABASE_URL: as('trlive_migrator', pw.mig_pw), MIGRATION_SET_ROLE: 'trlive_owner' },
     });
     env.DATABASE_URL = as('trlive_app', pw.app_pw);
+    APP_DB = env.DATABASE_URL;
     const who = await new pg.Pool({ connectionString: env.DATABASE_URL }).query(`SELECT current_user AS u, (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS s`);
     assert.equal(who.rows[0].u, 'trlive_app');
     assert.equal(who.rows[0].s, false, 'uygulama süper kullanıcı değil');
@@ -2622,7 +2624,12 @@ test('ay sonu: kota elması maaşa, kalan elmas 5:1 Coin\'e; kota dolmazsa maaş
   assert.deepEqual(wt, [{ c: '39800', d: '-199000' }], 'Coin geçmişinde tek kayıt');
   const audit = (await sql(`SELECT metadata FROM financial_audit_logs WHERE action = 'payout_period_close' AND metadata->>'periodKey' = $1`, [pk])).rows[0].metadata;
   assert.ok(Number(audit.convertedUsers) >= 2);
-  const note = (await sql(`SELECT body FROM user_notifications WHERE user_id = $1 AND kind = 'salary_period' ORDER BY created_at DESC LIMIT 1`, [hA.id])).rows[0];
+  // Bildirim kapanıştan sonra arka planda yazılır (para işi bitmiştir): kısa süre beklenir.
+  let note;
+  for (let i = 0; i < 40 && !note; i++) {
+    note = (await sql(`SELECT body FROM user_notifications WHERE user_id = $1 AND kind = 'salary_period' ORDER BY created_at DESC LIMIT 1`, [hA.id])).rows[0];
+    if (!note) await sleep(100);
+  }
   assert.match(note?.body ?? '', /18000 Coin/, 'yayıncıya bildirim');
 
   // Elmas bozdurma artık onaylı yayıncıya da açık (5/1).
@@ -3120,4 +3127,105 @@ test('Paket 1: Coin, Fasulye, bayi stoğu ve ekonomi ayarları yalnızca işletm
   ok(off, '2FA kapatma');
   assert.ok((await sql(`SELECT 1 FROM financial_audit_logs WHERE user_id = $1 AND action = 'mfa_disabled'`, [adm.id])).rowCount === 1);
   status(await api('GET', '/api/admin/app-config', { token: adm.token }), 403, '2FA kapanınca yönetici işlemleri kapanır');
+});
+
+test('Bayi etkinlik / promosyon ödülü: yalnızca owner, bayi ID ile, haftalık 10.000.000 Coin sınırı', { skip, timeout: 60000 }, async () => {
+  const o1 = await register('prb1');
+  const o2 = await register('prb2');
+  const mk = async (u) => (await api('POST', '/api/admin/dealers', { token: U.d.token, body: { name: `Promo ${u.username} ${Date.now()}`, ownerUserId: u.id } })).body.dealer.id;
+  const d1 = await mk(o1);
+  const d2 = await mk(o2);
+  const pub = async (u) => (await sql(`SELECT public_id FROM users WHERE id = $1`, [u.id])).rows[0].public_id;
+  const bal = async (id) => BigInt((await sql(`SELECT coin_balance FROM dealer_accounts WHERE id = $1`, [id])).rows[0].coin_balance);
+  const key = () => ({ 'Idempotency-Key': crypto0.randomUUID() });
+  const p1 = await pub(o1); const p2 = await pub(o2);
+  // Owner olmayan (2FA'lı) yönetici veremez
+  const adm = await register('pradm');
+  await sql(`UPDATE users SET system_role = 'admin' WHERE id = $1`, [adm.id]);
+  await elevate(adm);
+  const body = { dealerIds: `${p1}, ${p2}`, amount: '4000000', kind: 'event', title: 'Yılbaşı etkinliği' };
+  status(await api('POST', '/api/admin/dealer-promos', { token: adm.token, body, headers: key() }), 403, 'yönetici bayi ödülü veremez');
+  status(await api('GET', '/api/admin/dealer-promos', { token: adm.token }), 403, 'yönetici ödül listesini göremez');
+  // Bilinmeyen ID: hiçbir bayiye yüklenmez
+  const nf = await api('POST', '/api/admin/dealer-promos', { token: U.d.token, body: { ...body, dealerIds: `${p1}, 8888777` }, headers: key() });
+  status(nf, 404, 'bilinmeyen bayi ID');
+  assert.equal(await bal(d1), 0n, 'hepsi ya da hiçbiri');
+  // Owner: iki bayiye 4.000.000 → toplam 8.000.000
+  const k = key();
+  const r = await api('POST', '/api/admin/dealer-promos', { token: U.d.token, body, headers: k });
+  ok(r, 'owner ödül verir');
+  assert.equal(r.body.total, '8000000');
+  assert.equal(r.body.remainingThisWeek, '2000000');
+  assert.equal(await bal(d1), 4000000n);
+  assert.equal(await bal(d2), 4000000n);
+  // Aynı istek tekrarı (Idempotency-Key) ikinci kez yüklemez
+  await api('POST', '/api/admin/dealer-promos', { token: U.d.token, body, headers: k });
+  assert.equal(await bal(d1), 4000000n, 'tekrar eden istek yüklemedi');
+  // Sınır: kalan 2.000.000; 3.000.000 reddedilir
+  const over = await api('POST', '/api/admin/dealer-promos', { token: U.d.token, body: { dealerIds: d1, amount: '3000000', kind: 'promotion', title: 'Hafta sonu kampanyası' }, headers: key() });
+  status(over, 409, 'haftalık sınır');
+  assert.match(over.body.error ?? over.body.message ?? '', /kalan: 2000000/);
+  assert.equal(await bal(d1), 4000000n);
+  ok(await api('POST', '/api/admin/dealer-promos', { token: U.d.token, body: { dealerIds: [d1], amount: '2000000', kind: 'promotion', title: 'Hafta sonu kampanyası' }, headers: key() }), 'kalan kadar verilir');
+  const sum = await api('GET', '/api/admin/dealer-promos', { token: U.d.token });
+  ok(sum);
+  assert.equal(sum.body.usedThisWeek, '10000000');
+  assert.equal(sum.body.remainingThisWeek, '0');
+  assert.equal(sum.body.promos.length, 3);
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM financial_audit_logs WHERE action = 'dealer_promo'`)).rows[0].n, 3, 'mali denetim kaydı');
+  // Bayi kendi hareketlerinde görür; gelir-giderde ödül (maliyetsiz) olarak sayılır
+  // Bayi sözleşmesi yayımlanmışsa (önceki test) bayi paneli önce onay ister.
+  const dv = await api('GET', '/api/contracts/dealer', { token: o1.token });
+  if (dv.status === 200 && dv.body.sha256) await api('POST', '/api/contracts/dealer/accept', { token: o1.token, body: { sha256: dv.body.sha256 } });
+  const fin = await api('GET', '/api/dealer/finance', { token: o1.token });
+  ok(fin);
+  assert.equal(fin.body.bonusCoins, '6000000');
+  assert.equal(fin.body.spentTry, '0.00');
+});
+
+
+// Paket 1 son düzeltme: trlive_app yetkileri TABLO TABLO sınanır (yalnızca rol modunda; bir işlemin reddedilmesinden
+// bütün finansal tabloların korunduğu varsayılmaz). Yazmalar "WHERE false" ile yapılır: yetki varsa hiçbir satır değişmez,
+// yoksa PostgreSQL ifadeyi çalıştırmadan reddeder.
+test('trlive_app: finansal defterler yalnızca eklenebilir, tutar sütunları değiştirilemez, bakiye tabloları silinemez', { skip: skip || (process.env.E2E_DB_ROLES === '1' ? false : 'yalnızca E2E_DB_ROLES=1'), timeout: 60000 }, async () => {
+  const app = new pg.Pool({ connectionString: APP_DB });
+  const denied = async (q, what) => assert.rejects(app.query(q), /permission denied|must be owner/, what);
+  const allowed = async (q, what) => assert.doesNotReject(app.query(q), what);
+  try {
+    const append = ['wallet_transactions', 'gift_transactions', 'usd_transactions', 'usd_coin_exchanges', 'usd_dealer_transfers',
+      'period_diamond_conversions', 'agency_commissions', 'payment_events', 'game_wallet_tx', 'financial_audit_logs'];
+    for (const t of append) {
+      await allowed(`SELECT 1 FROM ${t} LIMIT 1`, `${t}: okuma`);
+      await denied(`UPDATE ${t} SET created_at = created_at WHERE false`, `${t}: UPDATE reddedilmeli`);
+      await denied(`DELETE FROM ${t} WHERE false`, `${t}: DELETE reddedilmeli`);
+      await denied(`TRUNCATE ${t}`, `${t}: TRUNCATE reddedilmeli`);
+      await denied(`ALTER TABLE ${t} ADD COLUMN x int`, `${t}: ALTER reddedilmeli`);
+      await denied(`SELECT 1 FROM ${t} LIMIT 1 FOR UPDATE`, `${t}: satır kilidi (UPDATE yetkisi) yok`);
+    }
+    // Durum tabloları: izinli sütun güncellenir, tutar / kişi sütunu güncellenemez, silinemez.
+    const cols = { dealer_transactions: ['status', 'coin_amount'], payment_orders: ['status', 'coins'], usd_withdrawals: ['status', 'amount_cents'],
+      host_statements: ['status', 'salary_cents'], dealer_topup_requests: ['status', 'requested_coins'], play_purchases: ['status', 'coins'],
+      agency_statements: ['status', 'owner_cents'], salary_advances: ['applied_period_id', 'cents'] };
+    for (const [t, [ok1, bad]] of Object.entries(cols)) {
+      const real = (await pool.query(`SELECT 1 FROM information_schema.columns WHERE table_name = $1 AND column_name = $2`, [t, bad])).rowCount;
+      await allowed(`UPDATE ${t} SET ${ok1} = ${ok1} WHERE false`, `${t}.${ok1}: izinli`);
+      if (real) await denied(`UPDATE ${t} SET ${bad} = ${bad} WHERE false`, `${t}.${bad}: değiştirilemez`);
+      await denied(`DELETE FROM ${t} WHERE false`, `${t}: DELETE reddedilmeli`);
+      await denied(`TRUNCATE ${t}`, `${t}: TRUNCATE reddedilmeli`);
+    }
+    // Bakiye tabloları: güncellenir (her işlemde), silinemez, boşaltılamaz, şeması değiştirilemez.
+    for (const t of ['users', 'dealer_accounts', 'agencies']) {
+      await allowed(`UPDATE ${t} SET id = id WHERE false`, `${t}: güncelleme (uygulama gereği)`);
+      await denied(`DELETE FROM ${t} WHERE false`, `${t}: DELETE reddedilmeli`);
+      await denied(`TRUNCATE ${t}`, `${t}: TRUNCATE reddedilmeli`);
+      await denied(`ALTER TABLE ${t} ADD COLUMN x int`, `${t}: ALTER reddedilmeli`);
+    }
+    await denied(`ALTER TABLE users DISABLE TRIGGER ALL`, 'tetikleyici kapatılamaz');
+    await denied(`SET session_replication_role = replica`, 'tetikleyiciler/FK atlanamaz');
+    await denied(`CREATE ROLE kotu LOGIN SUPERUSER`, 'rol oluşturulamaz');
+    const me = (await app.query(`SELECT rolsuper, rolcreaterole, rolcreatedb, rolbypassrls FROM pg_roles WHERE rolname = current_user`)).rows[0];
+    assert.deepEqual(me, { rolsuper: false, rolcreaterole: false, rolcreatedb: false, rolbypassrls: false });
+  } finally {
+    await app.end();
+  }
 });

@@ -81,5 +81,68 @@ ALTER DEFAULT PRIVILEGES FOR ROLE trlive_owner IN SCHEMA public GRANT USAGE, SEL
 ALTER DEFAULT PRIVILEGES FOR ROLE trlive_owner IN SCHEMA public GRANT SELECT ON TABLES TO trlive_ro;
 ALTER DEFAULT PRIVILEGES FOR ROLE trlive_owner IN SCHEMA public GRANT SELECT ON SEQUENCES TO trlive_ro;
 
--- Mali denetim kaydı uygulama için yalnızca eklenebilir (değiştirilemez, silinemez).
-REVOKE UPDATE, DELETE, TRUNCATE ON financial_audit_logs FROM trlive_app;
+-- ---- Finansal tablolar: en az yetki (koda göre; denetim: backend/test/db_roles_grants.test.js) ----
+-- Aşağıdaki @ satırları testin okuduğu POLİTİKADIR; SQL bu listelerle aynı olmalıdır. Yeni bir migration bu tablolara
+-- sütun eklerse ya da kod yeni bir sütunu güncellemeye başlarsa liste ve test birlikte güncellenir; sonra bu dosya
+-- panelden tekrar çalıştırılır (tekrar çalıştırılabilir).
+--
+-- 1) Yalnızca eklenebilir defterler: uygulama okur ve ekler; geçmiş satırları DEĞİŞTİREMEZ, SİLEMEZ, BOŞALTAMAZ.
+-- @append-only: wallet_transactions, gift_transactions, usd_transactions, usd_coin_exchanges, usd_dealer_transfers, period_diamond_conversions, agency_commissions, payment_events, game_wallet_tx, financial_audit_logs
+-- 2) Durum alanları güncellenen kayıtlar: yalnızca listelenen sütunlar güncellenebilir (tutar / kişi / tarih sütunları
+--    değiştirilemez); silme yok.
+-- @update usd_withdrawals: status, admin_note, decided_by, decided_at
+-- @update host_statements: converted_diamonds, converted_coins, advance_cents, status, paid_at, paid_by, pay_note
+-- @update agency_statements: status, paid_at, paid_by, pay_note
+-- @update assistant_statements: status, paid_at, paid_by, pay_note
+-- @update referral_statements: status, paid_at, paid_by, pay_note
+-- @update salary_advances: applied_period_id
+-- @update salary_transfer_runs: finished_at, paid_count, paid_cents, skipped_count
+-- @update payout_periods: wallet_mode
+-- @update agency_transfers: status, decided_at, decided_by, note
+-- @update dealer_transactions: status
+-- @update dealer_topup_requests: status, reviewed_by, reviewed_at, review_note
+-- @update dealer_api_orders: transaction_id
+-- @update payment_orders: pay_data, status, note, paid_at, provider_ref, decided_by
+-- @update play_purchases: consumed, status, voided_at, clawback_coins
+-- 3) Bakiye tabloları: bakiye sütunları her işlemde güncellendiği için tablo düzeyinde UPDATE gerekir (risk ve önlem:
+--    teslim raporu). Silme yok. agencies: maaş kayıtları ona ON DELETE CASCADE ile bağlı; silinirse geçmiş de silinirdi.
+-- @no-delete: users, dealer_accounts, agencies
+DO $$
+DECLARE t text;
+BEGIN
+  FOREACH t IN ARRAY string_to_array('wallet_transactions,gift_transactions,usd_transactions,usd_coin_exchanges,usd_dealer_transfers,period_diamond_conversions,agency_commissions,payment_events,game_wallet_tx,financial_audit_logs', ',') LOOP
+    IF to_regclass(t) IS NOT NULL THEN
+      EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON %I FROM trlive_app', t);
+      EXECUTE format('GRANT SELECT, INSERT ON %I TO trlive_app', t);
+    END IF;
+  END LOOP;
+  FOREACH t IN ARRAY string_to_array('users,dealer_accounts,agencies', ',') LOOP
+    IF to_regclass(t) IS NOT NULL THEN EXECUTE format('REVOKE DELETE, TRUNCATE ON %I FROM trlive_app', t); END IF;
+  END LOOP;
+END $$;
+DO $$
+DECLARE r record;
+BEGIN
+  FOR r IN SELECT * FROM (VALUES
+    ('usd_withdrawals', 'status, admin_note, decided_by, decided_at'),
+    ('host_statements', 'converted_diamonds, converted_coins, advance_cents, status, paid_at, paid_by, pay_note'),
+    ('agency_statements', 'status, paid_at, paid_by, pay_note'),
+    ('assistant_statements', 'status, paid_at, paid_by, pay_note'),
+    ('referral_statements', 'status, paid_at, paid_by, pay_note'),
+    ('salary_advances', 'applied_period_id'),
+    ('salary_transfer_runs', 'finished_at, paid_count, paid_cents, skipped_count'),
+    ('payout_periods', 'wallet_mode'),
+    ('agency_transfers', 'status, decided_at, decided_by, note'),
+    ('dealer_transactions', 'status'),
+    ('dealer_topup_requests', 'status, reviewed_by, reviewed_at, review_note'),
+    ('dealer_api_orders', 'transaction_id'),
+    ('payment_orders', 'pay_data, status, note, paid_at, provider_ref, decided_by'),
+    ('play_purchases', 'consumed, status, voided_at, clawback_coins')
+  ) v(tbl, cols) LOOP
+    IF to_regclass(r.tbl) IS NOT NULL THEN
+      -- Tablo düzeyindeki UPDATE kaldırılınca sütun düzeyindekiler de kalkar; sonra yalnızca izinli sütunlar verilir.
+      EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE ON %I FROM trlive_app', r.tbl);
+      EXECUTE format('GRANT UPDATE (%s) ON %I TO trlive_app', r.cols, r.tbl);
+    END IF;
+  END LOOP;
+END $$;

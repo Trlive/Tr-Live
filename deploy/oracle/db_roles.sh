@@ -81,9 +81,18 @@ as_q trlive_app "$APP" "SELECT count(*) FROM users" >/dev/null || { say "  ✗ u
 as_q trlive_app "$APP" "CREATE TABLE yetki_denemesi(x int)" >/dev/null 2>&1 && { say "  ✗ uygulama rolü tablo oluşturabildi"; as_q trlive_app "$APP" "DROP TABLE yetki_denemesi" >/dev/null 2>&1; bad=1; }
 as_q trlive_app "$APP" "UPDATE financial_audit_logs SET action = action WHERE false" >/dev/null 2>&1 && { say "  ✗ mali denetim kaydı değiştirilebiliyor"; bad=1; }
 as_q trlive_ro "$RO" "UPDATE users SET coins = coins WHERE false" >/dev/null 2>&1 && { say "  ✗ salt okunur rol yazabiliyor"; bad=1; }
+for t in wallet_transactions gift_transactions usd_transactions usd_coin_exchanges usd_dealer_transfers period_diamond_conversions agency_commissions payment_events game_wallet_tx; do
+  as_q trlive_app "$APP" "UPDATE $t SET created_at = created_at WHERE false" >/dev/null 2>&1 && { say "  ✗ $t değiştirilebiliyor"; bad=1; }
+  as_q trlive_app "$APP" "DELETE FROM $t WHERE false" >/dev/null 2>&1 && { say "  ✗ $t silinebiliyor"; bad=1; }
+done
+as_q trlive_app "$APP" "UPDATE dealer_transactions SET coin_amount = coin_amount WHERE false" >/dev/null 2>&1 && { say "  ✗ bayi hareket tutarı değiştirilebiliyor"; bad=1; }
+as_q trlive_app "$APP" "UPDATE dealer_transactions SET status = status WHERE false" >/dev/null || { say "  ✗ bayi hareket durumu güncellenemiyor (uygulama gereği)"; bad=1; }
+for t in users dealer_accounts agencies; do
+  as_q trlive_app "$APP" "DELETE FROM $t WHERE false" >/dev/null 2>&1 && { say "  ✗ $t silinebiliyor"; bad=1; }
+done
 as_q trlive_migrator "$MIG" "SET ROLE trlive_owner; SELECT 1" >/dev/null || { say "  ✗ migration rolü şema sahibine geçemiyor"; bad=1; }
 if [ "$bad" -ne 0 ]; then say "HATA: rol sınaması başarısız; uygulama eski bağlantıda kalıyor."; mv -f "$ENVD/db_roles.env" "$ENVD/db_roles.env.disabled"; done_ 1; fi
-say "  ✓ uygulama süper değil, tablo oluşturamıyor, mali kaydı değiştiremiyor; salt okunur rol yazamıyor"
+say "  ✓ uygulama süper değil, tablo oluşturamıyor; mali defterler yalnızca eklenebilir, tutarlar değiştirilemiyor, bakiye tabloları silinemiyor; salt okunur rol yazamıyor"
 
 say "5/6 Uygulama yeni rolle başlatılıyor (1-3 dk)…"
 apply_stack

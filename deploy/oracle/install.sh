@@ -554,9 +554,18 @@ Environment=HOME=/root
 TimeoutStartSec=30min
 ExecStart=/bin/bash $SRC/deploy/oracle/db_roles.sh
 EOF
+# Paket 1: sunucu panelinden "Şimdi yedek al" (aynı yedek servisi; şifreleme kuralları backup.sh'de).
+cat > /etc/systemd/system/trlive-backupnow.path <<EOF
+[Path]
+PathModified=$STATE/backup-request
+Unit=trlive-backup.service
+[Install]
+WantedBy=multi-user.target
+EOF
 systemctl daemon-reload || true
 systemctl enable --now trlive-loadtest.path >/dev/null 2>&1 || true
 systemctl enable --now trlive-dbroles.path >/dev/null 2>&1 || true
+systemctl enable --now trlive-backupnow.path >/dev/null 2>&1 || true
 
 log "Bitti. Adres: https://${DOMAIN}  ·  Panel: https://${DOMAIN}/panel"
 console "TR LIVE KURULUM TAMAM: https://${DOMAIN}/panel"

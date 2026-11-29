@@ -3,9 +3,10 @@
 // Ek paket gerektirmez (Node + PostgreSQL araçları).
 import http from 'node:http';
 import fs from 'node:fs';
+import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
-import { readHeader, unwrapPassphrase, verifyBody, decryptStream } from './backup_crypto.mjs';
+import { readHeader, unwrapKey, verifyBody, decryptStream } from './backup_crypto.mjs';
 
 const PORT = 8090;
 const ENV_DIR = '/data/env';
@@ -133,6 +134,16 @@ const dbRolesRunning = () => {
 const pubKey = () => readText(`${ENV_DIR}/backup_pub.pem`);
 const fingerprint = (pem) => { try { return crypto.createHash('sha256').update(crypto.createPublicKey(pem).export({ type: 'spki', format: 'der' })).digest('hex').slice(0, 16).replace(/(.{4})/g, '$1 ').trim(); } catch { return null; } };
 let drilling = false;
+const backingUp = () => { try { return Date.now() - fs.statSync(`${STATE}/backup-request`).mtimeMs < 30 * 60e3; } catch { return false; } };
+/** Üstte gösterilen alarm: yedek alınamadı / şifresiz / kurulum eksik. */
+function backupAlarm() {
+  const raw = readText(`${STATE}/backup.status`).trim();
+  const required = fs.existsSync(`${ENV_DIR}/backup_encryption`) || !!pubKey();
+  if (/^\S+ \S+ HATA/.test(raw)) return `<p class="alarm">⛔ YEDEK ALINAMADI: ${esc(raw)}</p>`;
+  if (required && !pubKey()) return '<p class="alarm">⛔ Yedek şifreleme anahtarı yok: yedek alınmıyor.</p>';
+  if (!required) return '<p class="alarm">⚠️ Yedekler ŞİFRESİZ: "Yedek şifreleme" bölümünden anahtar üretin.</p>';
+  return '';
+}
 const drillLog = (line) => fs.appendFileSync(`${STATE}/drill.log`, `[${new Date().toLocaleTimeString('tr-TR')}] ${line}\n`);
 
 function rolesSection() {
@@ -153,7 +164,14 @@ ${on ? `<form method="post" action="/panel/dbroles"><input type="hidden" name="m
 function backupSection() {
   const pem = pubKey();
   const fp = pem ? fingerprint(pem) : null;
-  const status = esc(readText(`${STATE}/backup.status`).trim() || 'Henüz yedek durumu yok (her gece 04:30).');
+  const raw = readText(`${STATE}/backup.status`).trim();
+  const status = esc(raw || 'Henüz yedek durumu yok (her gece 04:30).');
+  const required = fs.existsSync(`${ENV_DIR}/backup_encryption`) || !!pem;
+  const drillOk = readText(`${STATE}/backup_drill_ok`).trim();
+  const phase = !required ? '<p class="err">⚠️ Şifreleme KURULMADI: yedekler şifresiz alınıyor.</p>'
+    : !fp ? '<p class="err">⛔ Şifreleme kurulu ama açık anahtar YOK: yedek ALINMIYOR. Hemen yeni anahtar üretin.</p>'
+    : drillOk ? `<p>✅ Kurulum tamam: son başarılı prova ${esc(drillOk)}</p>`
+    : '<p class="err">⏳ Kurulum tamamlanmadı: ilk şifreli yedek alınıp geri yükleme provası başarıyla yapılmalı. O zamana kadar şifresiz eski yedekler silinmez.</p>';
   const keyPart = fp
     ? `<p>✅ Yedekler şifreleniyor. Anahtar parmak izi: <code>${esc(fp)}</code><br>Özel anahtar dosyanızdaki parmak izi bununla aynı olmalı.</p>
 <details><summary>Anahtarı değiştir (yalnızca özel anahtar kaybolduysa ya da sızdıysa)</summary>
@@ -184,7 +202,8 @@ document.getElementById('kgen').onclick = async () => {
 };
 document.getElementById('kok').onchange = (e) => { document.getElementById('ksave').disabled = !e.target.checked; };
 </script>`;
-  return `<section><h2>Yedek şifreleme</h2>${keyPart}<p>Son yedek: ${status}</p></section>`;
+  return `<section><h2>Yedek şifreleme</h2>${phase}${keyPart}<p class="${/^\S+ \S+ (HATA|UYARI)/.test(raw) ? 'err' : ''}">Son yedek: ${status}</p>
+<form method="post" action="/panel/backupnow"><button ${backingUp() ? 'disabled' : ''}>${backingUp() ? 'Yedek alınıyor…' : 'Şimdi yedek al'}</button></form></section>`;
 }
 
 function drillSection() {
@@ -213,10 +232,13 @@ async function runDrill(privatePem) {
     const file = `${BACKUPS}/${files[files.length - 1]}`;
     drillLog(`Yedek: ${files[files.length - 1]}`);
     const h = readHeader(file);
-    if (!(await verifyBody(file, h.bodyOffset, h.sha))) throw new Error('Yedek dosyası bozuk (özet tutmuyor).');
-    drillLog('✓ dosya bütünlüğü');
+    drillLog(h.version === 2 ? 'Biçim: TRLB2 (AES-256-GCM, her parça doğrulanır)' : 'Biçim: TRLB1 (eski yedek, yalnızca okuma)');
+    if (h.version === 1) {
+      if (!(await verifyBody(file, h.bodyOffset, h.sha))) throw new Error('Yedek dosyası bozuk (özet tutmuyor).');
+      drillLog('✓ dosya bütünlüğü');
+    }
     let pass;
-    try { pass = unwrapPassphrase(privatePem, h.wrapped); } catch { throw new Error('Bu anahtar bu yedeği açamıyor (yanlış anahtar).'); }
+    try { pass = unwrapKey(privatePem, h.wrapped); } catch { throw new Error('Bu anahtar bu yedeği açamıyor (yanlış anahtar).'); }
     drillLog('✓ anahtar doğru');
     await psql(DB, 'DROP DATABASE IF EXISTS trlive_drill');
     const c = await psql(DB, 'CREATE DATABASE trlive_drill');
@@ -226,17 +248,23 @@ async function runDrill(privatePem) {
       let err = '';
       p.stderr.on('data', (d) => { err += d; if (err.length > 4000) err = err.slice(-4000); });
       p.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`Geri yükleme hatası: ${err.trim().split('\n').slice(-3).join(' ')}`))));
-      const src = decryptStream(file, h.bodyOffset, pass);
+      const src = decryptStream(file, h, pass);
       src.on('error', (e) => { p.kill(); reject(new Error(`Çözme hatası: ${e.message}`)); });
       src.pipe(p.stdin);
     });
-    pass = null;
-    drillLog('✓ yedek geçici veritabanına açıldı');
+    pass.fill(0); pass = null;
+    drillLog(h.version === 2 ? '✓ tüm parçaların doğrulama etiketi geçerli; yedek geçici veritabanına açıldı' : '✓ yedek geçici veritabanına açıldı');
     const got = await psql(drillDb, "SELECT 'users='||count(*)||' coins='||coalesce(sum(coins),0)||' diamonds='||coalesce(sum(diamonds),0)||' usd_cents='||coalesce(sum(usd_cents),0) FROM users");
     const want = readText(file.replace(/\.sql\.gz\.enc$/, '.manifest')).trim();
     drillLog(`Yedekteki: ${got.out ?? got.error}`);
     drillLog(`Yedek anındaki özet: ${want || '(yok)'}`);
-    drillLog(want && got.out === want ? '✅ PROVA BAŞARILI: veriler birebir aynı.' : (want ? '⚠️ Özetler farklı: yedek ile özet arasında birkaç saniye fark olabilir (o arada yapılan işlemler). Farkı inceleyin.' : '✅ Yedek açıldı (karşılaştırma özeti yok).'));
+    if (want && got.out === want) {
+      drillLog('✅ PROVA BAŞARILI: veriler birebir aynı.');
+      // Kurulum tamam sayılır (yalnızca yeni biçimde): bundan sonra şifresiz eski yedekler silinebilir (backup.sh).
+      if (h.version === 2) fs.writeFileSync(`${STATE}/backup_drill_ok`, `${new Date().toISOString()} ${path.basename(file)}\n`);
+    } else {
+      drillLog(want ? '⚠️ Özetler farklı (yedek ile özet arasında yapılan işlemler olabilir). Prova BAŞARILI SAYILMADI; gece yedeğinden sonra tekrar deneyin.' : '⚠️ Karşılaştırma özeti yok; prova başarılı sayılmadı.');
+    }
   } catch (e) {
     drillLog(`❌ ${e.message}`);
   } finally {
@@ -271,9 +299,9 @@ section{background:#111a2e;border:1px solid #1f2a44;border-radius:14px;padding:1
 label{display:block;margin:10px 0 4px;color:#9ca3af;font-size:13px}select{display:block;width:100%;margin-top:4px;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:#fff;font-size:15px}input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:#fff;font-size:15px}
 button{margin-top:12px;width:100%;padding:13px;border:0;border-radius:12px;background:#22d3ee;color:#06202a;font-weight:800;font-size:15px}
 button.red{background:#f43f5e;color:#fff}pre{white-space:pre-wrap;background:#0b1220;padding:10px;border-radius:10px;font-size:12px;max-height:260px;overflow:auto}
-.ok{background:#14532d;padding:10px;border-radius:10px}code{background:#0b1220;padding:2px 6px;border-radius:6px;word-break:break-all}
+.ok{background:#14532d;padding:10px;border-radius:10px}.err{color:#fca5a5}.alarm{background:#7f1d1d;color:#fff;padding:12px;border-radius:10px;font-weight:600}code{background:#0b1220;padding:2px 6px;border-radius:6px;word-break:break-all}
 </style></head><body><main>
-<h1>TR Live Sunucu</h1>${msg ? `<p class="ok">${esc(msg)}</p>` : ''}
+<h1>TR Live Sunucu</h1>${backupAlarm()}${msg ? `<p class="ok">${esc(msg)}</p>` : ''}
 <section><h2>Durum</h2>
 <p>Uygulama sunucusu: ${health}<br>Kullanıcı sayısı: ${esc(users.out ?? users.error)}<br>Veritabanı boyutu: ${esc(size.out ?? '-')}</p>
 <p>Uygulama adresi (APK için): <code>https://${esc(d)}</code><br>LiveKit: <code>wss://lk.${esc(d)}</code></p>
@@ -403,13 +431,22 @@ async function handle(req, res) {
     try { k = crypto.createPublicKey(pem); } catch { return back('Açık anahtar okunamadı.'); }
     if (k.asymmetricKeyType !== 'rsa' || (k.asymmetricKeyDetails?.modulusLength ?? 0) < 3072) return back('Anahtar en az 3072 bit RSA olmalı.');
     fs.writeFileSync(`${ENV_DIR}/backup_pub.pem`, `${k.export({ type: 'spki', format: 'pem' })}`, { mode: 0o644 });
+    // Şifreleme bundan sonra zorunlu: anahtar kaldırılsa bile yedek şifresiz alınmaz (backup.sh hata verir).
+    fs.writeFileSync(`${ENV_DIR}/backup_encryption`, `required ${new Date().toISOString()}\n`, { mode: 0o644 });
+    try { fs.unlinkSync(`${STATE}/backup_drill_ok`); } catch { /* yok */ }
     return back(`Kaydedildi. Bu geceden itibaren yedekler şifreli. Parmak izi: ${fingerprint(pem)}`);
   }
   if (url.pathname === '/panel/backupkey-reset') {
     const got = String(f.get('confirm') ?? '').trim().toLocaleUpperCase('tr-TR').replace(/İ/g, 'I').replace(/Ş/g, 'S').replace(/Ğ/g, 'G');
     if (got !== 'DEGISTIR') return back('Onay için DEGISTIR yazmalısınız.');
     try { fs.renameSync(`${ENV_DIR}/backup_pub.pem`, `${ENV_DIR}/backup_pub.pem.old-${Date.now()}`); } catch { /* yok */ }
-    return back('Anahtar kaldırıldı. Yeni anahtarı hemen üretin; üretene kadar yedekler şifresiz alınır.');
+    try { fs.unlinkSync(`${STATE}/backup_drill_ok`); } catch { /* yok */ }
+    return back('Anahtar kaldırıldı. Yeni anahtar üretilene kadar YEDEK ALINMAZ (şifresiz yedek alınmaz). Hemen yeni anahtar üretin.');
+  }
+  if (url.pathname === '/panel/backupnow') {
+    if (backingUp()) return back('Yedek zaten alınıyor.');
+    fs.writeFileSync(`${STATE}/backup-request`, new Date().toISOString());
+    return back('Yedek başladı. Birkaç dakika sonra sayfayı yenileyin.');
   }
   if (url.pathname === '/panel/drill') {
     if (drilling) return back('Prova zaten sürüyor.');
