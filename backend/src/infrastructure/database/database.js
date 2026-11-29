@@ -4,7 +4,7 @@ import { currentFinanceActor } from './finance_actor.js';
 import { recordQuery } from '../observability/metrics.js';
 
 const { Pool } = pg;
-let pool;
+let pool; let financePool;
 // Küçük/ücretsiz veritabanı planlarında bağlantı sınırı düşüktür (Aiven Free: toplam 20, bir kısmını Aiven kendisi kullanır;
 // Render yeni sürümü açarken eski sürüm de birkaç dakika açık kalır). Havuz bu yüzden 5 ile sınırlı; DATABASE_POOL_MAX ile değişir.
 const POOL_MAX = Math.min(Math.max(Number(process.env.DATABASE_POOL_MAX) || 5, 1), 50);
@@ -69,6 +69,27 @@ export function db() {
   return pool;
 }
 
+// Paket 1: AYRI, sınırlı yetkili finans bağlantısı (trlive_finance). Yalnızca İŞLETME SAHİBİ mali istekleri (requireOwner →
+// finance_actor işareti) bu havuzu kullanır; guard (migration 130) mali kaydı yalnızca bu rolden kabul eder. Uygulamanın
+// normal rolü (trlive_app) mali kayıt yazamaz. FINANCE_DATABASE_URL yoksa (rol ayrımı yok) normal havuza düşülür.
+export function financeDb() {
+  if (!process.env.FINANCE_DATABASE_URL) return db();
+  if (!financePool) {
+    const t = dbTarget(process.env.FINANCE_DATABASE_URL);
+    financePool = new Pool({
+      connectionString: t.connectionString,
+      ssl: t.sslDisabled ? false : sslOption(),
+      max: Math.max(2, Math.floor(POOL_MAX / 2)),
+      idleTimeoutMillis: 5 * 60 * 1000, keepAlive: true, keepAliveInitialDelayMillis: 10000,
+      connectionTimeoutMillis: 15000,
+      statement_timeout: msEnv('DB_STATEMENT_TIMEOUT_MS', 30000),
+      idle_in_transaction_session_timeout: msEnv('DB_IDLE_TX_TIMEOUT_MS', 60000),
+    });
+    financePool.on('error', (error) => console.error('PostgreSQL finans havuzu hatası:', error.message));
+  }
+  return financePool;
+}
+
 // Sorgu süresi ölçülür: "uygulama yavaş" şikâyetinde suçlunun uç mu yoksa tek bir SQL mi
 // olduğunu ayırt etmenin tek yolu bu. Ölçüm yalnızca SÜRE ve normalleştirilmiş sorgu
 // metnini alır; parametre DEĞERLERİ hiçbir zaman kayda girmez.
@@ -97,7 +118,8 @@ export function poolStats() {
 }
 
 export async function tx(fn) {
-  const client = await db().connect();
+  // İşletme sahibi mali isteği (finance_actor) ayrı finans bağlantısından yürür (migration 130 guard'ı yalnızca onu kabul eder).
+  const client = await (currentFinanceActor() ? financeDb() : db()).connect();
   // Havuzdan ALINMIŞ bağlantıda 'error' olayını dinleyen olmazsa Node süreci ÇÖKER (havuzun kendi dinleyicisi yalnızca boştaki
   // bağlantıları kapsar). Veritabanı bağlantıyı kapatabilir: açık işlem süre sınırı (DB_IDLE_TX_TIMEOUT_MS), yeniden başlatma,
   // ağ kopması. Bu durumda işlem normal bir hatayla geri döner ve bozuk bağlantı havuza GERİ KONMAZ (atılır).

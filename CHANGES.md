@@ -1,3 +1,14 @@
+## v2.163.3 — Finansal yazmalar için ayrı, sınırlı yetkili bağlantı (finance_guard tam kapanış)
+
+- Güvenlik: Coin/Fasulye/bayi mint, bayi/talep onayı, Coin paketleri, maaş tabloları ve ekonomi ayarları artık yalnızca
+  AYRI bir veritabanı bağlantısından (trlive_finance) yazılabilir. Uygulamanın normal rolü (trlive_app) bu kayıtları
+  oturum değişkenini taklit etse bile yazamaz ve finans rolüne geçemez (migration 130 + trlive_minter işaret rolü).
+  Doğrudan PostgreSQL rol testleriyle kanıtlandı. Bayi promosyon/ödül akışı, API'si ve kullanıcı deneyimi DEĞİŞMEDİ
+  (yalnızca arkadaki DB bağlantısı değişti).
+- İşletme sahibi mali istekleri uygulamada otomatik olarak ayrı finans havuzundan yürür (FINANCE_DATABASE_URL).
+- Owner 7 günlük kayıt saklama/silme politikası ve mutabakat bütünlüğü yeniden doğrulandı (değiştirilmedi).
+- Rapor: docs/TR_LIVE_2_163_3_FINANS_YETKI_RAPORU.md.
+
 ## v2.163.2 — finance_guard taklit açığının kapatılması (owner Coin üretimi) + rapor çelişkilerinin düzeltilmesi
 
 - Güvenlik: owner→kullanıcı Coin üretimi (owner_adjust) artık yalnızca owner yetkili veritabanı bağlantısından (sunucu

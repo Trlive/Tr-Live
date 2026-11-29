@@ -1,11 +1,14 @@
 -- Paket 1: PostgreSQL rol ayrımı. Tekrar çalıştırılabilir (her çalıştırmada aynı sonuç). Süper kullanıcıyla çalıştırılır.
--- Değişkenler (psql): :'app_pw', :'mig_pw', :'ro_pw'. db_roles.sh bunları standart girdiden verir (komut satırına yazılmaz).
+-- Değişkenler (psql): :'app_pw', :'mig_pw', :'ro_pw', :'fin_pw'. db_roles.sh bunları standart girdiden verir (komut satırına yazılmaz).
 --
 --   trlive        : mevcut süper kullanıcı (Docker'ın ilk kullanıcısı). Yalnızca elle yönetim, yedek ve sunucu paneli.
 --   trlive_owner  : NOLOGIN. Tabloların, dizilerin, fonksiyonların sahibi.
 --   trlive_migrator: LOGIN. Yalnızca migration; oturum başında SET ROLE trlive_owner.
 --   trlive_app    : LOGIN. Uygulama: tablolarda okuma/yazma, dizileri kullanma. DDL yok, süper değil.
 --   trlive_ro     : LOGIN. Yalnızca okuma (rapor).
+--   trlive_minter : NOLOGIN işaret rolü. "Mali kayıt (Coin/Fasulye/bayi mint, onay) yazabilir" izni. Guard bunu arar.
+--   trlive_finance: LOGIN. Uygulamanın yalnızca İŞLETME SAHİBİ (requireOwner) mali uçlarının kullandığı AYRI bağlantı.
+--                   trlive_app yetkilerini miras alır + trlive_minter'dır. trlive_app bu bağlantıya DÖNÜŞEMEZ (ayrı şifre).
 --
 -- Veriye DOKUNMAZ: yalnızca sahiplik ve yetki değişir. Hiçbir satır eklenmez, silinmez, güncellenmez.
 
@@ -15,17 +18,26 @@ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'trlive_migrator') THEN CREATE ROLE trlive_migrator LOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'trlive_app') THEN CREATE ROLE trlive_app LOGIN; END IF;
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'trlive_ro') THEN CREATE ROLE trlive_ro LOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'trlive_minter') THEN CREATE ROLE trlive_minter NOLOGIN; END IF;
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'trlive_finance') THEN CREATE ROLE trlive_finance LOGIN; END IF;
 END $$;
 
 ALTER ROLE trlive_owner NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
 ALTER ROLE trlive_migrator LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT PASSWORD :'mig_pw';
 ALTER ROLE trlive_app LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT PASSWORD :'app_pw';
 ALTER ROLE trlive_ro LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS NOINHERIT PASSWORD :'ro_pw';
+ALTER ROLE trlive_minter NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS;
+-- trlive_finance: ayrı şifre, trlive_app yetkilerini MİRAS ALIR (INHERIT) + minter işareti. Yalnızca mali uçlar kullanır.
+ALTER ROLE trlive_finance LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS INHERIT PASSWORD :'fin_pw';
 GRANT trlive_owner TO trlive_migrator;
+-- Mint işareti: migration (şema sahibi), ayrı finans bağlantısı. trlive_app'e VERİLMEZ (ele geçirilse de mint yapamaz).
+GRANT trlive_minter TO trlive_owner, trlive_finance;
+-- trlive_finance, uygulamanın veri yetkilerini (okuma/yazma) trlive_app üzerinden miras alır; ama ek olarak minter'dır.
+GRANT trlive_app TO trlive_finance;
 
 DO $$
 BEGIN
-  EXECUTE format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO trlive_app, trlive_migrator', current_database());
+  EXECUTE format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO trlive_app, trlive_migrator, trlive_finance', current_database());
   EXECUTE format('GRANT CONNECT ON DATABASE %I TO trlive_ro', current_database());
 END $$;
 GRANT USAGE, CREATE ON SCHEMA public TO trlive_owner;

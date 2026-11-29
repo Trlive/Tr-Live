@@ -17,6 +17,7 @@ const run = promisify(execFile);
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DB = process.env.TEST_DATABASE_URL;
 let APP_DB = null; // E2E_DB_ROLES=1: uygulamanın (trlive_app) bağlantısı
+let FIN_DB = null; // E2E_DB_ROLES=1: ayrı finans (trlive_finance) bağlantısı
 const PORT = Number(process.env.E2E_PORT || 3199);
 const BASE = `http://127.0.0.1:${PORT}`;
 const skip = !DB ? 'TEST_DATABASE_URL tanımlı değil' : false;
@@ -101,9 +102,9 @@ before(async () => {
   // Paket 1 (E2E_DB_ROLES=1): sunucudaki geçişin aynısı. Şema süper kullanıcıyla kuruldu → rol ayrımı uygulanır →
   // migration ayrı hesapla yeniden çalışır → uygulama süper olmayan trlive_app ile başlar ve tüm testler onunla koşar.
   if (process.env.E2E_DB_ROLES === '1') {
-    const pw = { app_pw: 'e2eapp', mig_pw: 'e2emig', ro_pw: 'e2ero' };
+    const pw = { app_pw: 'e2eapp', mig_pw: 'e2emig', ro_pw: 'e2ero', fin_pw: 'e2efin' };
     const rolesSql = fs.readFileSync(new URL('../../deploy/oracle/db_roles.sql', import.meta.url), 'utf8')
-      .replace(/:'(app_pw|mig_pw|ro_pw)'/g, (_, k) => `'${pw[k]}'`);
+      .replace(/:'(app_pw|mig_pw|ro_pw|fin_pw)'/g, (_, k) => `'${pw[k]}'`);
     await pool.query(rolesSql);
     const u = new URL(DB);
     const as = (user, pass) => { const x = new URL(u); x.username = user; x.password = pass; return x.toString(); };
@@ -111,6 +112,8 @@ before(async () => {
       cwd: dir, env: { ...env, MIGRATION_DATABASE_URL: as('trlive_migrator', pw.mig_pw), MIGRATION_SET_ROLE: 'trlive_owner' },
     });
     env.DATABASE_URL = as('trlive_app', pw.app_pw);
+    // Paket 1: işletme sahibi mali uçları AYRI trlive_finance bağlantısını kullanır (migration 130); trlive_app mint yazamaz.
+    env.FINANCE_DATABASE_URL = as('trlive_finance', pw.fin_pw);
     APP_DB = env.DATABASE_URL;
     const who = await new pg.Pool({ connectionString: env.DATABASE_URL }).query(`SELECT current_user AS u, (SELECT rolsuper FROM pg_roles WHERE rolname = current_user) AS s`);
     assert.equal(who.rows[0].u, 'trlive_app');
@@ -123,6 +126,7 @@ before(async () => {
     const roPool = new pg.Pool({ connectionString: as('trlive_ro', pw.ro_pw) });
     await assert.rejects(roPool.query(`UPDATE users SET coins = coins WHERE false`), /permission denied/, 'salt okunur rol yazamaz');
     await roPool.end();
+    FIN_DB = as('trlive_finance', pw.fin_pw); // Konu 3 doğrudan rol testi için (kullanıcılar oluştuktan sonra)
   }
   server = spawn(process.execPath, ['src/server.js'], { cwd: dir, env, stdio: ['ignore', 'inherit', 'inherit'] });
   for (let i = 0; i < 60; i++) {
@@ -3191,6 +3195,43 @@ test('Konu 1: Coin üretimi veritabanında owner işaretine bağlı (eski sürü
     sql(`INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, description) VALUES($1,'gift_sent',-10,'hediye')`, [t.id]),
     'normal hediye defteri etkilenmez',
   );
+});
+
+// Konu 3 (ayrı finans bağlantısı): yalnızca E2E_DB_ROLES=1. Uygulama rolü (trlive_app) finance_actor'ı taklit etse bile
+// HİÇBİR mali kaydı yazamaz; yalnızca ayrı trlive_finance bağlantısı yazabilir. Doğrudan PostgreSQL rol testi.
+test('Konu 3: mali kayıtları yalnızca ayrı finans bağlantısı yazabilir (trlive_app taklit etse de yazamaz)', { skip: skip || (process.env.E2E_DB_ROLES === '1' ? false : 'yalnızca E2E_DB_ROLES=1'), timeout: 30000 }, async () => {
+  const t = await register('finx');
+  const o = U.d.id; // owner (finance_owners'ta)
+  // 1) trlive_app: finance_actor'ı owner yapıp her mali türü basmayı dene → hepsi reddedilmeli
+  const app = new pg.Pool({ connectionString: APP_DB });
+  const tryMint = async (q, params) => {
+    const c = await app.connect();
+    try { await c.query('BEGIN'); await c.query(`SELECT set_config('trlive.finance_actor',$1,true)`, [o]); await c.query(q, params); await c.query('COMMIT'); return 'OK'; }
+    catch (e) { await c.query('ROLLBACK'); return e.message; } finally { c.release(); }
+  };
+  for (const [q, p] of [
+    [`INSERT INTO wallet_transactions(user_id,transaction_type,coin_amount,description) VALUES($1,'owner_adjust',9,'x')`, [t.id]],
+    [`INSERT INTO wallet_transactions(user_id,transaction_type,coin_amount,description) VALUES($1,'system_test',9,'x')`, [t.id]],
+    [`INSERT INTO usd_transactions(user_id,type,amount_cents,balance_after) VALUES($1,'admin_adjust',9,9)`, [t.id]],
+  ]) {
+    const r = await tryMint(q, p);
+    assert.match(r, /finance_guard|permission denied/, `trlive_app mint yazamamalı: ${q.slice(0, 40)}`);
+  }
+  await app.end();
+  // 2) trlive_finance: aynı işlemi yapabilmeli
+  const fin = new pg.Pool({ connectionString: FIN_DB });
+  const c = await fin.connect();
+  try {
+    await c.query('BEGIN'); await c.query(`SELECT set_config('trlive.finance_actor',$1,true)`, [o]);
+    await c.query(`INSERT INTO wallet_transactions(user_id,transaction_type,coin_amount,description) VALUES($1,'owner_adjust',9,'finok')`, [t.id]);
+    await c.query('COMMIT');
+  } finally { c.release(); }
+  await fin.end();
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM wallet_transactions WHERE user_id=$1 AND description='finok'`, [t.id])).rows[0].n, 1, 'trlive_finance mint yazabildi');
+  // 3) trlive_app, trlive_finance rolüne geçemez
+  const app2 = new pg.Pool({ connectionString: APP_DB });
+  await assert.rejects(app2.query('SET ROLE trlive_finance'), /permission denied/, 'trlive_app finance rolüne geçemez');
+  await app2.end();
 });
 
 test('Bayi etkinlik / promosyon ödülü: yalnızca owner, bayi ID ile, haftalık 10.000.000 Coin sınırı', { skip, timeout: 60000 }, async () => {

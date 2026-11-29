@@ -148,13 +148,20 @@ DB_MIG_LINES=""
 if [ -s "$ENVD/db_roles.env" ]; then
   _app_pw=$(grep -E '^APP_DB_PASSWORD=' "$ENVD/db_roles.env" | tail -n 1 | cut -d"'" -f2)
   _mig_pw=$(grep -E '^MIGRATOR_DB_PASSWORD=' "$ENVD/db_roles.env" | tail -n 1 | cut -d"'" -f2)
+  _fin_pw=$(grep -E '^FINANCE_DB_PASSWORD=' "$ENVD/db_roles.env" | tail -n 1 | cut -d"'" -f2)
   if [[ "$_app_pw" =~ ^[0-9a-f]{32,64}$ ]] && [[ "$_mig_pw" =~ ^[0-9a-f]{32,64}$ ]]; then
     DB_APP_URL="postgresql://trlive_app:${_app_pw}@postgres:5432/trlive"
     DB_MIG_LINES="MIGRATION_DATABASE_URL='postgresql://trlive_migrator:${_mig_pw}@postgres:5432/trlive'
 MIGRATION_SET_ROLE='trlive_owner'"
-    log "Veritabanı: uygulama trlive_app, migration trlive_migrator ile bağlanıyor (rol ayrımı açık)."
+    # Paket 1: İŞLETME SAHİBİ mali uçları AYRI trlive_finance bağlantısını kullanır (migration 130). Uygulamanın normal rolü
+    # (trlive_app) mali kayıt yazamaz; ele geçirilse bile mint/onay yapamaz.
+    if [[ "$_fin_pw" =~ ^[0-9a-f]{32,64}$ ]]; then
+      DB_MIG_LINES="${DB_MIG_LINES}
+FINANCE_DATABASE_URL='postgresql://trlive_finance:${_fin_pw}@postgres:5432/trlive'"
+    fi
+    log "Veritabanı: uygulama trlive_app, migration trlive_migrator, mali işlemler trlive_finance ile bağlanıyor (rol ayrımı açık)."
   fi
-  unset _app_pw _mig_pw
+  unset _app_pw _mig_pw _fin_pw
 fi
 cat > "$ENVD/stack.env" <<EOF
 NODE_ENV='production'

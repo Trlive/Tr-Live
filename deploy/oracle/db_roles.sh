@@ -60,15 +60,17 @@ say "3/6 Roller ve yetkiler uygulanıyor…"
 if [ ! -s "$ENVD/db_roles.env" ]; then
   if [ -s "$ENVD/db_roles.env.disabled" ]; then mv -f "$ENVD/db_roles.env.disabled" "$ENVD/db_roles.env"
   else
-    ( umask 077; printf "APP_DB_PASSWORD='%s'\nMIGRATOR_DB_PASSWORD='%s'\nRO_DB_PASSWORD='%s'\n" \
-      "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > "$ENVD/db_roles.env.new" )
+    ( umask 077; printf "APP_DB_PASSWORD='%s'\nMIGRATOR_DB_PASSWORD='%s'\nRO_DB_PASSWORD='%s'\nFINANCE_DB_PASSWORD='%s'\n" \
+      "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" "$(openssl rand -hex 24)" > "$ENVD/db_roles.env.new" )
     mv -f "$ENVD/db_roles.env.new" "$ENVD/db_roles.env"
   fi
 fi
 chmod 600 "$ENVD/db_roles.env"
-APP=$(val APP_DB_PASSWORD); MIG=$(val MIGRATOR_DB_PASSWORD); RO=$(val RO_DB_PASSWORD)
-[ -n "$APP" ] && [ -n "$MIG" ] && [ -n "$RO" ] || { say "HATA: rol şifre dosyası okunamadı."; mv -f "$ENVD/db_roles.env" "$ENVD/db_roles.env.disabled"; done_ 1; }
-if ! { printf "\\\\set app_pw '%s'\n\\\\set mig_pw '%s'\n\\\\set ro_pw '%s'\n" "$APP" "$MIG" "$RO"; cat "$SRC/deploy/oracle/db_roles.sql"; } \
+# Eski kurulumda FINANCE_DB_PASSWORD yoksa ekle (ayrı finans bağlantısı, migration 130).
+grep -q '^FINANCE_DB_PASSWORD=' "$ENVD/db_roles.env" || printf "FINANCE_DB_PASSWORD='%s'\n" "$(openssl rand -hex 24)" >> "$ENVD/db_roles.env"
+APP=$(val APP_DB_PASSWORD); MIG=$(val MIGRATOR_DB_PASSWORD); RO=$(val RO_DB_PASSWORD); FIN=$(val FINANCE_DB_PASSWORD)
+[ -n "$APP" ] && [ -n "$MIG" ] && [ -n "$RO" ] && [ -n "$FIN" ] || { say "HATA: rol şifre dosyası okunamadı."; mv -f "$ENVD/db_roles.env" "$ENVD/db_roles.env.disabled"; done_ 1; }
+if ! { printf "\\\\set app_pw '%s'\n\\\\set mig_pw '%s'\n\\\\set ro_pw '%s'\n\\\\set fin_pw '%s'\n" "$APP" "$MIG" "$RO" "$FIN"; cat "$SRC/deploy/oracle/db_roles.sql"; } \
      | docker exec -i "$PG" psql -U trlive -d trlive -q -1 -v ON_ERROR_STOP=1 >> "$LOG" 2>&1; then
   say "HATA: roller uygulanamadı (tek işlemde uygulandığı için hiçbir değişiklik kalmadı; uygulama hâlâ eski bağlantıda)."
   mv -f "$ENVD/db_roles.env" "$ENVD/db_roles.env.disabled"; done_ 1
@@ -89,12 +91,16 @@ as_q trlive_app "$APP" "UPDATE dealer_transactions SET coin_amount = coin_amount
 as_q trlive_app "$APP" "UPDATE dealer_transactions SET status = status WHERE false" >/dev/null || { say "  ✗ bayi hareket durumu güncellenemiyor (uygulama gereği)"; bad=1; }
 as_q trlive_app "$APP" "DELETE FROM finance_owners WHERE false" >/dev/null 2>&1 && { say "  ✗ uygulama owner listesini değiştirebiliyor"; bad=1; }
 as_q trlive_app "$APP" "INSERT INTO finance_owners(user_id) SELECT id FROM users WHERE false" >/dev/null 2>&1 && { say "  ✗ uygulama owner listesine ekleyebiliyor"; bad=1; }
+# Paket 1 (migration 130): ayrı finans rolü. Uygulama rolü mint YETKİLİSİ (minter) DEĞİL; ayrı finans bağlantısı minter.
+[ "$(as_q trlive_app "$APP" "SELECT pg_has_role(current_user,'trlive_minter','USAGE')")" = f ] || { say "  ✗ uygulama rolü mali kayıt yazma yetkisinde (minter)"; bad=1; }
+[ "$(as_q trlive_finance "$FIN" "SELECT pg_has_role(current_user,'trlive_minter','USAGE')")" = t ] || { say "  ✗ finans rolü minter değil"; bad=1; }
+as_q trlive_app "$APP" "SET ROLE trlive_finance" >/dev/null 2>&1 && { say "  ✗ uygulama rolü finans rolüne geçebiliyor"; bad=1; }
 for t in users dealer_accounts agencies; do
   as_q trlive_app "$APP" "DELETE FROM $t WHERE false" >/dev/null 2>&1 && { say "  ✗ $t silinebiliyor"; bad=1; }
 done
 as_q trlive_migrator "$MIG" "SET ROLE trlive_owner; SELECT 1" >/dev/null || { say "  ✗ migration rolü şema sahibine geçemiyor"; bad=1; }
 if [ "$bad" -ne 0 ]; then say "HATA: rol sınaması başarısız; uygulama eski bağlantıda kalıyor."; mv -f "$ENVD/db_roles.env" "$ENVD/db_roles.env.disabled"; done_ 1; fi
-say "  ✓ uygulama süper değil, tablo oluşturamıyor; mali defterler yalnızca eklenebilir, tutarlar değiştirilemiyor, bakiye tabloları silinemiyor; salt okunur rol yazamıyor"
+say "  ✓ uygulama süper değil, tablo oluşturamıyor; mali defterler eklenebilir-tutarlar sabit; bakiye tabloları silinemez; uygulama mint YETKİLİSİ değil (yalnızca ayrı finans bağlantısı); salt okunur rol yazamaz"
 
 say "5/6 Uygulama yeni rolle başlatılıyor (1-3 dk)…"
 STARTED=$(date -u +%Y-%m-%dT%H:%M:%SZ)
