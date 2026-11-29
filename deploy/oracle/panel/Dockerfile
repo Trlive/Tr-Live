@@ -2,7 +2,7 @@
 FROM postgres:18-alpine
 RUN apk add --no-cache nodejs
 WORKDIR /app
-COPY server.mjs ./
+COPY server.mjs backup_crypto.mjs ./
 ENTRYPOINT []
 EXPOSE 8090
 CMD ["node", "/app/server.mjs"]

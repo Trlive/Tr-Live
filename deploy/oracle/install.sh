@@ -141,10 +141,26 @@ log "Adres: https://$DOMAIN  (LiveKit: wss://lk.$DOMAIN)"
 
 # Sunucu ayarları (her çalıştırmada yeniden yazılır; panelden girilenler extra.env'de kalır). Değerler tek tırnaklı:
 # docker compose içlerindeki $ ve # işaretlerini yorumlamasın.
+# Paket 1: rol ayrımı yapıldıysa (sunucu paneli → db_roles.sh → env/db_roles.env) uygulama süper olmayan trlive_app ile,
+# migration ayrı trlive_migrator hesabıyla (şema sahibi role geçerek) çalışır. Dosya yoksa eski bağlantı sürer.
+DB_APP_URL="postgresql://trlive:${POSTGRES_PASSWORD}@postgres:5432/trlive"
+DB_MIG_LINES=""
+if [ -s "$ENVD/db_roles.env" ]; then
+  _app_pw=$(grep -E '^APP_DB_PASSWORD=' "$ENVD/db_roles.env" | tail -n 1 | cut -d"'" -f2)
+  _mig_pw=$(grep -E '^MIGRATOR_DB_PASSWORD=' "$ENVD/db_roles.env" | tail -n 1 | cut -d"'" -f2)
+  if [[ "$_app_pw" =~ ^[0-9a-f]{32,64}$ ]] && [[ "$_mig_pw" =~ ^[0-9a-f]{32,64}$ ]]; then
+    DB_APP_URL="postgresql://trlive_app:${_app_pw}@postgres:5432/trlive"
+    DB_MIG_LINES="MIGRATION_DATABASE_URL='postgresql://trlive_migrator:${_mig_pw}@postgres:5432/trlive'
+MIGRATION_SET_ROLE='trlive_owner'"
+    log "Veritabanı: uygulama trlive_app, migration trlive_migrator ile bağlanıyor (rol ayrımı açık)."
+  fi
+  unset _app_pw _mig_pw
+fi
 cat > "$ENVD/stack.env" <<EOF
 NODE_ENV='production'
 PORT='3000'
-DATABASE_URL='postgresql://trlive:${POSTGRES_PASSWORD}@postgres:5432/trlive'
+DATABASE_URL='${DB_APP_URL}'
+${DB_MIG_LINES}
 DATABASE_SSL='false'
 # Tek sunucuda PostgreSQL max_connections=100: 5'lik varsayılan havuz canlı yayın yükünde sorguları sıraya sokar. extra.env'deki değer bunu ezer.
 DATABASE_POOL_MAX='20'
@@ -522,8 +538,25 @@ Environment=HOME=/root
 TimeoutStartSec=3h
 ExecStart=/bin/bash $SRC/deploy/oracle/loadtest.sh
 EOF
+# Paket 1: veritabanı rol ayrımı ve geri dönüş (sunucu panelinden istenir).
+cat > /etc/systemd/system/trlive-dbroles.path <<EOF
+[Path]
+PathModified=$STATE/dbroles-request
+[Install]
+WantedBy=multi-user.target
+EOF
+cat > /etc/systemd/system/trlive-dbroles.service <<EOF
+[Unit]
+Description=TR Live veritabanı rol ayrımı
+[Service]
+Type=oneshot
+Environment=HOME=/root
+TimeoutStartSec=30min
+ExecStart=/bin/bash $SRC/deploy/oracle/db_roles.sh
+EOF
 systemctl daemon-reload || true
 systemctl enable --now trlive-loadtest.path >/dev/null 2>&1 || true
+systemctl enable --now trlive-dbroles.path >/dev/null 2>&1 || true
 
 log "Bitti. Adres: https://${DOMAIN}  ·  Panel: https://${DOMAIN}/panel"
 console "TR LIVE KURULUM TAMAM: https://${DOMAIN}/panel"

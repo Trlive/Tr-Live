@@ -1,3 +1,24 @@
+## v2.163.0 — Paket 1: owner, zorunlu iki adımlı doğrulama, veritabanı rolleri, şifreli yedek
+
+**Coin üretimi yalnızca işletme sahibinde (owner)**
+- Owner, sunucu panelindeki `OWNER_USER_IDS` ayarıyla belirlenir; arayüzden veya bir yöneticiden verilemez.
+- Yalnızca owner: Coin yükleme/düşme, Fasulye düzeltme, bayi stok yükleme, bayi talep onayı, elle ödeme onayı, Coin
+  paketleri, maaş kademeleri, ekonomi ayarları. Denetim sunucuda; reddedilen denemeler `financial_audit_logs`'a yazılır.
+- Yardımcı admin (support) Coin yetkisi tamamen kaldırıldı. Owner hesabını owner olmayan yöneticiler değiştiremez.
+
+**Zorunlu iki adımlı doğrulama**
+- Owner, admin ve support için yönetim API'si: hesapta 2FA açık + oturum 2FA koduyla açılmış olmalı (`mfa_required`).
+  Google/Facebook girişiyle yönetim işlemi yapılamaz. Acil durum: `STAFF_MFA_REQUIRED=0` (owner için geçerli değil).
+- Migration 126: `user_sessions.mfa_at`.
+
+**Sunucu**
+- PostgreSQL rol ayrımı (`db_roles.sql` / `db_roles.sh`): `trlive_owner` (NOLOGIN), `trlive_migrator`, `trlive_app`
+  (süper değil), `trlive_ro`. Mali denetim kaydı uygulama için yalnızca eklenebilir. Panelden yedek + sınama + otomatik
+  geri dönüşle uygulanır.
+- Şifreli yedek (TRLB1: AES-256 + RSA-4096 OAEP). Anahtar panelde işletme sahibinin tarayıcısında üretilir; sunucuya
+  yalnızca açık anahtar gider. Panelde geri yükleme provası (geçici veritabanı, özet karşılaştırma) ve yedek durumu.
+- Rapor: `docs/TR_LIVE_PAKET_1_TESLIM_RAPORU.md`.
+
 ## v2.162.0 — Coins Bayisi Merkezi sunucuya taşındı (WebView)
 
 **Bayi Merkezi artık sunucudan**
