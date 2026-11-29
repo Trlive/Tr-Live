@@ -264,24 +264,28 @@ class _DealerCenterScreenState extends State<DealerCenterScreen> {
                   Row(children: [
                     tool(Icons.person_search, tx('Müşteri Bul'), () => _open(const DealerSellScreen())),
                     tool(Icons.history, tx('İşlem Geçmişi'), () => _open(const DealerHistoryScreen())),
-                    tool(Icons.add_card, tx('Stok Yükle'), () async {
-                      // Google Play sürümünde uygulama içinden harici ödemeye gidilmez (Play ödeme politikası).
-                      if (PlayBilling.instance.supported) {
-                        toast(context, tx('Stok alımı bu sürümde yapılmaz; yönetimin verdiği bayi paneli bağlantısını kullanın.'));
-                        return;
-                      }
-                      await showDealerStockSheet(context, balance: balance);
-                      if (mounted) setState(() => _v++);
-                    }),
-                    tool(Icons.receipt_long, tx('Taleplerim'), () => _open(const DealerRequestsScreen())),
+                    // Google Play sürümünde stok alımı (kart / USDT / havale) uygulamada yoktur, bayi bunu web bayi
+                    // panelinden yapar (Play ödeme politikası: Play dışı ödemeye uygulama içinden yönlendirme yapılmaz).
+                    if (isPlayBuild) ...[
+                      tool(Icons.query_stats, tx('Gelir-Gider'), () => _open(const DealerFinanceScreen())),
+                      const Expanded(child: SizedBox()),
+                    ] else ...[
+                      tool(Icons.add_card, tx('Stok Yükle'), () async {
+                        await showDealerStockSheet(context, balance: balance);
+                        if (mounted) setState(() => _v++);
+                      }),
+                      tool(Icons.receipt_long, tx('Taleplerim'), () => _open(const DealerRequestsScreen())),
+                    ],
                   ]),
-                  const SizedBox(height: 8),
-                  Row(children: [
-                    tool(Icons.query_stats, tx('Gelir-Gider'), () => _open(const DealerFinanceScreen())),
-                    tool(Icons.shopping_bag_outlined, tx('Siparişlerim'), () => _open(const DealerOrdersScreen())),
-                    const Expanded(child: SizedBox()),
-                    const Expanded(child: SizedBox()),
-                  ]),
+                  if (!isPlayBuild) ...[
+                    const SizedBox(height: 8),
+                    Row(children: [
+                      tool(Icons.query_stats, tx('Gelir-Gider'), () => _open(const DealerFinanceScreen())),
+                      tool(Icons.shopping_bag_outlined, tx('Siparişlerim'), () => _open(const DealerOrdersScreen())),
+                      const Expanded(child: SizedBox()),
+                      const Expanded(child: SizedBox()),
+                    ]),
+                  ],
                 ]),
               ),
               // Ana bayi / Alt bayi. Yalnızca ANA bayide görünür: alt bayinin kendi

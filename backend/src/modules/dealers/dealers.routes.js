@@ -254,19 +254,28 @@ export function startDealerDeliveryTicker() {
   return t;
 }
 
+// Google Play sürümü (X-App-Channel: play) uygulama içinden Play dışı ödemeyle stok alamaz (Play ödeme politikası).
+// Bayi stoğu web bayi panelinden alınır; panel bu başlığı göndermez. Uygulama bu ekranları Play sürümünde zaten göstermez,
+// bu denetim eski / değiştirilmiş istemciye karşı ikinci kattır.
+const PLAY_STOCK_BLOCKED = 'Stok alımı bu uygulama sürümünde yapılamaz.';
+function noPlayPurchase(req, res, next) {
+  if (String(req.get?.('x-app-channel') ?? '').trim().toLowerCase() === 'play') return next(fail(PLAY_STOCK_BLOCKED, 403));
+  next();
+}
+
 // ---------------- Bayi Bakiye Talepleri ----------------
 // Aktif bayi, toptan paket seçip bakiye talebi oluşturur. Uygulama içinde tahsilat YAPILMAZ; yönetici onayıyla
 // bayinin coin_balance'ı artar (ödeme platform dışında teyit edilir). Görünürlük tamamen rol bazlıdır.
 
 // Toptan paket listesi (bayi ekranı için).
-router.get('/topup-packages', async (req, res) => {
+router.get('/topup-packages', noPlayPurchase, async (req, res) => {
   await myDealer(req.user.id);
   const methods = (await query(`SELECT * FROM dealer_pay_methods WHERE active ORDER BY sort_order, created_at`).catch(() => ({ rows: [] }))).rows;
   res.json({ packages: (await loadPackages(query)).map(packageView), methods: methods.map((m) => methodView(m)) });
 });
 
 // Yeni talep oluştur.
-router.post('/topup-requests', userLimit('dealer_topup', 30, 3600e3), idempotent('dealer_topup'), async (req, res) => {
+router.post('/topup-requests', noPlayPurchase, userLimit('dealer_topup', 30, 3600e3), idempotent('dealer_topup'), async (req, res) => {
   const d = await myDealer(req.user.id);
   const packageCode = text(req.body?.packageCode, 'Paket', { required: true, max: 40 });
   const referenceNote = text(req.body?.referenceNote, 'Referans notu', { max: 500 });
@@ -380,12 +389,12 @@ shopAdminRouter.delete('/methods/:id', async (req, res) => {
 // Bayi paketi ve ödeme yöntemini seçer; sipariş açılır. Kart: ödeme sayfası bağlantısı; USDT: adres + tam tutar; havale: IBAN +
 // sipariş no. Ödeme doğrulanınca stok OTOMATİK yüklenir (yönetici onayı gerekmez; havale hariç). Bonus siparişte sabitlenir.
 
-router.get('/shop', async (req, res) => {
+router.get('/shop', noPlayPurchase, async (req, res) => {
   const d = await myDealer(req.user.id);
   res.json({ dealer: { id: d.id, name: d.name, coinBalance: String(d.coin_balance) }, ...(await dealerShop(query, d)) });
 });
 
-router.post('/orders', userLimit('dealer_order', 30, 3600e3), async (req, res) => {
+router.post('/orders', noPlayPurchase, userLimit('dealer_order', 30, 3600e3), async (req, res) => {
   const d = await myDealer(req.user.id);
   const order = await createOrder({
     kind: 'dealer', provider: String(req.body?.provider ?? ''), packageCode: text(req.body?.packageCode, 'Paket', { required: true, max: 40 }),

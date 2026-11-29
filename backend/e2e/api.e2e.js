@@ -2617,6 +2617,13 @@ test('bayilik v2: otomatik ödeme (havale teyidi, PayTR bildirimi, USDT zinciri)
   assert.equal(item.totalCoins, '528400');
   assert.deepEqual(shop.body.providers.map((p) => p.id).sort(), ['bank', 'paytr', 'usdt_trc20']);
   status(await api('GET', '/api/dealer/shop', { token: buyer.token }), 403, 'bayi olmayan mağazayı göremez');
+  // Google Play sürümü uygulama içinden Play dışı ödemeyle stok alamaz; web paneli (başlıksız) alabilir.
+  const play = { 'X-App-Channel': 'play', 'X-App-Lang': 'en' };
+  const pShop = await api('GET', '/api/dealer/shop', { token: owner.token, headers: play });
+  status(pShop, 403, 'Play sürümünde stok mağazası kapalı');
+  assert.equal(pShop.body.message, 'Stock purchases are not available in this app version.');
+  status(await api('POST', '/api/dealer/orders', { token: owner.token, headers: play, body: { packageCode: 'Y_480K', provider: 'bank' } }), 403, 'Play sürümünde sipariş açılmaz');
+  status(await api('GET', '/api/dealer/topup-packages', { token: owner.token, headers: play }), 403);
 
   // 1) Havale: sipariş açılır, Coin YOK; yönetici dekontu teyit edince stok + bonus + maliyet.
   const o1 = await api('POST', '/api/dealer/orders', { token: owner.token, body: { packageCode: 'Y_480K', provider: 'bank' } });

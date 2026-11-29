@@ -1,3 +1,18 @@
+## v2.161.0 — Bayi sistemi Google Play kurallarına uygun
+
+**Google Play sürümünde uygulama içinden Play dışı ödeme yok**
+- Bayi merkezinde "Stok Yükle", "Taleplerim" ve "Siparişlerim" Play sürümünde görünmez. Stok alımı (kart / USDT /
+  havale) web bayi panelinden yapılır. Önceki "bayi paneli bağlantısını kullanın" uyarısı da kaldırıldı, çünkü o da
+  yönlendirme sayılıyordu.
+- Uygulama kanalını sunucuya bildiriyor (`X-App-Channel`). Sunucu, Play sürümünden gelen stok alma isteklerini
+  reddediyor (403, mesaj 9 dilde). Web bayi paneli ve yan yüklenen APK etkilenmez.
+- Yeni e2e testi: Play kanalıyla stok mağazası, sipariş ve paket listesi kapalı.
+
+**Belge:** `docs/BAYI_PLAY_UYUM.md`
+- Modelin özeti (Bigo, Yoho ve Mico ile aynı), bayiliğin uygulama dışında nasıl duyurulacağı, panelde
+  yapılmaması gerekenler (banner veya duyuruya yükleme linki, IBAN, WhatsApp koymamak) ve hukuki yapı (toptan satış +
+  fatura; bayi kendi adına satar).
+
 ## v2.160.0 — Dünya geneli uygulama (3. kısım): 9 dilin tamamı, sunucu mesajları her dilde, maaş ve Coin çizelgesi
 
 **Uygulama 9 dilde tam**

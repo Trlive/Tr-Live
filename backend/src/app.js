@@ -87,7 +87,7 @@ app.use(timing);
 app.use('/api/activity-play', cors({ origin: true, allowedHeaders: ['Content-Type'], maxAge: 600 }));
 app.use(cors({
   origin: config.corsOrigin.includes('*') ? true : config.corsOrigin,
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version', 'X-App-Lang', 'Idempotency-Key', 'X-Client', 'X-Totp-Code'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version', 'X-App-Lang', 'X-App-Channel', 'Idempotency-Key', 'X-Client', 'X-Totp-Code'],
 }));
 // LiveKit webhook'u gövdeyi HAM okur (imza baytlar üzerinden doğrulanır): JSON ayrıştırıcıdan ÖNCE ve /api dışında
 // (zorunlu güncelleme kapısı sürüm başlığı bekler; ses sunucusu göndermez).

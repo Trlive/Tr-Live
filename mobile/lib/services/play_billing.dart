@@ -3,12 +3,13 @@ import '../l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
 import 'package:in_app_purchase/in_app_purchase.dart';
 import 'api.dart';
+import '../version.dart';
 import 'error_log.dart';
 
 /// Uygulamanın dağıtım kanalı (derlemede verilir): `--dart-define=CHANNEL=play` Google Play sürümüdür.
 /// Play sürümünde Coin yalnızca Google Play ödemesiyle satılır; uygulama içinde başka ödeme yoluna (web, PayTR, bayiden
 /// stok alma) bağlantı gösterilmez (Google Play ödeme politikası). Varsayılan "direct": yan yüklenen APK.
-const String kChannel = String.fromEnvironment('CHANNEL', defaultValue: 'direct');
+const String kChannel = kAppChannel;
 bool get isPlayBuild => kChannel == 'play';
 
 /// Google Play ile Coin satışı. Satın alma akışı uygulama boyunca dinlenir: ekran kapansa, uygulama kapanıp açılsa bile
