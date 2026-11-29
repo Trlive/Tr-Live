@@ -22,7 +22,7 @@
 
   // TÜRKÇE / İNGİLİZCE DİL DEĞİŞTİRME
   const langButton = document.querySelector(".lang-toggle");
-  let language = "tr";
+  let language = "en";
 
   if (langButton) {
     langButton.addEventListener("click", () => {
@@ -40,7 +40,7 @@
   // TELEFON EKRANLARI
   const slides = [
     {
-      name: "Anasayfa",
+      name: "Home",
       kicker: "DISCOVER",
       title: "Find your<br>live community",
       card: "Popular rooms",
@@ -48,7 +48,7 @@
       kind: "home"
     },
     {
-      name: "Sesli oda",
+      name: "Voice room",
       kicker: "VOICE ROOM",
       title: "Voices bring<br>us together",
       card: "Live voice room",
@@ -56,7 +56,7 @@
       kind: "voice"
     },
     {
-      name: "Görüntülü oda",
+      name: "Video room",
       kicker: "VIDEO ROOM",
       title: "Meet face<br>to face",
       card: "Video live room",
@@ -64,7 +64,7 @@
       kind: "video"
     },
     {
-      name: "Kullanıcı profili",
+      name: "User profile",
       kicker: "YOUR PROFILE",
       title: "Your space.<br>Your identity.",
       card: "Personal profile",

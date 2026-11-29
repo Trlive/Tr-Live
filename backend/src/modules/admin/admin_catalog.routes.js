@@ -8,7 +8,7 @@ export const router = Router();
 // ---------------- Coin paketleri (yönetici) ----------------
 router.get('/coin-packages', requireSuperAdmin, async (_req, res) => {
   const r = await query(`SELECT * FROM coin_packages ORDER BY is_active DESC, sort_order, coins`);
-  res.json({ packages: r.rows.map((x) => ({ id: x.id, coins: String(x.coins), priceCents: String(x.price_cents), currency: x.currency, isActive: x.is_active })) });
+  res.json({ packages: r.rows.map((x) => ({ id: x.id, coins: String(x.coins), priceCents: String(x.price_cents), currency: x.currency, isActive: x.is_active, playProductId: x.play_product_id ?? null, bonusCoins: String(x.bonus_coins ?? 0) })) });
 });
 
 router.post('/coin-packages', requireSuperAdmin, async (req, res) => {
@@ -16,6 +16,22 @@ router.post('/coin-packages', requireSuperAdmin, async (req, res) => {
   const price = bigAmount(req.body?.priceCents, 'Fiyat (kuruş)');
   const r = await query(`INSERT INTO coin_packages(coins, price_cents, sort_order) VALUES($1,$2,(SELECT COALESCE(MAX(sort_order),0)+1 FROM coin_packages)) RETURNING id`, [coins.toString(), price.toString()]);
   res.status(201).json({ id: r.rows[0].id });
+});
+
+// Google Play ürün kimliği (Play Console'daki "uygulama içi ürün" kimliğiyle aynı) ve ek Coin. Boş kimlik = Play'de satılmaz.
+router.post('/coin-packages/:id/play', requireSuperAdmin, async (req, res) => {
+  const raw = String(req.body?.playProductId ?? '').trim().toLowerCase();
+  if (raw && !/^[a-z0-9][a-z0-9._]{0,138}$/.test(raw)) throw fail('Ürün kimliği: küçük harf, rakam, nokta ve alt çizgi (ör. coins_7000).');
+  const b = String(req.body?.bonusCoins ?? '').trim();
+  const bonus = b === '' || b === '0' ? 0n : bigAmount(b, 'Ek Coin');
+  try {
+    const r = await query(`UPDATE coin_packages SET play_product_id = $2, bonus_coins = $3 WHERE id = $1 RETURNING id`, [uuid(req.params.id, 'Kimlik'), raw || null, bonus.toString()]);
+    if (!r.rowCount) throw fail('Paket bulunamadı.', 404);
+  } catch (e) {
+    if (e.code === '23505') throw fail('Bu ürün kimliği başka bir pakette kullanılıyor.', 409);
+    throw e;
+  }
+  res.json({ ok: true });
 });
 
 router.post('/coin-packages/:id/active', requireSuperAdmin, async (req, res) => {

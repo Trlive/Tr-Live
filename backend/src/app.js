@@ -3,6 +3,7 @@
 // HTTP sunucusunu AÇMAZ ve zamanlayıcı BAŞLATMAZ — onlar server.js'in işi. Bu ayrım sayesinde
 // testler uygulamayı dinlemeye başlamadan kurabilir ve modül standardındaki (docs/MODULE_STANDARD.md)
 // "app.js / server.js" ayrımı gerçek olur.
+import { translateErrors } from './shared/i18n/translate.js';
 import { isWebPanelRequest } from './middleware/security/update_gate.js';
 import express from 'express';
 import helmet from 'helmet';
@@ -59,6 +60,7 @@ import { router as sduiRouter } from './modules/sdui/sdui.routes.js';
 import { router as sduiV2Router } from './modules/sdui/v2/sdui_v2.routes.js';
 import { router as livekitWebhookRouter } from './modules/rooms/livekit_webhook.routes.js';
 import { router as payRouter } from './modules/payments/pay.routes.js';
+import { router as playBillingRouter } from './modules/payments/play.routes.js';
 import { router as dealerApiRouter } from './modules/dealers/dealer_api.routes.js';
 import { router as paymentsAdminRouter } from './modules/payments/payments_admin.routes.js';
 import { router as contractsRouter, adminRouter as contractsAdminRouter } from './modules/contracts/contracts.routes.js';
@@ -75,6 +77,7 @@ app.use(helmet({
   crossOriginResourcePolicy: { policy: 'cross-origin' },
   hsts: { maxAge: 31536000, includeSubDomains: true },
 }));
+app.use(translateErrors); // hata mesajları uygulamanın diline (X-App-Lang; yoksa Türkçe)
 app.use(firewall()); // IP yasağı, WAF kuralları, IP başına hız sınırı (CORS ve gövde okumadan önce)
 // Süre ölçümü güvenlik duvarından SONRA: yasaklı IP'lerin anlık istek seli gerçek
 // gecikme sayılarını bozmasın. Yönlendirmeden önce olmak zorunda, çünkü süreyi
@@ -84,7 +87,7 @@ app.use(timing);
 app.use('/api/activity-play', cors({ origin: true, allowedHeaders: ['Content-Type'], maxAge: 600 }));
 app.use(cors({
   origin: config.corsOrigin.includes('*') ? true : config.corsOrigin,
-  allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version', 'Idempotency-Key', 'X-Client', 'X-Totp-Code'],
+  allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version', 'X-App-Lang', 'Idempotency-Key', 'X-Client', 'X-Totp-Code'],
 }));
 // LiveKit webhook'u gövdeyi HAM okur (imza baytlar üzerinden doğrulanır): JSON ayrıştırıcıdan ÖNCE ve /api dışında
 // (zorunlu güncelleme kapısı sürüm başlığı bekler; ses sunucusu göndermez).
@@ -182,6 +185,7 @@ app.use('/api/friends', friendsRouter);
 app.use('/api/cp', cpRouter);
 app.use('/api/guardians', guardianRouter);
 app.use('/api/store', storeRouter);
+app.use('/api/billing/play', playBillingRouter); // uygulama içi Coin satışı (Google Play)
 app.use('/api/mic-skins', micSkinsRouter);
 app.use('/api/admin/mic-skins', micSkinsAdminRouter);
 app.use('/api/room-themes', roomThemesRouter);

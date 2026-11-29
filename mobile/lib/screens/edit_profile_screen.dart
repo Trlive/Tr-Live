@@ -1,4 +1,5 @@
 import 'dart:io' show File;
+import '../l10n/l10n.dart';
 import '../services/screen_guard.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -75,7 +76,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final mime = _mime(bytes);
     if (!mounted) return;
     if (mime == null || (mime != 'image/gif' && mime != 'image/webp')) return toast(context, 'Hareketli fotoğraf için gif veya animasyonlu webp seçin.', error: true);
-    if (bytes.length > 5 * 1024 * 1024) return toast(context, 'Hareketli fotoğraf 5 MB’tan küçük olmalı.', error: true);
+    if (bytes.length > 5 * 1024 * 1024) return toast(context, tx('Hareketli fotoğraf 5 MB’tan küçük olmalı.'), error: true);
     setState(() => _uploading = true);
     final res = await guard(context, () => Api.putBytes('/api/me/avatar', bytes, mime));
     if (res != null) await guard(context, Session.refresh);
@@ -97,7 +98,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Future<void> _save() async {
-    if (_name.text.trim().isEmpty) return toast(context, 'Görünen ad boş olamaz.', error: true);
+    if (_name.text.trim().isEmpty) return toast(context, tx('Görünen ad boş olamaz.'), error: true);
     setState(() => _saving = true);
     final r = await guard(context, () async {
       await Api.patch('/api/me', {
@@ -123,8 +124,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   Widget _guardedBuild(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Profili düzenle'), actions: [
-        TextButton(onPressed: _saving ? null : _save, child: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Text('Kaydet')),
+      appBar: AppBar(title: Text(tx('Profili düzenle')), actions: [
+        TextButton(onPressed: _saving ? null : _save, child: _saving ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : Text(tx('Kaydet'))),
       ]),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         ValueListenableBuilder<Map<String, dynamic>?>(
@@ -134,33 +135,33 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             const SizedBox(width: 16),
             Expanded(
               child: Wrap(spacing: 8, runSpacing: 8, children: [
-                OutlinedButton.icon(onPressed: _uploading ? null : () => _upload(false), icon: const Icon(Icons.photo_camera), label: const Text('Fotoğraf')),
+                OutlinedButton.icon(onPressed: _uploading ? null : () => _upload(false), icon: const Icon(Icons.photo_camera), label: Text(tx('Fotoğraf'))),
                 OutlinedButton.icon(onPressed: _uploading ? null : () => _upload(true), icon: const Icon(Icons.panorama), label: const Text('Kapak')),
-                OutlinedButton.icon(onPressed: _uploading ? null : _uploadAnimated, icon: const Icon(Icons.gif_box), label: const Text('Hareketli (WIP 5)')),
+                OutlinedButton.icon(onPressed: _uploading ? null : _uploadAnimated, icon: const Icon(Icons.gif_box), label: Text(tx('Hareketli (WIP 5)'))),
               ]),
             ),
           ]),
         ),
         if (_uploading) const Padding(padding: EdgeInsets.only(top: 8), child: LinearProgressIndicator()),
         const SizedBox(height: 16),
-        TextField(controller: _name, maxLength: 60, decoration: const InputDecoration(labelText: 'Görünen ad', border: OutlineInputBorder())),
+        TextField(controller: _name, maxLength: 60, decoration: InputDecoration(labelText: tx('Görünen ad'), border: OutlineInputBorder())),
         const SizedBox(height: 8),
-        TextField(controller: _bio, maxLength: 300, maxLines: 3, decoration: const InputDecoration(labelText: 'Hakkında', border: OutlineInputBorder())),
+        TextField(controller: _bio, maxLength: 300, maxLines: 3, decoration: InputDecoration(labelText: tx('Hakkında'), border: OutlineInputBorder())),
         const SizedBox(height: 8),
         Row(children: [
-          Expanded(child: TextField(controller: _country, maxLength: 60, decoration: const InputDecoration(labelText: 'Ülke', border: OutlineInputBorder()))),
+          Expanded(child: TextField(controller: _country, maxLength: 60, decoration: InputDecoration(labelText: tx('Ülke'), border: OutlineInputBorder()))),
           const SizedBox(width: 12),
-          Expanded(child: TextField(controller: _city, maxLength: 60, decoration: const InputDecoration(labelText: 'Şehir', border: OutlineInputBorder()))),
+          Expanded(child: TextField(controller: _city, maxLength: 60, decoration: InputDecoration(labelText: tx('Şehir'), border: OutlineInputBorder()))),
         ]),
         const SizedBox(height: 8),
-        const Text('Cinsiyet'),
+        Text(tx('Cinsiyet')),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final e in const {'male': 'Erkek', 'female': 'Kadın', 'other': 'Diğer'}.entries)
             ChoiceChip(label: Text(e.value), selected: _gender == e.key, onSelected: (_) => setState(() => _gender = e.key)),
-          ChoiceChip(label: const Text('Belirtmek istemiyorum'), selected: _gender == null, onSelected: (_) => setState(() => _gender = null)),
+          ChoiceChip(label: Text(tx('Belirtmek istemiyorum')), selected: _gender == null, onSelected: (_) => setState(() => _gender = null)),
         ]),
         const SizedBox(height: 12),
-        const Text('Bana kimler özel mesaj gönderebilir?'),
+        Text(tx('Bana kimler özel mesaj gönderebilir?')),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final e in const {'everyone': 'Herkes', 'following': 'Takip ettiklerim', 'nobody': 'Hiç kimse'}.entries)
             ChoiceChip(label: Text(e.value), selected: _whoCanDm == e.key, onSelected: (_) => setState(() => _whoCanDm = e.key)),

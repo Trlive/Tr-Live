@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../data/world_countries.dart';
 import '../hybrid/sdui/resolver/sdui_action.dart';
 import '../hybrid/sdui/renderer/sdui_sections.dart';
 import '../hybrid/sdui/engine/sdui_engine.dart';
@@ -226,8 +227,8 @@ class _HomeScreenState extends State<HomeScreen> {
           child: ValueListenableBuilder<Map<String, dynamic>?>(
             valueListenable: MusicService.instance.state,
             builder: (_, st, __) => st?['status'] == 'playing'
-                ? const CircleAvatar(radius: 10, backgroundColor: Colors.black87, child: Icon(Icons.music_note, size: 13, color: Colors.pinkAccent))
-                : const SizedBox.shrink(),
+                ? CircleAvatar(radius: 10, backgroundColor: Colors.black87, child: Icon(Icons.music_note, size: 13, color: Colors.pinkAccent))
+                : SizedBox.shrink(),
           ),
         ),
         Positioned(
@@ -236,7 +237,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => RoomDock.exitHandler?.call(),
-            child: const Padding(padding: EdgeInsets.all(6), child: CircleAvatar(radius: 10, backgroundColor: Colors.black87, child: Icon(Icons.close, size: 13, color: Colors.white))),
+            child: Padding(padding: EdgeInsets.all(6), child: CircleAvatar(radius: 10, backgroundColor: Colors.black87, child: Icon(Icons.close, size: 13, color: Colors.white))),
           ),
         ),
       ]),
@@ -253,12 +254,12 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Uygulamanın **yerleşik** sekme düzeni. SDUI kapalıyken, sunucuya ulaşılamadığında ve
   /// sunucudan gelen düzen geçersizse bu kullanılır. Bu kademe koddadır ve her zaman çalışır:
   /// sunucu tamamen erişilemez olsa bile uygulama açılır ve gezilebilir.
-  static const _builtInTabs = [
-    (target: 'voice', icon: Icons.mic_none, active: Icons.mic, label: 'Sesli'),
-    (target: 'feed', icon: Icons.dynamic_feed_outlined, active: Icons.dynamic_feed, label: 'Akış'),
-    (target: 'video', icon: Icons.videocam_outlined, active: Icons.videocam, label: 'Görüntülü'),
+  static get _builtInTabs => [
+    (target: 'voice', icon: Icons.mic_none, active: Icons.mic, label: tx('Sesli')),
+    (target: 'feed', icon: Icons.dynamic_feed_outlined, active: Icons.dynamic_feed, label: tx('Akış')),
+    (target: 'video', icon: Icons.videocam_outlined, active: Icons.videocam, label: tx('Görüntülü')),
     (target: 'messages', icon: Icons.chat_bubble_outline, active: Icons.chat_bubble, label: 'Mesajlar'),
-    (target: 'profile', icon: Icons.person_outline, active: Icons.person, label: 'Profil'),
+    (target: 'profile', icon: Icons.person_outline, active: Icons.person, label: tx('Profil')),
   ];
 
   /// Sekmenin IndexedStack'teki sabit sırası. SDUI sekmeleri yeniden sıralasa da içerik
@@ -406,8 +407,15 @@ Future<bool> confirmLeaveCurrentRoom(BuildContext context, String? nextRoomId) a
   );
 }
 
-/// Ana sayfa bölgeleri: (kod, bayrak, etiket). Türkiye ve Orta Asya ülkeleri Uzbekistan sekmesindedir.
-const kRegions = [('uz', '🇺🇿', 'Uzbekistan'), ('ar', '🇸🇦', 'Arap'), ('in', '🇮🇳', 'Hindistan'), ('eu', '🇪🇺', 'Avrupa')];
+/// Ülke adı (uygulama dilinde; yoksa İngilizce) ve bayrak emojisi.
+String countryName(String code) {
+  final names = kWorldCountryNames[code.toUpperCase()];
+  if (names == null) return code.toUpperCase();
+  final i = kWorldCountryLangs.indexOf(L10n.lang.value);
+  return names[i < 0 ? 1 : i];
+}
+
+String countryFlag(String code) => String.fromCharCodes(code.toUpperCase().codeUnits.map((c) => 0x1F1E6 + c - 65));
 
 class RoomsTab extends StatefulWidget {
   final String type; // audio | video
@@ -426,10 +434,15 @@ class RoomsTabState extends State<RoomsTab> {
   Timer? _debounce;
   Timer? _auto; // sıralama canlı: hediye atılan oda yukarı çıkar (Yoho / Mico)
   String _mode = 'popular'; // popular (Popüler) | friends (Takip: takip ettiğin yayıncılar)
-  /// Bölge sekmesi (Popüler modunda): uz (Uzbekistan; Türkiye de burada) | ar | in | eu. İlk açılışta kullanıcının kendi bölgesi.
-  String _region = 'uz';
-  static const _regionKey = 'home_region';
-  bool _regionPicked = false; // kullanıcı kendisi seçtiyse profil bölgesi değişince üzerine yazılmaz
+  /// Ülke sekmesi (Popüler modunda): 'global' ya da ISO ülke kodu (oda sahibinin ülkesi). İlk açılışta Global.
+  String _region = 'global';
+  static const _regionKey = 'home_country';
+  /// En çok odası olan ülkeler (sunucudan); sekmelerde kullanıcının ülkesinden sonra gelir.
+  List<String> _topCountries = const [];
+  String? get _myCountry {
+    final c = '${Session.me.value?['countryCode'] ?? ''}'.toUpperCase();
+    return kWorldCountryNames.containsKey(c) ? c : null;
+  }
   bool _searching = false;
 
   void toggleSearch() => setState(() {
@@ -449,10 +462,9 @@ class RoomsTabState extends State<RoomsTab> {
     super.initState();
     RoomDock.request.addListener(_dockChanged);
     RoomDock.minimized.addListener(_dockChanged);
-    final mine = '${Session.me.value?['region'] ?? ''}';
-    if (kRegions.any((r) => r.$1 == mine)) _region = mine;
     Session.me.addListener(_meChanged);
     _loadRegion();
+    _loadTopCountries();
     refresh();
     // Liste 20 saniyede bir sessizce yenilenir (yalnızca bu sekme görünürken, uygulama öndeyken ve oda tam ekran değilken).
     _auto = Timer.periodic(const Duration(seconds: 20), (_) {
@@ -479,24 +491,38 @@ class RoomsTabState extends State<RoomsTab> {
   Future<void> _loadRegion() async {
     try {
       final saved = (await SharedPreferences.getInstance()).getString(_regionKey);
-      if (!mounted || saved == null || !kRegions.any((r) => r.$1 == saved)) return;
-      _regionPicked = true;
+      if (!mounted || saved == null || (saved != 'global' && !kWorldCountryNames.containsKey(saved))) return;
       if (saved == _region) return;
       setState(() => _region = saved);
       refresh();
-    } catch (_) {/* kayıt okunamazsa kendi bölgesi */}
+    } catch (_) {/* kayıt okunamazsa Global */}
   }
 
-  /// Kayıt ekranında ülke seçilince (bölge sunucuda belirlenir) kullanıcı henüz sekme seçmediyse kendi bölgesine geçilir.
+  Future<void> _loadTopCountries() async {
+    try {
+      final r = await Api.get('/api/rooms/countries');
+      final list = [for (final x in listOf(r['countries'])) '${x['code']}'.toUpperCase()]..removeWhere((c) => !kWorldCountryNames.containsKey(c));
+      if (mounted) setState(() => _topCountries = list);
+    } catch (_) {/* sekmeler Global + kendi ülkenle kalır */}
+  }
+
+  /// Kullanıcının ülkesi sonradan gelirse (giriş / profil) sekmelerde görünsün.
   void _meChanged() {
-    final mine = '${Session.me.value?['region'] ?? ''}';
-    if (!mounted || _regionPicked || mine == _region || !kRegions.any((r) => r.$1 == mine)) return;
-    setState(() => _region = mine);
-    refresh();
+    if (mounted) setState(() {});
+  }
+
+  /// "Diğer": tüm dünya ülkeleri (arama + bayraklı ızgara).
+  Future<void> _pickOtherCountry() async {
+    final code = await showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Pal.bg,
+      builder: (_) => const _CountryPickerSheet(),
+    );
+    if (code != null) _pickRegion(code);
   }
 
   void _pickRegion(String id) {
-    _regionPicked = true;
     if (id == _region) return;
     setState(() {
       _region = id;
@@ -506,35 +532,50 @@ class RoomsTabState extends State<RoomsTab> {
     SharedPreferences.getInstance().then((p) => p.setString(_regionKey, id)).catchError((_) => false);
   }
 
-  /// Bölge sekmeleri: Uzbekistan · Arap · Hindistan · Avrupa (uygulama renkleri: altın seçili, koyu yüzey).
+  /// Ülke sekmeleri: Global · kendi ülken · en çok odası olan ülkeler · (seçiliyse) Diğer'den seçilen · Diğer.
+  List<(String, String, String)> get _chips {
+    final out = <(String, String, String)>[('global', '🌐', tx('Global'))];
+    final seen = <String>{};
+    void add(String? c) {
+      if (c == null || !seen.add(c)) return;
+      out.add((c, countryFlag(c), countryName(c)));
+    }
+
+    add(_myCountry);
+    for (final c in _topCountries.take(3)) {
+      add(c);
+    }
+    if (_region != 'global') add(_region);
+    return out;
+  }
+
+  Widget _chip(String label, bool on, VoidCallback onTap) => Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(17),
+              gradient: on ? const LinearGradient(colors: [Pal.amber, Pal.cyan]) : null,
+              color: on ? null : Pal.surface,
+              border: Border.all(color: on ? Pal.cyan : Pal.outline),
+            ),
+            child: Text(label, style: TextStyle(fontSize: 13, fontWeight: on ? FontWeight.w900 : FontWeight.w600, color: on ? Pal.onBright : Pal.text)),
+          ),
+        ),
+      );
+
   Widget _regionBar(double m) => SizedBox(
         height: 34,
         child: ListView(
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: m),
           children: [
-            for (final (id, flag, label) in kRegions)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: GestureDetector(
-                  onTap: () => _pickRegion(id),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 180),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(17),
-                      gradient: id == _region ? const LinearGradient(colors: [Pal.amber, Pal.cyan]) : null,
-                      color: id == _region ? null : Pal.surface,
-                      border: Border.all(color: id == _region ? Pal.cyan : Pal.outline),
-                    ),
-                    child: Text(
-                      '$flag ${tx(label)}',
-                      style: TextStyle(fontSize: 13, fontWeight: id == _region ? FontWeight.w900 : FontWeight.w600, color: id == _region ? Pal.onBright : Pal.text),
-                    ),
-                  ),
-                ),
-              ),
+            for (final (id, flag, label) in _chips) _chip('$flag $label', id == _region, () => _pickRegion(id)),
+            _chip('🗺️ ${tx('Diğer')}', false, _pickOtherCountry),
           ],
         ),
       );
@@ -547,7 +588,7 @@ class RoomsTabState extends State<RoomsTab> {
         if (_q.isNotEmpty) 'q': _q,
         if (_mode == 'friends') 'region': 'friends',
         // Arama tüm bölgelerde yapılır; liste seçili bölgenin odalarını gösterir.
-        if (_mode == 'popular' && _q.isEmpty) 'region': _region,
+        if (_mode == 'popular' && _q.isEmpty && _region != 'global') 'country': _region,
       });
       if (!mounted || my != _seq) return;
       setState(() {
@@ -866,6 +907,71 @@ class _SpinningRoomCoverState extends State<_SpinningRoomCover> {
                 : NetImg(widget.cover!, box: const Size.square(64), fit: BoxFit.cover, errorBuilder: (_, __, ___) => fallback),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Tüm dünya ülkeleri: arama + bayraklı ızgara (uygulama dilinde adlar). Seçilen ülkenin kodu döner.
+class _CountryPickerSheet extends StatefulWidget {
+  const _CountryPickerSheet();
+
+  @override
+  State<_CountryPickerSheet> createState() => _CountryPickerSheetState();
+}
+
+class _CountryPickerSheetState extends State<_CountryPickerSheet> {
+  String _q = '';
+
+  @override
+  Widget build(BuildContext context) {
+    final q = _q.trim().toLowerCase();
+    final list = [
+      for (final c in kWorldCountryCodes)
+        if (q.isEmpty || countryName(c).toLowerCase().contains(q) || (kWorldCountryNames[c]![1]).toLowerCase().contains(q) || c.toLowerCase() == q) c,
+    ]..sort((a, b) => countryName(a).compareTo(countryName(b)));
+    return SafeArea(
+      child: SizedBox(
+        height: MediaQuery.of(context).size.height * 0.85,
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
+            child: Row(children: [
+              Expanded(child: Text(tx('Ülke Seç'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+              IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            child: TextField(
+              onChanged: (v) => setState(() => _q = v),
+              decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: tx('Ülke ara'), border: OutlineInputBorder(borderRadius: BorderRadius.circular(14))),
+            ),
+          ),
+          Expanded(
+            child: GridView.builder(
+              padding: const EdgeInsets.all(16),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 1.35),
+              itemCount: list.length,
+              itemBuilder: (_, i) {
+                final c = list[i];
+                return InkWell(
+                  borderRadius: BorderRadius.circular(14),
+                  onTap: () => Navigator.pop(context, c),
+                  child: Container(
+                    decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(14), border: Border.all(color: Pal.outline)),
+                    padding: const EdgeInsets.all(6),
+                    child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                      Text(countryFlag(c), style: const TextStyle(fontSize: 28)),
+                      const SizedBox(height: 6),
+                      Text(countryName(c), maxLines: 2, overflow: TextOverflow.ellipsis, textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5)),
+                    ]),
+                  ),
+                );
+              },
+            ),
+          ),
+        ]),
       ),
     );
   }

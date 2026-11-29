@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
@@ -47,7 +48,7 @@ class BackgroundService with WidgetsBindingObserver {
         androidNotificationOptions: AndroidNotificationOptions(
           channelId: 'trlive_room',
           channelName: 'Oda',
-          channelDescription: 'Odadayken uygulamanın arka planda çalışmasını sağlar.',
+          channelDescription: tx('Odadayken uygulamanın arka planda çalışmasını sağlar.'),
           onlyAlertOnce: true,
         ),
         iosNotificationOptions: const IOSNotificationOptions(),
@@ -77,7 +78,7 @@ class BackgroundService with WidgetsBindingObserver {
         if (_running) {
           // Oda değişti: servis açık kalır, yalnız bildirim yazısı güncellenir.
           try {
-            await FlutterForegroundTask.updateService(notificationText: '$name odasındasınız · dönmek için dokun');
+            await FlutterForegroundTask.updateService(notificationText: tx('{v1} odasındasınız · dönmek için dokun', {'v1': name}));
           } catch (_) {}
           return;
         }
@@ -120,7 +121,7 @@ class BackgroundService with WidgetsBindingObserver {
           serviceId: 4721,
           serviceTypes: [ForegroundServiceTypes.mediaPlayback, if (withMic) ForegroundServiceTypes.microphone],
           notificationTitle: 'TR Live',
-          notificationText: '$_roomName odasındasınız · dönmek için dokun',
+          notificationText: tx('{v1} odasındasınız · dönmek için dokun', {'v1': _roomName}),
         );
     try {
       var result = await start();

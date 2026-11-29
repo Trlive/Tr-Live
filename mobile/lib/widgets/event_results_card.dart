@@ -75,7 +75,7 @@ class EventResultsCard extends StatelessWidget {
                   gradient: LinearGradient(colors: [theme.colors[1], theme.colors[2]]),
                   boxShadow: [BoxShadow(color: theme.colors[2].withValues(alpha: 0.4), blurRadius: 10)],
                 ),
-                child: Text('${theme.emoji}  Bu haftanın sıralamasına git',
+                child: Text(tx('{v1}  Bu haftanın sıralamasına git', {'v1': theme.emoji}),
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15, shadows: [Shadow(color: Colors.black45, blurRadius: 3)])),
               ),
             ),
@@ -111,10 +111,10 @@ class EventResultsCard extends StatelessWidget {
             borderRadius: BorderRadius.circular(12),
             boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 6)],
           ),
-          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.emoji_events_rounded, size: 15, color: Pal.onBright),
             SizedBox(width: 3),
-            Text('SONUÇLAR', style: TextStyle(color: Pal.onBright, fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1)),
+            Text(tx('SONUÇLAR'), style: TextStyle(color: Pal.onBright, fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1)),
           ]),
         ),
       ),
@@ -128,7 +128,7 @@ class EventResultsCard extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
               style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 19, shadows: [Shadow(color: Colors.black87, blurRadius: 6)])),
           if (week.isNotEmpty)
-            Text('Geçen hafta · $week', style: TextStyle(color: theme.accent, fontWeight: FontWeight.w700, fontSize: 12, shadows: const [Shadow(color: Colors.black87, blurRadius: 4)])),
+            Text(tx('Geçen hafta · {v1}', {'v1': week}), style: TextStyle(color: theme.accent, fontWeight: FontWeight.w700, fontSize: 12, shadows: const [Shadow(color: Colors.black87, blurRadius: 4)])),
         ]),
       ),
     ]);

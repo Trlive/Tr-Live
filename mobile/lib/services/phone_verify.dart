@@ -1,4 +1,5 @@
 import 'package:firebase_auth/firebase_auth.dart';
+import '../l10n/l10n.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'api.dart';
 import 'error_log.dart';
@@ -114,13 +115,13 @@ class Verify {
     }
     if (code == 'operation-not-allowed') return 'SMS gönderilemedi: Firebase\'te telefon girişi kapalı.';
     return switch (code) {
-      'invalid-verification-code' => 'Kod hatalı. Tekrar dene.',
-      'session-expired' || 'code-expired' => 'Kodun süresi doldu. Yeni kod iste.',
-      'invalid-phone-number' => 'Telefon numarası geçersiz.',
-      'too-many-requests' || 'quota-exceeded' => 'Çok fazla deneme yapıldı. Bir süre sonra tekrar dene.',
-      'network-request-failed' => 'İnternet bağlantını kontrol et.',
-      'app-not-authorized' || 'missing-client-identifier' || 'invalid-app-credential' => 'SMS doğrulaması bu uygulama için henüz ayarlanmadı.',
-      _ => 'SMS doğrulaması başarısız oldu. Tekrar dene.',
+      'invalid-verification-code' => tx('Kod hatalı. Tekrar dene.'),
+      'session-expired' || 'code-expired' => tx('Kodun süresi doldu. Yeni kod iste.'),
+      'invalid-phone-number' => tx('Telefon numarası geçersiz.'),
+      'too-many-requests' || 'quota-exceeded' => tx('Çok fazla deneme yapıldı. Bir süre sonra tekrar dene.'),
+      'network-request-failed' => tx('İnternet bağlantını kontrol et.'),
+      'app-not-authorized' || 'missing-client-identifier' || 'invalid-app-credential' => tx('SMS doğrulaması bu uygulama için henüz ayarlanmadı.'),
+      _ => tx('SMS doğrulaması başarısız oldu. Tekrar dene.'),
     };
   }
 }

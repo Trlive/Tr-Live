@@ -1,3 +1,104 @@
+## v2.160.0 — Dünya geneli uygulama (3. kısım): 9 dilin tamamı, sunucu mesajları her dilde, maaş ve Coin çizelgesi
+
+**Uygulama 9 dilde tam**
+- Almanca, Rusça, Endonezce, Portekizce ve İspanyolca: uygulamadaki 1.326 metnin tamamı çevrildi. Arapça ve Hintçedeki
+  eksik 386 metin tamamlandı. Yer tutucuların (`{v1}`, `{n}` …) tüm dillerde aynı olduğu denetlendi.
+- Google Play satın alma ekranındaki iki Türkçe kalan mesaj ("… Coin hesabına yüklendi", "Coin satışı şu an kapalı")
+  çeviriye bağlandı.
+
+**Sunucu mesajları ve bildirimler kullanıcının dilinde**
+- Hata ve uyarı mesajlarının (836 mesaj) Almanca, Rusça, Endonezce, Portekizce, İspanyolca, Arapça ve Hintçe sözlükleri
+  eklendi (`backend/src/shared/i18n/messages.<dil>.json`). Önceden bu dillerin hepsi İngilizce alıyordu. Bir dilde
+  karşılığı olmayan mesaj İngilizce döner.
+- "Arkadaşın oda açtı" bildirimi artık her arkadaşa kendi dilinde gider (önceden herkese Türkçe gidiyordu).
+- Düzeltme: hesap silme onayında İngilizce mesaj "Type DELETE" diyordu, ama sunucu yalnızca "SİL" kabul ediyor. Tüm
+  dillerde "SİL" yazıyor.
+- Yeni test: her dil sözlüğündeki anahtarlar İngilizce sözlükte var ve yer tutucuları aynı.
+
+**Maaş ve Coin çizelgesi önerisi** (`docs/MAAS_COIN_CIZELGESI.md`, kodda değer değişmedi)
+- Mico ve Xena karşılaştırması (aracı sitelerden derlendi, doğrulanmamış).
+- Bugünkü seviye tablosu kullanıcı harcamasının %67–78'ini yayıncı ve ajansa geri ödüyor. Öneri: elmas kotaları aynı kalsın,
+  toplam ödeme kademeli olarak %50 / %55 / %60 olsun. Ayrıca Google Play paket fiyatları ve Fasulye kurları (4.000 → 8.000)
+  öneriliyor. Panelde yapılacaklar sırayla yazılı.
+
+## v2.159.0 — Dünya geneli uygulama (2. kısım): sözleşmeler ve hukuki metinler İngilizce, sunucu mesajları ve bildirimler kullanıcının dilinde
+
+**Sözleşmeler her dilde İngilizce (kalıcı karar)**
+- Yayıncı, ajans sahibi ve Coin bayilik sözleşmesi taslakları İngilizceye çevrildi (sürüm 2.0; `[DECISION: …]` notları
+  da İngilizce). Sistemin doldurduğu taraf bilgileri İngilizce ("PARTY DETAILS FILLED IN BY THE SYSTEM", "Dealer level:
+  Main Dealer"). Uygulama hangi dilde olursa olsun sözleşme İngilizce gösterilir.
+- **Yayımlanmış eski (Türkçe) sürümler ve kabul kayıtları değişmez** (değiştirilemez kayıt). İngilizce sürüm yönetim
+  panelinden yeni sürüm numarasıyla (ör. 2.0) yayımlanınca kullanıcılar yeniden onaylar.
+- Uygulama içi hukuki metinler İngilizce: Coin, Gift and Diamond Terms; Account deletion; kayıt onay kutusu; yasal sayfa
+  adları.
+- Web sitesi (`web/site`) tamamen İngilizce: Terms of Service, Privacy Policy, Community Guidelines, Child Safety
+  Standards, Contact, ana sayfa; KVKK metni "KVKK Privacy Notice (Türkiye)" olarak İngilizce (Türkiye'deki kullanıcılar
+  için ek bilgilendirme).
+
+**Sunucu mesajları ve bildirimler**
+- Uygulama dilini `X-App-Lang` başlığıyla bildirir; sunucunun tüm hata/uyarı mesajları (750 mesaj + veritabanı ve genel
+  hatalar) bu dile çevrilir. Türkçe dışındaki diller şimdilik İngilizce alır. Başlık göndermeyen eski uygulamalar ve web
+  panelleri Türkçe almaya devam eder.
+- Şablonlu mesajlar ("En az {0} Fasulye…") yakalanan değerlerle çevrilir. Sözlük: `backend/src/shared/i18n/messages.en.json`.
+  Yeni bir `fail('…')` mesajı eklenip sözlüğe eklenmezse birim testi uyarır.
+- Bildirimler (takip, arkadaşlık, aile, ajans, Coin yükleme, maaş…) alıcının dilinde üretilir. Uygulama dilini sunucuya
+  otomatik bildirir (telefon dili değişince de).
+
+## v2.158.0 — Dünya geneli uygulama (1. kısım): ülke sekmeleri, 9 dil altyapısı, İngilizce tamamlandı
+
+**Ana sayfa ülke sekmeleri (Zula/Mico gibi)**
+- Eski "Uzbekistan · Arap · Hindistan · Avrupa" bölge sekmeleri kaldırıldı. Yeni: **Global** · kullanıcının kendi ülkesi ·
+  en çok açık odası olan 3 ülke · (Diğer'den seçildiyse) seçilen ülke · **🗺️ Diğer**.
+- Diğer: tüm dünya (249 ülke) — arama + bayraklı ızgara; ülke adları uygulama dilinde (Unicode CLDR'den üretildi,
+  `mobile/lib/data/world_countries.dart`).
+- Sunucu: `GET /api/rooms/countries` (en çok odası olan ülkeler, oda sahibinin ülkesine göre), `GET /api/rooms?country=XX`.
+  Eski bölge parametreleri eski uygulamalar için çalışmaya devam ediyor.
+
+**Dil**
+- Dil seçimi: elle seçilen → telefonun dili → **İngilizce** (varsayılan). Bölgeye göre Türkçe açma ("Özbekistan" bölgesi)
+  kaldırıldı.
+- 9 dil: English, Türkçe, العربية, हिन्दी, Deutsch, Русский, Bahasa Indonesia, Português, Español (Ayarlar → Dil).
+  Yeni dillerin çevirileri sonraki sürümde; o zamana kadar İngilizce görünür.
+- Çeviri sistemine bağlanmamış ~580 arayüz metni bağlandı (yazılar, ipuçları, hata mesajları, "{n} dk önce" gibi sayılı
+  metinler). İngilizce artık eksiksiz (1.339 metin). Oturum/sunucu hatası, satın alma, son görülme vb. dahil.
+- Dil değişince donup kalan sabitler (kırpma başlıkları, yerleşik sekmeler) her seferinde yeniden okunuyor.
+
+## v2.157.0 — Google Play'e hazırlık: uygulama içi Coin satışı (Google Play), imzalı Play paketi, yayın rehberi
+
+**Uygulama içi Coin satışı (Google Play Billing)**
+- Cüzdan → **Coin Yükle** (yalnızca Play sürümünde): paketler sunucudan, fiyatlar Google'dan (kullanıcının para birimi).
+- Sunucu her satın almayı Google'a doğrulatır (servis hesabı, ek paket yok: JWT + `androidpublisher` API), Coin'i
+  **bir kez** yükler (jeton birincil anahtar), sonra Google'da tüketir. Satın almaya kullanıcının özetlenmiş kimliği
+  eklenir: başka hesabın jetonuyla Coin alınamaz. Bekleyen ödeme (ör. nakit) tamamlanınca yüklenir; ağ koparsa satın
+  alma uygulama açılışında tamamlanır. Tüketilemeyen satın almalar ve **iadeler** saatte bir işlenir (iade edilen
+  Coin bakiyeden geri alınır; yetmezse yetenin kadarı, kayıtta görünür).
+- Göç 125: `coin_packages.play_product_id`, `bonus_coins`, `play_purchases`. Yönetim paneli → Coin paketleri: pakete
+  Play ürün kimliği + ek Coin. Sunucu paneli: `GOOGLE_PLAY_PACKAGE`, `GOOGLE_PLAY_SERVICE_ACCOUNT`.
+- Yükleme sıralaması artık web ve Google Play yüklemelerini de sayıyor (eskiden yalnızca bayi yüklemesi).
+
+**Play sürümü (CHANNEL=play)**
+- Uygulama içinden harici ödemeye gidilmez: bayi "Stok Yükle" Play sürümünde bilgi mesajı gösterir (stok web bayi
+  panelinden). Test APK'sı (CHANNEL=direct) değişmedi.
+- `apk_build.yml`: yükleme anahtarı tanımlıysa test APK'sına ek olarak imzalı **Google Play paketi (AAB)** derlenir ve
+  Releases → "Google Play paketi"ne konur. Sürüm kodu: 2.157.0 → 2157000.
+- `imza_anahtari.yml` iş akışlarına alındı (şifreli yükleme anahtarı). Eski, ayrılmış imzalı iş akışı kopyası
+  (`.github/imzali`) ve depoda şifresiyle açık duran, hiçbir derlemenin kullanmadığı eski anahtar (`mobile/imza`)
+  kaldırıldı. Play anahtarı yeni ve şifreli olacak.
+- `docs/GOOGLE_PLAY_YAYIN.md`: şirket/D-U-N-S, imza, uygulama içi ürünler, servis hesabı, mağaza formları (veri
+  güvenliği, içerik derecelendirme, 18+), son kontrol listesi.
+
+**Testler:** 4 yeni birim testi (hesap etiketi, satın alma değerlendirmesi, servis hesabı JWT imzası, biçimler) ve
+1 uçtan uca test (yapılandırma yokken kapalı, ürün kimliği bağlama/çakışma/yetki). Google'a gerçek istek gerektiren
+kısım (doğrulama/tüketme/iade) ancak Play Console'da iç testte denenebilir.
+
+## v2.156.4 — Yük testi düzeltmeleri (ilk gerçek ölçümden sonra)
+
+- İlk ölçüm (2 çekirdek, sesli oda, 10 konuşmacı sürekli konuşurken): 500 dinleyiciye kadar 0 hata, 750'de 1, 1000'de 39.
+  Sonuç satırı 1000'i "sorunsuz" yazıyordu: hata sınırı %5 + 2 idi. Artık bağlantıların %1'i; altındaki ilk hatalar da
+  "İlk hatalar X dinleyicide" diye ayrıca yazılır.
+- Ses kaybı sütunu "?" kalıyordu: araç (lk 2.20) özet tablosunu çizgi karakteriyle çiziyor; "Total" satırı artık
+  biçimden bağımsız okunuyor. Panelde aracın ham çıktısı da açılır bölümde görünüyor (biçim değişirse görülsün).
+
 ## v2.156.3 — Sunucu panelinde ses/görüntü yük testi (bir oda kaç kişiyi kaldırır)
 
 - Sunucu paneli (`/panel`) → **"Ses/görüntü yük testi"**: oda türü (sesli/görüntülü), konuşmacı sayısı ve en çok dinleyici

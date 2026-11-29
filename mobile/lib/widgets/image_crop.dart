@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import '../l10n/l10n.dart';
 import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -18,22 +19,22 @@ class CropSpec {
   const CropSpec(this.aspect, this.outWidth, {this.circle = false, required this.title, this.allowFit = false});
 
   /// Profil fotoğrafı: kare, daire kılavuzlu.
-  static const avatar = CropSpec(1, 512, circle: true, title: 'Profil fotoğrafını ayarla');
+  static CropSpec get avatar => CropSpec(1, 512, circle: true, title: tx('Profil fotoğrafını ayarla'));
 
   /// Profil kapak fotoğrafı: profil sayfasındaki alanla aynı oran (Figma: 375 × 343).
-  static const profileCover = CropSpec(375 / 343, 1080, title: 'Kapak fotoğrafını ayarla');
+  static CropSpec get profileCover => CropSpec(375 / 343, 1080, title: tx('Kapak fotoğrafını ayarla'));
 
   /// Oda fotoğrafı: oda kartındaki kare görsel.
-  static const roomCover = CropSpec(1, 600, title: 'Oda fotoğrafını ayarla');
+  static CropSpec get roomCover => CropSpec(1, 600, title: tx('Oda fotoğrafını ayarla'));
 
   /// Ana sayfa bannerı: 3:1.
-  static const banner = CropSpec(3, 1200, title: 'Bannerı ayarla');
+  static CropSpec get banner => CropSpec(3, 1200, title: tx('Bannerı ayarla'));
 
   /// Mesajlar > duyuru kartı görseli (kartta 1,8:1).
-  static const announcement = CropSpec(1.8, 1080, title: 'Duyuru görselini ayarla');
+  static CropSpec get announcement => CropSpec(1.8, 1080, title: tx('Duyuru görselini ayarla'));
 
   /// Oda teması: dikey 9:16, 1080x1920 (sunucu da aynı boyuta getirir).
-  static const roomTheme = CropSpec(9 / 16, 1080, title: 'Tema görselini ayarla', allowFit: true);
+  static CropSpec get roomTheme => CropSpec(9 / 16, 1080, title: tx('Tema görselini ayarla'), allowFit: true);
 
   int get outHeight => (outWidth / aspect).round();
 }
@@ -195,7 +196,7 @@ class _CropScreenState extends State<_CropScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _busy = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Fotoğraf hazırlanamadı: $e')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tx('Fotoğraf hazırlanamadı: {v1}', {'v1': e}))));
     }
   }
 
@@ -268,7 +269,7 @@ class _CropScreenState extends State<_CropScreen> {
                     child: OutlinedButton(
                       style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white38), minimumSize: const Size.fromHeight(48), shape: const StadiumBorder()),
                       onPressed: _busy ? null : () => Navigator.of(context).pop(),
-                      child: const Text('Vazgeç', style: TextStyle(fontWeight: FontWeight.w700)),
+                      child: Text(tx('Vazgeç'), style: TextStyle(fontWeight: FontWeight.w700)),
                     ),
                   ),
                   const SizedBox(width: 12),

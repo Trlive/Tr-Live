@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -62,7 +63,7 @@ class _VideoPkStageState extends State<VideoPkStage> with SingleTickerProviderSt
   }
 
   Future<void> _end() async {
-    final ok = await confirm(context, 'PK şimdi bitirilsin mi? O anki skorla kazanan belirlenir.', action: 'Bitir', destructive: true);
+    final ok = await confirm(context, 'PK şimdi bitirilsin mi? O anki skorla kazanan belirlenir.', action: tx('Bitir'), destructive: true);
     if (!ok || !mounted) return;
     await guard(context, () => Api.post('/api/pk/${widget.pk['id']}/cancel'));
   }

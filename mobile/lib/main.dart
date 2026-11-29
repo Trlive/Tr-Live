@@ -1,4 +1,5 @@
 import 'services/crash_report.dart';
+import 'services/play_billing.dart';
 import 'services/fx_load.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
@@ -127,6 +128,21 @@ Future<void> _boot() async {
   // Dil değişince açık sayfalar yeni dille baştan açılır (oturum korunur; ana sayfa ya da giriş ekranı).
   // Kişinin bölgesi öğrenilince (oturum / kayıt ekranındaki ülke) dil bölgeye göre ayarlanır (bkz. L10n).
   Session.me.addListener(() => L10n.applyRegion(Session.me.value?['region']?.toString()));
+  // Google Play sürümü: oturum açılınca satın alma akışı dinlenir (yarım kalan satın almalar sunucuya gönderilir).
+  Session.me.addListener(() {
+    if (Session.me.value != null) PlayBilling.instance.start();
+  });
+  // Uygulama dili sunucuya bildirilir: bildirimler (ör. "X seni takip etmeye başladı") kişinin dilinde üretilsin.
+  void syncLang() {
+    final me = Session.me.value;
+    if (me == null || '${me['language'] ?? ''}' == L10n.lang.value) return;
+    Api.patch('/api/me', {'language': L10n.lang.value}).catchError((_) => <String, dynamic>{});
+    me['language'] = L10n.lang.value;
+  }
+
+  Session.me.addListener(syncLang);
+  L10n.lang.addListener(syncLang);
+  if (Session.me.value != null) PlayBilling.instance.start();
   L10n.lang.addListener(() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       navigatorKey.currentState?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const _Boot()), (_) => false);
@@ -157,7 +173,7 @@ class TRLiveApp extends StatelessWidget {
       // Aynı sayfanın art arda iki kez açılmasını engeller.
       navigatorObservers: [DuplicateRouteGuard()],
       debugShowCheckedModeBanner: false,
-      title: 'TR Live',
+      title: tx('TR Live'),
       theme: buildAppTheme(),
       themeMode: ThemeMode.dark,
       locale: Locale(lang),

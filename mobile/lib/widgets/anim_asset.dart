@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_vap_kit/flutter_vap_kit.dart';
@@ -266,7 +267,7 @@ class _AnimAssetState extends State<AnimAsset> {
       }
     } catch (e) {
       if (mounted && widget.url == url) {
-        _fail('İndirilemedi: $e');
+        _fail(tx('İndirilemedi: {v1}', {'v1': e}));
         _finish();
       }
     }
@@ -297,7 +298,7 @@ class _AnimAssetState extends State<AnimAsset> {
     if (ext == 'svga' || fmt == 'svga') return SvgaLite(file: file, fit: w.fit, repeat: w.repeat, onDone: w.onDone == null ? null : _finish, onFail: w.onFail == null ? null : _fail);
     if (ext == 'mp4' || fmt == 'mp4') {
       return VapPlayer.file(file.path, fit: w.fit, loop: w.repeat, onComplete: w.repeat ? null : _finish, onError: (err) {
-        _fail('MP4 oynatılamadı: $err');
+        _fail(tx('MP4 oynatılamadı: {v1}', {'v1': err}));
         _finish();
       });
     }
@@ -313,13 +314,13 @@ class _AnimAssetState extends State<AnimAsset> {
           }
         },
         errorBuilder: (_, err, ___) {
-          _fail('Lottie açılamadı: $err');
+          _fail(tx('Lottie açılamadı: {v1}', {'v1': err}));
           return const SizedBox.shrink();
         },
       );
     }
     return Image.file(file, fit: w.fit, gaplessPlayback: true, errorBuilder: (_, err, ___) {
-      _fail('Görsel açılamadı: $err');
+      _fail(tx('Görsel açılamadı: {v1}', {'v1': err}));
       return const SizedBox.shrink();
     });
   }
@@ -328,18 +329,18 @@ class _AnimAssetState extends State<AnimAsset> {
     if (ext == 'svga' || fmt == 'svga') return SvgaLite(url: w.url, fit: w.fit, repeat: w.repeat, onDone: w.onDone == null ? null : _finish, onFail: w.onFail == null ? null : _fail);
     if (ext == 'mp4' || fmt == 'mp4') {
       return VapPlayer.network(w.url, fit: w.fit, loop: w.repeat, onComplete: w.repeat ? null : _finish, onError: (err) {
-        _fail('MP4 oynatılamadı: $err');
+        _fail(tx('MP4 oynatılamadı: {v1}', {'v1': err}));
         _finish();
       });
     }
     if (ext == 'json' || fmt == 'lottie') {
       return Lottie.network(w.url, fit: w.fit, repeat: w.repeat, errorBuilder: (_, err, ___) {
-        _fail('Lottie açılamadı: $err');
+        _fail(tx('Lottie açılamadı: {v1}', {'v1': err}));
         return const SizedBox.shrink();
       });
     }
     return NetImg(w.url, fit: w.fit, gaplessPlayback: true, errorBuilder: (_, err, ___) {
-      _fail('Görsel açılamadı: $err');
+      _fail(tx('Görsel açılamadı: {v1}', {'v1': err}));
       return const SizedBox.shrink();
     });
   }

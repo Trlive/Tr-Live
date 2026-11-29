@@ -1,6 +1,7 @@
 // Kişiye özel telefon bildirimleri (arkadaşlık isteği, yeni takipçi, arkadaşın oda açması).
 // Kayıt veritabanına yazılır ve kullanıcıya soketten anında gönderilir; uygulama kapalıyken gelenler,
 // uygulama açılınca /api/me/notifications/pending ile alınır. Hata asıl işlemi bozmaz.
+import { translateMessage, SERVER_LANGS } from '../../shared/i18n/translate.js';
 import { query } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 
@@ -22,6 +23,10 @@ function push(row) {
 export async function notifyUser(userId, kind, title, body, data = {}) {
   try {
     const pref = NOTIFY_KINDS[kind];
+    // Bildirim alıcının dilinde saklanır (uygulamanın bildirdiği dil; sözlüğü olmayan dil İngilizce alır).
+    const lang = String((await query(`SELECT language FROM users WHERE id = $1`, [userId])).rows[0]?.language ?? 'tr').slice(0, 2).toLowerCase();
+    title = translateMessage(title, lang);
+    body = translateMessage(body, lang);
     const r = await query(
       `INSERT INTO user_notifications(user_id, kind, title, body, data)
        SELECT $1, $2, $3, $4, $5 FROM users u
@@ -42,9 +47,14 @@ export async function notifyUser(userId, kind, title, body, data = {}) {
 export async function notifyFriendsRoomOpen(owner, room) {
   try {
     const name = clip(owner.display_name || owner.username, 40);
+    // Her arkadaş kendi dilinde alır: dil → [başlık, metin]. Dili kayıtlı olmayan Türkçe alır.
+    const title = '🎙️ Arkadaşın oda açtı';
+    const body = clip(`${name} şu an "${room.name}" odasında. Hemen katıl!`, 300);
+    const texts = Object.fromEntries(SERVER_LANGS.map((l) => [l, [clip(translateMessage(title, l), 80), clip(translateMessage(body, l), 300)]]));
     const r = await query(
       `INSERT INTO user_notifications(user_id, kind, title, body, data)
-       SELECT f.uid, 'room_open', $2, $3, $4::jsonb FROM (
+       SELECT f.uid, 'room_open', COALESCE($5::jsonb -> LEFT(u.language, 2) ->> 0, $2),
+              COALESCE($5::jsonb -> LEFT(u.language, 2) ->> 1, $3), $4::jsonb FROM (
          SELECT CASE WHEN fr.requester_id = $1 THEN fr.target_id ELSE fr.requester_id END AS uid
          FROM friend_requests fr WHERE fr.status = 'accepted' AND (fr.requester_id = $1 OR fr.target_id = $1)
        ) f JOIN users u ON u.id = f.uid
@@ -53,8 +63,7 @@ export async function notifyFriendsRoomOpen(owner, room) {
          AND NOT EXISTS (SELECT 1 FROM user_notifications n WHERE n.user_id = f.uid AND n.kind = 'room_open'
                          AND n.data->>'ownerId' = $1::text AND n.created_at > NOW() - INTERVAL '30 minutes')
        RETURNING id, user_id, kind, title, body, data`,
-      [owner.id, '🎙️ Arkadaşın oda açtı', clip(`${name} şu an "${room.name}" odasında. Hemen katıl!`, 300),
-        JSON.stringify({ ownerId: owner.id, roomId: room.id, roomName: room.name })],
+      [owner.id, title, body, JSON.stringify({ ownerId: owner.id, roomId: room.id, roomName: room.name }), JSON.stringify(texts)],
     );
     for (const row of r.rows) push(row);
   } catch (error) {

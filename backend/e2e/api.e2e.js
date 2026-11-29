@@ -2912,7 +2912,7 @@ test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokun
   status(await api('POST', '/api/admin/contracts/templates', { token: U.d.token, body: { kind: 'broadcaster', version: '1.0', body } }), 409, 'aynı sürüm');
   await assert.rejects(sql(`UPDATE contract_templates SET body = 'değişti' WHERE id = $1`, [pub.body.template.id]), /değiştirilemez/);
   await assert.rejects(sql(`DELETE FROM contract_templates WHERE id = $1`, [pub.body.template.id]), /değiştirilemez/);
-  assert.match((await api('GET', '/api/admin/contracts/templates', { token: U.d.token })).body.drafts.dealer, /COIN BAYİLİK/, 'taslaklar sunucuda');
+  assert.match((await api('GET', '/api/admin/contracts/templates', { token: U.d.token })).body.drafts.dealer, /COIN DEALER AGREEMENT/, 'taslaklar sunucuda');
 
   // İşlemle birlikte kabul: ajans sahibi kendini yayıncı ekler. contract: true yoksa 428 ve HİÇBİR şey yazılmaz.
   const noConsent = await api('POST', `/api/agencies/${ag}/self-join`, { token: owner.token, body: {} });
@@ -2964,9 +2964,43 @@ test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokun
   assert.equal(gated.body.code, 'contract_required');
   assert.equal(gated.body.kind, 'dealer');
   const dv = await api('GET', '/api/contracts/dealer', { token: dealerOwner.token });
-  assert.match(dv.body.text, /Bayi seviyesi: Ana Bayi/);
+  assert.match(dv.body.text, /Dealer level: Main Dealer/);
   status(await api('POST', '/api/contracts/dealer/accept', { token: dealerOwner.token, body: { sha256: dv.body.sha256 } }), 201);
   ok(await api('GET', '/api/dealer/me', { token: dealerOwner.token }), 'kabulden sonra bayi paneli açık');
   assert.equal((await api('GET', '/api/contracts', { token: dealerOwner.token })).body.contracts.find((c) => c.kind === 'dealer').upToDate, true);
   assert.notEqual((await api('GET', '/api/dealer/me', { token: host.token })).status, 428, 'kapı yalnızca tarafı etkiler');
+});
+
+test('Google Play Coin satışı: yapılandırma yokken kapalı, yönetici ürün kimliği bağlar, jeton biçimi denetlenir', { skip, timeout: 30000 }, async () => {
+  const p = await api('GET', '/api/billing/play/products', { token: U.a.token });
+  ok(p);
+  assert.equal(p.body.enabled, false, 'servis hesabı yokken kapalı');
+  assert.equal(p.body.accountTag.length, 64);
+  status(await api('POST', '/api/billing/play/verify', { token: U.a.token, body: { productId: 'Kötü Ürün', purchaseToken: 'x'.repeat(30) } }), 400);
+  status(await api('POST', '/api/billing/play/verify', { token: U.a.token, body: { productId: 'coins_7000', purchaseToken: 'kisa' } }), 400);
+  // Yönetici: pakete Play ürün kimliği + ek Coin bağlar; aynı kimlik ikinci pakete verilemez.
+  const pk = (await api('GET', '/api/admin/coin-packages', { token: U.d.token })).body.packages;
+  assert.ok(pk.length >= 2);
+  ok(await api('POST', `/api/admin/coin-packages/${pk[0].id}/play`, { token: U.d.token, body: { playProductId: 'coins_e2e', bonusCoins: '100' } }));
+  status(await api('POST', `/api/admin/coin-packages/${pk[1].id}/play`, { token: U.d.token, body: { playProductId: 'coins_e2e' } }), 409);
+  status(await api('POST', `/api/admin/coin-packages/${pk[1].id}/play`, { token: U.d.token, body: { playProductId: 'Boşluklu ad' } }), 400);
+  const after = (await api('GET', '/api/admin/coin-packages', { token: U.d.token })).body.packages.find((x) => x.id === pk[0].id);
+  assert.equal(after.playProductId, 'coins_e2e');
+  assert.equal(after.bonusCoins, '100');
+  status(await api('POST', `/api/admin/coin-packages/${pk[0].id}/play`, { token: U.a.token, body: { playProductId: 'x' } }), 403);
+  ok(await api('POST', `/api/admin/coin-packages/${pk[0].id}/play`, { token: U.d.token, body: { playProductId: '' } }), 'kimlik silinebilir');
+});
+
+test('ülke sekmeleri: en çok odası olan ülkeler ve ülke süzgeci', { skip, timeout: 30000 }, async () => {
+  await sql(`UPDATE users SET country_code = 'DE' WHERE id = (SELECT owner_id FROM rooms WHERE is_active = TRUE AND is_hidden = FALSE LIMIT 1)`);
+  const c = await api('GET', '/api/rooms/countries');
+  ok(c);
+  assert.ok(c.body.countries.some((x) => x.code === 'DE' && x.rooms >= 1), 'DE listede');
+  const de = await api('GET', '/api/rooms?country=de', { token: U.a.token });
+  ok(de);
+  assert.ok(de.body.rooms.length >= 1);
+  const none = await api('GET', '/api/rooms?country=ZZ', { token: U.a.token });
+  assert.equal(none.body.rooms.length, 0, 'odası olmayan ülke boş');
+  const all = await api('GET', '/api/rooms', { token: U.a.token });
+  assert.ok(all.body.rooms.length >= de.body.rooms.length, 'Global süzgeçsiz');
 });

@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../services/play_billing.dart';
 import '../hybrid/sdui/v2/sdui_screen_view.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -264,6 +265,11 @@ class _DealerCenterScreenState extends State<DealerCenterScreen> {
                     tool(Icons.person_search, tx('Müşteri Bul'), () => _open(const DealerSellScreen())),
                     tool(Icons.history, tx('İşlem Geçmişi'), () => _open(const DealerHistoryScreen())),
                     tool(Icons.add_card, tx('Stok Yükle'), () async {
+                      // Google Play sürümünde uygulama içinden harici ödemeye gidilmez (Play ödeme politikası).
+                      if (PlayBilling.instance.supported) {
+                        toast(context, tx('Stok alımı bu sürümde yapılmaz; yönetimin verdiği bayi paneli bağlantısını kullanın.'));
+                        return;
+                      }
                       await showDealerStockSheet(context, balance: balance);
                       if (mounted) setState(() => _v++);
                     }),
@@ -1329,7 +1335,7 @@ class _DealerFinanceScreenState extends State<DealerFinanceScreen> {
           decoration: BoxDecoration(color: _card, borderRadius: BorderRadius.circular(14), border: Border.all(color: _line)),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(k, style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
-            const SizedBox(height: 4),
+            SizedBox(height: 4),
             FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(v, style: TextStyle(color: color, fontSize: 18, fontWeight: FontWeight.w900))),
           ]),
         ),
@@ -1342,9 +1348,9 @@ class _DealerFinanceScreenState extends State<DealerFinanceScreen> {
       appBar: AppBar(backgroundColor: _dark, title: Text(tx('Gelir-Gider'))),
       body: Column(children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+          padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
           child: Wrap(spacing: 8, children: [
-            for (final r in const [(7, '7 gün'), (30, '30 gün'), (0, 'Bu ay'), (90, '90 gün')])
+            for (final r in [(7, tx('7 gün')), (30, tx('30 gün')), (0, 'Bu ay'), (90, tx('90 gün'))])
               ChoiceChip(
                 label: Text(tx(r.$2)),
                 selected: _range == r.$1,

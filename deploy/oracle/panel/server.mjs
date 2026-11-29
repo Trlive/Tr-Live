@@ -31,6 +31,8 @@ const KEYS = [
   ['PAYTR_TEST_MODE', 'PayTR test modu (1 = test, 0 = canlı)', false],
   ['USDT_TRC20_ADDRESS', 'USDT (TRC20) tahsilat cüzdanı adresi (T...)', false],
   ['TRONGRID_API_KEY', 'TronGrid API anahtarı (isteğe bağlı)', true],
+  ['GOOGLE_PLAY_PACKAGE', 'Google Play uygulama kimliği (boşsa com.trlive.tr_live)', false],
+  ['GOOGLE_PLAY_SERVICE_ACCOUNT', 'Google Play servis hesabı anahtarı (JSON dosyasının içeriği; uygulama içi Coin satışı için)', true],
   ['BACKUP_REMOTE', 'Uzak yedek (isteğe bağlı): uç-nokta kova anahtar-kimliği gizli-anahtar [bölge] — boşlukla ayırın (KURULUM.md 7)', true],
 ];
 
@@ -172,7 +174,8 @@ yaklaşık 15-20 dakika sürer; bu sayfayı arada yenileyin.</p>
 <label>Konuşmacı sayısı (koltuk, 1-20)<input name="pubs" value="10" inputmode="numeric"></label>
 <label>En çok dinleyici (10-5000)<input name="max" value="1000" inputmode="numeric"></label>
 <button ${loadtesting() ? 'disabled' : ''}>${loadtesting() ? 'Test sürüyor…' : 'Yük testini başlat'}</button></form>
-<pre>${tail('loadtest.log', 40) || 'Henüz yük testi yapılmadı.'}</pre></section>
+<pre>${tail('loadtest.log', 40) || 'Henüz yük testi yapılmadı.'}</pre>
+<details><summary>Ölçüm aracının ham çıktısı (son kademeler)</summary><pre>${tail('loadtest.raw', 60) || '-'}</pre></details></section>
 
 <section><h2>Ses sunucusu testi</h2>
 <p>5 dakikada bir kendiliğinden yenilenir. ❌ olan satır varsa ekran görüntüsünü gönderin.</p>

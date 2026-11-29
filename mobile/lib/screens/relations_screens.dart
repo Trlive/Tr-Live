@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 import '../services/api.dart';
 import '../services/session.dart';
 import '../widgets/app_theme.dart';
@@ -78,7 +79,7 @@ class _RelationWallState extends State<RelationWall> {
                       ),
                       _RelSection(
                         kind: 'friend',
-                        title: 'En iyi arkadaş',
+                        title: tx('En iyi arkadaş'),
                         data: friend,
                         onMore: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RelationListScreen(userId: widget.userId, kind: 'friend', profileBuilder: widget.profileBuilder))),
                         onTapUser: (u) => _openProfile(context, u, widget.profileBuilder),
@@ -142,7 +143,7 @@ class _WallFrame extends StatelessWidget {
             const Positioned.fill(child: Fig('rel_title', fit: BoxFit.fill)),
             Padding(
               padding: EdgeInsets.only(bottom: 6 * k),
-              child: Text('İlişki Duvarı', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16 * k, shadows: const [Shadow(color: Color(0x66A0005A), blurRadius: 2)])),
+              child: Text(tx('İlişki Duvarı'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16 * k, shadows: const [Shadow(color: Color(0x66A0005A), blurRadius: 2)])),
             ),
           ]),
         ),
@@ -156,10 +157,10 @@ class _EmptyWall extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const SizedBox(
+    return SizedBox(
       height: 250,
       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-        Text('Henüz bir ilişkisi yok', style: TextStyle(color: Color(0xFFFF7FBF), fontWeight: FontWeight.w700, fontSize: 17)),
+        Text(tx('Henüz bir ilişkisi yok'), style: TextStyle(color: Color(0xFFFF7FBF), fontWeight: FontWeight.w700, fontSize: 17)),
         SizedBox(height: 26),
         Fig('love_heart', width: 64, height: 58),
       ]),
@@ -241,7 +242,7 @@ class _CpStage extends StatelessWidget {
                 child: Container(
                   padding: EdgeInsets.symmetric(horizontal: 8 * k, vertical: 2 * k),
                   decoration: BoxDecoration(color: const Color(0xFFFFA9D6), borderRadius: BorderRadius.circular(10)),
-                  child: Text('Kaldır', style: TextStyle(color: Colors.white, fontSize: 10.5 * k, fontWeight: FontWeight.w700)),
+                  child: Text(tx('Kaldır'), style: TextStyle(color: Colors.white, fontSize: 10.5 * k, fontWeight: FontWeight.w700)),
                 ),
               ),
             ),
@@ -273,8 +274,8 @@ class _RelSection extends StatelessWidget {
           if (count > 3)
             InkWell(
               onTap: onMore,
-              child: const Row(children: [
-                Text('Diğerleri', style: TextStyle(color: FigPal.grey, fontSize: 11)),
+              child: Row(children: [
+                Text(tx('Diğerleri'), style: TextStyle(color: FigPal.grey, fontSize: 11)),
                 Icon(Icons.chevron_right, size: 15, color: FigPal.grey),
               ]),
             ),
@@ -358,7 +359,7 @@ class _RelationListScreenState extends State<RelationListScreen> {
   Future<void> _end(Map<String, dynamic>? u) async {
     final id = u?['id'];
     if (id == null) return;
-    if (!await confirm(context, '${_nameOf(u)} ile ${relLabel(widget.kind)} ilişkiniz sonlandırılsın mı?', action: 'Sonlandır', destructive: true) || !mounted) return;
+    if (!await confirm(context, '${_nameOf(u)} ile ${relLabel(widget.kind)} ilişkiniz sonlandırılsın mı?', action: tx('Sonlandır'), destructive: true) || !mounted) return;
     final r = await guard(context, () => Api.post('/api/cp/with/$id/end'));
     if (r != null && mounted) setState(() => _v++);
   }
@@ -375,13 +376,13 @@ class _RelationListScreenState extends State<RelationListScreen> {
           elevation: 0,
           titleSpacing: 0,
           title: Text(widget.kind == 'kanka' ? 'Kankalar' : 'En iyi arkadaşlar', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18)),
-          actions: [if (_self) IconButton(tooltip: 'Düzenle', onPressed: () => setState(() => _edit = !_edit), icon: Icon(_edit ? Icons.check : Icons.edit))],
+          actions: [if (_self) IconButton(tooltip: tx('Düzenle'), onPressed: () => setState(() => _edit = !_edit), icon: Icon(_edit ? Icons.check : Icons.edit))],
         ),
         body: AsyncBody<List<Map<String, dynamic>>>(
           version: _v,
           load: () async => listOf((await Api.get('/api/cp/wall/${widget.userId}/${widget.kind}'))['items']),
           builder: (context, items, reload) => items.isEmpty
-              ? const Center(child: Text('Liste boş.', style: TextStyle(color: Pal.textDim)))
+              ? Center(child: Text(tx('Liste boş.'), style: TextStyle(color: Pal.textDim)))
               : GridView.builder(
                   padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
                   gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 16, crossAxisSpacing: 12, childAspectRatio: 101 / 150),
@@ -428,9 +429,9 @@ class CpCancelDialog extends StatelessWidget {
           Align(alignment: Alignment.topRight, child: IconButton(onPressed: () => Navigator.pop(context, false), icon: const Icon(Icons.close, color: Colors.black))),
           PairAvatars(left: me, right: partner, size: 84),
           const SizedBox(height: 12),
-          const Text('CP İptali', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 22)),
+          Text(tx('CP İptali'), style: TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 22)),
           const SizedBox(height: 10),
-          const Text('Bu kullanıcı ile olan CP ilişkinizi sonlandırmak istediğinizden emin misiniz?', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF333333), fontSize: 13.5)),
+          Text(tx('Bu kullanıcı ile olan CP ilişkinizi sonlandırmak istediğinizden emin misiniz?'), textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF333333), fontSize: 13.5)),
           const SizedBox(height: 18),
           Row(children: [
             Expanded(child: FigButton('İptal', height: 40, color: Colors.black, fontSize: 18, onTap: () => Navigator.pop(context, false))),
@@ -520,7 +521,7 @@ class _IntimacyScreenState extends State<IntimacyScreen> {
   }
 
   Future<void> _cancel() async {
-    if (!await confirm(context, 'Davet geri çekilsin mi? Coin iade edilir.', action: 'Geri çek') || !mounted) return;
+    if (!await confirm(context, 'Davet geri çekilsin mi? Coin iade edilir.', action: tx('Geri çek')) || !mounted) return;
     final r = await guard(context, () => Api.post('/api/cp/with/${widget.userId}/decline'));
     if (r != null && mounted) {
       await Session.refresh().catchError((_) {});
@@ -632,7 +633,7 @@ class _IntimacyScreenState extends State<IntimacyScreen> {
               ),
               _HeartBox(
                 child: Column(children: [
-                  const Text('Yakınlık Seviyesi Görevleri', style: TextStyle(color: FigPal.ink, fontWeight: FontWeight.w600, fontSize: 14)),
+                  Text(tx('Yakınlık Seviyesi Görevleri'), style: TextStyle(color: FigPal.ink, fontWeight: FontWeight.w600, fontSize: 14)),
                   const SizedBox(height: 8),
                   _task(Icons.chat_bubble_outline, 'Sohbet - Özel Mesajlar', '+${rules['messageExp'] ?? 10}/Mesaj', ' Günlük ilk ${rules['messagesPerDay'] ?? 10} mesaj'),
                   const Divider(height: 18, color: Color(0xFFF6D3E6)),
@@ -720,7 +721,7 @@ class _IntimacyScreenState extends State<IntimacyScreen> {
       context: context,
       builder: (_) => AlertDialog(
         backgroundColor: Colors.white,
-        title: const Text('Yakınlık nasıl artar?', style: TextStyle(color: Colors.black)),
+        title: Text(tx('Yakınlık nasıl artar?'), style: TextStyle(color: Colors.black)),
         content: Text(
           '• Özel mesaj: her mesaj +${rules['messageExp'] ?? 10} puan (günde ilk ${rules['messagesPerDay'] ?? 10} mesaj).\n'
           '• Hediye: aranızdaki hediyelerde 1 Coin = 1 puan, CP hediyelerinde ${rules['cpGiftMultiplier'] ?? 1.5} kat.\n'
@@ -728,7 +729,7 @@ class _IntimacyScreenState extends State<IntimacyScreen> {
           '• Herkesin tek CP\'si olur; En İyi Arkadaş ve Kanka birden çok olabilir.',
           style: const TextStyle(color: Color(0xFF333333), height: 1.45),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Tamam'))],
+        actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tx('Tamam')))],
       ),
     );
   }
@@ -819,7 +820,7 @@ class _RelationPickSheetState extends State<RelationPickSheet> {
                 height: 56,
                 child: Row(children: [
                   IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black)),
-                  const Expanded(child: Text('İlişki Türünü Seç', textAlign: TextAlign.center, style: TextStyle(color: Colors.black, fontWeight: FontWeight.w600, fontSize: 19))),
+                  Expanded(child: Text(tx('İlişki Türünü Seç'), textAlign: TextAlign.center, style: TextStyle(color: Colors.black, fontWeight: FontWeight.w600, fontSize: 19))),
                   const SizedBox(width: 48),
                 ]),
               ),
@@ -888,7 +889,7 @@ class _RelationPickSheetState extends State<RelationPickSheet> {
                             const CircleAvatar(radius: 9, backgroundColor: Color(0xFFFFD43B)),
                           ]),
                           const SizedBox(height: 6),
-                          const Text('Coins gönder ve ilişkiyi başlat', style: TextStyle(color: Color(0xFF333333), fontSize: 12)),
+                          Text(tx('Coins gönder ve ilişkiyi başlat'), style: TextStyle(color: Color(0xFF333333), fontSize: 12)),
                         ]),
                       ),
                       Fig('rel_icon_$_kind', width: 64, height: 64),

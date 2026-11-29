@@ -15,6 +15,7 @@ import { pruneRoomBans } from './modules/rooms/room_bans.service.js';
 import { promoteBootstrapAdmins } from './modules/system/bootstrap.service.js';
 import { startScoreboardTicker } from './modules/rooms/scoreboard.service.js';
 import { startReconcileTicker } from './modules/wallet/reconcile.service.js';
+import { playMaintenance } from './modules/payments/play_billing.service.js';
 import { nonOverlapping } from './infrastructure/queue/ticker.js';
 import { runAlertChecks } from './modules/system/alerts.service.js';
 import { startWeeklyEventsTicker } from './modules/events/weekly_events.service.js';
@@ -90,6 +91,9 @@ const idemJanitor = setInterval(nonOverlapping(() => pruneIdempotencyKeys().catc
 // Süresi dolmuş oda yasakları ve eski yönetici kayıtları (kalıcı oda başına son 500) saatte bir temizlenir.
 const banJanitor = setInterval(nonOverlapping(() => pruneRoomBans().catch((e) => console.error('Oda yasağı temizliği:', e.message))), 3600e3);
 banJanitor.unref();
+// Google Play: tüketilemeyen satın almaları yeniden tüket, iadeleri işle (yapılandırılmamışsa hiçbir şey yapmaz).
+const playTicker = setInterval(nonOverlapping(() => playMaintenance().catch((e) => console.error('Google Play turu:', e.message))), 3600e3);
+playTicker.unref();
 idemJanitor.unref();
 // Alarm turu: kurallar beş dakikada bir değerlendirilir (ALERT_INTERVAL_MIN ile değişir).
 // Daha sık çalıştırmanın faydası yok — ölçüm penceresi 15 dakika; daha seyrek olursa

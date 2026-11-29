@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
+import 'coin_shop_screen.dart';
+import '../services/play_billing.dart';
 import 'package:flutter/services.dart';
 import '../services/api.dart';
 import '../services/auth_service.dart';
@@ -51,21 +54,21 @@ class WalletScreen extends StatelessWidget {
           return AlertDialog(
             title: const Text('Elmas Bozdur'),
             content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Elmasın: ${fmtNumber(diamonds)} 💎   •   Oran: 5 Elmas = 1 Coin'),
+              Text(tx('Elmasın: {v1} 💎   •   Oran: 5 Elmas = 1 Coin', {'v1': fmtNumber(diamonds)})),
               const SizedBox(height: 8),
               TextField(
                 controller: ctl,
                 keyboardType: TextInputType.number,
                 inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                decoration: const InputDecoration(labelText: 'Bozdurulacak elmas (5 ve katları)'),
+                decoration: InputDecoration(labelText: tx('Bozdurulacak elmas (5 ve katları)')),
                 onChanged: (_) => setS(() {}),
               ),
               const SizedBox(height: 8),
               Text(valid ? 'Alacağın: ${n ~/ BigInt.from(5)} Coin' : 'Geçerli bir miktar gir.', style: const TextStyle(color: Colors.white70)),
-              Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setS(() => ctl.text = (have - have % BigInt.from(5)).toString()), child: const Text('Hepsi'))),
+              Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setS(() => ctl.text = (have - have % BigInt.from(5)).toString()), child: Text(tx('Hepsi')))),
             ]),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(c), child: const Text('Vazgeç')),
+              TextButton(onPressed: () => Navigator.pop(c), child: Text(tx('Vazgeç'))),
               FilledButton(onPressed: valid ? () => Navigator.pop(c, n.toString()) : null, child: const Text('Bozdur')),
             ],
           );
@@ -190,7 +193,7 @@ class _WalletViewState extends State<_WalletView> {
   Widget build(BuildContext context) {
     final isBroadcaster = _me['broadcasterStatus'] == 'approved';
     return Scaffold(
-      appBar: AppBar(title: const Text('Cüzdan ve Coin geçmişi')),
+      appBar: AppBar(title: Text(tx('Cüzdan ve Coin geçmişi'))),
       body: _loading && _items.isEmpty && _me.isEmpty
           ? const Center(child: CircularProgressIndicator())
           : _error != null && _me.isEmpty
@@ -204,19 +207,32 @@ class _WalletViewState extends State<_WalletView> {
                         padding: const EdgeInsets.all(14),
                         child: Column(children: [
                           Row(children: [
-                            Expanded(child: Column(children: [const Text('Coin'), Text(fmtNumber(_me['coins'] ?? '0'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.amber))])),
+                            Expanded(child: Column(children: [Text(tx('Coin')), Text(fmtNumber(_me['coins'] ?? '0'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.amber))])),
                             Expanded(child: Column(children: [const Text('Elmas'), Text('${fmtNumber(_me['diamonds'] ?? '0')} 💎', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.cyanAccent))])),
                           ]),
                           const SizedBox(height: 10),
                           if (isBroadcaster)
-                            const Padding(
+                            Padding(
                               padding: EdgeInsets.only(bottom: 8),
-                              child: Text('Bozdurduğun elmas o ayın maaş kotasına sayılmaz. Ay sonunda kota kadar elmas maaşa, kalanı otomatik Coin\'e çevrilir.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12)),
+                              child: Text(tx('Bozdurduğun elmas o ayın maaş kotasına sayılmaz. Ay sonunda kota kadar elmas maaşa, kalanı otomatik Coin\'e çevrilir.'), textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 12)),
+                            ),
+                          if (PlayBilling.instance.supported)
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 8),
+                              child: FilledButton.icon(
+                                style: FilledButton.styleFrom(backgroundColor: Colors.amber, foregroundColor: Colors.black),
+                                onPressed: () async {
+                                  await Navigator.push(context, MaterialPageRoute(builder: (_) => const CoinShopScreen()));
+                                  _reload();
+                                },
+                                icon: const Icon(Icons.add_circle_outline),
+                                label: Text(tx('Coin Yükle')),
+                              ),
                             ),
                           FilledButton.icon(
                               onPressed: () => WalletScreen.exchange(context, (_me['diamonds'] ?? '0').toString(), _reload),
                               icon: const Icon(Icons.swap_horiz),
-                              label: const Text('Elmas Bozdur (5 💎 = 1 Coin)'),
+                              label: Text(tx('Elmas Bozdur (5 💎 = 1 Coin)')),
                             ),
                         ]),
                       ),
@@ -233,7 +249,7 @@ class _WalletViewState extends State<_WalletView> {
                       ]),
                     ),
                     if (_loading) const LinearProgressIndicator(minHeight: 2),
-                    if (!_loading && _items.isEmpty) const Padding(padding: EdgeInsets.all(24), child: Center(child: Text('Bu türde işlem yok.'))),
+                    if (!_loading && _items.isEmpty) Padding(padding: EdgeInsets.all(24), child: Center(child: Text(tx('Bu türde işlem yok.')))),
                     for (final t in _items) _row(t),
                     if (_nextBefore != null)
                       Padding(
@@ -241,7 +257,7 @@ class _WalletViewState extends State<_WalletView> {
                         child: Center(
                           child: _more
                               ? const CircularProgressIndicator()
-                              : OutlinedButton(onPressed: _loadMore, child: const Text('Daha fazla göster')),
+                              : OutlinedButton(onPressed: _loadMore, child: Text(tx('Daha fazla göster'))),
                         ),
                       ),
                     const SizedBox(height: 24),
@@ -257,7 +273,7 @@ class VisitorsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Profil ziyaretçileri')),
+      appBar: AppBar(title: Text(tx('Profil ziyaretçileri'))),
       body: AsyncBody<List<Map<String, dynamic>>>(
         load: () async {
           // Son 7 gün; en son ziyaret eden en üstte.
@@ -267,13 +283,13 @@ class VisitorsScreen extends StatelessWidget {
           return list;
         },
         builder: (context, items, reload) => items.isEmpty
-            ? const Center(child: Text('Son 7 günde ziyaretçi yok.'))
+            ? Center(child: Text(tx('Son 7 günde ziyaretçi yok.')))
             : RefreshIndicator(
                 onRefresh: reload,
                 child: ListView(children: [
-                  const Padding(
+                  Padding(
                     padding: EdgeInsets.fromLTRB(16, 10, 16, 4),
-                    child: Text('Son 7 gün', style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w600)),
+                    child: Text(tx('Son 7 gün'), style: TextStyle(color: Colors.white54, fontSize: 12, fontWeight: FontWeight.w600)),
                   ),
                   for (final v in items)
                     ListTile(
@@ -305,12 +321,12 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Engellenen kullanıcılar')),
+      appBar: AppBar(title: Text(tx('Engellenen kullanıcılar'))),
       body: AsyncBody<List<Map<String, dynamic>>>(
         version: _version,
         load: () async => listOf((await Api.get('/api/blocks'))['users']),
         builder: (context, users, reload) => users.isEmpty
-            ? const Center(child: Text('Engellediğiniz kimse yok.'))
+            ? Center(child: Text(tx('Engellediğiniz kimse yok.')))
             : ListView(children: [
                 for (final u in users)
                   ListTile(
@@ -325,7 +341,7 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                         });
                         if (r == true && mounted) setState(() => _version++);
                       },
-                      child: const Text('Engeli kaldır'),
+                      child: Text(tx('Engeli kaldır')),
                     ),
                   ),
               ]),
@@ -364,9 +380,9 @@ class _ErrorLogScreenState extends State<ErrorLogScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Hata kaydı'), actions: [
+      appBar: AppBar(title: Text(tx('Hata kaydı')), actions: [
         IconButton(
-          tooltip: 'Tümünü kopyala',
+          tooltip: tx('Tümünü kopyala'),
           icon: const Icon(Icons.copy),
           onPressed: _items.isEmpty
               ? null
@@ -376,7 +392,7 @@ class _ErrorLogScreenState extends State<ErrorLogScreen> {
                 },
         ),
         IconButton(
-          tooltip: 'Temizle',
+          tooltip: tx('Temizle'),
           icon: const Icon(Icons.delete_outline),
           onPressed: () async {
             await ErrorLog.clear();
@@ -387,7 +403,7 @@ class _ErrorLogScreenState extends State<ErrorLogScreen> {
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : _items.isEmpty
-              ? const Center(child: Text('Kayıtlı hata yok.', style: TextStyle(color: Colors.white54)))
+              ? Center(child: Text(tx('Kayıtlı hata yok.'), style: TextStyle(color: Colors.white54)))
               : ListView.separated(
                   padding: const EdgeInsets.all(12),
                   itemCount: _items.length,
@@ -413,16 +429,16 @@ class _SessionsScreenState extends State<SessionsScreen> {
 
   Future<void> _revoke(Map<String, dynamic> s) async {
     final name = (s['deviceName'] ?? 'Bu cihaz').toString();
-    if (!await confirm(context, '"$name" oturumu kapatılsın mı? O cihazda yeniden giriş yapmak gerekir.', action: 'Çıkış yap', destructive: true)) return;
+    if (!await confirm(context, '"$name" oturumu kapatılsın mı? O cihazda yeniden giriş yapmak gerekir.', action: tx('Çıkış yap'), destructive: true)) return;
     if (!mounted) return;
     final r = await guard(context, () => Api.delete('/api/me/sessions/${s['id']}'));
     if (r == null || !mounted) return;
-    toast(context, 'Oturum kapatıldı.');
+    toast(context, tx('Oturum kapatıldı.'));
     setState(() => _v++);
   }
 
   Future<void> _revokeOthers() async {
-    if (!await confirm(context, 'Bu telefon dışındaki tüm cihazlardan (eski uygulama sürümleri dahil) çıkış yapılsın mı?', action: 'Hepsinden çık', destructive: true)) return;
+    if (!await confirm(context, 'Bu telefon dışındaki tüm cihazlardan (eski uygulama sürümleri dahil) çıkış yapılsın mı?', action: tx('Hepsinden çık'), destructive: true)) return;
     if (!mounted) return;
     final r = await guard(context, () => Api.post('/api/me/sessions/revoke-others'));
     if (r == null || !mounted) return;
@@ -432,7 +448,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
       await AuthService.persistTokens();
     }
     if (!mounted) return;
-    toast(context, 'Diğer cihazlardan çıkış yapıldı.');
+    toast(context, tx('Diğer cihazlardan çıkış yapıldı.'));
     setState(() => _v++);
   }
 
@@ -449,17 +465,17 @@ class _SessionsScreenState extends State<SessionsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Oturumlarım')),
+      appBar: AppBar(title: Text(tx('Oturumlarım'))),
       body: AsyncBody<List<Map<String, dynamic>>>(
         version: _v,
         load: _load,
         builder: (context, list, reload) => RefreshIndicator(
           onRefresh: reload,
           child: ListView(padding: const EdgeInsets.all(Gap.m), children: [
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(4, 0, 4, Gap.m),
               child: Text(
-                'Hesabınızın açık olduğu cihazlar. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve şifrenizi değiştirin.',
+                tx('Hesabınızın açık olduğu cihazlar. Tanımadığınız bir cihaz görürseniz oturumunu kapatın ve şifrenizi değiştirin.'),
                 style: TextStyle(color: Pal.textDim, height: 1.35),
               ),
             ),
@@ -473,9 +489,9 @@ class _SessionsScreenState extends State<SessionsScreen> {
                       ? Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                           decoration: BoxDecoration(color: Pal.cyan.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(10)),
-                          child: const Text('Bu cihaz', style: TextStyle(color: Pal.cyan, fontSize: 12, fontWeight: FontWeight.w600)),
+                          child: Text(tx('Bu cihaz'), style: TextStyle(color: Pal.cyan, fontSize: 12, fontWeight: FontWeight.w600)),
                         )
-                      : TextButton(onPressed: () => _revoke(s), child: const Text('Çıkış', style: TextStyle(color: Pal.red))),
+                      : TextButton(onPressed: () => _revoke(s), child: Text(tx('Çıkış'), style: TextStyle(color: Pal.red))),
                 ),
               ),
             const SizedBox(height: Gap.l),
@@ -483,7 +499,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
               style: OutlinedButton.styleFrom(foregroundColor: Pal.red, side: const BorderSide(color: Pal.red)),
               onPressed: _revokeOthers,
               icon: const Icon(Icons.logout),
-              label: const Text('Diğer tüm cihazlardan çıkış yap'),
+              label: Text(tx('Diğer tüm cihazlardan çıkış yap')),
             ),
           ]),
         ),

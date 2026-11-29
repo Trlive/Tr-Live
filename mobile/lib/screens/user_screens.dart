@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import '../services/screen_guard.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
@@ -93,15 +94,15 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     switch (st) {
       case 'none':
         call = () => Api.post('/api/friends/request/$id');
-        done = 'Arkadaşlık isteği gönderildi.';
+        done = tx('Arkadaşlık isteği gönderildi.');
       case 'incoming':
         call = () => Api.post('/api/friends/accept/$id');
-        done = 'Artık arkadaşsınız.';
+        done = tx('Artık arkadaşsınız.');
       case 'requested':
-        if (!await confirm(context, 'Gönderdiğin arkadaşlık isteği geri çekilsin mi?', action: 'Geri çek') || !mounted) return;
+        if (!await confirm(context, 'Gönderdiğin arkadaşlık isteği geri çekilsin mi?', action: tx('Geri çek')) || !mounted) return;
         call = () => Api.delete('/api/friends/$id');
       case 'friends':
-        if (!await confirm(context, 'Arkadaşlıktan çıkarılsın mı? Mesajlaşamazsınız.', action: 'Çıkar') || !mounted) return;
+        if (!await confirm(context, 'Arkadaşlıktan çıkarılsın mı? Mesajlaşamazsınız.', action: tx('Çıkar')) || !mounted) return;
         call = () => Api.delete('/api/friends/$id');
     }
     if (call == null) return;
@@ -179,7 +180,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             child: CircleAvatar(
               backgroundColor: Colors.black26,
               child: IconButton(
-                tooltip: 'Profili düzenle',
+                tooltip: tx('Profili düzenle'),
                 icon: const Icon(Icons.edit_outlined, color: Colors.white, size: 20),
                 onPressed: () async {
                   await Navigator.push(context, MaterialPageRoute(builder: (_) => const EditProfileScreen()));
@@ -199,11 +200,11 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 onSelected: (a) async {
                   if (a == 'report') await reportDialog(context, kind: 'user', targetUserId: widget.userId);
                   if (a == 'block') {
-                    if (await blockUserDialog(context, widget.userId, 'Bu kullanıcı') && mounted) Navigator.pop(context);
+                    if (await blockUserDialog(context, widget.userId, tx('Bu kullanıcı')) && mounted) Navigator.pop(context);
                   }
                 },
-                itemBuilder: (_) => const [
-                  PopupMenuItem(value: 'report', child: Text('Şikâyet et')),
+                itemBuilder: (_) => [
+                  PopupMenuItem(value: 'report', child: Text(tx('Şikâyet et'))),
                   PopupMenuItem(value: 'block', child: Text('Engelle')),
                 ],
               ),
@@ -308,7 +309,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
 
   Widget _actions(Map<String, dynamic> p) {
     final st = (p['friendStatus'] ?? 'none').toString();
-    final friendLabel = switch (st) { 'friends' => 'Arkadaşsınız', 'requested' => 'İstek gönderildi', 'incoming' => 'İsteği kabul et', _ => 'Arkadaş ekle' };
+    final friendLabel = switch (st) { 'friends' => 'Arkadaşsınız', 'requested' => tx('İstek gönderildi'), 'incoming' => tx('İsteği kabul et'), _ => tx('Arkadaş ekle') };
     final friendIcon = switch (st) { 'friends' => Icons.people, 'requested' => Icons.hourglass_top, 'incoming' => Icons.check, _ => Icons.person_add_alt_1 };
     final following = p['isFollowing'] == true;
     Widget btn(String label, IconData? icon, VoidCallback onTap, {bool filled = false}) => Expanded(
@@ -377,7 +378,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   Text('Lvl ${family['level'] ?? 1}', style: const TextStyle(color: Colors.white, fontStyle: FontStyle.italic, fontSize: 13)),
                 ]),
               ),
-              const Text('Aile', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
+              Text(tx('Aile'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
               const Icon(Icons.chevron_right, color: Colors.white, size: 28),
             ]),
           ),
@@ -402,7 +403,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), gradient: const LinearGradient(colors: [Color(0xFFB062FF), Color(0xFF5AA8F5), Color(0xFF2EE6F5)])),
             child: Row(children: [
               if (supporters.isEmpty)
-                const Text('Henüz destekçi yok', style: TextStyle(color: Colors.white70))
+                Text(tx('Henüz destekçi yok'), style: TextStyle(color: Colors.white70))
               else
                 SizedBox(
                   height: 40,
@@ -413,7 +414,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   ]),
                 ),
               const Spacer(),
-              const Text('Top Destekçiler', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
+              Text(tx('Top Destekçiler'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 15)),
               const Icon(Icons.chevron_right, color: Colors.white, size: 28),
             ]),
           ),
@@ -422,20 +423,20 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         DefaultTextStyle.merge(
           style: const TextStyle(color: _ink),
           child: Row(children: [
-            Expanded(child: levelBar('Kullanıcı Seviyesi', p['coinLevel'], Icons.workspace_premium, const [Color(0xFFE81C8F), Color(0xFFFF2BD6)], send: true)),
+            Expanded(child: levelBar(tx('Kullanıcı Seviyesi'), p['coinLevel'], Icons.workspace_premium, const [Color(0xFFE81C8F), Color(0xFFFF2BD6)], send: true)),
             const SizedBox(width: 14),
-            Expanded(child: levelBar('Yayıncı Seviyesi', p['giftLevel'], Icons.star, const [Color(0xFFFF3D5A), Color(0xFFFF8A2B)], send: false)),
+            Expanded(child: levelBar(tx('Yayıncı Seviyesi'), p['giftLevel'], Icons.star, const [Color(0xFFFF3D5A), Color(0xFFFF8A2B)], send: false)),
           ]),
         ),
         const SizedBox(height: 20),
-        const Text('Biyografi', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: _ink)),
+        Text(tx('Biyografi'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: _ink)),
         const SizedBox(height: 6),
         Text(bio.isEmpty ? 'Bu kullanıcı henüz hakkında bir şey yazmadı.' : bio, style: TextStyle(height: 1.35, fontSize: 13, fontWeight: FontWeight.w500, color: bio.isEmpty ? _dim : _ink)),
         if (place.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Row(children: [const Icon(Icons.place_outlined, size: 18, color: Color(0xFFFF4FA8)), const SizedBox(width: 6), Text(place, style: const TextStyle(color: _ink))])),
         const SizedBox(height: 18),
         Row(children: [
           _count('Fanlar', p['followers'], () => _push(UserListScreen(title: 'Fanlar', path: '/api/users/${widget.userId}/followers'))),
-          _count('Takip', p['following'], () => _push(UserListScreen(title: 'Takip edilenler', path: '/api/users/${widget.userId}/following'))),
+          _count('Takip', p['following'], () => _push(UserListScreen(title: tx('Takip edilenler'), path: '/api/users/${widget.userId}/following'))),
           _count('Arkadaş', p['friends'], () {
             if (widget.userId == Session.id) _push(const FriendsScreen());
           }),
@@ -470,7 +471,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       _gridTitle('Hediyeler'),
       if (gifts.isEmpty)
-        const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Henüz hediye alınmamış.', style: TextStyle(color: _dim)))
+        Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text(tx('Henüz hediye alınmamış.'), style: TextStyle(color: _dim)))
       else
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -496,7 +497,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         ),
       _gridTitle('Madalyalar'),
       if (medals.isEmpty)
-        const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 24), child: Text('Henüz madalya yok.', style: TextStyle(color: _dim)))
+        Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 24), child: Text(tx('Henüz madalya yok.'), style: TextStyle(color: _dim)))
       else
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
@@ -535,12 +536,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                   _header(p, hidden),
                   _nameBlock(p, hidden),
                   if (hidden)
-                    const Padding(
+                    Padding(
                       padding: EdgeInsets.all(24),
                       child: Column(children: [
                         Icon(Icons.visibility_off_rounded, color: Color(0xFF9F7AEA), size: 34),
                         SizedBox(height: 8),
-                        Text('Bu kullanıcı kimliğini gizliyor.\nProfili, takipçileri ve paylaşımları görüntülenemez.',
+                        Text(tx('Bu kullanıcı kimliğini gizliyor.\nProfili, takipçileri ve paylaşımları görüntülenemez.'),
                             textAlign: TextAlign.center, style: TextStyle(color: _dim, height: 1.4)),
                       ]),
                     )
@@ -560,7 +561,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           Positioned(
             top: MediaQuery.paddingOf(context).top + 6,
             left: 10,
-            child: CircleAvatar(backgroundColor: Colors.black26, child: IconButton(tooltip: 'Geri', icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: Colors.white), onPressed: () => Navigator.maybePop(context))),
+            child: CircleAvatar(backgroundColor: Colors.black26, child: IconButton(tooltip: tx('Geri'), icon: const Icon(Icons.arrow_back_ios_new, size: 18, color: Colors.white), onPressed: () => Navigator.maybePop(context))),
           ),
         ]),
       ),
@@ -580,7 +581,7 @@ class UserListScreen extends StatelessWidget {
       body: AsyncBody<List<Map<String, dynamic>>>(
         load: () async => listOf((await Api.get(path))['users']),
         builder: (context, users, reload) => users.isEmpty
-            ? const Center(child: Text('Liste boş.'))
+            ? Center(child: Text(tx('Liste boş.')))
             : RefreshIndicator(
                 onRefresh: reload,
                 child: ListView(padding: const EdgeInsets.fromLTRB(12, 8, 12, 24), children: [
@@ -650,7 +651,7 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
           controller: _controller,
           autofocus: true,
           onChanged: _onChanged,
-          decoration: const InputDecoration(hintText: 'Kullanıcı ara...', border: InputBorder.none),
+          decoration: InputDecoration(hintText: tx('Kullanıcı ara...'), border: InputBorder.none),
         ),
       ),
       body: Column(children: [

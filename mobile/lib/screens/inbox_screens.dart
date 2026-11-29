@@ -270,7 +270,7 @@ class _MessagesHomeState extends State<MessagesHome> {
     final id = peer?['id']?.toString();
     if (id == null) return false;
     final name = (peer?['displayName'] ?? peer?['username'] ?? '').toString();
-    if (!await confirm(context, '$name ile konuşma senden silinsin mi? Karşı taraf mesajları görmeye devam eder.', action: 'Sil', destructive: true)) return false;
+    if (!await confirm(context, '$name ile konuşma senden silinsin mi? Karşı taraf mesajları görmeye devam eder.', action: tx('Sil'), destructive: true)) return false;
     if (!mounted) return false;
     final r = await guard(context, () => Api.delete('/api/messages/with/$id'));
     if (r == null) return false;
@@ -293,7 +293,7 @@ class _MessagesHomeState extends State<MessagesHome> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
             leading: const Icon(Icons.delete_outline_rounded, color: Pal.red),
-            title: const Text('Konuşmayı sil', style: TextStyle(color: Pal.red, fontWeight: FontWeight.w700)),
+            title: Text(tx('Konuşmayı sil'), style: TextStyle(color: Pal.red, fontWeight: FontWeight.w700)),
             onTap: () => Navigator.pop(s, 'delete'),
           ),
           const SizedBox(height: 8),
@@ -319,10 +319,10 @@ class _MessagesHomeState extends State<MessagesHome> {
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 24),
         color: Pal.red,
-        child: const Row(mainAxisSize: MainAxisSize.min, children: [
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.delete_outline_rounded, color: Colors.white),
           SizedBox(width: 6),
-          Text('Sil', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
+          Text(tx('Sil'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
         ]),
       ),
       confirmDismiss: (_) => _deleteConversation(c),
@@ -351,7 +351,7 @@ class _MessagesHomeState extends State<MessagesHome> {
                   Row(children: [
                     Expanded(
                       child: typing
-                          ? const Text('yazıyor...', maxLines: 1, style: TextStyle(fontSize: 14, color: Pal.green, fontStyle: FontStyle.italic))
+                          ? Text(tx('yazıyor...'), maxLines: 1, style: TextStyle(fontSize: 14, color: Pal.green, fontStyle: FontStyle.italic))
                           : Text(
                               '${c['lastFromMe'] == true ? 'Sen: ' : ''}${c['lastMessage'] ?? ''}',
                               maxLines: 1,
@@ -378,8 +378,8 @@ class _MessagesHomeState extends State<MessagesHome> {
         padding: EdgeInsets.fromLTRB(m, 14, m - 6, 8),
         child: Row(children: [
           const Expanded(child: Text('Sohbet', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
-          IconButton(tooltip: 'Arkadaşlarım', onPressed: () => _push(const FriendsScreen()), icon: const Icon(Icons.people_alt_outlined, color: Pal.text)),
-          IconButton(tooltip: 'Kapat', onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close, color: Pal.text)),
+          IconButton(tooltip: tx('Arkadaşlarım'), onPressed: () => _push(const FriendsScreen()), icon: const Icon(Icons.people_alt_outlined, color: Pal.text)),
+          IconButton(tooltip: tx('Kapat'), onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close, color: Pal.text)),
         ]),
       );
     }
@@ -387,7 +387,7 @@ class _MessagesHomeState extends State<MessagesHome> {
       padding: EdgeInsets.fromLTRB(m, 10, m - 6, 12),
       child: Row(children: [
         Expanded(child: Text('Mesajlar', style: TextStyle(fontSize: (w * 0.072).clamp(24.0, 30.0).toDouble(), fontWeight: FontWeight.w900))),
-        IconButton(tooltip: 'Arkadaşlarım', onPressed: () => _push(const FriendsScreen()), icon: const Icon(Icons.people_alt_outlined, color: Pal.text, size: 28)),
+        IconButton(tooltip: tx('Arkadaşlarım'), onPressed: () => _push(const FriendsScreen()), icon: const Icon(Icons.people_alt_outlined, color: Pal.text, size: 28)),
       ]),
     );
   }
@@ -415,12 +415,12 @@ class _MessagesHomeState extends State<MessagesHome> {
               else if (_error != null && _conv.isEmpty)
                 LoadError(message: _error!, onRetry: _load)
               else if (_conv.isEmpty)
-                const Padding(
+                Padding(
                   padding: EdgeInsets.fromLTRB(24, 48, 24, 24),
                   child: Column(children: [
                     Icon(Icons.forum_outlined, size: 56, color: Pal.textDim),
                     SizedBox(height: 10),
-                    Text('Henüz mesajın yok.\nArkadaşlarınla sohbet etmek için sağ üstteki arkadaş listesine dokun.', textAlign: TextAlign.center, style: TextStyle(color: Pal.textDim, height: 1.4)),
+                    Text(tx('Henüz mesajın yok.\nArkadaşlarınla sohbet etmek için sağ üstteki arkadaş listesine dokun.'), textAlign: TextAlign.center, style: TextStyle(color: Pal.textDim, height: 1.4)),
                   ]),
                 )
               else
@@ -509,15 +509,15 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
     return Scaffold(
       appBar: AppBar(
         titleSpacing: 0,
-        title: const Text('Arkadaşlık isteği', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: Text(tx('Arkadaşlık isteği'), style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
-          IconButton(tooltip: 'Kullanıcı ara', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UserSearchScreen())), icon: const Icon(Icons.search, size: 28)),
+          IconButton(tooltip: tx('Kullanıcı ara'), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const UserSearchScreen())), icon: const Icon(Icons.search, size: 28)),
         ],
       ),
       body: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Padding(
+        Padding(
           padding: EdgeInsets.fromLTRB(16, 6, 16, 6),
-          child: Text('Sadece geçerli istekleri göster (7*24 saat içinde)', style: TextStyle(color: Pal.textDim, fontSize: 13)),
+          child: Text(tx('Sadece geçerli istekleri göster (7*24 saat içinde)'), style: TextStyle(color: Pal.textDim, fontSize: 13)),
         ),
         Expanded(
           child: AsyncBody<List<Map<String, dynamic>>>(
@@ -536,11 +536,11 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
               return list;
             },
             builder: (context, reqs, reload) => reqs.isEmpty
-                ? const Center(
+                ? Center(
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
                       Icon(Icons.waving_hand_outlined, size: 72, color: Pal.textDim),
                       SizedBox(height: 14),
-                      Text('Hiç arkadaşlık isteği yok', style: TextStyle(color: Pal.textDim, fontSize: 15)),
+                      Text(tx('Hiç arkadaşlık isteği yok'), style: TextStyle(color: Pal.textDim, fontSize: 15)),
                     ]),
                   )
                 : RefreshIndicator(
@@ -622,8 +622,8 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
         !accept
             ? 'Davet reddedildi.'
             : r['transfer'] == 'pending'
-                ? 'Transfer isteğin gönderildi; mevcut ajansın onaylayınca yeni ajansa geçersin.'
-                : 'Ajansa katıldın, artık yayıncısın! 🎉',
+                ? tx('Transfer isteğin gönderildi; mevcut ajansın onaylayınca yeni ajansa geçersin.')
+                : tx('Ajansa katıldın, artık yayıncısın! 🎉'),
       );
       Inbox.refresh();
       setState(() => _v++);
@@ -673,7 +673,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
               decoration: BoxDecoration(color: const Color(0x3360A5FA), borderRadius: BorderRadius.circular(10)),
-              child: const Text('Asistanlık', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF93C5FD))),
+              child: Text(tx('Asistanlık'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF93C5FD))),
             ),
         ]),
         const SizedBox(height: 10),
@@ -705,7 +705,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
               child: Text.rich(
                 TextSpan(style: const TextStyle(color: Pal.textDim, fontSize: 11.5), children: [
                   TextSpan(text: tx('Kabul ederek ')),
-                  TextSpan(text: tx('TR LIVE Yayıncı Sözleşmesi'), style: const TextStyle(color: Pal.amber, decoration: TextDecoration.underline)),
+                  TextSpan(text: 'TR LIVE Host Agreement', style: const TextStyle(color: Pal.amber, decoration: TextDecoration.underline)),
                   TextSpan(text: tx("'ni kabul etmiş olursunuz.")),
                 ]),
               ),
@@ -718,7 +718,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(titleSpacing: 0, title: const Text('Ajans daveti', style: TextStyle(fontWeight: FontWeight.w800))),
+      appBar: AppBar(titleSpacing: 0, title: Text(tx('Ajans daveti'), style: TextStyle(fontWeight: FontWeight.w800))),
       body: AsyncBody<Map<String, dynamic>>(
         version: _v,
         load: _load,
@@ -726,7 +726,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
           final hosts = listOf(d['hosts']);
           final assistants = listOf(d['assistants']);
           if (hosts.isEmpty && assistants.isEmpty) {
-            return const Center(child: Text('Bekleyen ajans daveti yok.', style: TextStyle(color: Pal.textDim, fontSize: 15)));
+            return Center(child: Text(tx('Bekleyen ajans daveti yok.'), style: TextStyle(color: Pal.textDim, fontSize: 15)));
           }
           return RefreshIndicator(
             onRefresh: reload,
@@ -737,7 +737,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
                   time: yohoTime(r['createdAt'], withClock: true),
                   id: r['id'].toString(),
                   assistant: false,
-                  body: 'Seni yayıncı olarak ajansına davet ediyor. Kabul edersen bu ajansın yayıncısı olursun.',
+                  body: tx('Seni yayıncı olarak ajansına davet ediyor. Kabul edersen bu ajansın yayıncısı olursun.'),
                   extra: r['transfer'] == true ? 'Şu an başka bir ajanstasın: kabul edersen mevcut ajansına transfer isteği gider (onay ya da süre dolunca geçersin).' : null,
                 ),
               for (final a in assistants)
@@ -765,7 +765,7 @@ class OfficialChannelScreen extends StatefulWidget {
 
   static String titleOf(String kind) => switch (kind) {
         'event' => 'Etkinlik Promosyonu',
-        'reward' => 'Ödül Bildirimleri',
+        'reward' => tx('Ödül Bildirimleri'),
         _ => 'TR Live Ekibi',
       };
 
@@ -808,7 +808,7 @@ class _OfficialChannelScreenState extends State<OfficialChannelScreen> {
     }
     if (ok || !mounted) return;
     Clipboard.setData(ClipboardData(text: url));
-    toast(context, 'Bağlantı kopyalandı.');
+    toast(context, tx('Bağlantı kopyalandı.'));
   }
 
   Widget _action() {
@@ -828,8 +828,8 @@ class _OfficialChannelScreenState extends State<OfficialChannelScreen> {
           margin: const EdgeInsets.only(top: 10),
           padding: const EdgeInsets.only(top: 10),
           decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0x1FFFFFFF)))),
-          child: const Row(children: [
-            Expanded(child: Text('Görmek için tıklayın', style: TextStyle(color: Pal.textDim, fontSize: 13))),
+          child: Row(children: [
+            Expanded(child: Text(tx('Görmek için tıklayın'), style: TextStyle(color: Pal.textDim, fontSize: 13))),
             Icon(Icons.chevron_right, color: Pal.textDim),
           ]),
         ),
@@ -917,10 +917,10 @@ class _OfficialChannelScreenState extends State<OfficialChannelScreen> {
             borderRadius: BorderRadius.circular(12),
             boxShadow: const [BoxShadow(color: Color(0x66FF8F00), blurRadius: 8)],
           ),
-          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.local_fire_department_rounded, size: 15, color: Color(0xFF3A1600)),
             SizedBox(width: 3),
-            Text('ETKİNLİK', style: TextStyle(color: Color(0xFF3A1600), fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1)),
+            Text(tx('ETKİNLİK'), style: TextStyle(color: Color(0xFF3A1600), fontWeight: FontWeight.w900, fontSize: 12, letterSpacing: 1)),
           ]),
         ),
       ),
@@ -965,7 +965,7 @@ class _OfficialChannelScreenState extends State<OfficialChannelScreen> {
                       borderRadius: BorderRadius.circular(22),
                       gradient: const LinearGradient(colors: kGoldDeep),
                     ),
-                    child: const Text('Hemen katıl', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15.5)),
+                    child: Text(tx('Hemen katıl'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15.5)),
                   ),
                 ),
               ],
@@ -988,7 +988,7 @@ class _OfficialChannelScreenState extends State<OfficialChannelScreen> {
       body: AsyncBody<List<Map<String, dynamic>>>(
         load: _load,
         builder: (context, items, reload) => items.isEmpty
-            ? const EmptyState(icon: Icons.notifications_none, text: 'Henüz bildirim yok.')
+            ? EmptyState(icon: Icons.notifications_none, text: tx('Henüz bildirim yok.'))
             : RefreshIndicator(
                 onRefresh: reload,
                 child: ListView.builder(

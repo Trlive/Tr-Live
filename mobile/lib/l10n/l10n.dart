@@ -2,6 +2,11 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ar.dart';
+import 'de.dart';
+import 'es.dart';
+import 'id.dart';
+import 'pt.dart';
+import 'ru.dart';
 import 'en.dart';
 import 'hi.dart';
 
@@ -15,12 +20,13 @@ import 'hi.dart';
 ///     Bölge henüz bilinmiyorsa (giriş ekranı) İngilizce.
 class L10n {
   L10n._();
-  static const supported = ['tr', 'en', 'ar', 'hi'];
-  static const names = {'tr': 'Türkçe', 'en': 'English', 'ar': 'العربية', 'hi': 'हिन्दी'};
-  static const flags = {'tr': '🇹🇷', 'en': '🇬🇧', 'ar': '🇸🇦', 'hi': '🇮🇳'};
+  static const supported = ['en', 'tr', 'ar', 'hi', 'de', 'ru', 'id', 'pt', 'es'];
+  static const names = {'en': 'English', 'tr': 'Türkçe', 'ar': 'العربية', 'hi': 'हिन्दी', 'de': 'Deutsch', 'ru': 'Русский', 'id': 'Bahasa Indonesia', 'pt': 'Português', 'es': 'Español'};
+  static const flags = {'en': '🇬🇧', 'tr': '🇹🇷', 'ar': '🇸🇦', 'hi': '🇮🇳', 'de': '🇩🇪', 'ru': '🇷🇺', 'id': '🇮🇩', 'pt': '🇧🇷', 'es': '🇪🇸'};
 
   /// Bölge → dil (bölgeler: sunucudaki users.region).
-  static const regionLang = {'uz': 'tr', 'ar': 'ar', 'in': 'hi', 'eu': 'en'};
+  /// Bölge artık dili belirlemez (dünya geneli: telefonun dili, desteklenmiyorsa İngilizce). Eski çağrılar için boş.
+  static const regionLang = <String, String>{};
 
   static final ValueNotifier<String> lang = ValueNotifier<String>('tr');
   static const _key = 'app_lang'; // elle seçilen dil
@@ -73,7 +79,7 @@ class L10n {
   }
 }
 
-const _dicts = <String, Map<String, String>>{'en': kEn, 'ar': kAr, 'hi': kHi};
+const _dicts = <String, Map<String, String>>{'en': kEn, 'ar': kAr, 'hi': kHi, 'de': kDe, 'ru': kRu, 'id': kId, 'pt': kPt, 'es': kEs};
 
 /// Metni seçili dile çevirir. [args]: {ad} biçimindeki yer tutucular, ör. tx('{n} gün', {'n': 3}).
 String tx(String tr, [Map<String, Object?>? args]) {

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../../l10n/l10n.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../../../screens/family_screen.dart';
 import '../../../../screens/leaderboard_screen.dart';
@@ -38,16 +39,16 @@ class SduiActions {
   /// Sunucudaki `API_ACTIONS` ile aynı adları taşır. İki yerde olması bilinçli: sunucu
   /// kaydetmeyi engeller (hata panelde görünür), uygulama çalıştırmayı engeller (eski bir
   /// APK, sunucuda sonradan eklenmiş bir işlemi uydurmaya çalışmaz).
-  static const Map<String, ({String path, String method, bool confirm, String label})> _api = {
-    'markAllRead': (path: '/api/notifications/read-all', method: 'POST', confirm: false, label: 'Tümü okundu'),
-    'refreshProfile': (path: '/api/users/me', method: 'GET', confirm: false, label: 'Yenile'),
-    'joinFamily': (path: '/api/families/join', method: 'POST', confirm: true, label: 'Aileye katıl'),
-    'leaveFamily': (path: '/api/families/leave', method: 'POST', confirm: true, label: 'Aileden ayrıl'),
-    'followHost': (path: '/api/relations/follow', method: 'POST', confirm: false, label: 'Takip et'),
-    'unfollowHost': (path: '/api/relations/unfollow', method: 'POST', confirm: true, label: 'Takibi bırak'),
-    'applyAgency': (path: '/api/agency-center/apply', method: 'POST', confirm: true, label: 'Ajansa başvur'),
-    'claimTask': (path: '/api/tasks/claim', method: 'POST', confirm: false, label: 'Ödülü al'),
-    'savePreferences': (path: '/api/users/me/preferences', method: 'PATCH', confirm: false, label: 'Kaydet'),
+  static Map<String, ({String path, String method, bool confirm, String label})> _api = {
+    'markAllRead': (path: '/api/notifications/read-all', method: 'POST', confirm: false, label: tx('Tümü okundu')),
+    'refreshProfile': (path: '/api/users/me', method: 'GET', confirm: false, label: tx('Yenile')),
+    'joinFamily': (path: '/api/families/join', method: 'POST', confirm: true, label: tx('Aileye katıl')),
+    'leaveFamily': (path: '/api/families/leave', method: 'POST', confirm: true, label: tx('Aileden ayrıl')),
+    'followHost': (path: '/api/relations/follow', method: 'POST', confirm: false, label: tx('Takip et')),
+    'unfollowHost': (path: '/api/relations/unfollow', method: 'POST', confirm: true, label: tx('Takibi bırak')),
+    'applyAgency': (path: '/api/agency-center/apply', method: 'POST', confirm: true, label: tx('Ajansa başvur')),
+    'claimTask': (path: '/api/tasks/claim', method: 'POST', confirm: false, label: tx('Ödülü al')),
+    'savePreferences': (path: '/api/users/me/preferences', method: 'PATCH', confirm: false, label: tx('Kaydet')),
   };
 
   static bool knows(String? name) => name != null && _api.containsKey(name);
@@ -165,9 +166,9 @@ class SduiActions {
       final okUser = await showDialog<bool>(
         context: context,
         builder: (c) => AlertDialog(
-          content: Text('${spec.label} işlemini onaylıyor musunuz?'),
+          content: Text(tx('{v1} işlemini onaylıyor musunuz?', {'v1': spec.label})),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tx('Vazgeç'))),
             TextButton(onPressed: () => Navigator.pop(c, true), child: Text(spec.label)),
           ],
         ),

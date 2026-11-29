@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import '../hybrid/sdui/v2/sdui_screen_view.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
@@ -29,11 +30,11 @@ class EventTheme {
   const EventTheme(this.title, this.subtitle, this.emoji, this.colors, this.accent, this.background, this.asset);
 
   static EventTheme of(EventGroup g) => switch (g) {
-        EventGroup.couple => const EventTheme('Haftanın Çifti', 'En çok CP hediyesi gönderen çiftler', '💞',
+        EventGroup.couple => EventTheme(tx('Haftanın Çifti'), tx('En çok CP hediyesi gönderen çiftler'), '💞',
             [Color(0xFF4A170A), Color(0xFF8E2F14), Color(0xFFE3A35C)], Color(0xFFFFCB8E), Color(0xFF1B0C07), 'assets/images/event_couple.webp'),
-        EventGroup.royal => const EventTheme('Haftalık Kral ve Kraliçe', 'Haftanın en çok hediye alan erkeği ve kadını', '👑',
+        EventGroup.royal => EventTheme(tx('Haftalık Kral ve Kraliçe'), tx('Haftanın en çok hediye alan erkeği ve kadını'), '👑',
             [Color(0xFF3A1352), Color(0xFFA0307F), Color(0xFFE9B94C)], Color(0xFFFFD66E), Color(0xFF170A21), 'assets/images/event_royal.webp'),
-        EventGroup.star => const EventTheme('Haftalık Yıldızlar', 'Seçili 4 hediyeden en çok gönderenler', '⭐',
+        EventGroup.star => EventTheme(tx('Haftalık Yıldızlar'), tx('Seçili 4 hediyeden en çok gönderenler'), '⭐',
             [Color(0xFF4A070B), Color(0xFFA11D1F), Color(0xFFF0B43C)], Color(0xFFFFD45C), Color(0xFF170405), 'assets/images/event_star.webp'),
       };
 }
@@ -242,7 +243,7 @@ class _EventScreenState extends State<EventScreen> {
             else if (d == null)
               const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
             else if (d['enabled'] != true)
-              const Padding(padding: EdgeInsets.all(40), child: Center(child: Text('Bu etkinlik şu an kapalı.', style: TextStyle(color: Colors.white70))))
+              Padding(padding: EdgeInsets.all(40), child: Center(child: Text(tx('Bu etkinlik şu an kapalı.'), style: TextStyle(color: Colors.white70))))
             else if (_royal)
               _royalPanel(k, list)
             else if (_star)
@@ -750,7 +751,7 @@ class _EventRulesPageState extends State<_EventRulesPage> {
           decoration: BoxDecoration(color: panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: const Color(0xFFD9A441), width: 2)),
           child: _tab == 0
               ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Center(child: _ribbon('Etkinlik Kuralları', k)),
+                  Center(child: _ribbon(tx('Etkinlik Kuralları'), k)),
                   SizedBox(height: 12 * k),
                   for (var i = 0; i < lines.length; i++)
                     Padding(
@@ -759,16 +760,16 @@ class _EventRulesPageState extends State<_EventRulesPage> {
                     ),
                   SizedBox(height: 6 * k),
                   Center(
-                    child: Text('Etkinlik Zamanı\nHer Pazartesi 00:00 - Pazar 23:59:59', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14 * k, height: 1.5)),
+                    child: Text(tx('Etkinlik Zamanı\nHer Pazartesi 00:00 - Pazar 23:59:59'), textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14 * k, height: 1.5)),
                   ),
                 ])
               : Column(children: [
-                  if (couple) Padding(padding: EdgeInsets.only(bottom: 10 * k), child: Text('Ödüller çiftin iki kişisine de verilir.', style: TextStyle(color: Colors.white70, fontSize: 12 * k))),
+                  if (couple) Padding(padding: EdgeInsets.only(bottom: 10 * k), child: Text(tx('Ödüller çiftin iki kişisine de verilir.'), style: TextStyle(color: Colors.white70, fontSize: 12 * k))),
                   for (var r = 1; r <= 3; r++) ...[
-                    _ribbon('Top$r $title Ödülleri', k),
+                    _ribbon(tx('Top{v1} {v2} Ödülleri', {'v1': r, 'v2': title}), k),
                     SizedBox(height: 12 * k),
                     if (listOf(rewards['$r']).isEmpty)
-                      Padding(padding: EdgeInsets.only(bottom: 16 * k), child: const Text('Ödül tanımlanmadı.', style: TextStyle(color: Colors.white54)))
+                      Padding(padding: EdgeInsets.only(bottom: 16 * k), child: Text(tx('Ödül tanımlanmadı.'), style: TextStyle(color: Colors.white54)))
                     else
                       Padding(
                         padding: EdgeInsets.only(bottom: 18 * k),
@@ -860,7 +861,7 @@ class _CountdownState extends State<_Countdown> {
     var d = widget.end.difference(DateTime.now());
     if (d.isNegative) d = Duration.zero;
     String two(int n) => n.toString().padLeft(2, '0');
-    return '${d.inDays} Gün ${two(d.inHours % 24)}:${two(d.inMinutes % 60)}:${two(d.inSeconds % 60)}';
+    return tx('{v1} Gün {v2}:{v3}:{v4}', {'v1': d.inDays, 'v2': two(d.inHours % 24), 'v3': two(d.inMinutes % 60), 'v4': two(d.inSeconds % 60)});
   }
 
   @override

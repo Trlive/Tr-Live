@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/l10n.dart';
 import 'usd_wallet_screen.dart' show UsdSendCard;
 import '../services/api.dart';
 import '../services/session.dart';
@@ -61,7 +62,7 @@ class _IncomeCenterScreenState extends State<IncomeCenterScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Gelir Merkezi'),
+        title: Text(tx('Gelir Merkezi')),
         actions: [
           ValueListenableBuilder<bool>(
             valueListenable: _host,
@@ -72,7 +73,7 @@ class _IncomeCenterScreenState extends State<IncomeCenterScreen> {
                     child: FilledButton(
                       style: FilledButton.styleFrom(backgroundColor: Pal.cyan, foregroundColor: Pal.onBright, shape: const StadiumBorder()),
                       onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BroadcastSummaryScreen())),
-                      child: const Text('Canlı Kayıt'),
+                      child: Text(tx('Canlı Kayıt')),
                     ),
                   ),
           ),
@@ -100,7 +101,7 @@ class _IncomeCenterScreenState extends State<IncomeCenterScreen> {
                     Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(fmtNumber(diamonds), style: const TextStyle(color: Colors.white, fontSize: 36, fontWeight: FontWeight.w900)))),
                   ]),
                   const SizedBox(height: 6),
-                  const Text('Aldığın her hediyenin değerinde elmas kazanırsın. 5 Elmas = 1 Coin.', style: TextStyle(color: Colors.white70, fontSize: 12)),
+                  Text(tx('Aldığın her hediyenin değerinde elmas kazanırsın. 5 Elmas = 1 Coin.'), style: TextStyle(color: Colors.white70, fontSize: 12)),
                 ]),
               ),
               const SizedBox(height: 16),
@@ -112,15 +113,15 @@ class _IncomeCenterScreenState extends State<IncomeCenterScreen> {
                 ),
                 // Para Çekme: maaş bilgileri + dolar gönderme (bayi / admin) burada.
                 const SizedBox(width: 12),
-                Expanded(child: _bigBtn('Para Çekme', const [Color(0xFF05C150), Color(0xFF22E85F)], () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WithdrawScreen())))),
+                Expanded(child: _bigBtn(tx('Para Çekme'), const [Color(0xFF05C150), Color(0xFF22E85F)], () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WithdrawScreen())))),
               ]),
               const SizedBox(height: 20),
               Row(children: [
-                const Expanded(child: Text('Son kazançlar', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
-                TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen())), child: const Text('Tüm hareketler')),
+                Expanded(child: Text(tx('Son kazançlar'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16))),
+                TextButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const WalletScreen())), child: Text(tx('Tüm hareketler'))),
               ]),
               if (recent.isEmpty)
-                const Padding(padding: EdgeInsets.all(12), child: Text('Henüz hediye almadın.', style: TextStyle(color: Pal.textDim)))
+                Padding(padding: EdgeInsets.all(12), child: Text(tx('Henüz hediye almadın.'), style: TextStyle(color: Pal.textDim)))
               else
                 for (final t in recent)
                   ListTile(
@@ -186,9 +187,9 @@ class _BroadcastSummaryScreenState extends State<BroadcastSummaryScreen> {
         const SizedBox(height: 10),
         Text('Toplam Elmas: ${fmtNumber(b['totalDiamonds'])} 💎', style: const TextStyle(color: Colors.lightBlueAccent, fontSize: 18, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
-        const Text('Canlı Yayın Gelirleri', style: TextStyle(fontWeight: FontWeight.w700)),
-        line('Video yayın', b['videoDiamonds']),
-        line('Sesli yayın', b['audioDiamonds']),
+        Text(tx('Canlı Yayın Gelirleri'), style: TextStyle(fontWeight: FontWeight.w700)),
+        line(tx('Video yayın'), b['videoDiamonds']),
+        line(tx('Sesli yayın'), b['audioDiamonds']),
         const Divider(height: 22),
         line('Geçerli Aktif Gün', '${b['activeDays']} Gün', dia: false, size: 15, w: FontWeight.w800),
         line('Geçerli Aktif Süre', '${b['activeMinutes']} Dakika', dia: false, size: 15, w: FontWeight.w800),
@@ -199,7 +200,7 @@ class _BroadcastSummaryScreenState extends State<BroadcastSummaryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Yayın Özeti')),
+      appBar: AppBar(title: Text(tx('Yayın Özeti'))),
       body: AsyncBody<Map<String, dynamic>>(
         key: ValueKey(_month),
         load: () async => await Api.get('/api/me/earnings/summary', query: {if (_month != null) 'month': _month!}),
@@ -226,7 +227,7 @@ class _BroadcastSummaryScreenState extends State<BroadcastSummaryScreen> {
                 child: Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: Pal.outline)),
-                  child: const Row(children: [Expanded(child: Text('Canlı yayın geçmişi', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))), Icon(Icons.chevron_right)]),
+                  child: Row(children: [Expanded(child: Text(tx('Canlı yayın geçmişi'), style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800))), Icon(Icons.chevron_right)]),
                 ),
               ),
             ]),
@@ -267,7 +268,7 @@ class _BroadcastHistoryScreenState extends State<BroadcastHistoryScreen> {
           ),
         );
     return Scaffold(
-      appBar: AppBar(title: const Text('Canlı Yayın Geçmişi')),
+      appBar: AppBar(title: Text(tx('Canlı Yayın Geçmişi'))),
       body: AsyncBody<Map<String, dynamic>>(
         key: ValueKey('$_type-$_offset'),
         load: () async => await Api.get('/api/me/earnings/history', query: {'type': _type, 'offset': '$_offset'}),
@@ -283,7 +284,7 @@ class _BroadcastHistoryScreenState extends State<BroadcastHistoryScreen> {
                 ),
               );
           return ListView(padding: const EdgeInsets.all(14), children: [
-            Row(children: [tab('video', 'Video Yayın'), const SizedBox(width: 8), tab('audio', 'Sesli Yayın')]),
+            Row(children: [tab('video', tx('Video Yayın')), const SizedBox(width: 8), tab('audio', tx('Sesli Yayın'))]),
             const SizedBox(height: 14),
             Text(_type == 'video' ? 'VİDEO CANLI YAYIN' : 'SESLİ CANLI YAYIN', style: const TextStyle(fontWeight: FontWeight.w900)),
             const SizedBox(height: 8),
@@ -299,14 +300,14 @@ class _BroadcastHistoryScreenState extends State<BroadcastHistoryScreen> {
                 Container(
                   padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 8),
                   decoration: const BoxDecoration(color: Color(0xFF0B5FFF), borderRadius: BorderRadius.vertical(top: Radius.circular(8))),
-                  child: const Row(children: [
-                    Expanded(child: Text('Başlama', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
-                    Expanded(child: Text('Bitirme', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
-                    Expanded(child: Text('Süre', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
+                  child: Row(children: [
+                    Expanded(child: Text(tx('Başlama'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
+                    Expanded(child: Text(tx('Bitirme'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
+                    Expanded(child: Text(tx('Süre'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
                     Expanded(child: Text('Elmas', textAlign: TextAlign.end, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
                   ]),
                 ),
-                if (sessions.isEmpty) const Padding(padding: EdgeInsets.all(20), child: Text('Kayıt yok.', style: TextStyle(color: Pal.textDim))),
+                if (sessions.isEmpty) Padding(padding: EdgeInsets.all(20), child: Text(tx('Kayıt yok.'), style: TextStyle(color: Pal.textDim))),
                 for (final s in sessions)
                   Container(
                     padding: const EdgeInsets.symmetric(vertical: 9, horizontal: 8),
@@ -348,7 +349,7 @@ class WithdrawScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Para Çekme')),
+      appBar: AppBar(title: Text(tx('Para Çekme'))),
       body: AsyncBody<Map<String, dynamic>>(
         load: () async => await Api.get('/api/broadcaster/me'),
         builder: (context, d, reload) {
@@ -356,10 +357,10 @@ class WithdrawScreen extends StatelessWidget {
           // Dolar gönderme (bayi / admin) herkese açık; yayıncı maaşı bilgileri yalnızca hak eden yayıncıya.
           Widget withSend(Widget w) => ListView(padding: const EdgeInsets.all(16), children: [const UsdSendCard(), w]);
           if (b == null || b['status'] != 'approved') {
-            return withSend(const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Para çekme yalnızca onaylı yayıncılar içindir. Yayıncı olmak için bir ajansın seni davet etmesi gerekir.\n\nElmaslarını Gelir Merkezi\'ndeki "Elmas Bozdurma" ile coin\'e çevirebilirsin.', textAlign: TextAlign.center, style: TextStyle(color: Pal.textDim, height: 1.4)))));
+            return withSend(Center(child: Padding(padding: EdgeInsets.all(24), child: Text(tx('Para çekme yalnızca onaylı yayıncılar içindir. Yayıncı olmak için bir ajansın seni davet etmesi gerekir.\n\nElmaslarını Gelir Merkezi\'ndeki "Elmas Bozdurma" ile coin\'e çevirebilirsin.'), textAlign: TextAlign.center, style: TextStyle(color: Pal.textDim, height: 1.4)))));
           }
           if (!withdrawEligible(b)) {
-            return withSend(const Center(child: Padding(padding: EdgeInsets.all(24), child: Text('Para çekme, maaş kotasını doldurup maaş hak ettiğinde açılır.\n\nKotanı ve kalan elmasını Yayıncı Merkezi\'nden görebilirsin.', textAlign: TextAlign.center, style: TextStyle(color: Pal.textDim, height: 1.4)))));
+            return withSend(Center(child: Padding(padding: EdgeInsets.all(24), child: Text(tx('Para çekme, maaş kotasını doldurup maaş hak ettiğinde açılır.\n\nKotanı ve kalan elmasını Yayıncı Merkezi\'nden görebilirsin.'), textAlign: TextAlign.center, style: TextStyle(color: Pal.textDim, height: 1.4)))));
           }
           final p = mapOf(b['progress']) ?? {};
           final cur = (p['currency'] ?? 'USD').toString();
@@ -369,44 +370,44 @@ class WithdrawScreen extends StatelessWidget {
           return ListView(padding: const EdgeInsets.all(16), children: [
             const UsdSendCard(),
             Row(children: [
-              Expanded(child: _card('Bu dönem tahmini maaş', fmtMoney(p['estimatedCents'] ?? 0, cur), kGoldDeep)),
+              Expanded(child: _card(tx('Bu dönem tahmini maaş'), fmtMoney(p['estimatedCents'] ?? 0, cur), kGoldDeep)),
               const SizedBox(width: 12),
               Expanded(child: _card('Toplam elmas', fmtNumber(b['totalDiamonds']), const [Color(0xFF3A2E14), Color(0xFF6B5320)])),
             ]),
             // Kapanmış dönemlerden hak edilip henüz ödenmemiş maaş.
             if (unpaid > BigInt.zero) ...[
               const SizedBox(height: 12),
-              _card('Ödenmeyi bekleyen maaş', fmtMoney(b['unpaidSalaryCents'], cur), const [Color(0xFF05833A), Color(0xFF16B95A)]),
+              _card(tx('Ödenmeyi bekleyen maaş'), fmtMoney(b['unpaidSalaryCents'], cur), const [Color(0xFF05833A), Color(0xFF16B95A)]),
             ],
             const SizedBox(height: 16),
             if (mapOf(b['salaryStatus']) != null) ...[SalaryStatusCard(status: mapOf(b['salaryStatus'])!, currency: cur), const SizedBox(height: 10)],
             ListTile(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Pal.outline)),
               leading: Icon(Icons.verified_user_outlined, color: kyc == 'approved' ? Colors.greenAccent : Colors.amber),
-              title: const Text('Kimlik doğrulama'),
+              title: Text(tx('Kimlik doğrulama')),
               subtitle: Text(kycText[kyc] ?? kyc),
               trailing: kyc == 'none' || kyc == 'rejected'
                   ? TextButton(
                       onPressed: () async {
                         final r = await guard(context, () => Api.post('/api/me/kyc/request'));
                         if (r != null && context.mounted) {
-                          toast(context, 'Başvurunuz alındı.');
+                          toast(context, tx('Başvurunuz alındı.'));
                           await reload();
                         }
                       },
-                      child: const Text('Başvur'))
+                      child: Text(tx('Başvur')))
                   : null,
             ),
             const SizedBox(height: 10),
             ListTile(
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Pal.outline)),
               leading: const Icon(Icons.receipt_long, color: Pal.cyan),
-              title: const Text('Maaş özetlerim'),
+              title: Text(tx('Maaş özetlerim')),
               trailing: const Icon(Icons.chevron_right),
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => hostCenterPage(tab: 'history'))),
             ),
             const SizedBox(height: 16),
-            const Text('Kota dolunca maaşın ay içinde birkaç dakikada bir Fasulye olarak yatar (telefon numaran doğrulanmış olmalı). Ay sonunda kota kadar elmas maaşa çevrilir, kalan elmasın otomatik Coin olur (5 Elmas = 1 Coin). Kota dolmazsa maaş yatmaz, elmasın tamamı Coin\'e çevrilir.', style: TextStyle(color: Pal.textDim, fontSize: 12, height: 1.4)),
+            Text(tx('Kota dolunca maaşın ay içinde birkaç dakikada bir Fasulye olarak yatar (telefon numaran doğrulanmış olmalı). Ay sonunda kota kadar elmas maaşa çevrilir, kalan elmasın otomatik Coin olur (5 Elmas = 1 Coin). Kota dolmazsa maaş yatmaz, elmasın tamamı Coin\'e çevrilir.'), style: TextStyle(color: Pal.textDim, fontSize: 12, height: 1.4)),
           ]);
         },
       ),
@@ -459,9 +460,9 @@ class SalaryStatusCard extends StatelessWidget {
             ]),
           ),
         if (ok)
-          const Padding(
+          Padding(
             padding: EdgeInsets.only(top: 6),
-            child: Text('Kota doldukça maaşın birkaç dakika içinde Fasulye cüzdanına eklenir.', style: TextStyle(color: Pal.textDim, fontSize: 12)),
+            child: Text(tx('Kota doldukça maaşın birkaç dakika içinde Fasulye cüzdanına eklenir.'), style: TextStyle(color: Pal.textDim, fontSize: 12)),
           ),
       ]),
     );

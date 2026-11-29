@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../l10n/l10n.dart';
 import 'dart:convert';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
@@ -153,7 +154,7 @@ class LocalMusic {
         if (e.message.contains('en fazla') || e.message.contains('Sıra dolu')) break;
       } catch (_) {
         skipped++;
-        error ??= 'Bir şarkı eklenemedi.';
+        error ??= tx('Bir şarkı eklenemedi.');
       }
     }
     onProgress?.call(list.length, list.length);
@@ -173,7 +174,7 @@ class LocalMusic {
       try {
         if (path == null) throw ApiException('Dosya okunamadı.');
         final size = await File(path).length();
-        if (size > maxBytes) throw ApiException('"${f.name}" 25 MB sınırını aşıyor.');
+        if (size > maxBytes) throw ApiException(tx('"{v1}" 25 MB sınırını aşıyor.', {'v1': f.name}));
         final dur = await _durationOf(path);
         if (dur == null) throw ApiException('"${f.name}" çalınamayan bir dosya.');
         final meta = parseName(f.name);
@@ -193,7 +194,7 @@ class LocalMusic {
         if (e.message.contains('en fazla') || e.message.contains('Sıra dolu')) break; // limit doldu: devam etmenin anlamı yok
       } catch (_) {
         skipped++;
-        error ??= 'Bir şarkı eklenemedi.';
+        error ??= tx('Bir şarkı eklenemedi.');
       }
     }
     onProgress?.call(files.length, files.length);
@@ -332,9 +333,9 @@ class LocalMusic {
 
   Future<String> _upload(String roomId, LocalTrack t) async {
     final file = File(t.path);
-    if (!await file.exists()) throw ApiException('Dosya telefonda bulunamadı. Listeden kaldırıp yeniden ekleyin.');
+    if (!await file.exists()) throw ApiException(tx('Dosya telefonda bulunamadı. Listeden kaldırıp yeniden ekleyin.'));
     final size = await file.length();
-    if (size > maxBytes) throw ApiException('Dosya çok büyük (en fazla 25 MB). Daha küçük bir dosya seçin.');
+    if (size > maxBytes) throw ApiException(tx('Dosya çok büyük (en fazla 25 MB). Daha küçük bir dosya seçin.'));
     // Aynı şarkı bu odaya son saatlerde yüklendiyse (uygulama kapanıp açılmış olsa bile) yeniden gönderilmez.
     try {
       final r = await Api.post('/api/rooms/$roomId/music/reuse', {'title': t.title, 'durationMs': t.durationMs, 'sizeBytes': size});
