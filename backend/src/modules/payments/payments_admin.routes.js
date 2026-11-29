@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
+import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { userLimit } from '../../middleware/security/firewall.js';
 import { fail, text, uuid } from '../../shared/errors/http.js';
 import { getConfig } from '../system/app_config.service.js';
@@ -66,7 +67,8 @@ router.get('/orders/:orderNo/events', async (req, res) => {
  * Elle teyit: havale dekontu (reference = dekont/işlem no) ya da eşleşmeyen USDT transferi (reference = işlem özeti).
  * Aynı referans iki siparişe bağlanamaz (benzersiz indeks). Kart siparişi elle teyit edilemez (PayTR bildirimi esastır).
  */
-router.post('/orders/:orderNo/confirm', userLimit('pay_confirm', 120, 3600e3), async (req, res) => {
+// Ödemeyi elle onaylamak Coin / bayi stoğu yazar: yalnızca işletme sahibi (Paket 1). Otomatik onaylar (PayTR, USDT) etkilenmez.
+router.post('/orders/:orderNo/confirm', requireOwner, userLimit('pay_confirm', 120, 3600e3), async (req, res) => {
   const no = String(req.params.orderNo);
   if (!ORDER_NO_RE.test(no)) throw fail('Sipariş bulunamadı.', 404);
   const o = (await query(`SELECT provider FROM payment_orders WHERE order_no = $1`, [no])).rows[0];

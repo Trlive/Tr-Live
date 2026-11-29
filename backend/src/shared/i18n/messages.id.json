@@ -835,5 +835,8 @@
 "🤝 Arkadaşlık kabul edildi": "🤝 Permintaan pertemanan diterima",
 "🎙️ Arkadaşın oda açtı": "🎙️ Temanmu membuka ruangan",
 "{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} sedang di ruangan \"{1}\". Gabung sekarang!",
-"Stok alımı bu uygulama sürümünde yapılamaz.": "Pembelian stok tidak tersedia di versi aplikasi ini."
+"Stok alımı bu uygulama sürümünde yapılamaz.": "Pembelian stok tidak tersedia di versi aplikasi ini.",
+"İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "Hanya pemilik bisnis yang dapat bertindak atas akun pemilik bisnis.",
+"Bu işlem yalnızca işletme sahibine aittir.": "Tindakan ini hanya untuk pemilik bisnis.",
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "Tindakan ini memerlukan verifikasi dua langkah. Aktifkan di panel admin dan masuk lagi dengan kode verifikasi."
 }

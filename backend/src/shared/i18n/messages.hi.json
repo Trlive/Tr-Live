@@ -835,5 +835,8 @@
 "🤝 Arkadaşlık kabul edildi": "🤝 फ़्रेंड रिक्वेस्ट स्वीकार हुई",
 "🎙️ Arkadaşın oda açtı": "🎙️ आपके दोस्त ने रूम खोला",
 "{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} अभी \"{1}\" रूम में है। अभी जुड़ें!",
-"Stok alımı bu uygulama sürümünde yapılamaz.": "इस ऐप संस्करण में स्टॉक खरीदना उपलब्ध नहीं है।"
+"Stok alımı bu uygulama sürümünde yapılamaz.": "इस ऐप संस्करण में स्टॉक खरीदना उपलब्ध नहीं है।",
+"İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "व्यवसाय स्वामी के खाते पर केवल व्यवसाय स्वामी ही कार्रवाई कर सकता है।",
+"Bu işlem yalnızca işletme sahibine aittir.": "यह कार्रवाई केवल व्यवसाय स्वामी के लिए है।",
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "इस कार्रवाई के लिए दो-चरणीय सत्यापन ज़रूरी है। एडमिन पैनल में इसे चालू करें और सत्यापन कोड से फिर साइन इन करें।"
 }

@@ -835,5 +835,8 @@
 "🤝 Arkadaşlık kabul edildi": "🤝 Freundschaftsanfrage angenommen",
 "🎙️ Arkadaşın oda açtı": "🎙️ Dein Freund hat einen Raum eröffnet",
 "{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} ist gerade im Raum „{1}“. Komm jetzt dazu!",
-"Stok alımı bu uygulama sürümünde yapılamaz.": "Bestandskäufe sind in dieser App-Version nicht möglich."
+"Stok alımı bu uygulama sürümünde yapılamaz.": "Bestandskäufe sind in dieser App-Version nicht möglich.",
+"İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "Nur der Geschäftsinhaber kann am Konto des Geschäftsinhabers Änderungen vornehmen.",
+"Bu işlem yalnızca işletme sahibine aittir.": "Diese Aktion ist dem Geschäftsinhaber vorbehalten.",
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "Für diese Aktion ist die Zwei-Faktor-Bestätigung erforderlich. Aktiviere sie im Verwaltungspanel und melde dich mit dem Bestätigungscode erneut an."
 }

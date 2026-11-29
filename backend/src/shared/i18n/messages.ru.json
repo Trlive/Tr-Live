@@ -835,5 +835,8 @@
 "🤝 Arkadaşlık kabul edildi": "🤝 Запрос в друзья принят",
 "🎙️ Arkadaşın oda açtı": "🎙️ Ваш друг открыл комнату",
 "{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} сейчас в комнате «{1}». Присоединяйтесь!",
-"Stok alımı bu uygulama sürümünde yapılamaz.": "Покупка запаса недоступна в этой версии приложения."
+"Stok alımı bu uygulama sürümünde yapılamaz.": "Покупка запаса недоступна в этой версии приложения.",
+"İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.": "Действия с аккаунтом владельца бизнеса может выполнять только сам владелец.",
+"Bu işlem yalnızca işletme sahibine aittir.": "Это действие доступно только владельцу бизнеса.",
+"Bu işlem için iki adımlı doğrulama gerekli. Yönetim panelinde iki adımlı doğrulamayı açın ve doğrulama koduyla yeniden giriş yapın.": "Для этого действия нужна двухэтапная проверка. Включите её в панели управления и войдите снова с кодом подтверждения."
 }

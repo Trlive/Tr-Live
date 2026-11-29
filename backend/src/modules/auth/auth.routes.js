@@ -11,7 +11,9 @@ import { hashPassword, checkPassword, signToken, passwordRules, liftBan, require
 import { openSession, refreshSession, revokeByRefresh, revokeSession, cleanDevice } from '../users/sessions.service.js';
 import { banExpired, banMessage } from '../agencies/staff.rules.js';
 import { fail, text } from '../../shared/errors/http.js';
-import { selfUser } from '../../shared/utils/views.js';
+import { selfUser as baseSelfUser } from '../../shared/utils/views.js';
+import { isOwnerId } from '../../middleware/authentication/privilege.js';
+import { query as dbQuery } from '../../infrastructure/database/database.js';
 import { newPublicId } from '../users/ids.service.js';
 import { ipLimit, loginGuard, clientIp } from '../../middleware/security/firewall.js';
 import { promoteBootstrapAdmins } from '../system/bootstrap.service.js';
@@ -26,9 +28,21 @@ let dummyHash;
  * Giriş yanıtı. Yeni uygulama "device" alanı gönderir ve cihaz oturumu (kısa erişim + yenileme token'ı) alır.
  * Cihaz bilgisi göndermeyen eski sürümler, yenileme bilmedikleri için eskisi gibi 30 günlük token alır.
  */
-export async function tokensFor(user, req) {
+/** Kullanıcının kendi bilgisi + işletme sahibi işareti (owner panelde yönetici olarak görünür). */
+export async function selfUser(row) {
+  const u = baseSelfUser(row);
+  return (await isOwnerId(row.id)) ? { ...u, systemRole: 'admin', isOwner: true } : u;
+}
+
+/** Hesabın iki adımlı doğrulama değişikliği denetim kaydına yazılır. */
+const auditMfa = (userId, action) => dbQuery(
+  `INSERT INTO financial_audit_logs(admin_id, user_id, action, reference_type, reference_id) VALUES($1,$1,$2,'user',$3)`,
+  [userId, action, String(userId)],
+).catch((e) => console.error('[denetim] 2FA kaydı yazılamadı:', e.message));
+
+export async function tokensFor(user, req, { mfa = false } = {}) {
   if (!req.body?.device || typeof req.body.device !== 'object') return { token: signToken(user) };
-  const s = await openSession(user, cleanDevice(req.body.device), clientIp(req));
+  const s = await openSession(user, cleanDevice(req.body.device), clientIp(req), null, { mfa });
   return { token: s.token, refreshToken: s.refreshToken, expiresIn: s.expiresIn };
 }
 
@@ -50,7 +64,7 @@ router.post('/register', ipLimit('register', 5, 3600e3), async (req, res) => {
     );
     const row = r.rows[0];
     if (await promoteBootstrapAdmins(row.username)) row.system_role = 'admin';
-    res.status(201).json({ ...(await tokensFor(row, req)), user: selfUser(row) });
+    res.status(201).json({ ...(await tokensFor(row, req)), user: await selfUser(row) });
   } catch (error) {
     if (error.code === '23505') throw fail('Kullanıcı adı zaten kullanılıyor.', 409);
     throw error;
@@ -96,7 +110,7 @@ router.post('/register-phone', ipLimit('register', 5, 3600e3), async (req, res) 
   const passwordHash = await hashPassword(password);
   let row = await createAccount({ displayName, passwordHash, phone, prefix: 't' });
   if (verified) row = (await query(`UPDATE users SET phone_verified_at = NOW() WHERE id = $1 RETURNING *`, [row.id])).rows[0];
-  res.status(201).json({ ...(await tokensFor(row, req)), user: selfUser(row) });
+  res.status(201).json({ ...(await tokensFor(row, req)), user: await selfUser(row) });
 });
 
 /** Yeni hesap: kullanıcı adı otomatik (ör. g_48392011), görünen ad verilen. Telefon / şifre isteğe bağlı. */
@@ -171,7 +185,9 @@ router.post('/login', ipLimit('login', 30, 15 * 60e3), async (req, res) => {
   }
   guard.succeeded();
   const acct = await checkAccount(user);
-  res.json({ ...(await tokensFor(acct, req)), user: selfUser(acct) });
+  // Kod sorulduysa ve doğrulandıysa (yukarıda) oturum "2FA ile açıldı" olarak işaretlenir.
+  const mfa = await twoFactorEnabled(user.id);
+  res.json({ ...(await tokensFor(acct, req, { mfa })), user: await selfUser(acct) });
 });
 
 // ---------------- İki adımlı doğrulama (yönetim) ----------------
@@ -186,15 +202,25 @@ router.post('/2fa/setup', requireAuth, ipLimit('totp_setup', 20, 60 * 60e3), asy
 });
 
 router.post('/2fa/confirm', requireAuth, ipLimit('totp_confirm', 30, 60 * 60e3), async (req, res) => {
-  res.json(await confirmTotpSetup(req.user.id, req.body?.code));
+  const out = await confirmTotpSetup(req.user.id, req.body?.code);
+  // Kod bu oturumda doğrulandı: yeniden giriş yapmadan ayrıcalıklı işlemlere geçilebilsin.
+  if (req.user.session_id) await dbQuery(`UPDATE user_sessions SET mfa_at = NOW() WHERE id = $1 AND user_id = $2`, [req.user.session_id, req.user.id]);
+  await auditMfa(req.user.id, 'mfa_enabled');
+  res.json(out);
 });
 
 router.post('/2fa/disable', requireAuth, ipLimit('totp_disable', 20, 60 * 60e3), async (req, res) => {
-  res.json(await disableTotp(req.user.id, req.body?.code));
+  const out = await disableTotp(req.user.id, req.body?.code);
+  // 2FA kapanınca hiçbir oturum "2FA ile açılmış" sayılmaz.
+  await dbQuery(`UPDATE user_sessions SET mfa_at = NULL WHERE user_id = $1`, [req.user.id]);
+  await auditMfa(req.user.id, 'mfa_disabled');
+  res.json(out);
 });
 
 router.post('/2fa/recovery', requireAuth, ipLimit('totp_recovery', 10, 60 * 60e3), async (req, res) => {
-  res.json(await regenerateTotpRecovery(req.user.id, req.body?.code));
+  const out = await regenerateTotpRecovery(req.user.id, req.body?.code);
+  await auditMfa(req.user.id, 'mfa_recovery_regenerated');
+  res.json(out);
 });
 
 // Erişim token'ını yeniler. Yenileme token'ı her seferinde değişir; uygulama yenisini saklamalıdır.

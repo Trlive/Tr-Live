@@ -59,16 +59,16 @@ async function revokeWhere(sql, params, reason) {
  * okunduğu andaki gibiyse yazılır: giriş sürerken şifre değişir veya ban gelirse oturum açılmaz (yarış koşulu).
  * legacyToken: eski tip 30 günlük token'dan yükseltmede, aynı token'ın ikinci kez yükseltilmesini önler.
  */
-export async function openSession(user, device, ip, legacyToken = null) {
+export async function openSession(user, device, ip, legacyToken = null, { mfa = false } = {}) {
   const refresh = newRefresh();
   const r = await query(
-    `INSERT INTO user_sessions(user_id, refresh_hash, device_id, device_name, platform, app_version, emulator, ip, expires_at, legacy_hash)
-     SELECT $1,$2,$3,$4,$5,$6,$7,$8, NOW() + make_interval(days => $9::int), $11
+    `INSERT INTO user_sessions(user_id, refresh_hash, device_id, device_name, platform, app_version, emulator, ip, expires_at, legacy_hash, mfa_at)
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8, NOW() + make_interval(days => $9::int), $11, CASE WHEN $12::boolean THEN NOW() END
      WHERE EXISTS (SELECT 1 FROM users WHERE id = $1 AND token_version = $10 AND account_status = 'active')
      ON CONFLICT DO NOTHING
      RETURNING id`,
     [user.id, sha(refresh), device.id, device.name, device.platform, device.appVersion, device.emulator, ip ?? null, REFRESH_TTL_DAYS,
-      user.token_version ?? 0, legacyToken ? sha(legacyToken) : null],
+      user.token_version ?? 0, legacyToken ? sha(legacyToken) : null, mfa === true],
   );
   if (!r.rowCount) throw fail(legacyToken ? 'Bu oturum zaten yükseltilmiş. Lütfen yeniden giriş yapın.' : EXPIRED, legacyToken ? 409 : 401);
   const sid = r.rows[0].id;

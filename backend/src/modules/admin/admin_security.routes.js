@@ -2,6 +2,7 @@
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
 import { CONFIG_DEFAULTS, DASH_SQL, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, OWN_IMAGE_RE, PKG_VERSION, SECRET_MASK, USERNAME_RE, assertUser, auditStaff, banIpPersist, bigAmount, compareVersions, config, cpuPercent, defaultRules, express, fail, getConfig, hashPassword, httpsUrl, hub, isStar, listBans, livekitHealth, mailOn, maskSecrets, mayActOnUser, mb, mediaCacheStats, net, normalizeEmail, normalizePhone, oneOf, os, passwordRules, poolStats, positiveInt, query, removeUpload, requireSuperAdmin, revokeAllSessions, rewardsView, saveConfig, saveUpload, securityStats, sendMail, text, tx, unbanIp, userLimit, uuid, validateConfigPatch, validateRewards } from './admin.shared.js';
+import { auditDenied, OWNER_ONLY_MESSAGE, requireOwner } from '../../middleware/authentication/privilege.js';
 
 export const router = Router();
 
@@ -272,6 +273,16 @@ router.get('/app-config', requireSuperAdmin, async (req, res) => {
   res.json({ config: maskSecrets(await getConfig()), defaults: CONFIG_DEFAULTS });
 });
 
+/** Paket 1: yalnızca işletme sahibinin değiştirebileceği ayarlar (Coin ekonomisi, Fasulye, ödeme kanalları). */
+const OWNER_CONFIG_KEYS = new Set([
+  'luckyEnabled', 'luckyRtpBps', 'luckyJackpotShareBps', 'luckyReceiverBps', 'luckyMaxWin',
+  'checkinEnabled', 'checkinCoins', 'flyTextCoins',
+  'usdEnabled', 'usdAutoCredit', 'usdWithdrawMinCents', 'usdDealerMinCents', 'usdDealerCoinsPerUsd', 'usdCoinsPerUsd',
+  'usdCoinsPerUsdOthers', 'usdExchangeMinCents', 'usdDailyOutCents',
+  'payPaytrEnabled', 'payUsdtEnabled', 'payBankEnabled', 'payWebTopupEnabled', 'payUsdtRateKurus', 'payOrderTtlMin', 'payBankInfo',
+  'altBillingEnabled', 'altBillingCountries',
+]);
+
 router.put('/app-config', requireSuperAdmin, async (req, res) => {
   // Maskeli SMTP şifresi geri geldiyse şifre değiştirilmez.
   const body = { ...(req.body ?? {}) };
@@ -279,6 +290,16 @@ router.put('/app-config', requireSuperAdmin, async (req, res) => {
   // gerçek anahtar noktalarla ezilir ve depo çalışmaz durumda kalır.
   for (const k of ['smtpPass', 'r2SecretKey', 'r2AccessKey']) if (body[k] === SECRET_MASK) delete body[k];
   const patch = validateConfigPatch(body);
+  // Paket 1: Coin ekonomisini, para birimi dönüşümünü ve ödeme kanallarını değiştiren ayarlar yalnızca işletme sahibine
+  // aittir. Yalnızca DEĞİŞEN anahtarlar denetlenir (panel tüm ayarları birlikte gönderebilir).
+  if (!req.user.is_owner) {
+    const cur = await getConfig();
+    const touched = Object.keys(patch).filter((k) => OWNER_CONFIG_KEYS.has(k) && JSON.stringify(patch[k]) !== JSON.stringify(cur[k]));
+    if (touched.length) {
+      await auditDenied(req, 'owner_config_denied', { keys: touched });
+      throw fail(OWNER_ONLY_MESSAGE, 403);
+    }
+  }
   // Kendi sürümünden yüksek bir "en düşük sürüm" yönetici dahil herkesi uygulamadan kilitlerdi.
   if (patch.minAppVersion && compareVersions(patch.minAppVersion, '0.0.0') > 0) {
     const mine = req.get('X-App-Version');

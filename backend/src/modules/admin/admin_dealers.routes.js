@@ -2,6 +2,7 @@
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
 import { approveTopupRequest, assertUser, auditStaff, bigAmount, dealerSell, fail, idempotent, oneOf, query, rejectTopupRequest, requireSuperAdmin, setDealerParent, text, topupRequestView, tx, uuid } from './admin.shared.js';
+import { requireOwner } from '../../middleware/authentication/privilege.js';
 
 export const router = Router();
 
@@ -64,7 +65,8 @@ router.post('/dealers', requireSuperAdmin, async (req, res) => {
   res.status(201).json({ dealer: r.rows[0] });
 });
 
-router.post('/dealers/:dealerId/coins', requireSuperAdmin, idempotent('dealer_credit'), async (req, res) => {
+// Bayi stoğunu elle yükleme yalnızca işletme sahibine aittir (Paket 1).
+router.post('/dealers/:dealerId/coins', requireSuperAdmin, requireOwner, idempotent('dealer_credit'), async (req, res) => {
   const dealerId = uuid(req.params.dealerId, 'Bayi');
   const amount = bigAmount(req.body?.amount, 'Bayi Coin miktarı');
   const result = await tx(async (c) => {
@@ -157,7 +159,9 @@ router.get('/topup-requests', requireSuperAdmin, async (req, res) => {
 // Talebi onayla (approve) veya reddet (reject).
 
 // Talebi onayla (approve) veya reddet (reject).
-router.post('/topup-requests/:id/review', requireSuperAdmin, idempotent('dealer_topup_review'), async (req, res) => {
+router.post('/topup-requests/:id/review', requireSuperAdmin, (req, res, next) => (req.body?.decision === 'reject' ? next() : requireOwner(req, res, next)),
+  idempotent('dealer_topup_review'), async (req, res) => {
+  // Onay bayi stoğu yaratır: yalnızca işletme sahibi. Reddetmek stok yaratmaz: yönetici de yapabilir (Paket 1).
   const id = uuid(req.params.id, 'Talep');
   const decision = oneOf(req.body?.decision, ['approve', 'reject'], 'Karar');
   const reviewNote = text(req.body?.reviewNote, 'İnceleme notu', { max: 500 });

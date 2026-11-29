@@ -21,6 +21,8 @@ const KEYS = [
   ['FACEBOOK_APP_ID', 'Facebook App ID', false],
   ['FACEBOOK_APP_SECRET', 'Facebook App Secret', true],
   ['ADMIN_USERNAMES', 'Yönetici kullanıcı adları (virgülle)', false],
+  ['OWNER_USER_IDS', 'İşletme sahibi (owner) hesabının uygulamadaki ID numarası. Yalnızca bu hesap Coin üretir; hesapta iki adımlı doğrulama açık olmalı', false],
+  ['STAFF_MFA_REQUIRED', 'Yönetici / yardımcı admin için iki adımlı doğrulama zorunlu (1 = evet, 0 = yalnızca acil durumda geçici kapatma). Owner için her zaman zorunlu', false],
   ['GLOBAL_GIFT_MIN_COINS', 'Global hediye şeridi alt sınırı (Coin)', false],
   ['BANNED_WORDS', 'Yasaklı kelimeler (virgülle)', false],
   ['FIREWALL_ALLOW_IPS', 'Asla engellenmeyecek IP adresleri (virgülle)', false],

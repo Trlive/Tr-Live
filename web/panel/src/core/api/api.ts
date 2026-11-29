@@ -38,9 +38,11 @@ const DEVICE = { name: "TR Live Web Paneli" };
 
 export class ApiError extends Error {
   status: number;
-  constructor(message: string, status: number) {
+  code?: string;
+  constructor(message: string, status: number, code?: string) {
     super(message);
     this.status = status;
+    this.code = code;
   }
 }
 
@@ -125,7 +127,10 @@ async function parse(res: Response): Promise<Record<string, unknown>> {
         : res.status === 426
           ? "Sunucu güncelleme istiyor."
           : `İstek başarısız (${res.status}).`;
-    throw new ApiError(msg, res.status);
+    const code = typeof data?.code === "string" ? data.code : undefined;
+    // Paket 1: ayrıcalıklı işlem için iki adımlı doğrulama gerekli → panel kabuğu kurulum kutusunu açar.
+    if (code === "mfa_required" && typeof window !== "undefined") window.dispatchEvent(new Event("trlive-mfa-required"));
+    throw new ApiError(msg, res.status, code);
   }
   return data ?? {};
 }

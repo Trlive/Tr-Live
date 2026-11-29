@@ -42,7 +42,9 @@ router.get('/', async (req, res) => {
   familyDailyLogin(req.user.id); // aile katkısı: günlük giriş (beklenmez)
   const profile = await loadProfile(req.user.id, req.user.id);
   const wip = await activeWip(req.user.id);
-  res.json({ user: profile, wip });
+  // İşletme sahibi: uygulama ve panel yönetici ekranlarını görsün (yetkiyi her uçta sunucu ayrıca denetler).
+  const user = req.user.is_owner ? { ...profile, systemRole: 'admin', isOwner: true } : profile;
+  res.json({ user, wip });
 });
 
 /** 6 haneli yeni gizli ID; şu an başka bir gizli kullanıcıda olmayan. */

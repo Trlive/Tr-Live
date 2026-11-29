@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
+import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { fail, uuid, text } from '../../shared/errors/http.js';
 import { userLimit } from '../../middleware/security/firewall.js';
 import { idempotent } from '../../middleware/validation/idempotency.js';
@@ -60,7 +61,8 @@ adminRouter.post('/withdrawals/:id/reject', idempotent('usd_admin_reject'), asyn
 });
 adminRouter.get('/users/:userId', async (req, res) => { res.json(await walletOf(uuid(req.params.userId, 'Kullanıcı'))); });
 // Elle düzeltme: amountCents işaretli tam sayı (ör. -500 = 5 dolar düş). Not zorunludur.
-adminRouter.post('/adjust', idempotent('usd_admin_adjust'), async (req, res) => {
+// Fasulye (dolar yükümlülüğü) elle düzeltme yalnızca işletme sahibine aittir (Paket 1).
+adminRouter.post('/adjust', requireOwner, idempotent('usd_admin_adjust'), async (req, res) => {
   const raw = String(req.body?.amountCents ?? '').trim();
   if (!/^-?\d{1,12}$/.test(raw) || BigInt(raw) === 0n) throw fail('Tutar geçersiz.');
   const note = text(req.body?.note, 'Not', { min: 2, max: 300, required: true });

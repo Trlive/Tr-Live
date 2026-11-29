@@ -2,6 +2,7 @@
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
 import { DEFAULT_PAY_LEVELS, SETTING_COLUMNS, TRANSFER_SELECT, agencyDupError, agencyIdByCode, auditStaff, applyTransfer, cleanPublic, config, configJson, createAgency, ensureAgencyCode, fail, hub, loadConfig, logTransfer, notifyTransferResult, notifyUser, oneOf, positiveInt, query, requireSuperAdmin, savePayLevels, text, transferJson, tx, uuid, validateAgencyConfig, validateGrades, validatePayLevels } from './admin.shared.js';
+import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { assertNoSalaryLoop } from '../system/app_config.service.js';
 
 export const router = Router();
@@ -175,7 +176,7 @@ router.put('/agency-config', requireSuperAdmin, async (req, res) => {
 
 // kind: 'audio' (sesli oda tablosu) | 'video' (görüntülü yayın tablosu).
 
-router.put('/pay-levels', requireSuperAdmin, async (req, res) => {
+router.put('/pay-levels', requireSuperAdmin, requireOwner, async (req, res) => {
   const levels = validatePayLevels(req.body?.levels);
   const kind = req.body?.kind === 'video' || req.query.kind === 'video' ? 'video' : 'audio';
   // Yeni tablo, kayıtlı Fasulye→Coin kurlarıyla para döngüsü kurmasın (bkz. paytable.rules.js salaryLoopError).
@@ -189,7 +190,7 @@ router.put('/pay-levels', requireSuperAdmin, async (req, res) => {
   res.json({ config: configJson(await loadConfig()) });
 });
 
-router.post('/pay-levels/reset', requireSuperAdmin, async (req, res) => {
+router.post('/pay-levels/reset', requireSuperAdmin, requireOwner, async (req, res) => {
   await tx(async (c) => {
     const kind = req.body?.kind === 'video' || req.query.kind === 'video' ? 'video' : 'audio';
     await savePayLevels(c, DEFAULT_PAY_LEVELS, kind);
