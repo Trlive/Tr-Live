@@ -141,6 +141,8 @@ test('sağlık ve kayıt/giriş', { skip, timeout: 60000 }, async () => {
   await sql(`UPDATE users SET system_role = 'admin' WHERE id = $1`, [U.d.id]);
   // Yönetici rolü verilince tetikleyici kendi ID'sini atar; owner ID'si ayrı adımda verilir.
   await sql(`UPDATE users SET public_id = '9990001' WHERE id = $1`, [U.d.id]);
+  // Migration 128: mali işlem koruması. Canlıda finance_owners.sh OWNER_USER_IDS'ten eşitler; testte doğrudan eklenir.
+  await sql(`INSERT INTO finance_owners(user_id) VALUES ($1) ON CONFLICT DO NOTHING`, [U.d.id]);
   // Paket 1: 2FA'sız yönetici oturumu ayrıcalıklı işlem yapamaz.
   const noMfa = await api('GET', '/api/admin/app-config', { token: U.d.token });
   status(noMfa, 403, '2FA olmadan yönetici paneli kapalı');
@@ -3129,6 +3131,47 @@ test('Paket 1: Coin, Fasulye, bayi stoğu ve ekonomi ayarları yalnızca işletm
   status(await api('GET', '/api/admin/app-config', { token: adm.token }), 403, '2FA kapanınca yönetici işlemleri kapanır');
 });
 
+// Konu 1 (geri dönüş güvenliği): mali işlem koruması VERİTABANINDA. Eski sürüm (2.160.0) owner işaretini bilmez; o sürüme
+// dönülse bile owner dışında hiç kimse — hatta işareti koymayan kod — Coin üretemez. Burada işaretsiz (eski sürümün yaptığı
+// gibi) doğrudan ekleme denenir ve veritabanı reddetmeli. İşaret owner için set edilince geçmeli.
+test('Konu 1: Coin üretimi veritabanında owner işaretine bağlı (eski sürüme dönülse de korunur)', { skip, timeout: 30000 }, async () => {
+  const t = await register('gtgt');
+  // Eski sürümün / işareti koymayan kodun yaptığı: düz INSERT. finance_guard reddetmeli.
+  await assert.rejects(
+    sql(`INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, description) VALUES($1,'admin_adjustment',1000,'eski surum')`, [t.id]),
+    /finance_guard|yalnızca işletme sahibinin/,
+    'işaretsiz Coin üretimi reddedilmeli (eski sürüm / rol dışı)',
+  );
+  // Bütçe basımı da (event_prize/system_test) aynı korumada.
+  await assert.rejects(
+    sql(`INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, description) VALUES($1,'system_test',1000,'x')`, [t.id]),
+    /finance_guard/, 'işaretsiz bütçe basımı reddedilmeli',
+  );
+  // Bayi stok ve Fasulye düzeltme defterleri de korumalı.
+  const dres = await api('POST', '/api/admin/dealers', { token: U.d.token, body: { name: `Guard ${Date.now()}`, ownerUserId: t.id } });
+  const did = dres.body.dealer.id;
+  await assert.rejects(
+    sql(`INSERT INTO dealer_transactions(dealer_id, type, coin_amount, description, cost_try) VALUES($1,'credit',1000,'x',0)`, [did]),
+    /finance_guard/, 'işaretsiz bayi stok yüklemesi reddedilmeli',
+  );
+  // Gerçek owner akışı (requireOwner → işaret) GEÇER: API ile Coin yükleme çalışıyor (zaten Paket 1 testinde), burada bayi stoğu.
+  ok(await api('POST', `/api/admin/dealers/${did}/coins`, { token: U.d.token, body: { amount: 500 }, headers: { 'Idempotency-Key': crypto0.randomUUID() } }), 'owner bayi stoğu yükler');
+  // Owner'ın mali işlemi (dealer_credit) DB'de var ama yönetim denetim listesinde GÖRÜNMEZ (owner'a özel gizleme).
+  assert.equal((await sql(`SELECT count(*)::int AS n FROM financial_audit_logs WHERE action='dealer_credit' AND admin_id=$1`, [U.d.id])).rows[0].n >= 1, true, 'dealer_credit DB kaydı var');
+  const acts = await api('GET', '/api/admin/actions?scope=staff&limit=300', { token: U.d.token });
+  ok(acts);
+  assert.ok(!acts.body.actions.some((x) => x.action === 'dealer_credit'), 'owner dealer_credit denetim listesinde görünmez');
+  // Owner'ın MALİ OLMAYAN işlemi (sohbet kısıtı) denetim listesinde görünür (gizleme yalnızca mali işlemlere özel).
+  ok(await api('POST', `/api/admin/users/${t.id}/chat-restriction`, { token: U.d.token, body: { minutes: 5 } }), 'owner sohbet kısıtı uygular');
+  const acts2 = await api('GET', '/api/admin/actions?scope=staff&limit=300', { token: U.d.token });
+  assert.ok(acts2.body.actions.some((x) => x.action === 'chat_restriction'), 'owner moderasyon işlemi görünür');
+  // Normal hediye (korumasız tür) işaretsiz çalışır: koruma yalnızca üretim/mali işlemleri kapsar.
+  await assert.doesNotReject(
+    sql(`INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, description) VALUES($1,'gift_sent',-10,'hediye')`, [t.id]),
+    'normal hediye defteri etkilenmez',
+  );
+});
+
 test('Bayi etkinlik / promosyon ödülü: yalnızca owner, bayi ID ile, haftalık 10.000.000 Coin sınırı', { skip, timeout: 60000 }, async () => {
   const o1 = await register('prb1');
   const o2 = await register('prb2');
@@ -3155,22 +3198,18 @@ test('Bayi etkinlik / promosyon ödülü: yalnızca owner, bayi ID ile, haftalı
   const r = await api('POST', '/api/admin/dealer-promos', { token: U.d.token, body, headers: k });
   ok(r, 'owner ödül verir');
   assert.equal(r.body.total, '8000000');
-  assert.equal(r.body.remainingThisWeek, '2000000');
   assert.equal(await bal(d1), 4000000n);
   assert.equal(await bal(d2), 4000000n);
   // Aynı istek tekrarı (Idempotency-Key) ikinci kez yüklemez
   await api('POST', '/api/admin/dealer-promos', { token: U.d.token, body, headers: k });
   assert.equal(await bal(d1), 4000000n, 'tekrar eden istek yüklemedi');
-  // Sınır: kalan 2.000.000; 3.000.000 reddedilir
-  const over = await api('POST', '/api/admin/dealer-promos', { token: U.d.token, body: { dealerIds: d1, amount: '3000000', kind: 'promotion', title: 'Hafta sonu kampanyası' }, headers: key() });
-  status(over, 409, 'haftalık sınır');
-  assert.match(over.body.error ?? over.body.message ?? '', /kalan: 2000000/);
-  assert.equal(await bal(d1), 4000000n);
-  ok(await api('POST', '/api/admin/dealer-promos', { token: U.d.token, body: { dealerIds: [d1], amount: '2000000', kind: 'promotion', title: 'Hafta sonu kampanyası' }, headers: key() }), 'kalan kadar verilir');
+  // Rule 6: haftalık sınır KALDIRILDI — 10M üstü de verilebilir (reddedilmez).
+  ok(await api('POST', '/api/admin/dealer-promos', { token: U.d.token, body: { dealerIds: [d1], amount: '9000000', kind: 'promotion', title: 'Büyük kampanya' }, headers: key() }), 'sınır yok: 10M üstü verilir');
+  assert.equal(await bal(d1), 13000000n, '4M + 9M');
   const sum = await api('GET', '/api/admin/dealer-promos', { token: U.d.token });
   ok(sum);
-  assert.equal(sum.body.usedThisWeek, '10000000');
-  assert.equal(sum.body.remainingThisWeek, '0');
+  assert.equal(sum.body.usedThisWeek, '17000000', 'bu hafta verilen (bilgi)');
+  assert.equal(sum.body.weeklyLimit, null, 'sınır yok');
   assert.equal(sum.body.promos, undefined, 'tek tek ödüller listelenmez');
   assert.equal((await sql(`SELECT count(*)::int AS n FROM financial_audit_logs WHERE action = 'dealer_promo'`)).rows[0].n, 3, 'mali denetim kaydında durur');
   assert.equal((await sql(`SELECT count(*)::int AS n FROM dealer_transactions WHERE type = 'promo'`)).rows[0].n, 3, 'defterde durur (sınır ve mutabakat)');
@@ -3184,7 +3223,7 @@ test('Bayi etkinlik / promosyon ödülü: yalnızca owner, bayi ID ile, haftalı
   assert.equal(fin.body.coinsIn, '0', 'gelir-giderde görünmez');
   const me1 = await api('GET', '/api/dealer/me', { token: o1.token });
   ok(me1);
-  assert.equal(me1.body.dealer.coinBalance, '6000000', 'stok bakiyesinde var');
+  assert.equal(me1.body.dealer.coinBalance, '13000000', 'stok bakiyesinde var (4M + 9M)');
   assert.ok(!me1.body.transactions.some((t) => t.type === 'promo'), 'bayinin son hareketlerinde yok');
   const tl = await api('GET', '/api/dealer/transactions', { token: o1.token });
   ok(tl);

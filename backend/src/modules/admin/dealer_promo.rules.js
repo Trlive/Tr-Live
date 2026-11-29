@@ -2,10 +2,10 @@
 //
 // - Bayi, bayi sahibinin uygulamadaki ID'siyle (public ID) ya da bayi kimliğiyle (UUID) seçilir; tek seferde en fazla 50 bayi.
 // - Ödül bayinin STOĞUNA girer (maliyetsiz), bayi defterine 'promo' türüyle, mali denetim kaydına 'dealer_promo' ile yazılır.
-// - Haftalık sınır TÜM bayilerin toplamıdır: 10.000.000 Coin / hafta. Hafta Pazartesi 00:00 (Türkiye saati) başlar.
+// - İşletme sahibinin kararıyla haftalık Coin sınırı YOKTUR (kaldırıldı). Tek seferde en fazla 50 bayi (girdi sağlığı).
+//   Her ödül yine 'promo' türüyle bayi defterine ve 'dealer_promo' ile (gizli) mali denetim kaydına yazılır.
 import { fail } from '../../shared/errors/http.js';
 
-export const WEEKLY_PROMO_LIMIT = 10_000_000n;
 export const MAX_PROMO_TARGETS = 50;
 export const PROMO_KINDS = { event: 'Etkinlik ödülü', promotion: 'Promosyon ödülü' };
 /** SQL: içinde bulunulan haftanın başlangıcı (Pazartesi 00:00, Europe/Istanbul). */
@@ -25,12 +25,3 @@ export function parsePromoTargets(input) {
   return ids;
 }
 
-/** Haftalık sınırı denetler; aşılırsa kalan miktarı söyleyen hata. */
-export function assertWeeklyPromo(usedThisWeek, total) {
-  const used = BigInt(usedThisWeek);
-  const remaining = WEEKLY_PROMO_LIMIT - used > 0n ? WEEKLY_PROMO_LIMIT - used : 0n;
-  if (BigInt(total) > remaining) {
-    throw fail(`Haftalık bayi ödül sınırı 10.000.000 Coin. Bu hafta kalan: ${remaining.toString()} Coin.`, 409);
-  }
-  return remaining - BigInt(total);
-}

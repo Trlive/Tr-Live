@@ -51,6 +51,7 @@ export async function listBudgets(period = periodKey()) {
     `SELECT b.key, b.name, b.monthly_limit, b.enabled, b.note, b.updated_at,
             COALESCE(u.used, 0) AS used, COALESCE(u.grants, 0) AS grants
        FROM coin_budgets b
+      WHERE b.key NOT LIKE 'owner\\_%'
        LEFT JOIN (SELECT transaction_type AS budget_key, SUM(coin_amount) AS used, COUNT(*)::int AS grants
                     FROM wallet_transactions
                    WHERE ${PERIOD_SQL} = $1

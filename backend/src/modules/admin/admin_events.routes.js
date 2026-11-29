@@ -296,7 +296,8 @@ router.get('/finance/audit', requireSuperAdmin, async (req, res) => {
   const limit = Math.max(1, Math.min(Math.floor(Number(req.query.limit)) || 100, 500));
   const userId = req.query.userId ? uuid(String(req.query.userId), 'Kullanıcı') : null;
   const r = await query(
-    `SELECT * FROM financial_audit_logs WHERE ($1::uuid IS NULL OR user_id = $1) ORDER BY created_at DESC LIMIT $2`,
+    `SELECT * FROM financial_audit_logs WHERE ($1::uuid IS NULL OR user_id = $1)
+       AND NOT (admin_id IN (SELECT user_id FROM finance_owners) AND action IN ('dealer_credit', 'dealer_promo', 'usd_admin_adjust', 'admin_coin_adjustment', 'owner_grant_purge')) ORDER BY created_at DESC LIMIT $2`,
     [userId, limit],
   );
   res.json({ logs: r.rows });

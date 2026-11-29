@@ -78,6 +78,18 @@ Yedek yalnızca sunucuda durursa sunucu kaybolunca (disk arızası, hesap kapanm
   `node deploy/oracle/panel/backup_crypto.mjs open trlive-2026-11-30.sql.gz.enc ozel-anahtar.pem > yedek.sql.gz && echo DOGRULANDI`
   `gunzip -c yedek.sql.gz | docker exec -i trlive-postgres-1 psql -U trlive trlive`
   Özel anahtarı sunucuya kalıcı olarak koymayın; işlemden sonra silin. Önce panelden **geri yükleme provası** yapmak daha güvenlidir.
+- **Felaket kurtarma — sunucu ya da disk tamamen kaybolduysa (ayrı/yeni makine):** canlı sunucuya gerek yoktur; uzak (offsite)
+  yedek ve çevrimdışı özel anahtar yeter.
+  1. Yeni makinede node, psql ve boş bir PostgreSQL kurun; bu depoyu (en az `deploy/oracle/restore.sh` ve
+     `deploy/oracle/panel/backup_crypto.mjs`) edinin.
+  2. Uzak depodan en son şifreli yedeği indirin: `rclone copyto offsite:KOVA/trlive/trlive-2026-11-30.sql.gz.enc ./ ...`
+  3. Çevrimdışı özel anahtarı geçici olarak bu makineye alın.
+  4. `./deploy/oracle/restore.sh trlive-2026-11-30.sql.gz.enc ozel-anahtar.pem postgresql://KULLANICI:ŞİFRE@127.0.0.1/trlive_restore`
+     Betik önce dosyanın tamamını doğrular (çıkış kodu 0 değilse veritabanına hiçbir şey yazmaz), sonra boş veritabanına yükler
+     ve kullanıcı/Coin/Diamond/Fasulye/bayi stoğu/defter özetini yazar. Canlı `trlive` veritabanını ve dolu bir veritabanını
+     `--force` olmadan reddeder.
+  5. Özeti son yedek öncesi beklenen değerlerle karşılaştırın, sonra hizmeti bu veritabanına yöneltin. Özel anahtarı makineden silin.
+  **Uyarı:** Özel anahtarın iki çevrimdışı kopyası da kaybolursa yedekler hiçbir şekilde açılamaz; kurtarma mümkün değildir.
 
 ## 8. Medya depolama (R2): veritabanı şişmesin
 Avatar, hediye animasyonu, müzik gibi dosyalar önce veritabanına yazılır, arka plan işi onları Cloudflare R2'ye taşır. R2'yi yönetim panelinde bir kez yapılandırın

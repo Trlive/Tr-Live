@@ -24,8 +24,15 @@ CREATE TABLE IF NOT EXISTS finance_owners (
 -- ödülden ayırt edilemiyordu. Bütçe 'event_prize' olur; eski 'event_reward' satırları gizli kalır (coin_budgets.service.js).
 UPDATE coin_budgets SET key = 'event_prize'
  WHERE key = 'event_reward' AND NOT EXISTS (SELECT 1 FROM coin_budgets WHERE key = 'event_prize');
+-- Owner'ın kullanıcıya doğrudan yüklemesi/düşmesi bu gizli 'bütçe' türüyle yazılır: kullanıcı kendi geçmişinde,
+-- yönetici panelinde ve bütçe kartlarında GÖRÜNMEZ (coin_budgets.service.js hiddenTxTypes + admin_finance listBudgets
+-- 'owner_' anahtarlarını dışlar). Limit 0 = sınırsız. Kayıt yalnızca defterde (wallet_transactions) kalır: mutabakat buna bağlı.
+INSERT INTO coin_budgets(key, name, monthly_limit, note) VALUES
+  ('owner_adjust', 'Sahip işlemi', 0, 'İşletme sahibinin kullanıcıya doğrudan Coin yüklemesi/düşmesi. Hiçbir yönetim ekranında görünmez.')
+ON CONFLICT (key) DO NOTHING;
+
 CREATE INDEX IF NOT EXISTS wallet_tx_budget2_idx ON wallet_transactions(transaction_type, created_at)
-  WHERE transaction_type IN ('system_test', 'event_prize', 'vip_compensation', 'marketing');
+  WHERE transaction_type IN ('system_test', 'event_prize', 'vip_compensation', 'marketing', 'owner_adjust');
 
 CREATE OR REPLACE FUNCTION finance_actor_ok() RETURNS boolean LANGUAGE sql STABLE AS $$
   SELECT EXISTS (SELECT 1 FROM finance_owners WHERE user_id::text = NULLIF(current_setting('trlive.finance_actor', true), ''))

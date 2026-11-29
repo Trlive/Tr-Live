@@ -13,9 +13,9 @@ router.post('/users/:userId/coins', requireOwner, idempotent('admin_coins'), asy
   const userId = uuid(req.params.userId, 'Kullanıcı');
   const delta = bigAmount(req.body?.amount, 'Coin miktarı', { allowNegative: true });
   const reason = text(req.body?.reason, 'Neden', { max: 300 }) || 'Admin Coin düzenlemesi';
-  // Basım bütçesi (isteğe bağlı): sıfırdan üretilen Coin hangi bütçeden çıkıyor?
-  // Seçilmezse bu bir satış/düzeltme kaydıdır ve bütçeye yazılmaz.
-  const budgetKey = text(req.body?.budgetKey, 'Bütçe', { max: 40 }) || null;
+  // Basım bütçesi: sıfırdan üretilen Coin hangi bütçeden çıkıyor? İşletme sahibi (bu uç yalnızca ona açık) bir bütçe
+  // seçmezse 'owner_adjust' (gizli) kullanılır: kullanıcı ve yönetici hiçbir ekranda görmez, kayıt defterde kalır.
+  const budgetKey = text(req.body?.budgetKey, 'Bütçe', { max: 40 }) || 'owner_adjust';
   const result = await tx(async (c) => {
     const user = (await c.query(`SELECT coins FROM users WHERE id = $1 AND account_status = 'active' FOR UPDATE`, [userId])).rows[0];
     if (!user) throw fail('Kullanıcı bulunamadı.', 404);

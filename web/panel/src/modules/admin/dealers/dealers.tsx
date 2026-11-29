@@ -398,8 +398,8 @@ function Requests({ status, onChanged }: { status: "pending" | "done"; onChanged
 }
 
 // Etkinlik / promosyon ödülü (yalnızca işletme sahibi). Bayi, bayi sahibinin uygulamadaki ID'siyle seçilir.
-// Haftalık sınır tüm bayilerin toplamıdır (sunucu denetler): 10.000.000 Coin, hafta Pazartesi 00:00 başlar.
-type PromoSummary = { weeklyLimit: string; usedThisWeek: string; remainingThisWeek: string; weekStartsAt: string };
+// Haftalık Coin sınırı yoktur (işletme sahibinin kararı). "Bu hafta verilen" yalnızca bilgi.
+type PromoSummary = { weeklyLimit: string | null; usedThisWeek: string; remainingThisWeek: string | null; weekStartsAt: string };
 
 function DealerPromos() {
   const sum = useApi<PromoSummary>("/api/admin/dealer-promos");
@@ -412,21 +412,19 @@ function DealerPromos() {
   const coins = amount.replace(/\D/g, "");
   const list = [...new Set(ids.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean))];
   const total = coins ? BigInt(coins) * BigInt(list.length) : BigInt(0);
-  const remaining = sum.data ? BigInt(sum.data.remainingThisWeek) : null;
-  const over = remaining !== null && total > remaining;
+  const over = false; // haftalık sınır kaldırıldı
   if (sum.loading && !sum.data) return <Loading />;
   if (sum.error) return <ErrorBox message={sum.error} />;
   const d = sum.data!;
   return (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <StatCard label="Haftalık sınır" value={`${fmtNumber(d.weeklyLimit)} Coin`} />
-        <StatCard label="Bu hafta verilen" value={`${fmtNumber(d.usedThisWeek)} Coin`} />
-        <StatCard label="Bu hafta kalan" value={`${fmtNumber(d.remainingThisWeek)} Coin`} />
+      <div className="grid gap-3 sm:grid-cols-2">
+        <StatCard label="Haftalık sınır" value="Yok" />
+        <StatCard label="Bu hafta verilen (bilgi)" value={`${fmtNumber(d.usedThisWeek)} Coin`} />
       </div>
       <Card>
         <div className="space-y-3">
-          <p className="text-xs text-gray-500">Ödül bayinin stoğuna maliyetsiz girer. Kullanıcıya bütçeden yüklenen Coin gibi hiçbir hareket listesinde (bayinin kendi ekranı, gelir-gider, bayi hareketleri) görünmez; yalnızca mali denetim kaydında durur. Bir ID bulunamazsa ya da sınır aşılırsa hiçbir bayiye yüklenmez. Hafta {fmtDate(d.weekStartsAt)} itibarıyla başladı.</p>
+          <p className="text-xs text-gray-500">Ödül bayinin stoğuna maliyetsiz girer. Kullanıcıya bütçeden yüklenen Coin gibi hiçbir hareket listesinde (bayinin kendi ekranı, gelir-gider, bayi hareketleri) görünmez; yalnızca mali denetim kaydında durur. Bir ID bulunamazsa hiçbir bayiye yüklenmez. Haftalık Coin sınırı yoktur.</p>
           <Field label="Bayi ID'leri" hint="Bayi sahibinin uygulamadaki ID numarası. Birden fazlaysa virgülle ya da alt alta yazın (en fazla 50).">
             <textarea className={inputCls} rows={3} value={ids} onChange={(e) => setIds(e.target.value)} placeholder="123456, 234567" />
           </Field>

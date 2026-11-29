@@ -384,6 +384,8 @@ if [ "$MODE" = --apply ]; then
   $COMPOSE exec -T caddy caddy reload --config /etc/caddy/Caddyfile --adapter caddyfile >/dev/null 2>&1 || $COMPOSE restart caddy
   if [ "${TRLIVE_FROM_PANEL:-0}" = 1 ]; then $COMPOSE restart backend; fi
 fi
+# Mali işlem sahiplerini (finance_owners, migration 128) OWNER_USER_IDS ile eşitle (kurulumda hemen tanınsın).
+bash "$SRC/deploy/oracle/finance_owners.sh" >/dev/null 2>&1 || true
 # LiveKit ayarı değiştiyse ses sunucusu yeniden okusun.
 if [ -n "$LK_OLD" ] && [ "$(md5sum "$ENVD/livekit.yaml" | cut -d' ' -f1)" != "$LK_OLD" ]; then
   log "LiveKit ayarı değişti, ses sunucusu yeniden başlatılıyor"

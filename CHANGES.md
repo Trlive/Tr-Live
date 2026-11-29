@@ -1,3 +1,26 @@
+## v2.163.1 — Owner 7 günlük saklama politikası + geri dönüş/güncelleme/yedek güvenliği
+
+**Owner özel Coin işlemleri (işletme sahibinin kararı)**
+- Owner'ın kullanıcıya doğrudan Coin yüklemesi/düşmesi gizli `owner_adjust` kanalıyla yazılır: kullanıcı geçmişi, yönetim
+  ve destek ekranları, bayi/ajans hareketleri, raporlar ve dışa aktarımların hiçbirinde görünmez.
+- Sunucu panelinde (yalnızca owner) "Sahip özel Coin işlemleri": 7 gün inceleme; 7 günü dolan kayıtlar owner onayıyla
+  ("SIL") silinebilir, 7 günü dolmayanlar silinemez. Silme; kullanıcı bakiyesini, hediye/Diamond/maaş/çekim kayıtlarını ve
+  günlük mutabakatı bozmaz (mutabakat tabanı aynı işlemde düzeltilir). Her silme için değiştirilemez özet makbuz.
+- Bayi etkinlik/promosyon ödülünde haftalık 10.000.000 Coin sınırı kaldırıldı (gizli denetim kaydı korunur).
+
+**Geri dönüş güvenliği (veritabanı düzeyinde)**
+- `migration 128`: Coin üretimi/mali işlemler yalnızca işletme sahibinin 2FA'lı oturumuyla yazılabilir (finance_guard
+  tetikleyicisi + finance_owners). Eski sürüme (2.160.0) dönülse bile yardımcı admin/admin Coin üretemez.
+
+**Otomatik güncelleme ve geri dönüş**
+- Yeni sürüm açıldıktan sonra 90 sn sağlık kontrolü; sağlıksızsa otomatik olarak önceki çalışan sürüme dönülür ve bozuk
+  sürüm işaretlenip tekrar kurulmaz. Web paneli derleme hatası backend güncellemesini durdurmaz.
+
+**Yedek**
+- Yedek şifrelemesi gerçek Node 24.22.3 ile doğrulandı (öz-test + 9 test + panel provası).
+- Ayrı ortam felaket kurtarma betiği `deploy/oracle/restore.sh` (uzak şifreli yedek + çevrimdışı anahtar → yeni veritabanı).
+- Rapor: `docs/TR_LIVE_2_163_1_SON_4_DUZELTME_RAPORU.md`.
+
 ## v2.163.0 — Paket 1: owner, zorunlu iki adımlı doğrulama, veritabanı rolleri, şifreli yedek
 
 **Coin üretimi yalnızca işletme sahibinde (owner)**

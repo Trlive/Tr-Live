@@ -3,7 +3,7 @@
 import { Router } from 'express';
 import { approveTopupRequest, assertUser, auditStaff, bigAmount, dealerSell, fail, idempotent, oneOf, query, rejectTopupRequest, requireSuperAdmin, setDealerParent, text, topupRequestView, tx, uuid } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
-import { PROMO_KINDS, PROMO_WEEK_START_SQL, WEEKLY_PROMO_LIMIT, assertWeeklyPromo, parsePromoTargets } from './dealer_promo.rules.js';
+import { PROMO_KINDS, PROMO_WEEK_START_SQL, parsePromoTargets } from './dealer_promo.rules.js';
 
 export const router = Router();
 
@@ -98,12 +98,10 @@ router.post('/dealers/:dealerId/coins', requireSuperAdmin, requireOwner, idempot
 // Coin ile aynı kural: defterde (dealer_transactions 'promo') ve mali denetim kaydında (dealer_promo) durur; haftalık sınır
 // ve mutabakat buna bağlıdır, ama bayinin hareketlerinde, gelir-giderinde ve paneldeki bayi hareketlerinde görünmez.
 router.get('/dealer-promos', requireSuperAdmin, requireOwner, async (req, res) => {
+  // Sınır yok; yalnızca bu hafta verilen toplam bilgi amaçlı gösterilir.
   const used = (await query(`SELECT COALESCE(SUM(coin_amount), 0)::text AS n FROM dealer_transactions WHERE type = 'promo' AND created_at >= ${PROMO_WEEK_START_SQL}`)).rows[0].n;
   const week = (await query(`SELECT ${PROMO_WEEK_START_SQL} AS s`)).rows[0].s;
-  res.json({
-    weeklyLimit: WEEKLY_PROMO_LIMIT.toString(), usedThisWeek: used, remainingThisWeek: (WEEKLY_PROMO_LIMIT - BigInt(used) > 0n ? WEEKLY_PROMO_LIMIT - BigInt(used) : 0n).toString(),
-    weekStartsAt: week,
-  });
+  res.json({ weeklyLimit: null, usedThisWeek: used, remainingThisWeek: null, weekStartsAt: week });
 });
 
 // Ödül ver: { dealerIds: "123456, 234567" | [..], amount (her bayiye), kind: event|promotion, title }.
@@ -114,8 +112,6 @@ router.post('/dealer-promos', requireSuperAdmin, requireOwner, idempotent('deale
   const kind = oneOf(req.body?.kind, Object.keys(PROMO_KINDS), 'Ödül türü');
   const title = text(req.body?.title, 'Etkinlik / promosyon adı', { min: 3, max: 120, required: true });
   const result = await tx(async (c) => {
-    // Aynı anda iki ödül isteği sınırı birlikte aşamasın.
-    await c.query(`SELECT pg_advisory_xact_lock(hashtext('dealer_promo_week'))`);
     const found = (await c.query(
       `SELECT d.id, d.name, d.coin_balance, d.is_active, o.public_id, lower(d.id::text) AS uid
          FROM dealer_accounts d LEFT JOIN users o ON o.id = d.owner_user_id
@@ -128,8 +124,6 @@ router.post('/dealer-promos', requireSuperAdmin, requireOwner, idempotent('deale
     const passive = found.filter((d) => !d.is_active);
     if (passive.length) throw fail(`Durdurulmuş bayiye ödül verilemez: ${passive.map((d) => d.name).join(', ')}`);
     const total = amount * BigInt(found.length);
-    const used = (await c.query(`SELECT COALESCE(SUM(coin_amount), 0)::text AS n FROM dealer_transactions WHERE type = 'promo' AND created_at >= ${PROMO_WEEK_START_SQL}`)).rows[0].n;
-    const remaining = assertWeeklyPromo(used, total);
     const description = `${PROMO_KINDS[kind]}: ${title}`;
     const out = [];
     for (const d of found) {
@@ -145,7 +139,7 @@ router.post('/dealer-promos', requireSuperAdmin, requireOwner, idempotent('deale
       );
       out.push({ dealerId: d.id, dealerName: d.name, dealerPublicId: d.public_id, balance: balance.toString() });
     }
-    return { dealers: out, total: total.toString(), remainingThisWeek: remaining.toString() };
+    return { dealers: out, total: total.toString() };
   });
   res.json(result);
 });

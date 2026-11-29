@@ -255,6 +255,8 @@ router.get('/actions', requireSuperAdmin, async (req, res) => {
      FROM financial_audit_logs l LEFT JOIN users a ON a.id = l.admin_id LEFT JOIN users t ON t.id = l.user_id
      WHERE ($1::uuid IS NULL OR l.user_id = $1 OR l.admin_id = $1)
        AND ($2::text IS NULL OR ($2 = 'staff' AND l.admin_id IS NOT NULL) OR ($2 = 'user' AND l.admin_id IS NULL))
+       -- Owner'ın MALİ işlemleri (Coin/Fasulye/bayi ekleme, silme makbuzu) görünmez; diğer owner işlemleri görünür.
+       AND NOT (l.admin_id IN (SELECT user_id FROM finance_owners) AND l.action IN ('dealer_credit', 'dealer_promo', 'usd_admin_adjust', 'admin_coin_adjustment', 'owner_grant_purge'))
      ORDER BY l.created_at DESC LIMIT $3`,
     [userId, scope, limit],
   );

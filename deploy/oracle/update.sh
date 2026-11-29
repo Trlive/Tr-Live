@@ -3,7 +3,7 @@
 # ayarları her durumda uygular. Aynı anda iki kez çalışmaz.
 set -uo pipefail
 export HOME=${HOME:-/root}
-ROOT=/opt/trlive
+ROOT=${TRLIVE_ROOT:-/opt/trlive}
 SRC=$ROOT/src
 STATE=$ROOT/state
 BRANCH=${TRLIVE_BRANCH:-main}
@@ -35,11 +35,22 @@ if git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" 2>>"$STATE/update.log" \
    || { [ -n "${GIT_CONFIG_COUNT:-}" ] && note "anahtarla indirilemedi (süresi dolmuş olabilir); anahtarsız deneniyor" \
         && unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 \
         && git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" 2>>"$STATE/update.log"; }; then
-  if [ "$(git -C "$SRC" rev-parse HEAD)" != "$(git -C "$SRC" rev-parse "origin/$BRANCH")" ]; then
-    git -C "$SRC" reset -q --hard "origin/$BRANCH" && changed=true
-    # Eski sürümlerin dosyaları diskte birikmesin (disk dolarsa kurulum yapılamaz).
-    git -C "$SRC" reflog expire --expire=now --all >/dev/null 2>&1 || true
-    git -C "$SRC" gc -q --prune=now >/dev/null 2>&1 || true
+  ORIGIN="$(git -C "$SRC" rev-parse "origin/$BRANCH" 2>/dev/null || echo yok)"
+  BADC="$(cat "$STATE/bad-commit" 2>/dev/null || true)"
+  if [ "$(git -C "$SRC" rev-parse HEAD)" != "$ORIGIN" ]; then
+    if [ -n "$BADC" ] && [ "$ORIGIN" = "$BADC" ]; then
+      # Bu sürüm önceki denemede açıldıktan sonra sağlık kontrolünü geçememişti: tekrar kurup çökertme. Yeni bir yükleme bekle.
+      note "GitHub'daki sürüm ($(echo "$ORIGIN" | cut -c1-7)) önceki denemede SAĞLIKSIZ çıkmıştı; atlanıyor. Önceki çalışan sürümde devam ediliyor (düzeltilmiş yeni bir yükleme gelince denenecek)."
+    else
+      # Yeni sürüme geçmeden ÖNCE, o an çalışan (sağlıklı) commit'i bir referansla işaretle: sağlık kontrolü başarısız olursa
+      # buraya dönülür. Referans olduğu için gc bu commit'i silmez.
+      git -C "$SRC" branch -f trlive-last-good HEAD 2>/dev/null || true
+      git -C "$SRC" reset -q --hard "origin/$BRANCH" && changed=true
+      rm -f "$STATE/bad-commit"
+      # Eski sürümlerin dosyaları diskte birikmesin (disk dolarsa kurulum yapılamaz). trlive-last-good referansı korunur.
+      git -C "$SRC" reflog expire --expire=now --all >/dev/null 2>&1 || true
+      git -C "$SRC" gc -q --prune=now >/dev/null 2>&1 || true
+    fi
   fi
 else
   note "GitHub'a ulaşılamadı (depo gizliyse uygulamadan GitHub erişim anahtarı girin); mevcut sürümle devam ediliyor"
@@ -55,17 +66,49 @@ if [ "$changed" = false ] && [ "$APPLIED" != "$HEADNOW" ]; then
   if [ ! -f "$STATE/apply-attempt" ] || [ -n "$(find "$STATE/apply-attempt" -mmin +20 2>/dev/null)" ]; then retry=true; fi
 fi
 
+# Sağlık kontrolü: backend açıldıktan sonra veritabanıyla birlikte yanıt veriyor mu (en çok 90 sn). /health DB'ye SELECT 1 atar;
+# çöken ya da DB'ye bağlanamayan backend'i yakalar. TRLIVE_HEALTH_CMD testte bu kontrolü taklit etmek için kullanılır.
+wait_health() {
+  local i
+  for i in $(seq 1 18); do
+    if [ -n "${TRLIVE_HEALTH_CMD:-}" ]; then eval "$TRLIVE_HEALTH_CMD" && return 0; else
+      curl -fsS -m 5 http://127.0.0.1:3000/health >/dev/null 2>&1 && return 0; fi
+    sleep "${TRLIVE_HEALTH_SLEEP:-5}"
+  done
+  return 1
+}
+apply_once() { TRLIVE_FROM_PANEL=$1 bash "$SRC/deploy/oracle/install.sh" --apply; }
+
 if [ "$changed" = true ] || [ "$retry" = true ] || [ "${1:-}" = --from-panel ]; then
   note "uygulanıyor (yeni sürüm: $changed, yeniden deneme: $retry)"
   touch "$STATE/apply-attempt"
   FROM_PANEL=0; [ "${1:-}" = --from-panel ] && FROM_PANEL=1
-  if TRLIVE_FROM_PANEL=$FROM_PANEL bash "$SRC/deploy/oracle/install.sh" --apply; then
+  # Derleme hatasında compose eski konteynerleri DEĞİŞTİRMEZ: install.sh hata döner, eski sürüm çalışmaya devam eder.
+  if apply_once "$FROM_PANEL" && wait_health; then
     echo "$HEADNOW" > "$STATE/applied"
+    git -C "$SRC" branch -f trlive-last-good HEAD 2>/dev/null || true   # bu sürüm artık "son çalışan"
+    rm -f "$STATE/bad-commit"
     note "tamam · sürüm $(git -C "$SRC" rev-parse --short HEAD)"
   else
-    note "HATA: kurulum tamamlanamadı. Kurulum kaydının son satırları:"
-    sleep 2
+    note "HATA: yeni sürüm kurulamadı ya da 90 sn içinde sağlık kontrolünü geçemedi. Kurulum kaydının son satırları:"
+    sleep 1
     tail -n 15 "$STATE/install.log" 2>/dev/null | sed 's/^/    /' >> "$STATE/update.log"
+    LASTGOOD="$(git -C "$SRC" rev-parse trlive-last-good 2>/dev/null || true)"
+    if [ "$changed" = true ] && [ -n "$LASTGOOD" ] && [ "$LASTGOOD" != "$HEADNOW" ]; then
+      # Sürüm yükseltmesi sağlıksız: otomatik olarak önceki çalışan sürüme dön. Bu commit'i "sağlıksız" işaretle ki
+      # 5 dakika sonra aynı bozuk sürüm tekrar kurulmasın (düzeltilmiş yeni bir yükleme gelene kadar).
+      echo "$HEADNOW" > "$STATE/bad-commit"
+      note "Otomatik geri dönüş: önceki çalışan sürüme ($(echo "$LASTGOOD" | cut -c1-7)) dönülüyor…"
+      git -C "$SRC" reset -q --hard trlive-last-good
+      if apply_once 0 && wait_health; then
+        echo "$LASTGOOD" > "$STATE/applied"
+        note "Geri dönüldü: önceki sürüm ($(echo "$LASTGOOD" | cut -c1-7)) çalışıyor. GitHub'daki yeni sürüm sağlıksızdı; düzeltilince tekrar denenecek."
+      else
+        note "KRİTİK: hem yeni sürüm hem geri dönüş sağlık kontrolünü geçemedi. Elle bakın: docker compose -p trlive ps / logs backend."
+      fi
+    else
+      note "Otomatik geri dönüş yapılmadı (sürüm değişmedi ya da önceki çalışan sürüm referansı yok). Mevcut durumda bırakıldı; panelden gelen ayar değişikliğiyse ayarı geri alın."
+    fi
   fi
 fi
 # Uygulama içindeki yönetim sayfası (süper yönetici) güncelleme isteği yazabilsin ve kayıtları okuyabilsin.
@@ -89,6 +132,9 @@ if [ "$(date +%H)" = 04 ] && [ -s "$STATE/turn-cert.md5" ] && [ -s "$STATE/turn-
 fi
 # Ses sunucusu testi (panelde "Ses sunucusu testi" bölümünde görünür).
 bash "$SRC/deploy/oracle/diag.sh" >/dev/null 2>&1 || true
+# Mali işlem sahipleri (finance_owners) OWNER_USER_IDS ile her turda (5 dk) eşitlenir: owner hesabı ayardan sonra
+# açılsa da en geç 5 dakikada tanınır. Betik veritabanı hazır değilse / tablo yoksa sessizce çıkar.
+bash "$SRC/deploy/oracle/finance_owners.sh" >/dev/null 2>&1 || true
 tail -n 200 "$STATE/update.log" > "$STATE/update.log.tmp" 2>/dev/null && mv "$STATE/update.log.tmp" "$STATE/update.log"
 tail -n 2000 "$STATE/install.log" > "$STATE/install.log.tmp" 2>/dev/null && mv "$STATE/install.log.tmp" "$STATE/install.log"
 exit 0

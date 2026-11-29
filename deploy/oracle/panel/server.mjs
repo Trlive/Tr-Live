@@ -137,6 +137,42 @@ async function runRecon(mode) {
     reconLog(`❌ ${e.message}`); reconLog('Bitti.');
   } finally { reconBusy = false; }
 }
+const RETENTION_DAYS = 7;
+// İşletme sahibinin kullanıcıya doğrudan Coin yüklemeleri 'owner_adjust' türüyle defterde durur (hiçbir uygulama ekranında
+// görünmez). Bu bölüm YALNIZCA sunucu panelinde (owner'a özel) görünür. 7 günden eskiler owner onayıyla silinebilir.
+// Silme: aynı anda mutabakat tabanı (wallet_recon_baseline.led_coins) o kadar düşürülür → bakiye ↔ defter değişmezi korunur,
+// yanlış mutabakat alarmı oluşmaz. Kullanıcı bakiyeleri, hediye, Diamond, maaş ve çekim kayıtları ETKİLENMEZ.
+async function ownerGrantsSection() {
+  const sumq = await psql(DB, `SELECT
+      COALESCE(SUM(coin_amount) FILTER (WHERE created_at <  now() - interval '${RETENTION_DAYS} days'),0) AS elig_sum,
+      COUNT(*)              FILTER (WHERE created_at <  now() - interval '${RETENTION_DAYS} days') AS elig_n,
+      COALESCE(SUM(coin_amount) FILTER (WHERE created_at >= now() - interval '${RETENTION_DAYS} days'),0) AS lock_sum,
+      COUNT(*)              FILTER (WHERE created_at >= now() - interval '${RETENTION_DAYS} days') AS lock_n
+    FROM wallet_transactions WHERE transaction_type = 'owner_adjust'`);
+  if (sumq.error) return `<section><h2>Sahip özel Coin işlemleri</h2><p class="err">Okunamadı: ${esc(sumq.error.split('\n')[0])}</p></section>`;
+  const [eligSum, eligN, lockSum, lockN] = sumq.out.split('|');
+  const rowsq = await psql(DB, `SELECT to_char(w.created_at AT TIME ZONE 'Europe/Istanbul','YYYY-MM-DD HH24:MI'),
+      COALESCE(u.public_id, left(u.username,16), '-'), w.coin_amount,
+      (w.created_at < now() - interval '${RETENTION_DAYS} days')
+    FROM wallet_transactions w LEFT JOIN users u ON u.id = w.user_id
+    WHERE w.transaction_type = 'owner_adjust' ORDER BY w.created_at DESC LIMIT 200`);
+  const rows = (rowsq.out || '').split('\n').filter(Boolean).map((l) => l.split('|'));
+  const tbl = rows.length ? `<table><tr><th>Tarih</th><th>Kullanıcı</th><th>Coin</th><th>Durum</th></tr>${rows.map((r) =>
+    `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${r[3] === 't' ? '7 gün doldu — silinebilir' : 'kilitli (7 gün dolmadı)'}</td></tr>`).join('')}</table>`
+    : '<p>Kayıt yok.</p>';
+  return `<section><h2>Sahip özel Coin işlemleri (yalnızca burada görünür)</h2>
+<p>Bu kayıtlar hiçbir yönetim ekranında, kullanıcı/bayi geçmişinde, raporda ya da dışa aktarımda görünmez. Yalnızca siz,
+burada görürsünüz. <b>7 günden eskiler</b> onayınızla silinebilir; 7 günü dolmayanlar silinemez. Silme; kullanıcı bakiyesini,
+hediye/Diamond/maaş/çekim kayıtlarını ve mutabakatı BOZMAZ (mutabakat tabanı aynı anda düzeltilir). Bayi ödülleri bu bölümün
+dışındadır, etkilenmez.</p>
+<p>Silinebilir (7 gün dolmuş): <b>${esc(eligN)}</b> işlem, <b>${esc(eligSum)}</b> Coin · Kilitli (7 gün dolmadı): ${esc(lockN)} işlem, ${esc(lockSum)} Coin</p>
+<form method="post" action="/panel/owner-grants-purge">
+<label>Onay için <b>SIL</b> yazın (yalnızca 7 günü dolanları siler)<input name="confirm" autocomplete="off"></label>
+<button class="red" ${Number(eligN) > 0 ? '' : 'disabled'}>7 günü dolanları sil</button></form>
+<pre>${esc(readText(`${STATE}/owner-grants.log`).split('\n').slice(-12).join('\n')) || 'Henüz silme yapılmadı.'}</pre>
+<details><summary>Son 200 kayıt</summary>${tbl}</details></section>`;
+}
+
 function reconSection() {
   const b = JSON.parse(readText(`${STATE}/recon-baseline.json`) || 'null');
   return `<section><h2>Mutabakat kanıtı (salt okunur)</h2>
@@ -384,7 +420,7 @@ section{background:#111a2e;border:1px solid #1f2a44;border-radius:14px;padding:1
 label{display:block;margin:10px 0 4px;color:#9ca3af;font-size:13px}select{display:block;width:100%;margin-top:4px;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:#fff;font-size:15px}input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:#fff;font-size:15px}
 button{margin-top:12px;width:100%;padding:13px;border:0;border-radius:12px;background:#22d3ee;color:#06202a;font-weight:800;font-size:15px}
 button.red{background:#f43f5e;color:#fff}pre{white-space:pre-wrap;background:#0b1220;padding:10px;border-radius:10px;font-size:12px;max-height:260px;overflow:auto}
-.ok{background:#14532d;padding:10px;border-radius:10px}.err{color:#fca5a5}.alarm{background:#7f1d1d;color:#fff;padding:12px;border-radius:10px;font-weight:600}code{background:#0b1220;padding:2px 6px;border-radius:6px;word-break:break-all}
+.ok{background:#14532d;padding:10px;border-radius:10px}.err{color:#fca5a5}.alarm{background:#7f1d1d;color:#fff;padding:12px;border-radius:10px;font-weight:600}table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px}th,td{border:1px solid #30291e;padding:4px 8px;text-align:left}code{background:#0b1220;padding:2px 6px;border-radius:6px;word-break:break-all}
 </style></head><body><main>
 <h1>TR Live Sunucu</h1>${backupAlarm()}${msg ? `<p class="ok">${esc(msg)}</p>` : ''}
 <section><h2>Durum</h2>
@@ -402,6 +438,8 @@ ${backupSection()}
 ${drillSection()}
 
 ${reconSection()}
+
+${await ownerGrantsSection()}
 
 <section><h2>Ayarlar</h2><form method="post" action="/panel/env">${fields}
 <label>Alan adı (değiştirmeyin; kendi alan adınızı aldıysanız yazın)<input name="DOMAIN" value="${esc(d)}"></label>
@@ -529,6 +567,30 @@ async function handle(req, res) {
     try { fs.renameSync(`${ENV_DIR}/backup_pub.pem`, `${ENV_DIR}/backup_pub.pem.old-${Date.now()}`); } catch { /* yok */ }
     try { fs.unlinkSync(`${STATE}/backup_drill_ok`); } catch { /* yok */ }
     return back('Anahtar kaldırıldı. Yeni anahtar üretilene kadar YEDEK ALINMAZ (şifresiz yedek alınmaz). Hemen yeni anahtar üretin.');
+  }
+  if (url.pathname === '/panel/owner-grants-purge') {
+    if (String(f.get('confirm') ?? '').trim().toLocaleUpperCase('tr-TR').replace(/İ/g, 'I') !== 'SIL') return back('Onay için SIL yazmalısınız.');
+    // Tek ifade, tek işlem (atomik): 7 günü dolan owner_adjust satırları için mutabakat tabanını düşür, satırları sil,
+    // değiştirilemez bir özet makbuz yaz. Veri-değiştiren CTE'ler aynı anlık görüntüyü görür.
+    const sql = `WITH elig AS (
+        SELECT id, user_id, coin_amount FROM wallet_transactions
+         WHERE transaction_type = 'owner_adjust' AND created_at < now() - interval '${RETENTION_DAYS} days'),
+      per_user AS (SELECT user_id, SUM(coin_amount) AS c FROM elig WHERE user_id IS NOT NULL GROUP BY user_id),
+      rebase AS (UPDATE wallet_recon_baseline b SET led_coins = b.led_coins - pu.c
+                   FROM per_user pu WHERE b.user_id = pu.user_id RETURNING b.user_id),
+      del AS (DELETE FROM wallet_transactions w USING elig WHERE w.id = elig.id RETURNING w.coin_amount),
+      receipt AS (INSERT INTO financial_audit_logs(admin_id, action, reference_type, amount_coins, metadata)
+        SELECT (SELECT user_id FROM finance_owners LIMIT 1), 'owner_grant_purge', 'owner_grant',
+               COALESCE((SELECT SUM(coin_amount) FROM del),0),
+               json_build_object('count',(SELECT count(*) FROM del),'rebased_users',(SELECT count(*) FROM rebase),'retention_days',${RETENTION_DAYS})
+        WHERE EXISTS (SELECT 1 FROM del) RETURNING 1)
+      SELECT (SELECT count(*) FROM del)||'|'||COALESCE((SELECT SUM(coin_amount) FROM del),0)||'|'||(SELECT count(*) FROM rebase)`;
+    const r = await psql(DB, sql);
+    const line = (m) => fs.appendFileSync(`${STATE}/owner-grants.log`, `[${new Date().toLocaleString('tr-TR')}] ${m}\n`);
+    if (r.error) { line(`HATA: ${r.error.split('\n')[0]}`); return back('Silme yapılamadı: ' + r.error.split('\n')[0]); }
+    const [n, total, rb] = r.out.split('|');
+    line(`Silindi: ${n} işlem, ${total} Coin · mutabakat tabanı düzeltilen kullanıcı: ${rb}. Bakiyeler/hediye/Diamond/maaş/çekim değişmedi.`);
+    return back(`${n} işlem silindi (${total} Coin). 7 günü dolmayanlar korundu.`);
   }
   if (url.pathname === '/panel/recon') {
     if (reconBusy) return back('Mutabakat zaten sürüyor.');
