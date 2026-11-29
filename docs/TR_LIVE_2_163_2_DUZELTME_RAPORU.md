@@ -4,7 +4,7 @@ Tarih: 2026-11-29 · Sürüm: 2.163.2. Canlı Oracle'a bağlanılmadı, canlı v
 bakiye işlenmedi, gerçek anahtar üretilmedi. Tüm testler bu ortamda gerçek PostgreSQL ile çalıştırıldı; madde 3 için doğrudan
 PostgreSQL (rol ayrımlı) testleri sunulmuştur.
 
-Kod commit'i: `COMMIT_KODU` (dal `ccr-80e047e0-r0c4op`).
+Kod commit'i: `eae2111` (tam: eae2111d1e9401ab47c6ae6055143416dc2032ca) (dal `ccr-80e047e0-r0c4op`).
 
 | Madde | Sonuç |
 |---|---|
