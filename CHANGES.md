@@ -1,3 +1,26 @@
+## v2.160.0 — Dünya geneli uygulama (3. kısım): 9 dilin tamamı, sunucu mesajları her dilde, maaş ve Coin çizelgesi
+
+**Uygulama 9 dilde tam**
+- Almanca, Rusça, Endonezce, Portekizce ve İspanyolca: uygulamadaki 1.326 metnin tamamı çevrildi. Arapça ve Hintçedeki
+  eksik 386 metin tamamlandı. Yer tutucuların (`{v1}`, `{n}` …) tüm dillerde aynı olduğu denetlendi.
+- Google Play satın alma ekranındaki iki Türkçe kalan mesaj ("… Coin hesabına yüklendi", "Coin satışı şu an kapalı")
+  çeviriye bağlandı.
+
+**Sunucu mesajları ve bildirimler kullanıcının dilinde**
+- Hata ve uyarı mesajlarının (836 mesaj) Almanca, Rusça, Endonezce, Portekizce, İspanyolca, Arapça ve Hintçe sözlükleri
+  eklendi (`backend/src/shared/i18n/messages.<dil>.json`). Önceden bu dillerin hepsi İngilizce alıyordu. Bir dilde
+  karşılığı olmayan mesaj İngilizce döner.
+- "Arkadaşın oda açtı" bildirimi artık her arkadaşa kendi dilinde gider (önceden herkese Türkçe gidiyordu).
+- Düzeltme: hesap silme onayında İngilizce mesaj "Type DELETE" diyordu, ama sunucu yalnızca "SİL" kabul ediyor. Tüm
+  dillerde "SİL" yazıyor.
+- Yeni test: her dil sözlüğündeki anahtarlar İngilizce sözlükte var ve yer tutucuları aynı.
+
+**Maaş ve Coin çizelgesi önerisi** (`docs/MAAS_COIN_CIZELGESI.md`, kodda değer değişmedi)
+- Mico ve Xena karşılaştırması (aracı sitelerden derlendi, doğrulanmamış).
+- Bugünkü seviye tablosu kullanıcı harcamasının %67–78'ini yayıncı ve ajansa geri ödüyor. Öneri: elmas kotaları aynı kalsın,
+  toplam ödeme kademeli olarak %50 / %55 / %60 olsun. Ayrıca Google Play paket fiyatları ve Fasulye kurları (4.000 → 8.000)
+  öneriliyor. Panelde yapılacaklar sırayla yazılı.
+
 ## v2.159.0 — Dünya geneli uygulama (2. kısım): sözleşmeler ve hukuki metinler İngilizce, sunucu mesajları ve bildirimler kullanıcının dilinde
 
 **Sözleşmeler her dilde İngilizce (kalıcı karar)**

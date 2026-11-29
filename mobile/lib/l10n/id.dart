@@ -1324,4 +1324,6 @@ const kId = <String, String>{
   'Yarış Arabası': 'Mobil balap',
   'Lüks Yat': 'Kapal pesiar mewah',
   'Altın Boğa Araba': 'Mobil Banteng Emas',
+  '{v1} Coin hesabına yüklendi.': '{v1} Koin ditambahkan ke akunmu.',
+  'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'Penjualan Koin sedang ditutup. Silakan coba lagi nanti.',
 };

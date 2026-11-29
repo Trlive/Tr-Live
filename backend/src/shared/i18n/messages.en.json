@@ -494,7 +494,7 @@
 "Odanızda zaten bir PK var.": "Your room already has a PK.",
 "Odayı yalnızca oda sahibi gizleyebilir.": "Only the room owner can hide the room.",
 "Odayı yalnızca sahibi kapatabilir.": "Only the owner can close the room.",
-"Onay için SİL yazın.": "Type DELETE to confirm.",
+"Onay için SİL yazın.": "Type SİL to confirm.",
 "Onaylanmış, süresi devam eden bir özel temanız yok.": "You do not have an approved custom theme that is still valid.",
 "Oran 0-100 arası tam sayı olmalı.": "The rate must be an integer between 0 and 100.",
 "Oran 0-10000 (baz puan) olmalı veya null.": "The rate must be 0-10000 (basis points) or null.",
@@ -832,5 +832,7 @@
 "📢 {0} duyurusu": "📢 {0} announcement",
 "📦 Stok yüklendi": "📦 Stock added",
 "🛡️ Yeni koruyucu": "🛡️ New guardian",
-"🤝 Arkadaşlık kabul edildi": "🤝 Friend request accepted"
+"🤝 Arkadaşlık kabul edildi": "🤝 Friend request accepted",
+"🎙️ Arkadaşın oda açtı": "🎙️ Your friend opened a room",
+"{0} şu an \"{1}\" odasında. Hemen katıl!": "{0} is in the \"{1}\" room right now. Join now!"
 }

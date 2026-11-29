@@ -1324,4 +1324,6 @@ const kDe = <String, String>{
   'Yarış Arabası': 'Rennwagen',
   'Lüks Yat': 'Luxusyacht',
   'Altın Boğa Araba': 'Goldener-Stier-Auto',
+  '{v1} Coin hesabına yüklendi.': '{v1} Coins wurden deinem Konto gutgeschrieben.',
+  'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'Der Coin-Verkauf ist gerade geschlossen. Bitte versuch es später erneut.',
 };

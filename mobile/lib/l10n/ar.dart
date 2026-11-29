@@ -1380,4 +1380,6 @@ const kAr = <String, String>{
   'Yarış Arabası': 'سيارة سباق',
   'Lüks Yat': 'يخت فاخر',
   'Altın Boğa Araba': 'سيارة الثور الذهبي',
+  '{v1} Coin hesabına yüklendi.': 'أُضيفت {v1} كوينز إلى حسابك.',
+  'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'بيع الكوينز مغلق حاليًا. حاول لاحقًا.',
 };

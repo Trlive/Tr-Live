@@ -61,7 +61,7 @@ class PlayBilling {
         event.value = (kind: 'pending', message: (r['message'] ?? tx('Ödeme bekleniyor.')).toString());
         return; // tamamlanınca Google yeniden bildirir
       }
-      event.value = r['already'] == true ? null : (kind: 'ok', message: '${r['coins']} Coin hesabına yüklendi.');
+      event.value = r['already'] == true ? null : (kind: 'ok', message: tx('{v1} Coin hesabına yüklendi.', {'v1': r['coins']}));
       await _finish(p);
     } on ApiException catch (e) {
       // 4xx: bu satın alma geçersiz (iptal / başka hesap) → kapatılır. 5xx / ağ: kapatılmaz; uygulama tekrar açılınca
@@ -85,7 +85,7 @@ class PlayBilling {
   Future<({String accountTag, List<({ProductDetails details, String coins, String bonus})> items})> load() async {
     if (!supported) throw ApiException(tx('Coin satın alma bu sürümde yok.'));
     final r = await Api.get('/api/billing/play/products');
-    if (r['enabled'] != true) throw ApiException('Coin satışı şu an kapalı. Lütfen daha sonra deneyin.');
+    if (r['enabled'] != true) throw ApiException(tx('Coin satışı şu an kapalı. Lütfen daha sonra deneyin.'));
     final server = <String, Map<String, dynamic>>{
       for (final x in (r['products'] as List? ?? const [])) if (x is Map) x['productId'].toString(): Map<String, dynamic>.from(x),
     };

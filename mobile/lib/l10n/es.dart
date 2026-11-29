@@ -1324,4 +1324,6 @@ const kEs = <String, String>{
   'Yarış Arabası': 'Coche de carreras',
   'Lüks Yat': 'Yate de lujo',
   'Altın Boğa Araba': 'Coche Toro Dorado',
+  '{v1} Coin hesabına yüklendi.': 'Se añadieron {v1} Monedas a tu cuenta.',
+  'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'La venta de Monedas está cerrada ahora. Inténtalo más tarde.',
 };

@@ -1324,4 +1324,6 @@ const kRu = <String, String>{
   'Yarış Arabası': 'Гоночная машина',
   'Lüks Yat': 'Роскошная яхта',
   'Altın Boğa Araba': 'Машина «Золотой бык»',
+  '{v1} Coin hesabına yüklendi.': 'На ваш аккаунт зачислено {v1} монет.',
+  'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'Продажа монет сейчас закрыта. Попробуйте позже.',
 };

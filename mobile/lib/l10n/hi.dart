@@ -1380,4 +1380,6 @@ const kHi = <String, String>{
   'Yarış Arabası': 'रेस कार',
   'Lüks Yat': 'लग्ज़री यॉट',
   'Altın Boğa Araba': 'गोल्डन बुल कार',
+  '{v1} Coin hesabına yüklendi.': 'आपके खाते में {v1} कॉइन जोड़े गए।',
+  'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'कॉइन बिक्री अभी बंद है। कृपया बाद में कोशिश करें।',
 };

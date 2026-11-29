@@ -1383,4 +1383,6 @@ const kEn = <String, String>{
   'Lüks Yat': 'Luxury yacht',
   'Altın Boğa Araba': 'Golden Bull car',
   'Sayfa açılamadı: {v1}': 'Could not open page: {v1}',
+  '{v1} Coin hesabına yüklendi.': '{v1} Coins were added to your account.',
+  'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'Coin sales are closed right now. Please try again later.',
 };

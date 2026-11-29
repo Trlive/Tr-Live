@@ -1324,4 +1324,6 @@ const kPt = <String, String>{
   'Yarış Arabası': 'Carro de corrida',
   'Lüks Yat': 'Iate de luxo',
   'Altın Boğa Araba': 'Carro Touro Dourado',
+  '{v1} Coin hesabına yüklendi.': '{v1} Moedas foram adicionadas à sua conta.',
+  'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'A venda de Moedas está fechada agora. Tente novamente mais tarde.',
 };
