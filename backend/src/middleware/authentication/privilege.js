@@ -12,6 +12,7 @@
 import { query } from '../../infrastructure/database/database.js';
 import { isEnabled as twoFactorEnabled } from '../../modules/auth/two_factor.service.js';
 import { log } from '../../infrastructure/observability/log.js';
+import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let cache = { raw: null, ids: new Set(), at: 0 };
@@ -76,6 +77,7 @@ export async function requireOwner(req, res, next) {
       await auditDenied(req, 'owner_mfa_denied');
       return next(mfaRequiredError());
     }
-    next();
+    // Bu isteğin geri kalanı (rota + yazdığı işlemler) mali işlem işaretiyle çalışır (veritabanı koruması, migration 128).
+    runAsFinanceActor(req.user.id, () => next());
   } catch (e) { next(e); }
 }

@@ -30,7 +30,8 @@ export async function hiddenTxTypes() {
   if (Date.now() - hiddenCache.at < 60_000 && hiddenCache.keys.length) return hiddenCache.keys;
   try {
     const r = await query(`SELECT key FROM coin_budgets`);
-    hiddenCache = { at: Date.now(), keys: r.rows.map((x) => x.key) };
+    // 'event_reward': migration 128 öncesindeki bütçe anahtarı (bütçe artık 'event_prize'). Eski satırlar gizli kalır.
+    hiddenCache = { at: Date.now(), keys: [...new Set([...r.rows.map((x) => x.key), 'event_reward'])] };
   } catch {
     // Veritabanı okunamadıysa eldeki liste kullanılır; boşsa gizleme yapılmaz (liste görünür kalır,
     // veri kaybı ya da yanlış sayı olmaz).

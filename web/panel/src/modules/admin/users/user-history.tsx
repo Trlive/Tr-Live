@@ -35,6 +35,7 @@ export const txTypeText: Record<string, string> = {
   dealer_credit: "Bayiden Coin yükleme",
   daily_bonus: "Günlük ödül",
   event_reward: "Etkinlik ödülü",
+  event_prize: "Etkinlik ödülü",
 };
 
 export const actionText: Record<string, string> = {

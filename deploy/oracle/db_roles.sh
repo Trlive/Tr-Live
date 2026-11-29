@@ -87,6 +87,8 @@ for t in wallet_transactions gift_transactions usd_transactions usd_coin_exchang
 done
 as_q trlive_app "$APP" "UPDATE dealer_transactions SET coin_amount = coin_amount WHERE false" >/dev/null 2>&1 && { say "  ✗ bayi hareket tutarı değiştirilebiliyor"; bad=1; }
 as_q trlive_app "$APP" "UPDATE dealer_transactions SET status = status WHERE false" >/dev/null || { say "  ✗ bayi hareket durumu güncellenemiyor (uygulama gereği)"; bad=1; }
+as_q trlive_app "$APP" "DELETE FROM finance_owners WHERE false" >/dev/null 2>&1 && { say "  ✗ uygulama owner listesini değiştirebiliyor"; bad=1; }
+as_q trlive_app "$APP" "INSERT INTO finance_owners(user_id) SELECT id FROM users WHERE false" >/dev/null 2>&1 && { say "  ✗ uygulama owner listesine ekleyebiliyor"; bad=1; }
 for t in users dealer_accounts agencies; do
   as_q trlive_app "$APP" "DELETE FROM $t WHERE false" >/dev/null 2>&1 && { say "  ✗ $t silinebiliyor"; bad=1; }
 done

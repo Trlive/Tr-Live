@@ -1,5 +1,6 @@
 import pg from 'pg';
 import { config } from '../../config.js';
+import { currentFinanceActor } from './finance_actor.js';
 import { recordQuery } from '../observability/metrics.js';
 
 const { Pool } = pg;
@@ -83,7 +84,11 @@ async function timed(sql, run) {
   }
 }
 
-export const query = (text, params = []) => timed(text, () => db().query(text, params));
+// Mali işlem işaretli istekte (requireOwner) tek sorgu da işlem içinde çalışır: işaret SET LOCAL ile yalnızca o işleme
+// verilir, havuzdaki bağlantıda kalmaz (bkz. finance_actor.js).
+export const query = (text, params = []) => (currentFinanceActor()
+  ? tx((c) => c.query(text, params))
+  : timed(text, () => db().query(text, params)));
 
 /** Bağlantı havuzu durumu (yönetim paneli). */
 export function poolStats() {
@@ -107,6 +112,8 @@ export async function tx(fn) {
   client.query = (...args) => (typeof args[0] === 'string' ? timed(args[0], () => raw(...args)) : raw(...args));
   try {
     await client.query('BEGIN');
+    const actor = currentFinanceActor();
+    if (actor) await client.query(`SELECT set_config('trlive.finance_actor', $1, true)`, [actor]);
     const result = await fn(client);
     await client.query('COMMIT');
     return result;

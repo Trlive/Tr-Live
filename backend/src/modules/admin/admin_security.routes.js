@@ -3,6 +3,7 @@
 import { Router } from 'express';
 import { CONFIG_DEFAULTS, DASH_SQL, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, OWN_IMAGE_RE, PKG_VERSION, SECRET_MASK, USERNAME_RE, assertUser, auditStaff, banIpPersist, bigAmount, compareVersions, config, cpuPercent, defaultRules, express, fail, getConfig, hashPassword, httpsUrl, hub, isStar, listBans, livekitHealth, mailOn, maskSecrets, mayActOnUser, mb, mediaCacheStats, net, normalizeEmail, normalizePhone, oneOf, os, passwordRules, poolStats, positiveInt, query, removeUpload, requireSuperAdmin, revokeAllSessions, rewardsView, saveConfig, saveUpload, securityStats, sendMail, text, tx, unbanIp, userLimit, uuid, validateConfigPatch, validateRewards } from './admin.shared.js';
 import { auditDenied, OWNER_ONLY_MESSAGE, requireOwner } from '../../middleware/authentication/privilege.js';
+import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
 
 export const router = Router();
 
@@ -274,7 +275,7 @@ router.get('/app-config', requireSuperAdmin, async (req, res) => {
 });
 
 /** Paket 1: yalnızca işletme sahibinin değiştirebileceği ayarlar (Coin ekonomisi, Fasulye, ödeme kanalları). */
-const OWNER_CONFIG_KEYS = new Set([
+export const OWNER_CONFIG_KEYS = new Set([
   'luckyEnabled', 'luckyRtpBps', 'luckyJackpotShareBps', 'luckyReceiverBps', 'luckyMaxWin',
   'checkinEnabled', 'checkinCoins', 'flyTextCoins',
   'usdEnabled', 'usdAutoCredit', 'usdWithdrawMinCents', 'usdDealerMinCents', 'usdDealerCoinsPerUsd', 'usdCoinsPerUsd',
@@ -313,7 +314,15 @@ router.put('/app-config', requireSuperAdmin, async (req, res) => {
   if (merged.luckyRtpBps + merged.luckyReceiverBps > 9500) {
     throw fail('Şanslı hediyede geri dönüş (RTP) + alıcı payı en fazla %95 olabilir.');
   }
-  const cfg = await saveConfig(patch, req.user.id);
+  // Değişmeyen ekonomi anahtarları yazılmaz (veritabanı koruması değeri değişmeyen satıra da işaret isterdi, migration 128).
+  // Owner'ın değişikliği mali işlem işaretiyle yazılır (owner'ın 2FA'lı oturumu requireRole'de denetlendi).
+  {
+    const cur = await getConfig();
+    for (const k of Object.keys(patch)) if (OWNER_CONFIG_KEYS.has(k) && JSON.stringify(patch[k]) === JSON.stringify(cur[k])) delete patch[k];
+  }
+  const cfg = req.user.is_owner
+    ? await runAsFinanceActor(req.user.id, () => saveConfig(patch, req.user.id))
+    : await saveConfig(patch, req.user.id);
   // Kayıtta gizli anahtarlar maskelenir: denetim defteri sırları saklamamalı.
   const safe = { ...patch };
   for (const k of ['smtpPass', 'r2SecretKey', 'r2AccessKey']) if (safe[k] !== undefined) safe[k] = SECRET_MASK;

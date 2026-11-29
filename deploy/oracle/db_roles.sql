@@ -146,3 +146,14 @@ BEGIN
     END IF;
   END LOOP;
 END $$;
+
+-- 4) Mali işlem sahipleri (migration 128): uygulama yalnızca OKUR. Listeyi sunucu (kurulum / sunucu paneli) yazar;
+--    uygulama ele geçirilse bile kendini owner listesine ekleyemez.
+-- @read-only: finance_owners
+DO $$
+BEGIN
+  IF to_regclass('finance_owners') IS NOT NULL THEN
+    REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON finance_owners FROM trlive_app;
+    GRANT SELECT ON finance_owners TO trlive_app;
+  END IF;
+END $$;

@@ -101,3 +101,17 @@ test('yaln覺zca eklenebilir tablolarda sat覺r kilidi (FOR UPDATE / SHARE) yok ��
   }
   assert.deepEqual(bad, []);
 });
+
+test('finance_owners: uygulama kodu yazm覺yor ve db_roles.sql uygulamaya yaln覺zca okuma veriyor', () => {
+  assert.match(SQL, /^-- @read-only: finance_owners$/m);
+  assert.match(SQL, /REVOKE INSERT, UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON finance_owners FROM trlive_app/);
+  const bad = SRC.filter(([, s]) => /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM|TRUNCATE)\s+finance_owners\b/.test(s)).map(([f]) => f);
+  assert.deepEqual(bad, [], 'owner listesini yaln覺zca sunucu (kurulum / panel) yazar');
+});
+
+test('migration 128 ekonomi anahtar listesi OWNER_CONFIG_KEYS ile ayn覺', async () => {
+  const mig = readFileSync(path.resolve(here, '../src/migrations/128_finance_guard.sql'), 'utf8');
+  const arr = mig.match(/owner_keys text\[\] := ARRAY\[([\s\S]*?)\];/)[1].match(/'([A-Za-z]+)'/g).map((x) => x.slice(1, -1)).sort();
+  const { OWNER_CONFIG_KEYS } = await import('../src/modules/admin/admin_security.routes.js');
+  assert.deepEqual(arr, [...OWNER_CONFIG_KEYS].sort());
+});
