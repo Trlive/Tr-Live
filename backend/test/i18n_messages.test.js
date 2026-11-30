@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { globSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { translateMessage, SERVER_LANGS } from '../src/shared/i18n/translate.js';
 
 test('sunucu mesajı çevirisi: düz, şablonlu, Türkçe ve bilinmeyen', () => {
@@ -23,7 +23,10 @@ test('her fail() mesajının İngilizcesi var (yeni mesaj eklenince sözlüğe d
   const en = JSON.parse(readFileSync(new URL('../src/shared/i18n/messages.en.json', import.meta.url), 'utf8'));
   const TR = /[çğıöşüÇĞİÖŞÜ]|\b(ve|bir|için|yok|bu|daha|olmalı|geçersiz|bulunamadı|gerekli|yapılamaz|edilemez)\b/;
   const missing = [];
-  for (const f of globSync('src/**/*.js', { cwd: new URL('..', import.meta.url).pathname })) {
+  // Node 20 uyumu: fs.globSync yalnızca Node 22+. readdirSync(recursive) ile src altındaki tüm .js (yol 'src/...').
+  const rootDir = new URL('..', import.meta.url).pathname;
+  const files = readdirSync(`${rootDir}src`, { recursive: true }).map((f) => `src/${String(f).split('/').join('/')}`).filter((f) => f.endsWith('.js'));
+  for (const f of files) {
     if (f.includes('/tests/') || f.includes('/migrations/')) continue;
     const s = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
     for (const m of s.matchAll(/\bfail\(\s*(['`])((?:(?!\1)[^\\]|\\.)*)\1/g)) {
