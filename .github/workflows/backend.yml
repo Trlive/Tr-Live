@@ -82,3 +82,9 @@ jobs:
       - run: npm run test:e2e
         env:
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test
+      # Eski bahis temizliği (v2.163.4): migration 131'in şema sonucu, mali kaydı olan etkinliğin arşivlenmesi,
+      # finance_guard defter koruması ve oyun cüzdanı eşzamanlılık/idempotency GERÇEK PostgreSQL'de denetlenir.
+      # e2e migration'ları trlive_test'e uygulamıştır; harness kendi benzersiz-etiketli satırlarıyla izole koşar.
+      - run: npm run test:pg
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test?sslmode=disable
