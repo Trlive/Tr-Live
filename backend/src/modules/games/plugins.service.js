@@ -14,6 +14,8 @@ import { WebSocketServer } from 'ws';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
 import { fail } from '../../shared/errors/http.js';
+import { hasLegacyTerm } from '../../shared/legacy_terms.js';
+import { removeOrArchiveActivities } from './activity_archive.service.js';
 import { userLimit } from '../../middleware/security/firewall.js';
 import { hub, registerWsRoute, unregisterWsRoute } from '../../infrastructure/websocket/realtime.js';
 import { readZip } from '../assets/asset_packs.service.js';
@@ -82,6 +84,9 @@ async function stopLive(id) {
   if (p.dir) fs.rm(p.dir, { recursive: true, force: true }, () => {});
 }
 
+/** Paketin kimliği, adı ya da etkinlik başlığı eski bir terim içeriyor mu? (Ürün kararı: eski terimli paket kurulmaz ve çalışmaz.) */
+const isLegacyPlugin = (row, manifest) => [row?.id, row?.name, manifest?.name, manifest?.activity?.title, manifest?.activity?.subtitle].some(hasLegacyTerm);
+
 async function startOne(id) {
   await stopLive(id);
   const row = (await query(`SELECT * FROM game_plugins WHERE id = $1`, [id])).rows[0];
@@ -91,6 +96,12 @@ async function startOne(id) {
   const p = { manifest, client: new Map(), api: Router(), admin: Router(), wss: [], stop: null, error: null, dir: null, enabled: row.enabled };
   for (const f of files) if (f.path.startsWith('client/')) p.client.set(f.path.slice(7), f.data);
   live.set(id, p);
+  // Eski adlı paket ÇALIŞTIRILMAZ ve istemci dosyaları sunulmaz (Coin hareketi dahil hiçbir şey yapamaz). Kayıt silinmez: denetim için durur.
+  if (isLegacyPlugin(row, manifest)) {
+    p.enabled = false; p.client.clear(); p.error = 'Kullanımdan kaldırılmış paket: çalıştırılmıyor.';
+    log.warn('plugin_legacy_blocked', { id });
+    return p;
+  }
   if (!row.enabled || !manifest.server) return p;
   try {
     const dir = path.join(ROOT, `${id}-${Date.now()}`);
@@ -193,6 +204,8 @@ export async function installPackage(buf, adminId = null) {
   // paketin kodundan değil, süper adminin onayladığı kurulum SQL'inden geliyor.
   const owned = createdTables(sql ?? '');
   // Yeni yükleme güvenilmezdir: ham veritabanı erişimi yok, yalnızca kendi tabloları.
+  // Eski terimli ad/kimlik/başlık kabul edilmez (ürün kararı): bu adla yeni kayıt ve etkinlik kartı oluşmaz.
+  if (isLegacyPlugin({ id, name: manifest.name }, manifest)) throw fail('Bu paket kurulamaz: ad, kimlik ya da etkinlik başlığı kullanımdan kaldırılmış terimler içeriyor.');
   // Güveni süper admin ayrıca verir (aşağıdaki uç).
   await tx(async (c) => {
     if (sql?.trim()) await c.query(sql);
@@ -210,7 +223,7 @@ export async function installPackage(buf, adminId = null) {
     // Etkinlik kartı: yoksa eklenir (başlık, simge, sıra ve izinler sonra panelden değiştirilebilir).
     const a = manifest.activity;
     if (a && files.some((f) => f.path === 'client/index.html')) {
-      const has = (await c.query(`SELECT 1 FROM activity_items WHERE link_url LIKE $1`, [playerLink(id)])).rows[0];
+      const has = (await c.query(`SELECT 1 FROM activity_items WHERE link_url LIKE $1 AND archived_at IS NULL`, [playerLink(id)])).rows[0];
       if (!has) {
         const q = typeof a.query === 'string' && /^[\w{}=&-]*$/.test(a.query) ? a.query : 'token={token}&lang={lang}';
         await c.query(
@@ -240,7 +253,8 @@ export async function removePackage(id, adminId = null) {
   const prev = (await query(`SELECT version, sha256 FROM game_plugins WHERE id = $1`, [id])).rows[0] ?? null;
   await auditPlugin(id, 'remove', { adminId, version: prev?.version ?? null, sha256: prev?.sha256 ?? null });
   await stopLive(id);
-  await query(`DELETE FROM activity_items WHERE link_url LIKE $1`, [playerLink(id)]);
+  // Mali kaydı (sipariş/tur) olan etkinlik kartı silinmez, arşivlenir: silme bağlı mali geçmişi de silerdi (eskiden ON DELETE CASCADE).
+  await tx((c) => removeOrArchiveActivities(c, 'link_url LIKE $1', [playerLink(id)]));
   await query(`DELETE FROM game_plugins WHERE id = $1`, [id]);
 }
 

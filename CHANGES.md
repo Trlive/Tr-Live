@@ -1,3 +1,23 @@
+## v2.163.4 — Eski bahis / King Bahsi / Wild King kalıntılarının temizliği (mali kayıtlar KORUNARAK)
+
+Ayrıntılı kanıt ve bulgular: `docs/ESKI_BAHIS_TEMIZLIK_RAPORU.md`. Özet:
+
+- **"King Bahsi" / "Wild King" depoda yok** (metin, ikili dosya ve arşivlerde 0 eşleşme). Panelde görünen, VERİDEN gelir: `activity_items.title` (paket kurulunca manifest adından OTOMATİK oluşur), `game_plugins.name`,
+  `wallet_transactions.description`, `financial_audit_logs.metadata`. Bu sürümün kodu `"<ad> bahsi"` biçiminde açıklama ÜRETMEZ; ekran görüntüsündeki "Wild King bahsi" satırlarının yazarı bu depodaki kod değildir.
+- **Kritik bulgu: silme mali geçmişi de siliyordu.** `activity_orders` ve `activity_rounds` `activity_items`'a ON DELETE CASCADE ile bağlıydı; panelden etkinlik ya da oyun paketi silmek o etkinliğin TÜM mali geçmişini
+  kalıcı olarak silerdi. Migration 131: bağ RESTRICT; silme yolları (`DELETE /activities/:id`, `removePackage`) artık mali kaydı olan etkinliği SİLMEZ, ARŞİVLER (`archived_at`; kapalı ve yönetici listesinde gizli).
+- **Eski adlı kayıtlar kapatılır, silinmez:** migration 131 eski terimli etkinlik kartlarını kapatıp arşivler, eski adlı oyun paketlerini kapatır. Defter, denetim, sipariş ve tur tablolarına HİÇ dokunmaz (guard testi kanıtlar).
+- **Çalışma zamanı engeli:** eski adlı paket çalıştırılmaz ve kurulamaz; eski adlı etkinlik Coin hareketi yapamaz, oluşturulamaz/yeniden adlandırılamaz; oyun cüzdanı (`CoinWallet`) eski bir adla ya da kimlikle gelen Coin hareketini
+  `GAME_RETIRED` ile reddeder (paket kaydı ne olursa olsun; `wallet_retired.test.js`).
+- **Gösterim temizliği (veri değişmez):** kullanıcı cüzdan geçmişi, yönetici cüzdan hareketleri ve denetim kaydı yanıtlarında eski terim tarafsız etikete/maskeye çevrilir; yönetici yanıtında özgün değer
+  `descriptionRaw` / `metadataRaw` alanında durur. Panel sözlüğüne `activity_spend/win/bet` etiketleri eklendi. Yeni kayıtların açıklamasına sağlayıcı/paket metni eski terim içeriyorsa girmez (ham metin
+  `activity_orders.reason` ve denetim kaydında KALIR).
+- **Kalıcı koruma:** `legacy_cleanup_guard.test.js` kodda/ekranda eski terim yeniden belirirse, bahis/tur/crash adlı API ucu eklenirse, migration mali tabloya dokunursa ya da denetim betiği değiştirici deyim içerirse CI'ı kırar.
+- **Denetim betiği:** `tools/sql/eski_bahis_denetimi.sql` YALNIZCA OKUR; eski adın canlı veritabanında hangi tabloda kaç satırda durduğunu, Kedi Çarkı dışı etkinlikleri ve migration sonrası doğrulamayı verir.
+- Bilerek DOKUNULMAYANLAR: uygulanmış migration dosyaları (082/090/091), `activity_rounds` verisi ve sütun adı, geçmiş defter/denetim satırları, `.bet` alan adı filtresi, bayilik sözleşmesi ve topluluk kuralı metinleri.
+- Küçük: iki yorum satırı ve üretilmiş API belgesinde "Coin bahsi yoktur" → "Coin hareketi yoktur"; `messages.en.json`'a iki yeni hata mesajının İngilizcesi eklendi.
+- Sınama: `legacy_terms.test.js`, `activity_archive.test.js`, `legacy_cleanup_guard.test.js` (15 test). Tam takım: 472 test, orijinale göre YENİ başarısızlık 0. **Canlı veritabanına dokunulmadı; migration 131 gerçek PostgreSQL'de ÇALIŞTIRILMADI.**
+
 ## v2.163.3 — Finansal yazmalar için ayrı, sınırlı yetkili bağlantı (finance_guard tam kapanış)
 
 - Güvenlik: Coin/Fasulye/bayi mint, bayi/talep onayı, Coin paketleri, maaş tabloları ve ekonomi ayarları artık yalnızca

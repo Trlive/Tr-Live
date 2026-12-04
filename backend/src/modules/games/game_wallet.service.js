@@ -1,6 +1,7 @@
 // Oyun paketleri için Coin cüzdanı: her hareket idempotenttir (txId), cüzdan geçmişine ve mali denetim kaydına yazılır.
 import { query, tx } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
+import { safeLabelPart, hasLegacyTerm } from '../../shared/legacy_terms.js';
 
 // Oyun paketlerine verilen sözleşme "Number bakiye"dir. Bakiye veritabanında BIGINT; 2^53'ü aşarsa Number() sessizce
 // yuvarlardı. Bu yüzden tüm hesap BigInt ile yapılır, yalnızca dışarıya verirken Number'a çevrilir ve güvenli sınırda
@@ -15,10 +16,14 @@ export class CoinWallet {
     const r = await query(`SELECT coins FROM users WHERE id = $1`, [userId]);
     return toNumber(BigInt(r.rows[0]?.coins ?? 0));
   }
-  debit(userId, amount, txId, meta) { return this.#move(userId, -Math.floor(Number(amount)), txId, meta, 'activity_spend', `Etkinlik kaybı: ${this.name}`); }
-  credit(userId, amount, txId, meta) { return this.#move(userId, Math.floor(Number(amount)), txId, meta, 'activity_win', `Etkinlik kazancı: ${this.name}`); }
+  debit(userId, amount, txId, meta) { return this.#move(userId, -Math.floor(Number(amount)), txId, meta, 'activity_spend', this.#label('Etkinlik kaybı')); }
+  credit(userId, amount, txId, meta) { return this.#move(userId, Math.floor(Number(amount)), txId, meta, 'activity_win', this.#label('Etkinlik kazancı')); }
+  // Paketin kendi verdiği ad eski bir terim içeriyorsa defter açıklamasına GİRMEZ (ürün kararı); özgün ad denetim kaydında (game) durur.
+  #label(base) { const n = safeLabelPart(this.name); return n ? `${base}: ${n}` : base; }
 
   async #move(userId, delta, txId, meta, type, label) {
+    // Eski adlı oyun (ürün kararı) Coin hareketi YAPAMAZ: paket kaydı ne olursa olsun, cüzdanı eski bir adla ya da kimlikle açan istek reddedilir.
+    if (hasLegacyTerm(this.name) || hasLegacyTerm(this.game)) return { ok: false, error: 'GAME_RETIRED' };
     if (!Number.isFinite(delta)) return { ok: false, error: 'BAD_AMOUNT' };
     const amt = BigInt(delta);
     const out = await tx(async (c) => {

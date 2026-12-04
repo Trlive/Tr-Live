@@ -581,7 +581,7 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 |---|---|---|---|---|
 | GET | `/api/rooms/:roomId/game` | 🔒 | game_view | için). canManage: bu kişi oyun kurabilir mi. |
 | GET | `/api/games/:id` | 🔒 | game_view | Tek bir oyun (bitmiş olsa da): sonuç ekranı ve sayfanın kendini yenilemesi için. Eller yalnızca sahibine gider. |
-| POST | `/api/rooms/:roomId/games` | 🔒 | game_create | Oyun kurma: oda sahibi / yardımcı sahip / moderatör. Ücretsizdir, Coin bahsi yoktur. |
+| POST | `/api/rooms/:roomId/games` | 🔒 | game_create | Oyun kurma: oda sahibi / yardımcı sahip / moderatör. Ücretsizdir, Coin hareketi yoktur. |
 | POST | `/api/games/:id/join` | 🔒 | game |  |
 | POST | `/api/games/:id/leave` | 🔒 |  |  |
 | POST | `/api/games/:id/start` | 🔒 |  |  |

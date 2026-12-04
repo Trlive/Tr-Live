@@ -3,16 +3,13 @@
 // düşer; canlıda "permission denied" yerine geliştirmede yakalanır.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync, globSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const SQL = readFileSync(path.resolve(here, '../../deploy/oracle/db_roles.sql'), 'utf8');
-// Node 20 uyumu: fs.globSync yalnızca Node 22+. readdirSync(recursive) ile src altındaki tüm .js dosyaları (yol 'src/...').
-const listJs = (base) => readdirSync(path.join(base, 'src'), { recursive: true })
-  .map((f) => `src/${String(f).split(path.sep).join('/')}`).filter((f) => f.endsWith('.js'));
-const SRC = listJs(path.resolve(here, '..'))
+const SRC = globSync('src/**/*.js', { cwd: path.resolve(here, '..') })
   .filter((f) => !f.includes('/migrations/'))
   .map((f) => [f, readFileSync(path.resolve(here, '..', f), 'utf8')]);
 

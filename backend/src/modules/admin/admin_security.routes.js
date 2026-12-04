@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { CONFIG_DEFAULTS, DASH_SQL, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, OWN_IMAGE_RE, PKG_VERSION, SECRET_MASK, USERNAME_RE, assertUser, auditStaff, banIpPersist, bigAmount, compareVersions, config, cpuPercent, defaultRules, express, fail, getConfig, hashPassword, httpsUrl, hub, isStar, listBans, livekitHealth, mailOn, maskSecrets, mayActOnUser, mb, mediaCacheStats, net, normalizeEmail, normalizePhone, oneOf, os, passwordRules, poolStats, positiveInt, query, removeUpload, requireSuperAdmin, revokeAllSessions, rewardsView, saveConfig, saveUpload, securityStats, sendMail, text, tx, unbanIp, userLimit, uuid, validateConfigPatch, validateRewards } from './admin.shared.js';
 import { auditDenied, OWNER_ONLY_MESSAGE, requireOwner } from '../../middleware/authentication/privilege.js';
 import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
+import { adminAuditMeta } from '../../shared/legacy_terms.js';
 
 export const router = Router();
 
@@ -265,7 +266,7 @@ router.get('/actions', requireSuperAdmin, async (req, res) => {
       id: x.id, action: x.action, referenceType: x.reference_type, referenceId: x.reference_id,
       amountCoins: x.amount_coins == null ? null : String(x.amount_coins), amountDiamonds: x.amount_diamonds == null ? null : String(x.amount_diamonds),
       balanceBefore: x.balance_before == null ? null : String(x.balance_before), balanceAfter: x.balance_after == null ? null : String(x.balance_after),
-      metadata: x.metadata, createdAt: x.created_at,
+      ...adminAuditMeta(x.metadata), createdAt: x.created_at,
       actor: x.actor_id ? { id: x.actor_id, username: x.actor_username, displayName: x.actor_name, role: x.actor_role } : null,
       target: x.target_id ? { id: x.target_id, username: x.target_username, displayName: x.target_name } : null,
     })),

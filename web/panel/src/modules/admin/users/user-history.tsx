@@ -39,6 +39,9 @@ export const txTypeText: Record<string, string> = {
 };
 
 export const actionText: Record<string, string> = {
+  activity_spend: "Etkinlik kaybı",
+  activity_win: "Etkinlik kazancı",
+  activity_bet: "Etkinlik kaybı", // eski sürümlerin yazdığı denetim eylemi adı (satırlar değişmez)
   admin_coin_adjustment: "Coin düzenlemesi",
   level_set: "Seviye verildi",
   account_ban: "Ban",

@@ -46,7 +46,7 @@ router.get('/games/:id', userLimit('game_view', 240, 60e3), async (req, res) => 
   res.json({ game: await gameView(id, query, req.user.id), canManage: MANAGERS.includes(m.role) });
 });
 
-// Oyun kurma: oda sahibi / yardımcı sahip / moderatör. Ücretsizdir, Coin bahsi yoktur.
+// Oyun kurma: oda sahibi / yardımcı sahip / moderatör. Ücretsizdir, Coin hareketi yoktur.
 router.post('/rooms/:roomId/games', userLimit('game_create', 10, 60e3), async (req, res) => {
   const roomId = uuid(req.params.roomId, 'Oda');
   const m = await assertMember(roomId, req.user.id);

@@ -24,6 +24,7 @@ import { ghostNow, refreshGhost } from '../rooms/ghost.service.js';
 import { familyDailyLogin } from '../families/family.service.js';
 import { TERMS_VERSION } from '../system/legal.service.js';
 import { deleteAccount } from './account_delete.service.js';
+import { cleanLedgerText } from '../../shared/legacy_terms.js';
 
 /** "YYYY-MM-DD" doğum tarihi bugün itibarıyla en az [years] yaşını doldurmuş mu (takvim günüyle, UTC). */
 export function isAdultBirthDate(iso, years = 18) {
@@ -410,7 +411,7 @@ router.get('/wallet', async (req, res) => {
   res.json({
     transactions: r.rows.map((x) => ({
       id: x.id, type: x.transaction_type, coinAmount: String(x.coin_amount ?? 0),
-      diamondAmount: String(x.diamond_amount ?? 0), description: x.description, createdAt: x.created_at,
+      diamondAmount: String(x.diamond_amount ?? 0), description: cleanLedgerText(x.description, x.transaction_type), createdAt: x.created_at,
     })),
     nextBefore: r.rows.length === limit ? r.rows[r.rows.length - 1].cursor : null,
   });

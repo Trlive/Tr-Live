@@ -845,5 +845,7 @@
 "Bayi ID geçersiz: {0}": "Invalid dealer ID: {0}",
 "Bayi bulunamadı: {0}": "Dealer not found: {0}",
 "Durdurulmuş bayiye ödül verilemez: {0}": "A suspended dealer cannot be rewarded: {0}",
-"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "The business owner's special coin top-up/deduction to a user is done from the server panel (\"Owner special coin operations\"). The 7-day retention and approved deletion are there too."
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "The business owner's special coin top-up/deduction to a user is done from the server panel (\"Owner special coin operations\"). The 7-day retention and approved deletion are there too.",
+"Bu ad kullanılamaz: kullanımdan kaldırılmış terimler içeriyor.": "This name cannot be used: it contains discontinued terms.",
+"Bu paket kurulamaz: ad, kimlik ya da etkinlik başlığı kullanımdan kaldırılmış terimler içeriyor.": "This package cannot be installed: its name, id or activity title contains discontinued terms."
 }

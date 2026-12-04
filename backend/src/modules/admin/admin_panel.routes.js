@@ -10,6 +10,7 @@ import { normalizePhone } from '../auth/auth.routes.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { closeRoom, leaveRoom } from '../rooms/rooms.service.js';
 import { roomStaffShield } from '../agencies/staff.rules.js';
+import { adminLedgerText, adminAuditMeta } from '../../shared/legacy_terms.js';
 
 export const PANEL_PAGE = 50;
 const pageNo = (v) => Math.max(1, Math.min(Math.floor(Number(v)) || 1, 10000));
@@ -261,7 +262,7 @@ export function mountPanelRoutes(router) {
       const p = paged(r.rows, page);
       return res.json({ ...p, rows: undefined, items: p.rows.map((x) => ({
         id: x.id, type: x.transaction_type, coins: str(x.coin_amount), diamonds: str(x.diamond_amount), referenceId: x.reference_id ?? null,
-        description: x.description ?? null, createdAt: x.created_at,
+        ...adminLedgerText(x.description, x.transaction_type), createdAt: x.created_at,
       })) });
     }
     if (kind === 'audit') {
@@ -278,7 +279,7 @@ export function mountPanelRoutes(router) {
       const p = paged(r.rows, page);
       return res.json({ ...p, rows: undefined, items: p.rows.map((x) => ({
         id: x.id, action: x.action, referenceType: x.reference_type, referenceId: x.reference_id, amountCoins: str(x.amount_coins),
-        balanceBefore: str(x.balance_before), balanceAfter: str(x.balance_after), metadata: x.metadata, createdAt: x.created_at,
+        balanceBefore: str(x.balance_before), balanceAfter: str(x.balance_after), ...adminAuditMeta(x.metadata), createdAt: x.created_at,
         actor: userBrief('a_', { a_id: x.a_id, a_username: x.a_username, a_name: x.a_name }),
         target: userBrief('t_', { t_id: x.t_id, t_username: x.t_username, t_name: x.t_name }),
       })) });
@@ -465,7 +466,7 @@ export function mountPanelRoutes(router) {
     );
     const p = paged(r.rows, page);
     res.json({ page, hasMore: p.hasMore, types: WALLET_TYPES, items: p.rows.map((x) => ({
-      id: x.id, type: x.transaction_type, coins: str(x.coin_amount), diamonds: str(x.diamond_amount), description: x.description ?? null,
+      id: x.id, type: x.transaction_type, coins: str(x.coin_amount), diamonds: str(x.diamond_amount), ...adminLedgerText(x.description, x.transaction_type),
       createdAt: x.created_at, user: userBrief('u_', x),
     })) });
   });
