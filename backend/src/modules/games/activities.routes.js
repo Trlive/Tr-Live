@@ -10,6 +10,7 @@ import { jwtSecret } from '../../config.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { hasLegacyTerm, safeLabelPart } from '../../shared/legacy_terms.js';
 import { removeOrArchiveActivities } from './activity_archive.service.js';
+import { applyOn } from './activity_coins.service.js';
 import { installGame, removeGame, gameLink, getGameFile, gameInfo, SDK_JS, injectSdk, GAME_LIMITS } from './activity_games.service.js';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -109,6 +110,28 @@ router.get('/', requireAuth, async (req, res) => {
   res.json({ items: rows.map((r) => itemView(r)) });
 });
 
+// Kullanıcının ETKİNLİK (oyun) geçmişi: tek Coin bakiyesi + ayrı defterden (activity_ledger) tur kayıtları. Bu kayıtlar
+// normal cüzdan geçmişinde GÖRÜNMEZ (ayrı tutulur); kullanıcı etkinlik turlarını burada görür.
+router.get('/wallet', requireAuth, async (req, res) => {
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+  const before = /^\d{1,19}$/.test(String(req.query.before ?? '')) ? String(req.query.before) : null;
+  const u = (await query(`SELECT coins FROM users WHERE id = $1`, [req.user.id])).rows[0];
+  const rows = (await query(
+    `SELECT id, activity, provider, type, amount::text, balance_after::text, round_id, created_at
+       FROM activity_ledger
+      WHERE user_id = $1 AND ($2::bigint IS NULL OR id < $2)
+      ORDER BY id DESC LIMIT $3`, [req.user.id, before, limit],
+  )).rows;
+  res.json({
+    coins: String(u?.coins ?? 0),
+    rounds: rows.map((x) => ({
+      id: String(x.id), activity: x.activity, provider: x.provider, type: x.type,
+      amount: x.amount, balanceAfter: x.balance_after, roundId: x.round_id, createdAt: x.created_at,
+    })),
+    nextBefore: rows.length === limit ? String(rows[rows.length - 1].id) : null,
+  });
+});
+
 router.post('/:id/launch', requireAuth, userLimit('activity_launch', 60, 60e3), async (req, res) => {
   if (!(await canSeeActivities(req.user.id))) throw fail('Etkinlikler için izniniz yok.', 403);
   const id = uuid(req.params.id, 'Etkinlik');
@@ -168,32 +191,30 @@ providerRouter.post('/:id/balance', ipLimit('activity_provider', 6000, 60e3), as
   }
   const amount = BigInt(amountStr);
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.slice(0, 120) : null;
+  // Tek Coin bakiyesi hareket eder (users.coins); tur AYRINTISI ayrı `activity_ledger`'a yazılır (wallet_transactions'a
+  // DEĞİL). `activity_orders` sağlayıcı sipariş kaydı + tekrar callback guard'ı olarak korunur.
   const out = await tx(async (c) => {
-    const done = (await c.query(`SELECT balance_after, amount FROM activity_orders WHERE activity_id = $1 AND order_id = $2`, [ctx.id, orderId])).rows[0];
-    const u = (await c.query(`SELECT id, public_id, display_name, username, avatar_url, coins FROM users WHERE id = $1 AND account_status = 'active' FOR UPDATE`, [ctx.userId])).rows[0];
-    if (!u) return { code: 1003, message: 'Kullanıcı bulunamadı.' };
-    if (done) return { code: 0, data: { ...userData(u), balance: String(done.balance_after) }, duplicate: true };
-    const before = BigInt(u.coins);
-    const after = before + amount;
-    if (after < 0n) return { code: 1004, message: 'Bakiye yetersiz.' };
-    await c.query(`UPDATE users SET coins = $1, updated_at = NOW() WHERE id = $2`, [after.toString(), u.id]);
+    const done = (await c.query(`SELECT balance_after FROM activity_orders WHERE activity_id = $1 AND order_id = $2`, [ctx.id, orderId])).rows[0];
+    const info = (await c.query(`SELECT id, public_id, display_name, username, avatar_url FROM users WHERE id = $1`, [ctx.userId])).rows[0];
+    if (!info) return { code: 1003, message: 'Kullanıcı bulunamadı.' };
+    if (done) return { code: 0, data: { ...userData({ ...info, coins: done.balance_after }) }, duplicate: true };
+    const r = await applyOn(c, ctx.userId, {
+      activity: ctx.id, provider: safeLabelPart(reason) || null, type: amount > 0n ? 'win' : 'spend',
+      delta: Number(amount), txId: `${ctx.id}:${orderId}`, roundId: orderId, meta: { orderId, ...(reason ? { reason } : {}) },
+    });
+    if (!r.ok) {
+      if (r.error === 'INSUFFICIENT_FUNDS') return { code: 1004, message: 'Bakiye yetersiz.' };
+      if (r.error === 'NO_USER') return { code: 1003, message: 'Kullanıcı bulunamadı.' };
+      return { code: 1005, message: 'İşlem yapılamadı.' };
+    }
+    // Sağlayıcı sipariş kaydı (ham `reason` burada ve denetim kaydında KORUNUR; defter etiketi temizlenmiştir).
     await c.query(
       `INSERT INTO activity_orders(activity_id, order_id, user_id, amount, balance_after, reason) VALUES($1,$2,$3,$4,$5,$6)`,
-      [ctx.id, orderId, u.id, amount.toString(), after.toString(), reason],
+      [ctx.id, orderId, ctx.userId, amount.toString(), r.balanceText, reason],
     );
-    await c.query(
-      `INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, reference_id, description) VALUES($1,$2,$3,$4,$5)`,
-      [u.id, amount > 0n ? 'activity_win' : 'activity_spend', amount.toString(), `${ctx.id}:${orderId}`,
-       `${amount > 0n ? 'Etkinlik kazancı' : 'Etkinlik kaybı'}${safeLabelPart(reason) ? `: ${safeLabelPart(reason)}` : ''}`.slice(0, 200)],
-    );
-    await c.query(
-      `INSERT INTO financial_audit_logs(user_id, action, reference_type, reference_id, amount_coins, balance_before, balance_after, metadata)
-       VALUES($1,'activity_balance','activity',$2,$3,$4,$5,$6)`,
-      [u.id, ctx.id, amount.toString(), before.toString(), after.toString(), JSON.stringify({ orderId, reason })],
-    );
-    return { code: 0, data: { ...userData(u), balance: after.toString() }, userId: u.id };
+    return { code: 0, data: { ...userData({ ...info, coins: r.balanceText }) }, notify: r.notify };
   });
-  if (out.code === 0 && out.userId) hub.sendToUser(out.userId, { type: 'wallet', coins: out.data.balance });
+  if (out.code === 0 && out.notify) hub.sendToUser(out.notify.userId, { type: 'wallet', coins: out.notify.coins });
   res.json({ code: out.code, ...(out.data ? { data: out.data } : { message: out.message }) });
 });
 

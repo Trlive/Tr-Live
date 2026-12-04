@@ -25,6 +25,7 @@ import { familyDailyLogin } from '../families/family.service.js';
 import { TERMS_VERSION } from '../system/legal.service.js';
 import { deleteAccount } from './account_delete.service.js';
 import { cleanLedgerText } from '../../shared/legacy_terms.js';
+import { ACTIVITY_TX_TYPES } from '../games/activity_coins.service.js';
 
 /** "YYYY-MM-DD" doğum tarihi bugün itibarıyla en az [years] yaşını doldurmuş mu (takvim günüyle, UTC). */
 export function isAdultBirthDate(iso, years = 18) {
@@ -406,7 +407,7 @@ router.get('/wallet', async (req, res) => {
        -- gösterilmez: sahibin kararı. Defterde durur (aylık sınır ve mutabakat ona bağlı).
        AND NOT (transaction_type = ANY($5::text[]))
      ORDER BY created_at DESC LIMIT $4`,
-    [req.user.id, group ? WALLET_GROUPS[group] : null, before, limit, await hiddenTxTypes()],
+    [req.user.id, group ? WALLET_GROUPS[group] : null, before, limit, [...await hiddenTxTypes(), ...ACTIVITY_TX_TYPES]],
   );
   res.json({
     transactions: r.rows.map((x) => ({

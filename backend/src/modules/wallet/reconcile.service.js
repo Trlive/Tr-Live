@@ -1,10 +1,11 @@
 // F-02: Bakiye ↔ işlem defteri mutabakatı.
 //
-// Değişmez kural (28 para yolunun tamamında geçerli): bakiyeyi değiştiren her kod, aynı
-// transaction içinde işaretli (harcama eksi, kazanç artı) bir `wallet_transactions` satırı yazar.
-// Mutabakat her gün bunu doğrular. Doğrulanan eşitlik, kullanıcı başına:
+// Değişmez kural: bakiyeyi değiştiren her kod, aynı transaction içinde işaretli (harcama eksi, kazanç artı) bir defter
+// satırı yazar. Normal para yolları `wallet_transactions`'a; ETKİNLİK (oyun) turları ise AYRI `activity_ledger`'a yazar
+// (tek Coin, ayrı kayıt — Mali Kayıtlar ekranı turlarla dolmaz). Coin tek bakiyedir; iki defter birlikte bakiyeyi birebir
+// açıklar. Mutabakat her gün bunu doğrular. Doğrulanan eşitlik, kullanıcı başına:
 //
-//     users.coins - taban.coins  ==  Σ(tüm defter satırları) - taban.led_coins
+//     users.coins - taban.coins  ==  (Σ wallet_transactions - taban.led_coins) + (Σ activity_ledger - taban.led_activity)
 //
 // Taban kullanıcı başına bir kez alınır ve o andaki bakiyeyle o andaki defter toplamını birlikte
 // saklar. İki taraf da TEK sorguda okunduğundan, sorgu sürerken işlenen bir hediye iki tarafta da
@@ -44,11 +45,12 @@ export async function runReconciliation({ manual = false, startedBy = null } = {
   try {
     // 1) Tabanı olmayan kullanıcılar için taban al. Bakiye ve defter toplamı aynı sorguda okunur.
     const added = await longQuery(
-      `INSERT INTO wallet_recon_baseline(user_id, coins, diamonds, led_coins, led_diamonds)
-       SELECT u.id, u.coins, u.diamonds, COALESCE(w.c, 0), COALESCE(w.d, 0)
+      `INSERT INTO wallet_recon_baseline(user_id, coins, diamonds, led_coins, led_diamonds, led_activity)
+       SELECT u.id, u.coins, u.diamonds, COALESCE(w.c, 0), COALESCE(w.d, 0), COALESCE(a.a, 0)
          FROM users u
          LEFT JOIN (SELECT user_id, SUM(coin_amount) AS c, SUM(diamond_amount) AS d
                       FROM wallet_transactions GROUP BY user_id) w ON w.user_id = u.id
+         LEFT JOIN (SELECT user_id, SUM(amount) AS a FROM activity_ledger GROUP BY user_id) a ON a.user_id = u.id
         WHERE NOT EXISTS (SELECT 1 FROM wallet_recon_baseline b WHERE b.user_id = u.id)
        ON CONFLICT (user_id) DO NOTHING`,
     );
@@ -57,14 +59,17 @@ export async function runReconciliation({ manual = false, startedBy = null } = {
     const check = await longQuery(
       `WITH led AS (SELECT user_id, SUM(coin_amount) AS c, SUM(diamond_amount) AS d
                       FROM wallet_transactions GROUP BY user_id),
+            act AS (SELECT user_id, SUM(amount) AS a FROM activity_ledger GROUP BY user_id),
             calc AS (
               SELECT b.user_id,
-                     (u.coins    - b.coins)    - (COALESCE(led.c, 0) - b.led_coins)    AS coin_diff,
+                     -- Coin tek bakiyedir; iki defter (wallet_transactions + activity_ledger) birlikte bakiyeyi açıklar.
+                     (u.coins    - b.coins)    - ((COALESCE(led.c, 0) - b.led_coins) + (COALESCE(act.a, 0) - b.led_activity)) AS coin_diff,
                      (u.diamonds - b.diamonds) - (COALESCE(led.d, 0) - b.led_diamonds) AS diamond_diff,
                      u.coins AS actual_coins, u.diamonds AS actual_diamonds
                 FROM wallet_recon_baseline b
                 JOIN users u ON u.id = b.user_id
                 LEFT JOIN led ON led.user_id = b.user_id
+                LEFT JOIN act ON act.user_id = b.user_id
             )
        SELECT (SELECT COUNT(*)::int FROM calc)                      AS users_checked,
               (SELECT COALESCE(SUM(coins), 0)    FROM users)        AS total_coins,

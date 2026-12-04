@@ -17,7 +17,10 @@ const ALLOWED = {
   'backend/src/modules/games/sdk/tests/sdk.test.js': "SDK'da Coin yöntemi olmadığını denetleyen regresyon testi",
   'web/site/community.html': 'topluluk kuralları: yasa dışı bahis ve kumar yasağı',
 };
-const ALLOWED_LINE = { 'web/panel/src/modules/admin/users/user-history.tsx': (l) => l.includes('activity_bet') }; // eski denetim eylemi adının etiketi
+const ALLOWED_LINE = {
+  'web/panel/src/modules/admin/users/user-history.tsx': (l) => l.includes('activity_bet'), // eski denetim eylemi adının etiketi
+  'backend/src/modules/games/activity_coins.service.js': (l) => l.includes('activity_bet'), // eski etkinlik turu satırlarını ekrandan gizleme listesi
+};
 
 const SCAN = ['backend/src', 'mobile/lib', 'web/panel/src', 'web/site', 'deploy'];
 const SKIP_DIRS = new Set(['node_modules', '.next', '.git', 'migrations']); // migration'lar geçmiştir: uygulanmış dosya değiştirilmez
@@ -92,8 +95,13 @@ test('silme yolları mali geçmişi korur: etkinlik/paket silme arşive bağlı,
 
 test('yazma ve okuma yolları eski terimi temizler/engeller (kaynak bağlantıları)', () => {
   const wallet = read('backend/src/modules/games/game_wallet.service.js');
-  assert.match(wallet, /safeLabelPart\(this\.name\)/);
+  assert.match(wallet, /hasLegacyTerm\(this\.name\) \|\| hasLegacyTerm\(this\.game\)/); // eski adlı etkinlik hareketi hard-block
   assert.match(wallet, /error: 'GAME_RETIRED'/); // eski adlı oyun cüzdandan Coin hareketi yapamaz
+  assert.doesNotMatch(wallet, /INSERT INTO wallet_transactions/); // etkinlik turu wallet_transactions'a YAZILMAZ (ayrı activity_ledger)
+  // Tek yazma yolu: activity_coins.service.js. Tur ayrıntısı ayrı defterde (activity_ledger), normal defterde değil.
+  const act2 = read('backend/src/modules/games/activity_coins.service.js');
+  assert.match(act2, /INSERT INTO activity_ledger/);
+  assert.doesNotMatch(act2, /INSERT INTO wallet_transactions/);
   const act = read('backend/src/modules/games/activities.routes.js');
   assert.match(act, /safeLabelPart\(reason\)/); // sağlayıcının serbest metni etikete girmez (ham metin activity_orders'ta kalır)
   assert.match(act, /hasLegacyTerm\(item\.title\)/); // eski adlı etkinlik Coin hareketi yapamaz
