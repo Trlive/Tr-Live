@@ -234,6 +234,12 @@ class _WalletViewState extends State<_WalletView> {
                               icon: const Icon(Icons.swap_horiz),
                               label: Text(tx('Elmas Bozdur (5 💎 = 1 Coin)')),
                             ),
+                          // Etkinlik (oyun) turları ayrı defterde tutulur; kullanıcı burada görür. Coin tektir, bu ekranda değişmez.
+                          TextButton.icon(
+                            onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ActivityWalletScreen())),
+                            icon: const Icon(Icons.sports_esports, size: 18),
+                            label: Text(tx('Etkinlik geçmişi')),
+                          ),
                         ]),
                       ),
                     ),
@@ -250,6 +256,138 @@ class _WalletViewState extends State<_WalletView> {
                     ),
                     if (_loading) const LinearProgressIndicator(minHeight: 2),
                     if (!_loading && _items.isEmpty) Padding(padding: EdgeInsets.all(24), child: Center(child: Text(tx('Bu türde işlem yok.')))),
+                    for (final t in _items) _row(t),
+                    if (_nextBefore != null)
+                      Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Center(
+                          child: _more
+                              ? const CircularProgressIndicator()
+                              : OutlinedButton(onPressed: _loadMore, child: Text(tx('Daha fazla göster'))),
+                        ),
+                      ),
+                    const SizedBox(height: 24),
+                  ]),
+                ),
+    );
+  }
+}
+
+/// ETKİNLİK geçmişi: oyun/etkinlik turlarının AYRI defteri (activity_ledger). Coin TEKTİR; bu turlar tek Coin bakiyesini
+/// hareket ettirir ama normal cüzdan geçmişinde (Mali Kayıtlar) görünmez. Kullanıcı etkinlik turlarını burada görür.
+class ActivityWalletScreen extends StatefulWidget {
+  const ActivityWalletScreen({super.key});
+
+  @override
+  State<ActivityWalletScreen> createState() => _ActivityWalletScreenState();
+}
+
+class _ActivityWalletScreenState extends State<ActivityWalletScreen> {
+  static const _typeLabel = {'spend': 'Harcama', 'win': 'Kazanç', 'refund': 'İade', 'cancel': 'İptal'};
+  String _coins = '0';
+  final List<Map<String, dynamic>> _items = [];
+  String? _nextBefore;
+  bool _loading = true;
+  bool _more = false;
+  String? _error;
+  int _gen = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _reload();
+  }
+
+  Future<Map<String, dynamic>> _page(String? before) =>
+      Api.get('/api/activities/wallet', query: {'limit': '40', if (before != null) 'before': before});
+
+  Future<void> _reload() async {
+    final gen = ++_gen;
+    setState(() {
+      _loading = true;
+      _error = null;
+      _more = false;
+    });
+    try {
+      final r = await _page(null);
+      if (!mounted || gen != _gen) return;
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(listOf(r['rounds']));
+        _coins = (r['coins'] ?? '0').toString();
+        _nextBefore = r['nextBefore']?.toString();
+        _loading = false;
+      });
+    } catch (e) {
+      if (!mounted || gen != _gen) return;
+      setState(() {
+        _loading = false;
+        _error = errorText(e);
+      });
+    }
+  }
+
+  Future<void> _loadMore() async {
+    final before = _nextBefore;
+    if (before == null || _more || _loading) return;
+    final gen = _gen;
+    setState(() => _more = true);
+    try {
+      final r = await _page(before);
+      if (!mounted || gen != _gen) return;
+      setState(() {
+        _items.addAll(listOf(r['rounds']));
+        _nextBefore = r['nextBefore']?.toString();
+      });
+    } catch (e) {
+      if (mounted && gen == _gen) toast(context, errorText(e), error: true);
+    } finally {
+      if (mounted && gen == _gen) setState(() => _more = false);
+    }
+  }
+
+  Widget _row(Map<String, dynamic> t) {
+    final amount = t['amount'].toString();
+    final negative = amount.startsWith('-');
+    final type = t['type'].toString();
+    return ListTile(
+      leading: Icon(negative ? Icons.remove_circle_outline : Icons.add_circle_outline, color: negative ? Colors.redAccent : Colors.greenAccent),
+      title: Text('${t['provider'] ?? t['activity']} · ${tx(_typeLabel[type] ?? type)}'),
+      subtitle: Text('${t['roundId'] != null ? 'Tur ${t['roundId']}\n' : ''}${_date(t['createdAt'])}'),
+      isThreeLine: t['roundId'] != null,
+      trailing: Text('${negative ? '' : '+'}${fmtNumber(amount)} Coin',
+          style: TextStyle(color: negative ? Colors.redAccent : Colors.greenAccent, fontWeight: FontWeight.bold)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(tx('Etkinlik geçmişi'))),
+      body: _loading && _items.isEmpty
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null && _items.isEmpty
+              ? LoadError(message: _error!, onRetry: _reload)
+              : RefreshIndicator(
+                  onRefresh: _reload,
+                  child: ListView(children: [
+                    Card(
+                      margin: const EdgeInsets.all(12),
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(children: [
+                          Text(tx('Coin bakiyesi')),
+                          Text(fmtNumber(_coins), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Colors.amber)),
+                          const SizedBox(height: 6),
+                          Text(tx('Etkinlik turları tek Coin bakiyeni hareket ettirir; burada ayrı listelenir.'),
+                              textAlign: TextAlign.center, style: const TextStyle(color: Colors.white54, fontSize: 12)),
+                        ]),
+                      ),
+                    ),
+                    if (_loading) const LinearProgressIndicator(minHeight: 2),
+                    if (!_loading && _items.isEmpty)
+                      Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(tx('Henüz etkinlik turu yok.')))),
                     for (final t in _items) _row(t),
                     if (_nextBefore != null)
                       Padding(

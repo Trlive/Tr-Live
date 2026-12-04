@@ -92,6 +92,7 @@ const adminGroups: NavGroup[] = [
     title: "Para",
     links: [
       { label: "Mali Kayıtlar", href: "/admin/coins", icon: Coins, adminOnly: true, keys: "coin elmas bakiye işlem" },
+      { label: "Etkinlik İşlemleri", href: "/admin/activity-ledger", icon: Gamepad2, adminOnly: true, keys: "oyun etkinlik tur defter harcama kazanç" },
       { label: "Ödemeler", href: "/admin/payments", icon: CreditCard, adminOnly: true, keys: "paytr usdt havale sipariş satış kanalı" },
       { label: "Maaş Dönemleri", href: "/admin/payouts", icon: Banknote, match: ["/admin/payout"], adminOnly: true, keys: "maaş ay sonu kapanış" },
       { label: "Fasulye Cüzdanı", href: "/admin/usd", icon: Wallet, adminOnly: true, keys: "usd çekim fasulye" },

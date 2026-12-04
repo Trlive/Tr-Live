@@ -2,9 +2,133 @@
 
 > Otomatik üretildi: `node backend/scripts/gen_docs.mjs`. Elle düzenlemeyin.
 
-**118 tablo**, 75 migration dosyası (PostgreSQL 16).
+**162 tablo**, 129 migration dosyası (PostgreSQL 16).
 
-[agencies](#agencies) · [agency_applications](#agency_applications) · [agency_assistants](#agency_assistants) · [agency_commission_tiers](#agency_commission_tiers) · [agency_commissions](#agency_commissions) · [agency_requests](#agency_requests) · [agency_settings](#agency_settings) · [agency_statements](#agency_statements) · [agency_transfers](#agency_transfers) · [announcements](#announcements) · [app_config](#app_config) · [asset_items](#asset_items) · [asset_seeds](#asset_seeds) · [assistant_statements](#assistant_statements) · [banners](#banners) · [broadcast_sessions](#broadcast_sessions) · [broadcasters](#broadcasters) · [client_errors](#client_errors) · [coin_packages](#coin_packages) · [cp_pairs](#cp_pairs) · [custom_room_themes](#custom_room_themes) · [daily_checkins](#daily_checkins) · [daily_progress](#daily_progress) · [daily_streak](#daily_streak) · [dealer_accounts](#dealer_accounts) · [dealer_topup_requests](#dealer_topup_requests) · [dealer_transactions](#dealer_transactions) · [direct_messages](#direct_messages) · [dm_cleared](#dm_cleared) · [email_codes](#email_codes) · [entrance_effects](#entrance_effects) · [families](#families) · [family_contrib_weekly](#family_contrib_weekly) · [family_daily_login](#family_daily_login) · [family_join_requests](#family_join_requests) · [family_members](#family_members) · [family_messages](#family_messages) · [family_week_rewards](#family_week_rewards) · [favorite_hosts](#favorite_hosts) · [financial_audit_logs](#financial_audit_logs) · [firewall_blocks](#firewall_blocks) · [follows](#follows) · [frames](#frames) · [friend_requests](#friend_requests) · [gift_transactions](#gift_transactions) · [gifts](#gifts) · [global_gift_events](#global_gift_events) · [guardian_decay_runs](#guardian_decay_runs) · [guardians](#guardians) · [host_badges](#host_badges) · [host_pay_levels](#host_pay_levels) · [host_pay_levels_video](#host_pay_levels_video) · [host_salary_tiers](#host_salary_tiers) · [host_statements](#host_statements) · [idempotency_keys](#idempotency_keys) · [inventory_items](#inventory_items) · [lucky_bag_claims](#lucky_bag_claims) · [lucky_bags](#lucky_bags) · [lucky_pools](#lucky_pools) · [media_files](#media_files) · [mic_sessions](#mic_sessions) · [mic_skins](#mic_skins) · [moderation_strikes](#moderation_strikes) · [music_tracks](#music_tracks) · [oauth_states](#oauth_states) · [official_event_attendance](#official_event_attendance) · [official_events](#official_events) · [payout_periods](#payout_periods) · [pk_battles](#pk_battles) · [pk_supporters](#pk_supporters) · [post_comments](#post_comments) · [post_likes](#post_likes) · [posts](#posts) · [profile_visitors](#profile_visitors) · [push_messages](#push_messages) · [recent_rooms](#recent_rooms) · [referral_statements](#referral_statements) · [reports](#reports) · [room_bans](#room_bans) · [room_blocks](#room_blocks) · [room_game_players](#room_game_players) · [room_games](#room_games) · [room_gift_totals](#room_gift_totals) · [room_members](#room_members) · [room_messages](#room_messages) · [room_mic_queue](#room_mic_queue) · [room_mod_logs](#room_mod_logs) · [room_music](#room_music) · [room_music_queue](#room_music_queue) · [room_mutes](#room_mutes) · [room_pk](#room_pk) · [room_pk_points](#room_pk_points) · [room_profiles](#room_profiles) · [room_staff](#room_staff) · [room_themes](#room_themes) · [rooms](#rooms) · [screenshot_events](#screenshot_events) · [security_events](#security_events) · [special_ids](#special_ids) · [store_items](#store_items) · [support_messages](#support_messages) · [upload_owners](#upload_owners) · [usd_coin_exchanges](#usd_coin_exchanges) · [usd_dealer_transfers](#usd_dealer_transfers) · [usd_transactions](#usd_transactions) · [usd_withdrawals](#usd_withdrawals) · [user_blocks](#user_blocks) · [user_identities](#user_identities) · [user_notifications](#user_notifications) · [user_sessions](#user_sessions) · [user_wip](#user_wip) · [users](#users) · [wallet_transactions](#wallet_transactions) · [weekly_event_config](#weekly_event_config) · [weekly_event_results](#weekly_event_results) · [weekly_event_settlements](#weekly_event_settlements) · [wip_plans](#wip_plans) · [wip_tiers](#wip_tiers)
+[activity_access](#activity_access) · [activity_game_files](#activity_game_files) · [activity_games](#activity_games) · [activity_items](#activity_items) · [activity_ledger](#activity_ledger) · [activity_orders](#activity_orders) · [activity_rounds](#activity_rounds) · [agencies](#agencies) · [agency_applications](#agency_applications) · [agency_assistants](#agency_assistants) · [agency_commission_tiers](#agency_commission_tiers) · [agency_commissions](#agency_commissions) · [agency_requests](#agency_requests) · [agency_settings](#agency_settings) · [agency_statements](#agency_statements) · [agency_transfers](#agency_transfers) · [alerts](#alerts) · [announcements](#announcements) · [app_config](#app_config) · [asset_items](#asset_items) · [asset_seeds](#asset_seeds) · [assistant_statements](#assistant_statements) · [banners](#banners) · [broadcast_sessions](#broadcast_sessions) · [broadcasters](#broadcasters) · [client_errors](#client_errors) · [coin_budgets](#coin_budgets) · [coin_issuances](#coin_issuances) · [coin_packages](#coin_packages) · [contract_acceptances](#contract_acceptances) · [contract_templates](#contract_templates) · [cp_pairs](#cp_pairs) · [custom_room_themes](#custom_room_themes) · [daily_checkins](#daily_checkins) · [daily_progress](#daily_progress) · [daily_streak](#daily_streak) · [dealer_accounts](#dealer_accounts) · [dealer_api_keys](#dealer_api_keys) · [dealer_api_orders](#dealer_api_orders) · [dealer_campaigns](#dealer_campaigns) · [dealer_packages](#dealer_packages) · [dealer_pay_methods](#dealer_pay_methods) · [dealer_tiers](#dealer_tiers) · [dealer_topup_requests](#dealer_topup_requests) · [dealer_transactions](#dealer_transactions) · [direct_messages](#direct_messages) · [dm_cleared](#dm_cleared) · [email_codes](#email_codes) · [entrance_effects](#entrance_effects) · [families](#families) · [family_contrib_weekly](#family_contrib_weekly) · [family_daily_login](#family_daily_login) · [family_join_requests](#family_join_requests) · [family_members](#family_members) · [family_messages](#family_messages) · [family_week_rewards](#family_week_rewards) · [favorite_hosts](#favorite_hosts) · [feature_flag_audit](#feature_flag_audit) · [feature_flags](#feature_flags) · [finance_owners](#finance_owners) · [financial_audit_logs](#financial_audit_logs) · [firewall_blocks](#firewall_blocks) · [follows](#follows) · [frames](#frames) · [friend_requests](#friend_requests) · [game_kv](#game_kv) · [game_plugin_audit](#game_plugin_audit) · [game_plugin_files](#game_plugin_files) · [game_plugins](#game_plugins) · [game_wallet_tx](#game_wallet_tx) · [gift_transactions](#gift_transactions) · [gifts](#gifts) · [global_gift_events](#global_gift_events) · [guardian_decay_runs](#guardian_decay_runs) · [guardians](#guardians) · [host_badges](#host_badges) · [host_pay_levels](#host_pay_levels) · [host_pay_levels_video](#host_pay_levels_video) · [host_salary_tiers](#host_salary_tiers) · [host_statements](#host_statements) · [idempotency_keys](#idempotency_keys) · [inventory_items](#inventory_items) · [lucky_bag_claims](#lucky_bag_claims) · [lucky_bags](#lucky_bags) · [lucky_pools](#lucky_pools) · [media_delete_queue](#media_delete_queue) · [media_files](#media_files) · [mic_sessions](#mic_sessions) · [mic_skins](#mic_skins) · [moderation_actions](#moderation_actions) · [moderation_strikes](#moderation_strikes) · [music_tracks](#music_tracks) · [oauth_states](#oauth_states) · [official_event_attendance](#official_event_attendance) · [official_events](#official_events) · [payment_events](#payment_events) · [payment_orders](#payment_orders) · [payout_periods](#payout_periods) · [period_diamond_conversions](#period_diamond_conversions) · [pk_battles](#pk_battles) · [pk_supporters](#pk_supporters) · [play_purchases](#play_purchases) · [post_comments](#post_comments) · [post_likes](#post_likes) · [posts](#posts) · [profile_visitors](#profile_visitors) · [push_messages](#push_messages) · [recent_rooms](#recent_rooms) · [referral_statements](#referral_statements) · [reports](#reports) · [room_bans](#room_bans) · [room_blocks](#room_blocks) · [room_game_players](#room_game_players) · [room_games](#room_games) · [room_gift_totals](#room_gift_totals) · [room_members](#room_members) · [room_messages](#room_messages) · [room_mic_queue](#room_mic_queue) · [room_mod_logs](#room_mod_logs) · [room_music](#room_music) · [room_music_queue](#room_music_queue) · [room_mutes](#room_mutes) · [room_pk](#room_pk) · [room_pk_points](#room_pk_points) · [room_profiles](#room_profiles) · [room_scoreboard_sessions](#room_scoreboard_sessions) · [room_staff](#room_staff) · [room_themes](#room_themes) · [rooms](#rooms) · [salary_advances](#salary_advances) · [salary_transfer_runs](#salary_transfer_runs) · [screenshot_events](#screenshot_events) · [sdui_layout_history](#sdui_layout_history) · [sdui_layouts](#sdui_layouts) · [sdui_screen_versions](#sdui_screen_versions) · [sdui_screens](#sdui_screens) · [security_events](#security_events) · [silver_transactions](#silver_transactions) · [special_ids](#special_ids) · [store_items](#store_items) · [support_messages](#support_messages) · [upload_owners](#upload_owners) · [usd_coin_exchanges](#usd_coin_exchanges) · [usd_dealer_transfers](#usd_dealer_transfers) · [usd_transactions](#usd_transactions) · [usd_withdrawals](#usd_withdrawals) · [user_blocks](#user_blocks) · [user_identities](#user_identities) · [user_notifications](#user_notifications) · [user_recovery_codes](#user_recovery_codes) · [user_sessions](#user_sessions) · [user_wip](#user_wip) · [users](#users) · [wallet_recon_baseline](#wallet_recon_baseline) · [wallet_recon_items](#wallet_recon_items) · [wallet_recon_runs](#wallet_recon_runs) · [wallet_transactions](#wallet_transactions) · [weekly_event_config](#weekly_event_config) · [weekly_event_results](#weekly_event_results) · [weekly_event_settlements](#weekly_event_settlements) · [wip_plans](#wip_plans) · [wip_tiers](#wip_tiers)
+
+## activity_access
+
+Oluşturan: `081_activity_access.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| user_id | `UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE` | 081 |
+| granted_by | `UUID REFERENCES users(id) ON DELETE SET NULL` | 081 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 081 |
+
+## activity_game_files
+
+Oluşturan: `084_activity_games.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| activity_id | `UUID NOT NULL REFERENCES activity_items(id) ON DELETE CASCADE` | 084 |
+| version | `INT NOT NULL` | 084 |
+| path | `TEXT NOT NULL` | 084 |
+| mime | `TEXT NOT NULL` | 084 |
+| data | `BYTEA NOT NULL` | 084 |
+
+Kısıtlar: `PRIMARY KEY (activity_id, version, path)`
+
+## activity_games
+
+Oluşturan: `084_activity_games.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| activity_id | `UUID PRIMARY KEY REFERENCES activity_items(id) ON DELETE CASCADE` | 084 |
+| version | `INT NOT NULL` | 084 |
+| files | `INT NOT NULL` | 084 |
+| bytes | `BIGINT NOT NULL` | 084 |
+| uploaded_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 084 |
+
+## activity_items
+
+Oluşturan: `080_activities_links_dealer_center.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 080 |
+| title | `VARCHAR(80) NOT NULL` | 080 |
+| subtitle | `VARCHAR(160) NOT NULL DEFAULT ''` | 080 |
+| icon | `TEXT NOT NULL DEFAULT '🎮'` | 080 |
+| link_url | `TEXT NOT NULL DEFAULT ''` | 080 |
+| open_mode | `VARCHAR(10) NOT NULL DEFAULT 'sheet' CHECK (open_mode IN ('sheet', 'full', 'browser'))` | 080 |
+| enabled | `BOOLEAN NOT NULL DEFAULT TRUE` | 080 |
+| sort_order | `INT NOT NULL DEFAULT 0` | 080 |
+| app_secret | `TEXT NOT NULL DEFAULT ''` | 080 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 080 |
+| updated_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 080 |
+| entry_silver | `BIGINT NOT NULL DEFAULT 0 CHECK (entry_silver >= 0)` | 082 |
+| coin_play | `BOOLEAN NOT NULL DEFAULT FALSE` | 082 |
+| min_bet | `BIGINT NOT NULL DEFAULT 100 CHECK (min_bet >= 1)` | 082 |
+| max_bet | `BIGINT NOT NULL DEFAULT 100000 CHECK (max_bet >= 1)` | 082 |
+| max_multiplier | `NUMERIC(8,2) NOT NULL DEFAULT 50 CHECK (max_multiplier >= 0)` | 082 |
+| archived_at | `TIMESTAMPTZ` | 131 |
+
+## activity_ledger
+
+Oluşturan: `132_activity_ledger.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY` | 132 |
+| user_id | `UUID NOT NULL REFERENCES users(id)` | 132 |
+| activity | `TEXT NOT NULL` | 132 |
+| provider | `TEXT` | 132 |
+| type | `TEXT NOT NULL CHECK (type IN ('spend', 'win', 'refund', 'cancel'))` | 132 |
+| amount | `BIGINT NOT NULL` | 132 |
+| balance_after | `BIGINT NOT NULL` | 132 |
+| tx_id | `TEXT NOT NULL` | 132 |
+| round_id | `TEXT` | 132 |
+| status | `TEXT NOT NULL DEFAULT 'ok'` | 132 |
+| metadata | `JSONB` | 132 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 132 |
+
+Kısıtlar: `UNIQUE (activity, tx_id)`
+
+İndeksler:
+- `idx_activity_ledger_user (user_id, created_at DESC)`
+- `idx_activity_ledger_activity (activity, created_at DESC)`
+- `idx_activity_ledger_created (created_at DESC)`
+
+## activity_orders
+
+Oluşturan: `080_activities_links_dealer_center.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| activity_id | `UUID NOT NULL REFERENCES activity_items(id) ON DELETE CASCADE` | 080 |
+| order_id | `VARCHAR(80) NOT NULL` | 080 |
+| user_id | `UUID NOT NULL REFERENCES users(id)` | 080 |
+| amount | `BIGINT NOT NULL` | 080 |
+| balance_after | `BIGINT NOT NULL` | 080 |
+| reason | `VARCHAR(120)` | 080 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 080 |
+
+Kısıtlar: `PRIMARY KEY (activity_id, order_id)`
+
+İndeksler:
+- `idx_activity_orders_user (user_id, created_at DESC)`
+
+## activity_rounds
+
+Oluşturan: `082_silver_and_activity_rounds.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 082 |
+| activity_id | `UUID NOT NULL REFERENCES activity_items(id) ON DELETE CASCADE` | 082 |
+| user_id | `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` | 082 |
+| bet | `BIGINT NOT NULL CHECK (bet > 0)` | 082 |
+| payout | `BIGINT` | 082 |
+| multiplier | `NUMERIC(8,2)` | 082 |
+| status | `VARCHAR(10) NOT NULL DEFAULT 'open' CHECK (status IN ('open','settled'))` | 082 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 082 |
+| settled_at | `TIMESTAMPTZ` | 082 |
+
+İndeksler:
+- `idx_activity_rounds_user (user_id, status, created_at DESC)`
 
 ## agencies
 
@@ -153,9 +277,16 @@ Oluşturan: `006_room_features_pk_games_agency.sql`
 | video_daily_cap_minutes | `INT NOT NULL DEFAULT 0` | 076 |
 | video_min_session_minutes | `INT NOT NULL DEFAULT 0` | 076 |
 | video_shortfall_cut_bps | `INT NOT NULL DEFAULT 0` | 076 |
+| salary_weights | `JSONB NOT NULL DEFAULT '{"days":2500,"hours":2500,"diamonds":3000,"tasks":2000}'::jsonb` | 110 |
+| salary_weighted_enabled | `BOOLEAN NOT NULL DEFAULT FALSE` | 110 |
+| salary_auto_transfer | `BOOLEAN NOT NULL DEFAULT FALSE` | 110 |
+| salary_transfer_day_from | `INT NOT NULL DEFAULT 1` | 110 |
+| salary_transfer_day_to | `INT NOT NULL DEFAULT 3` | 110 |
 | audio_shortfall_cut_bps | `INT NOT NULL DEFAULT 4000 CHECK (audio_shortfall_cut_bps BETWEEN 0 AND 10000)` | 112 |
 | instant_salary_enabled | `BOOLEAN NOT NULL DEFAULT FALSE` | 113 |
 | instant_salary_bps | `INT NOT NULL DEFAULT 5000 CHECK (instant_salary_bps BETWEEN 0 AND 10000)` | 113 |
+| month_end_diamond_convert | `BOOLEAN NOT NULL DEFAULT TRUE` | 121 |
+| auto_close_period | `BOOLEAN NOT NULL DEFAULT TRUE` | 121 |
 
 ## agency_statements
 
@@ -208,6 +339,28 @@ Oluşturan: `047_agency_v2.sql`
 - `idx_agency_transfer_from (from_agency_id, created_at DESC)`
 - `idx_agency_transfer_to (to_agency_id, created_at DESC)`
 - `idx_agency_transfer_auto (auto_at) WHERE status = 'pending_source'`
+
+## alerts
+
+Oluşturan: `103_observability.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `BIGSERIAL PRIMARY KEY` | 103 |
+| alert_key | `TEXT NOT NULL` | 103 |
+| severity | `TEXT NOT NULL DEFAULT 'warn'` | 103 |
+| title | `TEXT NOT NULL` | 103 |
+| detail | `JSONB NOT NULL DEFAULT '{}'::jsonb` | 103 |
+| started_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 103 |
+| last_seen_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 103 |
+| hit_count | `INTEGER NOT NULL DEFAULT 1` | 103 |
+| resolved_at | `TIMESTAMPTZ` | 103 |
+| acked_by | `UUID REFERENCES users(id) ON DELETE SET NULL` | 103 |
+| acked_at | `TIMESTAMPTZ` | 103 |
+
+İndeksler:
+- `UNIQUE alerts_open_key (alert_key) WHERE resolved_at IS NULL`
+- `alerts_recent (started_at DESC)`
 
 ## announcements
 
@@ -355,6 +508,44 @@ Oluşturan: `027_sessions_presence_moderation.sql`
 İndeksler:
 - `idx_client_errors_created (created_at DESC)`
 
+## coin_budgets
+
+Oluşturan: `093_coin_budgets.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| key | `TEXT PRIMARY KEY` | 093 |
+| name | `TEXT NOT NULL` | 093 |
+| monthly_limit | `BIGINT NOT NULL DEFAULT 0` | 093 |
+| enabled | `BOOLEAN NOT NULL DEFAULT TRUE` | 093 |
+| note | `TEXT` | 093 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 093 |
+| updated_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 093 |
+
+Kısıtlar: `CONSTRAINT coin_budgets_limit_valid CHECK (monthly_limit >= 0)`
+
+## coin_issuances
+
+Oluşturan: `093_coin_budgets.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `BIGSERIAL PRIMARY KEY` | 093 |
+| budget_key | `TEXT NOT NULL REFERENCES coin_budgets(key)` | 093 |
+| user_id | `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` | 093 |
+| admin_id | `UUID REFERENCES users(id)` | 093 |
+| coins | `BIGINT NOT NULL` | 093 |
+| period | `TEXT NOT NULL` | 093 |
+| reason | `TEXT` | 093 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 093 |
+
+Kısıtlar: `CONSTRAINT coin_issuances_amount_valid CHECK (coins <> 0)`
+
+İndeksler:
+- `idx_issuance_budget_period (budget_key, period)`
+- `idx_issuance_user (user_id, created_at DESC)`
+- `idx_issuance_time (created_at DESC)`
+
 ## coin_packages
 
 Oluşturan: `024_levels_packages_support.sql`
@@ -367,6 +558,59 @@ Oluşturan: `024_levels_packages_support.sql`
 | currency | `VARCHAR(3) NOT NULL DEFAULT 'TRY'` | 024 |
 | is_active | `BOOLEAN NOT NULL DEFAULT TRUE` | 024 |
 | sort_order | `INT NOT NULL DEFAULT 0` | 024 |
+| play_product_id | `TEXT` | 125 |
+| bonus_coins | `BIGINT NOT NULL DEFAULT 0 CHECK (bonus_coins >= 0)` | 125 |
+
+İndeksler:
+- `UNIQUE coin_packages_play_product_uq (play_product_id) WHERE play_product_id IS NOT NULL`
+
+## contract_acceptances
+
+Oluşturan: `119_contracts.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 119 |
+| contract_no | `TEXT NOT NULL UNIQUE` | 119 |
+| user_id | `UUID NOT NULL` | 119 |
+| template_id | `UUID NOT NULL REFERENCES contract_templates(id)` | 119 |
+| kind | `TEXT NOT NULL` | 119 |
+| version | `TEXT NOT NULL` | 119 |
+| rendered_sha256 | `TEXT NOT NULL CHECK (rendered_sha256 ~ '^[0-9a-f]{64}$')` | 119 |
+| template_sha256 | `TEXT NOT NULL CHECK (template_sha256 ~ '^[0-9a-f]{64}$')` | 119 |
+| party | `JSONB NOT NULL` | 119 |
+| method | `TEXT NOT NULL CHECK (method IN ('sms', 'password'))` | 119 |
+| phone | `TEXT` | 119 |
+| ip | `TEXT` | 119 |
+| device | `JSONB NOT NULL DEFAULT '{}'::jsonb` | 119 |
+| accepted_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 119 |
+| pdf_sha256 | `TEXT NOT NULL CHECK (pdf_sha256 ~ '^[0-9a-f]{64}$')` | 119 |
+| pdf | `BYTEA NOT NULL` | 119 |
+| via | `TEXT` | 120 |
+
+İndeksler:
+- `idx_contract_acceptances_user (user_id, kind, accepted_at DESC)`
+- `idx_contract_acceptances_template (template_id)`
+
+## contract_templates
+
+Oluşturan: `119_contracts.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 119 |
+| kind | `TEXT NOT NULL CHECK (kind IN ('broadcaster', 'agency', 'dealer'))` | 119 |
+| version | `TEXT NOT NULL CHECK (version ~ '^[0-9]{1,3}(\.[0-9]{1,3}){0,2}$')` | 119 |
+| title | `TEXT NOT NULL CHECK (length(title) BETWEEN 3 AND 200)` | 119 |
+| body | `TEXT NOT NULL CHECK (length(body) BETWEEN 100 AND 200000)` | 119 |
+| sha256 | `TEXT NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$')` | 119 |
+| published_by | `UUID` | 119 |
+| published_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 119 |
+
+Kısıtlar: `UNIQUE (kind, version)`
+
+İndeksler:
+- `idx_contract_templates_kind (kind, published_at DESC)`
 
 ## cp_pairs
 
@@ -431,6 +675,7 @@ Oluşturan: `066_setup_checkin.sql`
 | coins | `BIGINT NOT NULL DEFAULT 0` | 066 |
 | items | `JSONB NOT NULL DEFAULT '[]'::jsonb` | 066 |
 | created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 066 |
+| silver | `BIGINT NOT NULL DEFAULT 0` | 082 |
 
 Kısıtlar: `PRIMARY KEY (user_id, day)`
 
@@ -474,6 +719,114 @@ Oluşturan: `002_social_inventory.sql`
 | commission_bps | `INT NOT NULL DEFAULT 0` | 002 |
 | is_active | `BOOLEAN NOT NULL DEFAULT TRUE` | 002 |
 | created_at | `TIMESTAMPTZ DEFAULT NOW()` | 002 |
+| parent_dealer_id | `UUID REFERENCES dealer_accounts(id) ON DELETE SET NULL` | 109 |
+| stock_cost_try | `NUMERIC(18,4) NOT NULL DEFAULT 0` | 122 |
+| api_enabled | `BOOLEAN NOT NULL DEFAULT FALSE` | 123 |
+
+İndeksler:
+- `dealer_accounts_parent (parent_dealer_id) WHERE parent_dealer_id IS NOT NULL`
+
+## dealer_api_keys
+
+Oluşturan: `123_dealer_api.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 123 |
+| dealer_id | `UUID NOT NULL REFERENCES dealer_accounts(id)` | 123 |
+| prefix | `VARCHAR(24) NOT NULL UNIQUE` | 123 |
+| secret_hash | `CHAR(64) NOT NULL UNIQUE` | 123 |
+| label | `VARCHAR(60) NOT NULL DEFAULT ''` | 123 |
+| ip_allow | `TEXT[] NOT NULL DEFAULT '{}'` | 123 |
+| daily_limit | `BIGINT NOT NULL DEFAULT 0 CHECK (daily_limit >= 0)` | 123 |
+| created_by | `UUID REFERENCES users(id)` | 123 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 123 |
+| last_used_at | `TIMESTAMPTZ` | 123 |
+| last_ip | `TEXT` | 123 |
+| revoked_at | `TIMESTAMPTZ` | 123 |
+
+İndeksler:
+- `idx_dealer_api_keys_dealer (dealer_id)`
+
+## dealer_api_orders
+
+Oluşturan: `123_dealer_api.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| dealer_id | `UUID NOT NULL REFERENCES dealer_accounts(id)` | 123 |
+| client_order_id | `VARCHAR(64) NOT NULL` | 123 |
+| key_id | `UUID NOT NULL REFERENCES dealer_api_keys(id)` | 123 |
+| user_id | `UUID NOT NULL REFERENCES users(id)` | 123 |
+| coins | `BIGINT NOT NULL CHECK (coins > 0)` | 123 |
+| transaction_id | `UUID REFERENCES dealer_transactions(id)` | 123 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 123 |
+
+Kısıtlar: `PRIMARY KEY (dealer_id, client_order_id)`
+
+İndeksler:
+- `idx_dealer_api_orders_key_time (key_id, created_at)`
+
+## dealer_campaigns
+
+Oluşturan: `122_payment_orders.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 122 |
+| title | `VARCHAR(80) NOT NULL` | 122 |
+| applies_to | `VARCHAR(10) NOT NULL CHECK (applies_to IN ('dealer', 'user', 'all'))` | 122 |
+| bonus_bps | `INT NOT NULL CHECK (bonus_bps BETWEEN 1 AND 5000)` | 122 |
+| min_price_try | `NUMERIC(14,2) NOT NULL DEFAULT 0` | 122 |
+| starts_at | `TIMESTAMPTZ NOT NULL` | 122 |
+| ends_at | `TIMESTAMPTZ NOT NULL` | 122 |
+| active | `BOOLEAN NOT NULL DEFAULT TRUE` | 122 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 122 |
+
+Kısıtlar: `CHECK (ends_at > starts_at)`
+
+## dealer_packages
+
+Oluşturan: `080_activities_links_dealer_center.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| code | `VARCHAR(40) PRIMARY KEY` | 080 |
+| coins | `BIGINT NOT NULL CHECK (coins > 0)` | 080 |
+| price_try | `NUMERIC(14,2) NOT NULL CHECK (price_try >= 0)` | 080 |
+| list_try | `NUMERIC(14,2) NOT NULL DEFAULT 0` | 080 |
+| label | `VARCHAR(80) NOT NULL DEFAULT ''` | 080 |
+| active | `BOOLEAN NOT NULL DEFAULT TRUE` | 080 |
+| sort_order | `INT NOT NULL DEFAULT 0` | 080 |
+| bonus_coins | `BIGINT NOT NULL DEFAULT 0` | 122 |
+
+## dealer_pay_methods
+
+Oluşturan: `080_activities_links_dealer_center.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 080 |
+| name | `VARCHAR(60) NOT NULL` | 080 |
+| icon | `TEXT NOT NULL DEFAULT '💳'` | 080 |
+| url_template | `TEXT NOT NULL DEFAULT ''` | 080 |
+| badge | `VARCHAR(30) NOT NULL DEFAULT ''` | 080 |
+| active | `BOOLEAN NOT NULL DEFAULT TRUE` | 080 |
+| sort_order | `INT NOT NULL DEFAULT 0` | 080 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 080 |
+
+## dealer_tiers
+
+Oluşturan: `122_payment_orders.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `SERIAL PRIMARY KEY` | 122 |
+| name | `VARCHAR(40) NOT NULL` | 122 |
+| min_month_try | `NUMERIC(14,2) NOT NULL CHECK (min_month_try >= 0)` | 122 |
+| bonus_bps | `INT NOT NULL CHECK (bonus_bps BETWEEN 0 AND 3000)` | 122 |
+
+Kısıtlar: `UNIQUE (min_month_try)`
 
 ## dealer_topup_requests
 
@@ -492,6 +845,9 @@ Oluşturan: `060_dealer_topup_requests.sql`
 | reviewed_at | `TIMESTAMPTZ` | 060 |
 | review_note | `TEXT` | 060 |
 | created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 060 |
+| pay_method_id | `UUID REFERENCES dealer_pay_methods(id) ON DELETE SET NULL` | 080 |
+| price_try | `NUMERIC(14,2)` | 080 |
+| ref_code | `VARCHAR(20)` | 080 |
 
 İndeksler:
 - `idx_dealer_topup_pending (status, created_at) WHERE status = 'pending'`
@@ -511,9 +867,17 @@ Oluşturan: `002_social_inventory.sql`
 | coin_amount | `BIGINT NOT NULL` | 002 |
 | description | `TEXT` | 002 |
 | created_at | `TIMESTAMPTZ DEFAULT NOW()` | 002 |
+| status | `VARCHAR(12) NOT NULL DEFAULT 'done'` | 080 |
+| deliver_at | `TIMESTAMPTZ` | 080 |
+| cost_try | `NUMERIC(18,4)` | 122 |
+| price_try | `NUMERIC(14,2)` | 122 |
+| order_id | `UUID REFERENCES payment_orders(id)` | 122 |
 
 İndeksler:
 - `idx_dealer_transactions_dealer_created (dealer_id,created_at DESC)`
+- `idx_dealer_tx_scheduled (deliver_at) WHERE status = 'scheduled'`
+- `idx_dealer_tx_dealer_time (dealer_id, created_at DESC)`
+- `idx_dealer_tx_promo_created (created_at DESC) WHERE type = 'promo'`
 
 ## direct_messages
 
@@ -709,6 +1073,49 @@ Oluşturan: `008_favorites_recent_mic_queue.sql`
 
 Kısıtlar: `PRIMARY KEY(user_id, host_id)`, `CHECK (user_id <> host_id)`
 
+## feature_flag_audit
+
+Oluşturan: `096_feature_flags.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `bigserial PRIMARY KEY` | 096 |
+| key | `text NOT NULL` | 096 |
+| admin_id | `uuid REFERENCES users(id) ON DELETE SET NULL` | 096 |
+| action | `text NOT NULL` | 096 |
+| before | `jsonb` | 096 |
+| after | `jsonb` | 096 |
+| created_at | `timestamptz NOT NULL DEFAULT NOW()` | 096 |
+
+İndeksler:
+- `feature_flag_audit_key_idx (key, id DESC)`
+
+## feature_flags
+
+Oluşturan: `096_feature_flags.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| key | `text PRIMARY KEY CHECK (key ~ '^[a-z][a-z0-9_]{2,48}$')` | 096 |
+| description | `text NOT NULL DEFAULT ''` | 096 |
+| enabled | `boolean NOT NULL DEFAULT false` | 096 |
+| rollout_percent | `smallint NOT NULL DEFAULT 0 CHECK (rollout_percent BETWEEN 0 AND 100)` | 096 |
+| allow_user_ids | `uuid[] NOT NULL DEFAULT '{}'` | 096 |
+| deny_user_ids | `uuid[] NOT NULL DEFAULT '{}'` | 096 |
+| min_app_version | `text NOT NULL DEFAULT ''` | 096 |
+| platforms | `text[] NOT NULL DEFAULT '{}'` | 096 |
+| updated_at | `timestamptz NOT NULL DEFAULT NOW()` | 096 |
+| updated_by | `uuid REFERENCES users(id) ON DELETE SET NULL` | 096 |
+
+## finance_owners
+
+Oluşturan: `128_finance_guard.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| user_id | `UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE` | 128 |
+| added_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 128 |
+
 ## financial_audit_logs
 
 Oluşturan: `001_core.sql`
@@ -791,6 +1198,84 @@ Kısıtlar: `PRIMARY KEY(requester_id, target_id)`, `CHECK (requester_id <> targ
 - `idx_friend_requests_requester (requester_id, status)`
 - `idx_friend_requests_pending (target_id, created_at DESC) WHERE status = 'pending'`
 
+## game_kv
+
+Oluşturan: `086_game_wallet_kv.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| key | `TEXT PRIMARY KEY` | 086 |
+| value | `JSONB NOT NULL` | 086 |
+| updated_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 086 |
+| plugin_id | `TEXT NOT NULL DEFAULT 'legacy'` | 104 |
+
+## game_plugin_audit
+
+Oluşturan: `095_plugin_audit.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `BIGSERIAL PRIMARY KEY` | 095 |
+| plugin_id | `TEXT NOT NULL` | 095 |
+| action | `TEXT NOT NULL` | 095 |
+| admin_id | `UUID REFERENCES users(id)` | 095 |
+| version | `TEXT` | 095 |
+| sha256 | `TEXT` | 095 |
+| files | `INT` | 095 |
+| bytes | `BIGINT` | 095 |
+| detail | `JSONB` | 095 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 095 |
+
+İndeksler:
+- `idx_plugin_audit_time (created_at DESC)`
+- `idx_plugin_audit_plugin (plugin_id, created_at DESC)`
+
+## game_plugin_files
+
+Oluşturan: `089_game_plugins.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| plugin_id | `TEXT NOT NULL REFERENCES game_plugins(id) ON DELETE CASCADE` | 089 |
+| path | `TEXT NOT NULL` | 089 |
+| data | `BYTEA NOT NULL` | 089 |
+
+Kısıtlar: `PRIMARY KEY(plugin_id, path)`
+
+## game_plugins
+
+Oluşturan: `089_game_plugins.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `TEXT PRIMARY KEY` | 089 |
+| name | `TEXT NOT NULL` | 089 |
+| version | `TEXT NOT NULL DEFAULT ''` | 089 |
+| enabled | `BOOLEAN NOT NULL DEFAULT TRUE` | 089 |
+| manifest | `JSONB NOT NULL DEFAULT '{}'` | 089 |
+| files | `INT NOT NULL DEFAULT 0` | 089 |
+| bytes | `BIGINT NOT NULL DEFAULT 0` | 089 |
+| installed_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 089 |
+| IF | `NOT EXISTS sha256 TEXT` | 095 |
+| uploaded_by | `UUID REFERENCES users(id)` | 095 |
+| tables | `TEXT[] NOT NULL DEFAULT '{}'` | 104 |
+| trusted | `BOOLEAN NOT NULL DEFAULT FALSE` | 104 |
+
+## game_wallet_tx
+
+Oluşturan: `086_game_wallet_kv.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| tx_id | `TEXT PRIMARY KEY` | 086 |
+| user_id | `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` | 086 |
+| delta | `BIGINT NOT NULL` | 086 |
+| balance_after | `BIGINT NOT NULL` | 086 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 086 |
+
+İndeksler:
+- `idx_game_wallet_tx_created (created_at)`
+
 ## gift_transactions
 
 Oluşturan: `001_core.sql`
@@ -832,6 +1317,7 @@ Oluşturan: `001_core.sql`
 | is_active | `BOOLEAN NOT NULL DEFAULT TRUE` | 001 |
 | category | `VARCHAR(20) NOT NULL DEFAULT 'popular' CHECK (category IN ('event', 'popular', 'private', 'vip'))` | 012 |
 | play_mode | `VARCHAR(10) NOT NULL DEFAULT 'full'` | 046 |
+| budget_exempt | `BOOLEAN NOT NULL DEFAULT FALSE` | 078 |
 
 ## global_gift_events
 
@@ -953,9 +1439,6 @@ Oluşturan: `006_room_features_pk_games_agency.sql`
 | valid_days | `INT NOT NULL DEFAULT 0` | 047 |
 | game_seconds | `BIGINT NOT NULL DEFAULT 0` | 047 |
 | balance_diamonds | `BIGINT NOT NULL DEFAULT 0` | 047 |
-| advance_cents | `BIGINT NOT NULL DEFAULT 0` | 113 |
-| locked_cents | `BIGINT NOT NULL DEFAULT 0 CHECK (locked_cents >= 0)` | 114 |
-| diamonds_consumed | `BIGINT NOT NULL DEFAULT 0 CHECK (diamonds_consumed >= 0)` | 115 |
 | IF | `NOT EXISTS level1 INT` | 047 |
 | pay_method | `SMALLINT` | 047 |
 | consumed_diamonds | `BIGINT NOT NULL DEFAULT 0` | 047 |
@@ -969,6 +1452,19 @@ Oluşturan: `006_room_features_pk_games_agency.sql`
 | video_level | `INT` | 076 |
 | video_cents | `BIGINT NOT NULL DEFAULT 0` | 076 |
 | video_shortfall | `BOOLEAN NOT NULL DEFAULT FALSE` | 076 |
+| contract_tier | `INT` | 110 |
+| base_tier_cents | `BIGINT` | 110 |
+| required_days | `INT` | 110 |
+| required_seconds | `BIGINT` | 110 |
+| required_diamonds | `BIGINT` | 110 |
+| diamond_target_ok | `BOOLEAN` | 110 |
+| earned_bps | `INT` | 110 |
+| weighted_cents | `BIGINT` | 110 |
+| weight_parts | `JSONB` | 110 |
+| salary_basis | `VARCHAR(10)` | 110 |
+| advance_cents | `BIGINT NOT NULL DEFAULT 0` | 113 |
+| converted_diamonds | `BIGINT NOT NULL DEFAULT 0` | 121 |
+| converted_coins | `BIGINT NOT NULL DEFAULT 0` | 121 |
 
 Kısıtlar: `UNIQUE (period_id, user_id)`
 
@@ -1068,6 +1564,20 @@ Oluşturan: `069_lucky_pools.sql`
 | jackpot_hits | `BIGINT NOT NULL DEFAULT 0` | 069 |
 | updated_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 069 |
 
+## media_delete_queue
+
+Oluşturan: `118_media_delete_queue.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| storage_key | `TEXT PRIMARY KEY` | 118 |
+| queued_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 118 |
+| attempts | `INT NOT NULL DEFAULT 0` | 118 |
+| last_error | `TEXT` | 118 |
+
+İndeksler:
+- `idx_media_delete_queue_order (attempts, queued_at)`
+
 ## media_files
 
 Oluşturan: `018_media_files.sql`
@@ -1083,9 +1593,17 @@ Oluşturan: `018_media_files.sql`
 | meta | `JSONB NOT NULL DEFAULT '{}'::jsonb` | 018 |
 | created_by | `UUID` | 018 |
 | created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 018 |
+| storage_key | `text` | 097 |
+| IF | `NOT EXISTS sha256 text` | 097 |
+| offloaded_at | `timestamptz` | 097 |
+| db_copy_dropped | `boolean NOT NULL DEFAULT false` | 097 |
 
 İndeksler:
 - `idx_media_created_by (created_by) WHERE created_by IS NOT NULL`
+- `idx_media_backup ((meta->>'supersededBy')) WHERE meta ? 'supersededBy'`
+- `media_files_pending_offload_idx (created_at) WHERE storage_key IS NULL`
+- `idx_media_offload_pending (created_at) WHERE storage_key IS NULL`
+- `idx_media_drop_candidates (offloaded_at) WHERE storage_key IS NOT NULL AND db_copy_dropped = false`
 
 ## mic_sessions
 
@@ -1117,6 +1635,25 @@ Oluşturan: `062_mic_skins.sql`
 | duration_days | `INT NOT NULL CHECK (duration_days > 0)` | 062 |
 | is_active | `BOOLEAN NOT NULL DEFAULT TRUE` | 062 |
 | sort_order | `INT NOT NULL DEFAULT 100` | 062 |
+
+## moderation_actions
+
+Oluşturan: `101_moderation_queue.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `bigserial PRIMARY KEY` | 101 |
+| moderator_id | `uuid REFERENCES users(id) ON DELETE SET NULL` | 101 |
+| target_user_id | `uuid REFERENCES users(id) ON DELETE CASCADE` | 101 |
+| action | `text NOT NULL` | 101 |
+| reason | `text NOT NULL DEFAULT ''` | 101 |
+| reports_closed | `int NOT NULL DEFAULT 0` | 101 |
+| detail | `jsonb` | 101 |
+| created_at | `timestamptz NOT NULL DEFAULT NOW()` | 101 |
+
+İndeksler:
+- `moderation_actions_target_idx (target_user_id, id DESC)`
+- `moderation_actions_recent_idx (created_at DESC)`
 
 ## moderation_strikes
 
@@ -1155,6 +1692,7 @@ Oluşturan: `005_music_chat_social_security.sql`
 | owner_room_id | `UUID REFERENCES rooms(id) ON DELETE CASCADE` | 014 |
 | expires_at | `TIMESTAMPTZ` | 014 |
 | size_bytes | `INT` | 014 |
+| gain_db | `REAL` | 124 |
 
 İndeksler:
 - `idx_music_tracks_active (is_active, title)`
@@ -1204,6 +1742,64 @@ Oluşturan: `006_room_features_pk_games_agency.sql`
 | created_by | `UUID REFERENCES users(id)` | 006 |
 | created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 006 |
 
+## payment_events
+
+Oluşturan: `122_payment_orders.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `BIGSERIAL PRIMARY KEY` | 122 |
+| order_id | `UUID REFERENCES payment_orders(id)` | 122 |
+| provider | `VARCHAR(20) NOT NULL` | 122 |
+| kind | `VARCHAR(30) NOT NULL` | 122 |
+| ok | `BOOLEAN NOT NULL` | 122 |
+| data | `JSONB NOT NULL DEFAULT '{}'::jsonb` | 122 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 122 |
+
+İndeksler:
+- `idx_payment_events_order (order_id, created_at)`
+
+## payment_orders
+
+Oluşturan: `122_payment_orders.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 122 |
+| order_no | `VARCHAR(32) NOT NULL UNIQUE` | 122 |
+| kind | `VARCHAR(10) NOT NULL CHECK (kind IN ('dealer', 'user'))` | 122 |
+| user_id | `UUID NOT NULL REFERENCES users(id)` | 122 |
+| dealer_id | `UUID REFERENCES dealer_accounts(id)` | 122 |
+| buyer_user_id | `UUID REFERENCES users(id)` | 122 |
+| package_code | `VARCHAR(64) NOT NULL` | 122 |
+| coins | `BIGINT NOT NULL CHECK (coins > 0)` | 122 |
+| bonus_coins | `BIGINT NOT NULL DEFAULT 0 CHECK (bonus_coins >= 0)` | 122 |
+| bonus_detail | `JSONB NOT NULL DEFAULT '{}'::jsonb` | 122 |
+| price_try | `NUMERIC(14,2) NOT NULL CHECK (price_try >= 0)` | 122 |
+| amount_minor | `BIGINT NOT NULL CHECK (amount_minor > 0)` | 122 |
+| currency | `VARCHAR(8) NOT NULL CHECK (currency IN ('TRY', 'USDT'))` | 122 |
+| provider | `VARCHAR(20) NOT NULL CHECK (provider IN ('paytr', 'usdt_trc20', 'bank'))` | 122 |
+| status | `VARCHAR(12) NOT NULL DEFAULT 'created' CHECK (status IN ('created', 'paid', 'failed', 'expired', 'cancelled'))` | 122 |
+| provider_ref | `TEXT` | 122 |
+| pay_data | `JSONB NOT NULL DEFAULT '{}'::jsonb` | 122 |
+| email | `VARCHAR(200)` | 122 |
+| ip | `TEXT` | 122 |
+| note | `TEXT` | 122 |
+| expires_at | `TIMESTAMPTZ NOT NULL` | 122 |
+| paid_at | `TIMESTAMPTZ` | 122 |
+| decided_by | `UUID REFERENCES users(id)` | 122 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 122 |
+
+Kısıtlar: `CHECK ((kind = 'dealer') = (dealer_id IS NOT NULL))`
+
+İndeksler:
+- `idx_payment_orders_created (created_at DESC)`
+- `idx_payment_orders_dealer (dealer_id, created_at DESC) WHERE dealer_id IS NOT NULL`
+- `idx_payment_orders_user (user_id, created_at DESC)`
+- `idx_payment_orders_open (provider, created_at) WHERE status IN ('created', 'expired')`
+- `UNIQUE uq_payment_orders_ref (provider, provider_ref) WHERE provider_ref IS NOT NULL`
+- `UNIQUE uq_payment_orders_usdt_amount (amount_minor) WHERE provider = 'usdt_trc20' AND status = 'created'`
+
 ## payout_periods
 
 Oluşturan: `006_room_features_pk_games_agency.sql`
@@ -1219,6 +1815,20 @@ Oluşturan: `006_room_features_pk_games_agency.sql`
 | closed_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 006 |
 | config | `JSONB NOT NULL DEFAULT '{}'::jsonb` | 006 |
 | wallet_mode | `BOOLEAN NOT NULL DEFAULT FALSE` | 076 |
+
+## period_diamond_conversions
+
+Oluşturan: `121_month_end_diamonds.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| period_id | `UUID NOT NULL REFERENCES payout_periods(id)` | 121 |
+| user_id | `UUID NOT NULL REFERENCES users(id)` | 121 |
+| diamonds | `BIGINT NOT NULL CHECK (diamonds > 0)` | 121 |
+| coins | `BIGINT NOT NULL CHECK (coins > 0)` | 121 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 121 |
+
+Kısıtlar: `PRIMARY KEY (period_id, user_id)`
 
 ## pk_battles
 
@@ -1259,6 +1869,28 @@ Oluşturan: `006_room_features_pk_games_agency.sql`
 | coins | `BIGINT NOT NULL DEFAULT 0 CHECK (coins >= 0)` | 006 |
 
 Kısıtlar: `PRIMARY KEY (battle_id, user_id)`
+
+## play_purchases
+
+Oluşturan: `125_play_billing.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| purchase_token | `TEXT PRIMARY KEY` | 125 |
+| order_id | `TEXT` | 125 |
+| user_id | `UUID NOT NULL REFERENCES users(id)` | 125 |
+| product_id | `TEXT NOT NULL` | 125 |
+| quantity | `INT NOT NULL DEFAULT 1` | 125 |
+| coins | `BIGINT NOT NULL` | 125 |
+| status | `TEXT NOT NULL DEFAULT 'credited' CHECK (status IN ('credited', 'voided'))` | 125 |
+| consumed | `BOOLEAN NOT NULL DEFAULT FALSE` | 125 |
+| voided_at | `TIMESTAMPTZ` | 125 |
+| clawback_coins | `BIGINT NOT NULL DEFAULT 0` | 125 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 125 |
+
+İndeksler:
+- `play_purchases_user_idx (user_id, created_at DESC)`
+- `play_purchases_unconsumed_idx (created_at) WHERE consumed = FALSE`
 
 ## post_comments
 
@@ -1398,12 +2030,15 @@ Oluşturan: `005_music_chat_social_security.sql`
 | resolved_note | `VARCHAR(300)` | 005 |
 | resolved_at | `TIMESTAMPTZ` | 005 |
 | created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 005 |
+| evidence | `jsonb` | 101 |
+| action | `text` | 101 |
 
 İndeksler:
 - `idx_reports_status (status, created_at DESC)`
 - `idx_reports_target (target_user_id, created_at DESC) WHERE target_user_id IS NOT NULL`
 - `idx_reports_room (room_id, created_at DESC) WHERE room_id IS NOT NULL`
 - `idx_reports_created (created_at DESC)`
+- `reports_open_target_idx (target_user_id, created_at DESC) WHERE status = 'open'`
 
 ## room_bans
 
@@ -1447,6 +2082,7 @@ Oluşturan: `006_room_features_pk_games_agency.sql`
 | user_id | `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` | 006 |
 | seat | `INT NOT NULL CHECK (seat BETWEEN 0 AND 3)` | 006 |
 | joined_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 006 |
+| silver_paid | `BIGINT NOT NULL DEFAULT 0` | 083 |
 
 Kısıtlar: `PRIMARY KEY (game_id, user_id)`, `UNIQUE (game_id, seat)`
 
@@ -1507,6 +2143,7 @@ Kısıtlar: `PRIMARY KEY(room_id,user_id)`, `UNIQUE(room_id,seat_index)`
 
 İndeksler:
 - `idx_room_members_user (user_id)`
+- `room_members_list_idx (room_id, seat_index NULLS LAST, joined_at)`
 
 ## room_messages
 
@@ -1675,6 +2312,29 @@ Kısıtlar: `PRIMARY KEY (owner_id, room_type)`
 İndeksler:
 - `UNIQUE idx_room_profiles_number (room_number)`
 
+## room_scoreboard_sessions
+
+Oluşturan: `079_scoreboard_sessions.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 079 |
+| room_id | `UUID NOT NULL REFERENCES rooms(id) ON DELETE CASCADE` | 079 |
+| started_by | `UUID REFERENCES users(id) ON DELETE SET NULL` | 079 |
+| started_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 079 |
+| ends_at | `TIMESTAMPTZ` | 079 |
+| reset_on_seat_leave | `BOOLEAN NOT NULL DEFAULT TRUE` | 079 |
+| reset_on_room_leave | `BOOLEAN NOT NULL DEFAULT FALSE` | 079 |
+| status | `VARCHAR(10) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'ended'))` | 079 |
+| ended_at | `TIMESTAMPTZ` | 079 |
+| ended_by | `UUID REFERENCES users(id) ON DELETE SET NULL` | 079 |
+| results | `JSONB NOT NULL DEFAULT '[]'::jsonb` | 079 |
+
+İndeksler:
+- `UNIQUE uq_scoreboard_active (room_id) WHERE status = 'active'`
+- `idx_scoreboard_room_time (room_id, started_at DESC)`
+- `idx_scoreboard_due (ends_at) WHERE status = 'active' AND ends_at IS NOT NULL`
+
 ## room_staff
 
 Oluşturan: `011_room_profiles_staff.sql`
@@ -1749,6 +2409,47 @@ Oluşturan: `001_core.sql`
 - `idx_rooms_owner_created (owner_id, created_at DESC)`
 - `idx_rooms_created (created_at DESC)`
 
+## salary_advances
+
+Oluşturan: `113_instant_salary.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 113 |
+| user_id | `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` | 113 |
+| period_key | `TEXT NOT NULL` | 113 |
+| cents | `BIGINT NOT NULL CHECK (cents > 0)` | 113 |
+| entitled_cents | `BIGINT NOT NULL` | 113 |
+| floor_cents | `BIGINT NOT NULL` | 113 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 113 |
+| applied_period_id | `UUID REFERENCES payout_periods(id)` | 113 |
+| locked_cents | `BIGINT NOT NULL DEFAULT 0 CHECK (locked_cents >= 0)` | 114 |
+| diamonds_consumed | `BIGINT NOT NULL DEFAULT 0 CHECK (diamonds_consumed >= 0)` | 115 |
+
+İndeksler:
+- `idx_salary_advances_user (user_id, created_at)`
+- `idx_salary_advances_open (created_at) WHERE applied_period_id IS NULL`
+- `idx_salary_advances_locked (user_id) WHERE locked_cents > 0`
+
+## salary_transfer_runs
+
+Oluşturan: `110_salary_weights.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| period_key | `VARCHAR(16) PRIMARY KEY` | 110 |
+| period_id | `UUID NOT NULL REFERENCES payout_periods(id) ON DELETE CASCADE` | 110 |
+| started_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 110 |
+| finished_at | `TIMESTAMPTZ` | 110 |
+| started_by | `UUID REFERENCES users(id)` | 110 |
+| trigger | `VARCHAR(10) NOT NULL DEFAULT 'auto' CHECK (trigger IN ('auto', 'manual'))` | 110 |
+| paid_count | `INT NOT NULL DEFAULT 0` | 110 |
+| paid_cents | `BIGINT NOT NULL DEFAULT 0` | 110 |
+| skipped_count | `INT NOT NULL DEFAULT 0` | 110 |
+
+İndeksler:
+- `salary_transfer_runs_period (period_id)`
+
 ## screenshot_events
 
 Oluşturan: `064_screenshot_events.sql`
@@ -1769,6 +2470,73 @@ Oluşturan: `064_screenshot_events.sql`
 - `idx_screenshot_events_user (user_id, created_at DESC)`
 - `idx_screenshot_events_target (target_user_id, created_at DESC)`
 
+## sdui_layout_history
+
+Oluşturan: `099_sdui.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `bigserial PRIMARY KEY` | 099 |
+| screen | `text NOT NULL` | 099 |
+| version | `text NOT NULL` | 099 |
+| payload | `jsonb NOT NULL` | 099 |
+| note | `text NOT NULL DEFAULT ''` | 099 |
+| created_at | `timestamptz NOT NULL DEFAULT NOW()` | 099 |
+| created_by | `uuid REFERENCES users(id) ON DELETE SET NULL` | 099 |
+
+İndeksler:
+- `sdui_history_screen_idx (screen, id DESC)`
+
+## sdui_layouts
+
+Oluşturan: `099_sdui.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| screen | `text PRIMARY KEY CHECK (screen ~ '^[a-z][a-z0-9_]{1,30}$')` | 099 |
+| version | `text NOT NULL` | 099 |
+| payload | `jsonb NOT NULL` | 099 |
+| enabled | `boolean NOT NULL DEFAULT false` | 099 |
+| updated_at | `timestamptz NOT NULL DEFAULT NOW()` | 099 |
+| updated_by | `uuid REFERENCES users(id) ON DELETE SET NULL` | 099 |
+
+## sdui_screen_versions
+
+Oluşturan: `105_sdui_v2.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `bigserial PRIMARY KEY` | 105 |
+| screen_id | `text NOT NULL` | 105 |
+| revision | `text NOT NULL` | 105 |
+| payload | `jsonb NOT NULL` | 105 |
+| rollout | `smallint NOT NULL DEFAULT 0` | 105 |
+| min_app | `text NOT NULL DEFAULT '0.0.0'` | 105 |
+| note | `text NOT NULL DEFAULT ''` | 105 |
+| created_at | `timestamptz NOT NULL DEFAULT NOW()` | 105 |
+| created_by | `uuid REFERENCES users(id) ON DELETE SET NULL` | 105 |
+
+İndeksler:
+- `sdui_screen_versions_idx (screen_id, id DESC)`
+
+## sdui_screens
+
+Oluşturan: `105_sdui_v2.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| screen_id | `text PRIMARY KEY CHECK (screen_id ~ '^[a-z][a-z0-9_]{1,30}$')` | 105 |
+| draft | `jsonb NOT NULL DEFAULT '{"schemaVersion":2,"root":{"type":"column","children":[]}}'::jsonb` | 105 |
+| draft_updated_at | `timestamptz NOT NULL DEFAULT NOW()` | 105 |
+| draft_updated_by | `uuid REFERENCES users(id) ON DELETE SET NULL` | 105 |
+| published | `jsonb` | 105 |
+| revision | `text` | 105 |
+| published_at | `timestamptz` | 105 |
+| published_by | `uuid REFERENCES users(id) ON DELETE SET NULL` | 105 |
+| rollout | `smallint NOT NULL DEFAULT 0 CHECK (rollout BETWEEN 0 AND 100)` | 105 |
+| min_app | `text NOT NULL DEFAULT '0.0.0'` | 105 |
+| note | `text NOT NULL DEFAULT ''` | 105 |
+
 ## security_events
 
 Oluşturan: `005_music_chat_social_security.sql`
@@ -1785,6 +2553,24 @@ Oluşturan: `005_music_chat_social_security.sql`
 İndeksler:
 - `idx_security_events_time (created_at DESC)`
 - `idx_security_events_type (event_type, created_at DESC)`
+
+## silver_transactions
+
+Oluşturan: `082_silver_and_activity_rounds.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 082 |
+| user_id | `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` | 082 |
+| amount | `BIGINT NOT NULL` | 082 |
+| balance_after | `BIGINT NOT NULL` | 082 |
+| type | `VARCHAR(40) NOT NULL` | 082 |
+| reference | `TEXT` | 082 |
+| description | `TEXT` | 082 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 082 |
+
+İndeksler:
+- `idx_silver_tx_user (user_id, created_at DESC)`
 
 ## special_ids
 
@@ -1979,6 +2765,22 @@ Oluşturan: `039_user_notifications.sql`
 - `idx_user_notifications_user (user_id, id)`
 - `idx_user_notifications_created (created_at)`
 
+## user_recovery_codes
+
+Oluşturan: `100_admin_2fa.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `bigserial PRIMARY KEY` | 100 |
+| user_id | `uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE` | 100 |
+| code_hash | `text NOT NULL` | 100 |
+| used_at | `timestamptz` | 100 |
+| created_at | `timestamptz NOT NULL DEFAULT NOW()` | 100 |
+
+İndeksler:
+- `recovery_codes_user_idx (user_id) WHERE used_at IS NULL`
+- `UNIQUE recovery_codes_unique (user_id, code_hash)`
+
 ## user_sessions
 
 Oluşturan: `027_sessions_presence_moderation.sql`
@@ -2002,6 +2804,7 @@ Oluşturan: `027_sessions_presence_moderation.sql`
 | revoked_at | `TIMESTAMPTZ` | 027 |
 | revoke_reason | `VARCHAR(30)` | 027 |
 | legacy_hash | `CHAR(64)` | 027 |
+| mfa_at | `TIMESTAMPTZ` | 126 |
 
 İndeksler:
 - `UNIQUE idx_sessions_refresh (refresh_hash)`
@@ -2094,6 +2897,9 @@ Oluşturan: `001_core.sql`
 | email_verified_at | `TIMESTAMPTZ` | 068 |
 | phone_verified_at | `TIMESTAMPTZ` | 068 |
 | usd_cents | `BIGINT NOT NULL DEFAULT 0` | 075 |
+| silver | `BIGINT NOT NULL DEFAULT 0 CHECK (silver >= 0)` | 082 |
+| totp_secret | `text` | 100 |
+| totp_enabled_at | `timestamptz` | 100 |
 
 İndeksler:
 - `UNIQUE idx_users_username_lower (lower(username))`
@@ -2105,6 +2911,67 @@ Oluşturan: `001_core.sql`
 - `UNIQUE uq_users_phone (phone) WHERE phone IS NOT NULL`
 - `idx_users_region (region)`
 - `UNIQUE uq_users_email (lower(email)) WHERE email IS NOT NULL`
+
+## wallet_recon_baseline
+
+Oluşturan: `092_wallet_reconcile.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| user_id | `UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE` | 092 |
+| coins | `BIGINT NOT NULL` | 092 |
+| diamonds | `BIGINT NOT NULL` | 092 |
+| led_coins | `BIGINT NOT NULL` | 092 |
+| led_diamonds | `BIGINT NOT NULL` | 092 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 092 |
+| led_activity | `BIGINT NOT NULL DEFAULT 0` | 132 |
+
+## wallet_recon_items
+
+Oluşturan: `092_wallet_reconcile.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `BIGSERIAL PRIMARY KEY` | 092 |
+| run_id | `BIGINT NOT NULL REFERENCES wallet_recon_runs(id) ON DELETE CASCADE` | 092 |
+| user_id | `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` | 092 |
+| coin_diff | `BIGINT NOT NULL` | 092 |
+| diamond_diff | `BIGINT NOT NULL` | 092 |
+| actual_coins | `BIGINT NOT NULL` | 092 |
+| actual_diamonds | `BIGINT NOT NULL` | 092 |
+| resolved | `BOOLEAN NOT NULL DEFAULT FALSE` | 092 |
+| resolved_by | `UUID REFERENCES users(id)` | 092 |
+| resolved_at | `TIMESTAMPTZ` | 092 |
+| resolve_note | `TEXT` | 092 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 092 |
+
+İndeksler:
+- `idx_recon_items_run (run_id)`
+- `idx_recon_items_open (created_at DESC) WHERE NOT resolved`
+
+## wallet_recon_runs
+
+Oluşturan: `092_wallet_reconcile.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `BIGSERIAL PRIMARY KEY` | 092 |
+| started_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 092 |
+| finished_at | `TIMESTAMPTZ` | 092 |
+| users_checked | `INT NOT NULL DEFAULT 0` | 092 |
+| users_new | `INT NOT NULL DEFAULT 0` | 092 |
+| mismatches | `INT NOT NULL DEFAULT 0` | 092 |
+| coin_diff | `BIGINT NOT NULL DEFAULT 0` | 092 |
+| diamond_diff | `BIGINT NOT NULL DEFAULT 0` | 092 |
+| total_coins | `BIGINT NOT NULL DEFAULT 0` | 092 |
+| total_diamonds | `BIGINT NOT NULL DEFAULT 0` | 092 |
+| manual | `BOOLEAN NOT NULL DEFAULT FALSE` | 092 |
+| started_by | `UUID REFERENCES users(id)` | 092 |
+| failed | `BOOLEAN NOT NULL DEFAULT FALSE` | 092 |
+| note | `TEXT` | 092 |
+
+İndeksler:
+- `idx_recon_runs_time (started_at DESC)`
 
 ## wallet_transactions
 
@@ -2125,6 +2992,8 @@ Oluşturan: `001_core.sql`
 - `idx_wallet_user_created (user_id, created_at DESC)`
 - `idx_wallet_type_created (transaction_type, created_at)`
 - `idx_wallet_created (created_at DESC)`
+- `wallet_tx_budget_idx (transaction_type, created_at) WHERE transaction_type IN ('system_test', 'event_reward', 'vip_compensation', 'marketing')`
+- `wallet_tx_budget2_idx (transaction_type, created_at) WHERE transaction_type IN ('system_test', 'event_prize', 'vip_compensation', 'marketing', 'owner_adjust')`
 
 ## weekly_event_config
 
