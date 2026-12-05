@@ -48,8 +48,26 @@ async function main() {
   const withOrder = (await query(`INSERT INTO activity_items(title, link_url) VALUES($1,$2) RETURNING id`, [`${tag} A`, `{base}/g/${tag}a/`])).rows[0].id;
   const noOrder = (await query(`INSERT INTO activity_items(title, link_url) VALUES($1,$2) RETURNING id`, [`${tag} B`, `{base}/g/${tag}b/`])).rows[0].id;
   await query(`INSERT INTO activity_orders(activity_id, order_id, user_id, amount, balance_after, reason) VALUES($1,'o1',$2,-100,9900,'t')`, [withOrder, u]);
+  // RESTRICT ihlalinin SQLSTATE'i sürüme bağlı: PG 18 sürüm notu "Report RESTRICT foreign key violations with SQLSTATE
+  // 23001 (restrict_violation) instead of 23503 (foreign_key_violation)"; PG ≤17 ri_triggers.c her yolda 23503 verir.
+  // Gevşek "ikisinden biri" kabul edilmez: sunucu sürümüne göre TEK beklenen kod + ihlal edilen kısıt adı ve tablo birebir.
+  const ver = Number((await query(`SELECT current_setting('server_version_num') AS v`)).rows[0].v);
+  const wantCode = ver >= 180000 ? '23001' : '23503';
+  const fkName = (await query(
+    `SELECT conname FROM pg_constraint WHERE conrelid='activity_orders'::regclass
+        AND confrelid='activity_items'::regclass AND contype='f' AND confdeltype='r'`,
+  )).rows.map((r) => r.conname);
+  ok(fkName.length === 1, `activity_orders → activity_items RESTRICT kısıtı tek ve adı bulundu (${fkName.join(', ')})`);
   try { await query(`DELETE FROM activity_items WHERE id=$1`, [withOrder]); ok(false, 'ham DELETE geçti (olmamalıydı)'); }
-  catch (e) { ok(e.code === '23503', `siparişli etkinliğin ham DELETE'i FK RESTRICT ile reddedildi (${e.code})`); }
+  catch (e) {
+    ok(e.code === wantCode && e.table === 'activity_orders' && e.constraint === fkName[0],
+      `siparişli etkinliğin ham DELETE'i FK RESTRICT ile reddedildi (PG ${ver}: beklenen ${wantCode}, gelen ${e.code}; `
+      + `tablo=${e.table}; kısıt=${e.constraint})`);
+  }
+  ok((await query(`SELECT count(*)::int n FROM activity_items WHERE id=$1`, [withOrder])).rows[0].n === 1,
+    'reddedilen DELETE sonrası etkinlik satırı DURUYOR');
+  ok((await query(`SELECT count(*)::int n FROM activity_orders WHERE activity_id=$1 AND amount=-100 AND balance_after=9900`, [withOrder])).rows[0].n === 1,
+    'reddedilen DELETE sonrası mali sipariş kaydı DEĞİŞMEDEN DURUYOR');
   const r1 = await tx((c) => removeOrArchiveActivities(c, 'id=$1', [withOrder]));
   ok(r1.archived === 1 && r1.deleted === 0, `siparişli etkinlik arşivlendi ${JSON.stringify(r1)}`);
   const r2 = await tx((c) => removeOrArchiveActivities(c, 'id=$1', [noOrder]));
