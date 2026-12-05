@@ -38,28 +38,28 @@ jobs:
           sudo apt-get update -q
           sudo apt-get install -y -q cmake gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf libc6-dev-arm64-cross libc6-dev-armhf-cross qemu-user
       - name: SHA-256 (paketlenen kaynak + model)
-        working-directory: ${{ env.PLUGIN }}
+        working-directory: mobile/yerel/trlive_voice
         run: |
           (cd native/rnnoise && sha256sum -c VENDORED_SHA256SUMS)
           (cd android/src/main/assets/trlive_voice && sha256sum -c ../../../../../MODEL_SHA256SUMS)
       - name: Model dosyalarını kaynaktan yeniden üret ve karşılaştır
-        working-directory: ${{ env.PLUGIN }}
+        working-directory: mobile/yerel/trlive_voice
         run: bash tools/make_model_blobs.sh
       - name: C testleri — x86_64
-        working-directory: ${{ env.PLUGIN }}/native
+        working-directory: mobile/yerel/trlive_voice/native
         run: |
           cmake -S . -B /tmp/b-x64 -DTV_BUILD_TESTS=ON
           cmake --build /tmp/b-x64 -j"$(nproc)"
           ctest --test-dir /tmp/b-x64 --output-on-failure
       - name: C testleri — aarch64 (NEON, qemu)
-        working-directory: ${{ env.PLUGIN }}/native
+        working-directory: mobile/yerel/trlive_voice/native
         run: |
           cmake -S . -B /tmp/b-a64 -DTV_BUILD_TESTS=ON -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
             -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc "-DCMAKE_CROSSCOMPILING_EMULATOR=qemu-aarch64;-L;/usr/aarch64-linux-gnu"
           cmake --build /tmp/b-a64 -j"$(nproc)"
           ctest --test-dir /tmp/b-a64 --output-on-failure
       - name: C testleri — armv7 (NEON, qemu)
-        working-directory: ${{ env.PLUGIN }}/native
+        working-directory: mobile/yerel/trlive_voice/native
         run: |
           cmake -S . -B /tmp/b-arm -DTV_BUILD_TESTS=ON -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=arm \
             -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc "-DCMAKE_C_FLAGS=-mfpu=neon -mfloat-abi=hard" \
@@ -76,13 +76,13 @@ jobs:
         with:
           channel: stable
       - name: Eklenti — analiz + test
-        working-directory: ${{ env.PLUGIN }}
+        working-directory: mobile/yerel/trlive_voice
         run: |
           flutter pub get
           flutter analyze
           flutter test
       - name: Sonda — analiz
-        working-directory: ${{ env.PLUGIN }}/example
+        working-directory: mobile/yerel/trlive_voice/example
         run: |
           flutter pub get
           flutter analyze
@@ -160,7 +160,7 @@ jobs:
           echo "::add-mask::$TOKEN"
           echo "LK_TOKEN=$TOKEN" >> "$GITHUB_ENV"
       - name: Sonda APK (x86_64, release)
-        working-directory: ${{ env.PLUGIN }}/example
+        working-directory: mobile/yerel/trlive_voice/example
         run: |
           set -euo pipefail
           flutter create . --platforms=android --project-name trlive_voice_probe --org com.trlive
