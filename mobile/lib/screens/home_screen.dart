@@ -28,7 +28,6 @@ import 'feed_screen.dart';
 import 'go_live_screen.dart';
 import 'leaderboard_screen.dart';
 import 'legal_screens.dart';
-import 'contract_screen.dart';
 import 'profile_setup_screen.dart';
 import '../widgets/daily_checkin.dart';
 import 'messages_screen.dart';
@@ -55,10 +54,10 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
+      // Yalnızca genel kullanım koşulları (kayıtta kabul; eski kullanıcıya bir kez). Yayıncı/ajans/bayi sözleşmeleri
+      // ARTIK açılışta PEŞ PEŞE gösterilmez — ilgili hizmete geçerken sunucuda OTOMATİK kabul edilir (kullanıcı kararı).
+      // Kullanıcı bu sözleşmeleri yalnızca isterse Ayarlar → Sözleşmelerim'den görür.
       TermsGate.check(context);
-      // Kullanım sözleşmesi onaylıysa: yayıncı / ajans / bayi sözleşmesi onay bekliyor mu (bir kez sorulur).
-      final me = Session.me.value;
-      if (me != null && !TermsGate.needed(me)) ContractGate.check(context);
     });
   }
 

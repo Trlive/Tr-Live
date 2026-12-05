@@ -203,12 +203,13 @@ class _MyContractsScreenState extends State<MyContractsScreen> {
   }
 }
 
-/// Açılışta bir kez: onaylanması gereken sözleşme varsa sorar. Sunucu ayrıca 428 ile panelleri ve ödemeleri bekletir.
+/// Sözleşmeler artık açılışta peş peşe GÖSTERİLMEZ. Yayıncılık/ajans/bayilik gibi işlemlere girildiğinde sunucu kabulü
+/// OTOMATİK kaydeder (contracts.service.js → ensureAutoAccept); kullanıcı metni yalnızca isterse (Sözleşmelerim) görür.
+/// `required` yalnızca eski sunucuyla geriye dönük uyum için durur: sunucu bir istekte 428 contract_required dönerse
+/// main.dart buradan ekranı açar. Güncel sunucu 428 döndürmez.
 class ContractGate {
-  static bool _checked = false;
   static bool _open = false;
 
-  /// Sunucu bir istekte "sözleşme gerekli" dediğinde (428, contract_required) main.dart buradan ekranı açar.
   static Future<void> required(BuildContext context, String kind) async {
     if (_open) return;
     _open = true;
@@ -216,30 +217,6 @@ class ContractGate {
       await openContract(context, kind);
     } finally {
       _open = false;
-    }
-  }
-
-  static Future<void> check(BuildContext context) async {
-    if (_checked) return;
-    _checked = true;
-    List<Map<String, dynamic>> list;
-    try {
-      list = listOf((await Api.get('/api/contracts'))['contracts']);
-    } catch (_) {
-      _checked = false; // bağlantı yoksa sonraki açılışta yeniden sorulur
-      return;
-    }
-    for (final s in list) {
-      if (s['published'] != true || s['upToDate'] == true || !context.mounted) continue;
-      final first = s['accepted'] == null;
-      final go = await confirm(
-        context,
-        first
-            ? tx('{t} kabulünüzü bekliyor. Kabul edilene kadar ödemeleriniz bekletilir ve ilgili paneller açılmaz.', {'t': '${s['title']}'})
-            : tx('{t} güncellendi (sürüm {v}). Yeni sürümü okuyup kabul edin.', {'t': '${s['title']}', 'v': '${s['version']}'}),
-        action: tx('Oku ve kabul et'),
-      );
-      if (go && context.mounted) await openContract(context, '${s['kind']}');
     }
   }
 }

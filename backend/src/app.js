@@ -277,7 +277,9 @@ app.use((error, req, res, next) => {
   }
   if (error.type === 'entity.parse.failed') return res.status(400).json({ message: 'Geçersiz JSON.' });
   if (error.type === 'entity.too.large') return res.status(413).json({ message: 'İstek çok büyük.' });
-  // Sözleşme gerekli (428): uygulama hangi sözleşmeyi açacağını bilsin (contracts.service.js acceptWithAction).
+  // Eski (inert) geri-uyum: güncel akış sözleşmeyi işlemle birlikte OTOMATİK kabul eder (contracts.routes.js requireContract
+  // → ensureAutoAccept), 428 contract_required ARTIK fırlatılmaz. Hiçbir güncel uç error.contractKind set etmez; bu dal yalnızca
+  // ileride bir yol yeniden 428 isterse biçimi korumak için durur.
   if (error.contractKind) return res.status(error.status).json({ message: error.message, code: 'contract_required', kind: error.contractKind });
   if (error.status && error.status >= 400 && error.status < 500) return res.status(error.status).json({ message: error.message, ...(error.appCode ? { code: error.appCode } : {}) });
   if (error.status === 503) return res.status(503).json({ message: error.message });

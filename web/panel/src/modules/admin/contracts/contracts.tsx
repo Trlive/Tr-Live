@@ -59,7 +59,7 @@ export default function AdminContracts() {
   return (
     <div>
       {confirmNode}
-      <PageHeader icon={<FileSignature size={18} />} kicker="Uygulama ve sistem" title="Sözleşmeler" description="Yayıncı, ajans sahibi ve Coin bayisi sözleşmeleri. Yayıncı sözleşmesi ajans davetini kabul ederken, ajans ve bayi sözleşmesi panel ilk açılırken tek dokunuşla kabul edilir. Yayımlanan sürümler ve kabul kayıtları değiştirilemez." />
+      <PageHeader icon={<FileSignature size={18} />} kicker="Uygulama ve sistem" title="Sözleşmeler" description="Yayıncı, ajans sahibi ve Coin bayisi sözleşmeleri. Kullanıcı ilgili işleme girdiğinde (yayıncılık/ajans/bayilik) onay OTOMATİK kaydedilir — bloke eden ekran yoktur, kullanıcı metni yalnızca isterse görür. Genel kullanım koşulları kayıt sırasında onaylanır. Yayımlanan sürümler ve kabul kayıtları değiştirilemez." />
       <div className="mb-4 flex flex-wrap gap-2">
         {(["broadcaster", "agency", "dealer"] as Kind[]).map((k) => (
           <button key={k} type="button" className={`${btnSmall} ${k === kind ? "border-[#8c713d] text-[#e5c77e]" : ""}`} onClick={() => setKind(k)}>
@@ -107,7 +107,7 @@ export default function AdminContracts() {
             )}
           </Card>
 
-          <Card title="Kabul bekleyenler" subtitle="Yürürlükte sözleşme varken hiçbir sürümü kabul etmemiş taraflar. Ödemeleri bekletilir (kaybolmaz).">
+          <Card title="Kabul bekleyenler" subtitle="Yürürlükte sözleşme varken henüz hiçbir sürümü onaylamamış taraflar. İlgili işleme bir sonraki girişlerinde onay OTOMATİK kaydedilir; ödeme bekletilmez.">
             {pending.loading && !pending.data ? <Loading /> : (pending.data?.users.length ?? 0) === 0 ? <Empty title="Bekleyen yok" /> : (
               <div className="flex flex-wrap gap-2 text-sm">
                 {pending.data!.users.map((u) => <Badge key={u.id} tone="gray">{u.displayName ?? u.username} · {u.publicId ?? u.username}</Badge>)}
