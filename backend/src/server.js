@@ -18,7 +18,7 @@ import { startScoreboardTicker } from './modules/rooms/scoreboard.service.js';
 import { startReconcileTicker } from './modules/wallet/reconcile.service.js';
 import { playMaintenance } from './modules/payments/play_billing.service.js';
 import { nonOverlapping } from './infrastructure/queue/ticker.js';
-import { runAlertChecks } from './modules/system/alerts.service.js';
+import { runAlertChecks } from './modules/notifications/alerts.service.js';
 import { startWeeklyEventsTicker } from './modules/events/weekly_events.service.js';
 import { startNotificationJanitor } from './modules/notifications/notify.service.js';
 import { startDealerDeliveryTicker } from './modules/dealers/dealers.routes.js';
@@ -44,6 +44,7 @@ import { closeStaleMicSessions } from './modules/rooms/mic.service.js';
 import { seedAssetPacks } from './modules/assets/asset_packs.service.js';
 import { loadBans, startFirewallJanitor, wsClientIp, isBanned, noteViolation } from './middleware/security/firewall.js';
 import { startOffloadTicker } from './modules/media/offload.service.js';
+import { backfillHashes } from './modules/assets/manifest.service.js';
 
 const server = http.createServer(app);
 // Boşta bağlantı 125 sn açık kalır: önündeki Caddy (2 dk) ve telefonlar aynı bağlantıyı yeniden kullanır, her istekte
@@ -77,7 +78,7 @@ const pkTicker = startPkTicker();
 const scoreboardTicker = startScoreboardTicker();
 const reconcileTicker = startReconcileTicker(); // günlük bakiye ↔ defter mutabakatı
 const dealerDeliveryTicker = startDealerDeliveryTicker();
-const offloadTicker = startOffloadTicker(); // medyayı veritabanından R2'ye taşır (R2 kapalıysa iş yapmaz)
+const offloadTicker = startOffloadTicker({ backfillHashes }); // medyayı veritabanından R2'ye taşır (R2 kapalıysa iş yapmaz)
 const gameTicker = startGameTicker();
 const eventsTicker = startWeeklyEventsTicker();
 const notifyJanitor = startNotificationJanitor();

@@ -674,13 +674,13 @@
     "modules/sdui/v2/sdui_v2.routes.js": 10,
     "modules/store/store.routes.js": 3,
     "modules/system/system.routes.js": 8,
-    "modules/system/wip.routes.js": 3,
     "modules/users/checkin.routes.js": 2,
     "modules/users/guardian.routes.js": 7,
     "modules/users/inventory.routes.js": 5,
     "modules/users/me.routes.js": 25,
     "modules/users/users.routes.js": 7,
     "modules/users/verify.routes.js": 6,
+    "modules/users/wip.routes.js": 3,
     "modules/wallet/usd.routes.js": 11
   }
 }

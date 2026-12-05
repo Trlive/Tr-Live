@@ -108,12 +108,7 @@ export async function lockBanState(c, userId, actorRole) {
   return cur;
 }
 
-export async function auditStaff(c, adminId, userId, action, meta) {
-  await c.query(
-    `INSERT INTO financial_audit_logs(admin_id, user_id, action, reference_type, metadata) VALUES($1,$2,$3,'user',$4)`,
-    [adminId, userId, action, JSON.stringify(meta)],
-  );
-}
+export { auditStaff } from '../users/staff_audit.service.js';
 
 // Süreli veya süresiz ban. hours yoksa/0 ise süresiz.
 

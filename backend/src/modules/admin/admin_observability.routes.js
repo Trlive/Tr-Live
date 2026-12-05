@@ -7,7 +7,7 @@ import { Router } from 'express';
 import { requireSuperAdmin } from '../../middleware/authentication/auth.js';
 import { snapshot } from '../../infrastructure/observability/metrics.js';
 import { poolStats } from '../../infrastructure/database/database.js';
-import { ackAlert, listAlerts, runAlertChecks } from '../system/alerts.service.js';
+import { ackAlert, listAlerts, runAlertChecks } from '../notifications/alerts.service.js';
 import { fail } from '../../shared/errors/http.js';
 
 // requireAuth ve requireStaff admin.routes.js'te bir kez uygulanıyor; burada yalnızca

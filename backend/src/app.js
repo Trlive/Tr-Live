@@ -19,7 +19,7 @@ import { router as usersRouter } from './modules/users/users.routes.js';
 import { router as inventoryRouter } from './modules/users/inventory.routes.js';
 import { router as roomsRouter } from './modules/rooms/rooms.routes.js';
 import { router as familiesRouter } from './modules/families/families.routes.js';
-import { router as wipRouter } from './modules/system/wip.routes.js';
+import { router as wipRouter } from './modules/users/wip.routes.js';
 import { router as dealersRouter, startDealerDeliveryTicker, shopAdminRouter as dealerShopAdminRouter } from './modules/dealers/dealers.routes.js';
 import { hostedGamesRouter, playRouter as activityPlayRouter, router as activitiesRouter, providerRouter as activityProviderRouter, adminRouter as activitiesAdminRouter } from './modules/games/activities.routes.js';
 import { router as adminRouter } from './modules/admin/admin.routes.js';

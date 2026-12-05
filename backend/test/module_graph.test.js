@@ -5,7 +5,9 @@ import { moduleGraph, cycles } from '../tools/module_graph.mjs';
 
 // Modül sınırı güvenlik ağı (bkz. tools/module_graph.mjs).
 //
-// 2.163.7'de 25 modülden 21'i tek döngüsel küme. Bu test o durumu "doğru" ilan etmez; yalnızca
+// 2.163.7'de 25 modülden 21'i tek döngüsel kümeydi. Davranış değiştirmeyen taşımalarla 10'a indirildi (system,
+// notifications, sdui, music, media, assets, admin, gifts, relations kümeden çıktı; dealers <-> payments ayrı ikili).
+// Bu test kalan durumu "doğru" ilan etmez; yalnızca
 // KÖTÜLEŞMESİNİ engeller: yeni bir modüller arası import ancak bilerek (anlık görüntü yenilenerek)
 // eklenir. Bir kenar kaldırıldığında test de kırmızı yanar ki iyileşme kayda geçsin.
 // Bilerek değiştiyse: `node tools/module_graph.mjs --write`
@@ -23,7 +25,17 @@ test('modüller arası yeni bağımlılık eklenmedi / kaldırılan kayda geçti
 test('döngüsel küme büyümedi', () => {
   const g = moduleGraph();
   const biggest = Math.max(0, ...cycles(g).map((c) => c.length));
-  assert.ok(biggest <= 21, `döngüsel küme ${biggest} modüle çıktı (2.163.7: 21)`);
+  assert.ok(biggest <= 10, `döngüsel küme ${biggest} modüle çıktı (önce 21, şimdi en çok 10)`);
+});
+
+test('temel modüller döngüden çıktı ve geri girmiyor (system yalnız altyapıya bağlı)', () => {
+  const g = moduleGraph();
+  const inCycle = new Set(cycles(g).flat());
+  for (const m of ['system', 'notifications', 'sdui', 'media', 'assets', 'music', 'admin']) {
+    assert.ok(!inCycle.has(m), `${m} yeniden döngüsel kümeye girdi`);
+  }
+  const fromSystem = g.edges.filter((e) => e.startsWith('system -> '));
+  assert.deepEqual(fromSystem, [], `system başka modüle bağımlı olmamalı: ${fromSystem.join(', ')}`);
 });
 
 test('araç gerçekten kenar buluyor (bozulursa test sessizce geçmesin)', () => {

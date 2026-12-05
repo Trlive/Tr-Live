@@ -6,6 +6,7 @@ import { auditDenied, OWNER_ONLY_MESSAGE, requireOwner } from '../../middleware/
 import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
 import { adminAuditMeta } from '../../shared/legacy_terms.js';
 import { coinRewardsChanged } from '../events/weekly_events.service.js';
+import '../agencies/salary_loop_guard.service.js'; // kur değişikliğinde para döngüsü denetimi (saveConfig'e kendini kaydeder)
 
 export const router = Router();
 
