@@ -93,6 +93,16 @@ jobs:
         run: |
           flutter pub get
           flutter analyze
+      - name: Cihaz ölçüm kiti — sözdizimi + rapor üreticisi testi (sentetik girdi; cihaz ölçümü değildir)
+        working-directory: mobile/yerel/trlive_voice/tools
+        run: |
+          bash -n device_measure.sh
+          bash -n agc_study/build_apm_tool.sh
+          bash -n agc_study/fetch_data.sh
+          python3 test_device_report.py
+          # Cihaz yokken kit ölçüm yapmamalı: BLOKE + çıkış kodu 2, sonuç klasörü oluşmamalı.
+          set +e; out="$(bash device_measure.sh --out /tmp/should_not_exist 2>&1)"; rc=$?; set -e
+          echo "$out"; [ "$rc" = 2 ] && echo "$out" | grep -q "^BLOKE" && [ ! -e /tmp/should_not_exist ]
 
   android:
     runs-on: ubuntu-latest
@@ -180,6 +190,12 @@ jobs:
           flutter pub get
           flutter build apk --release --target-platform android-x64 \
             --dart-define=LK_URL=ws://127.0.0.1:7880 --dart-define=LK_TOKEN="$LK_TOKEN" 2>&1 | tail -n 30
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/probe_default.apk"
+          # İkinci sonda: WebRTC ses aygıtı 48 kHz'e zorlanır (kancanın 48 kHz / 480 örnek yolu) + 8 dk uzun süreli oda.
+          flutter build apk --release --target-platform android-x64 \
+            --dart-define=LK_URL=ws://127.0.0.1:7880 --dart-define=LK_TOKEN="$LK_TOKEN" \
+            --dart-define=PROBE_RATE=48000 --dart-define=PROBE_SOAK_SEC=480 2>&1 | tail -n 5
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/probe_48k_soak.apk"
       - name: Emülatörde çalıştır (API 34, x86_64)
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -188,7 +204,9 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
-          script: bash ${{ env.PLUGIN }}/tools/ci_run_probe.sh ${{ env.PLUGIN }}/example/build/app/outputs/flutter-apk/app-release.apk probe.log
+          script: |
+            bash ${{ env.PLUGIN }}/tools/ci_run_probe.sh probe_default.apk probe.log 300
+            bash ${{ env.PLUGIN }}/tools/ci_run_probe.sh probe_48k_soak.apk probe_48k_soak.log 900
       - name: Sonda günlüğü
         if: always()
         uses: actions/upload-artifact@v4
