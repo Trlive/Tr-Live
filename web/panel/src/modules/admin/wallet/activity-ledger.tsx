@@ -88,7 +88,7 @@ export default function ActivityLedger() {
               <TotalsCard label="Tüm zamanlar (net)" t={recon.data.all} tone="gold" />
             </div>
             <p className="mt-3 text-xs leading-relaxed text-gray-500">
-              Net = kazanç − harcama. Negatif tutar oyunculardan platforma geçen net Coin'dir. Bu defterin toplamı,
+              Net = kazanç − harcama. Negatif tutar oyunculardan platforma geçen net Coin&apos;dir. Bu defterin toplamı,
               genel mutabakatta (Mali Kayıtlar → Mutabakat) <code>wallet_transactions</code> ile birlikte bakiyeye karşı doğrulanır.
             </p>
           </>

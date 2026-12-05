@@ -317,7 +317,7 @@ function Packages() {
           >
             <Plus size={15} /> Ekle
           </button>
-          <p className="text-xs text-gray-500">Paketi ekledikten sonra listede Google Play ürün kimliğini girin. Play Console → Para kazanma → Uygulama içi ürünler'de aynı kimlikle tüketilebilir (consumable) ürün oluşturun.</p>
+          <p className="text-xs text-gray-500">Paketi ekledikten sonra listede Google Play ürün kimliğini girin. Play Console → Para kazanma → Uygulama içi ürünler&apos;de aynı kimlikle tüketilebilir (consumable) ürün oluşturun.</p>
         </div>
       </Card>
     </div>
