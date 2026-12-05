@@ -47,12 +47,12 @@ olduğunu denetler.
 | Kanallar | Yalnız `channels()[0]` (ilk kanal) verilir; `Initialize(rate, num_proc_channels)` | `external_audio_processor.cc` |
 | ByteBuffer | Doğrudan tampon, `position=0`, `limit=capacity=buffer_size*4`; **yalnız çağrı süresince geçerli**; yerinde değiştirilir | JNI `NewDirectByteBuffer`; flutter_webrtc `AudioProcessingAdapter.process` |
 | İş parçacığı | WebRTC ses yakalama iş parçacığı; `ExternalAudioProcessor` `MutexLock` + `AudioProcessingAdapter` `synchronized` | `external_audio_processor.cc`; `AudioProcessingAdapter.java` |
-| Zincirdeki yeri | split → HPF → AGC1 analiz → NS analiz → **AEC3** → NS → AGC1 → merge → fullband kopya → AGC2 → post_filter → **capture_post_processor (RNNoise)** | `audio_processing_impl.cc` `ProcessCaptureStreamLocked` |
+| Zincirdeki yeri | HPF (tam bant, `apply_in_full_band=true`) → split (iç işleme en çok **32 kHz**, `maximum_internal_processing_rate`) → AGC1 analiz → NS analiz → **AEC3** → NS → AGC1 → merge → fullband 48 kHz kopya → AGC2 → post_filter → **capture_post_processor (RNNoise)** | `audio_processing_impl.cc` `ProcessCaptureStreamLocked`; `audio_processing.h` |
 | Çağrılma koşulu | Yalnız yakalama çıktısı kullanılıyorken (`capture_output_used`) | aynı dosya |
 
 Sonuçlar:
 - AEC referansı ve AEC3 RNNoise'tan **önce** çalışır; RNNoise yankı giderici yolunu bozmaz.
-- AGC1 (Android'de `kFixedDigital`) RNNoise'tan önce uygulanır; etkisi §6'da ölçüldü.
+- AGC1 (Android'de `kFixedDigital`) ve (etkinse) AGC2 RNNoise'tan önce uygulanır; etkisi §6.4'te m150 damgalı gerçek APM ile ölçüldü.
 - Kanca bir **yakalama** kancasıdır; oynatma (karşı tarafın sesi) etkilenmez.
 
 ## 4. RNNoise giriş/çıkış uyumu
@@ -107,7 +107,8 @@ WebRTC APM: masaüstü `webrtc-audio-processing 0.3.1` (m150 değil; eğilim gö
 | G: çift NS (WebRTC NS + RNNoise) | 0.760 | 0.679 | −39.7 |
 
 - Önerilen zincir mevcuttan +0.021 eSTOI ve ~7 dB daha düşük gürültü artığı verir.
-- AGC (kancadan önce) artığı ~6.7 dB yükseltir (E'ye karşı D) — AGC ayrı ölçüldü; profil ayarı korunur.
+- ~~AGC artığı ~6.7 dB yükseltir (E'ye karşı D)~~ — **DÜZELTME:** 0.3.1 aracında AGC1 parametreleri uygulanmamıştı
+  (geri okunan değerler 2/7; başlık/kütüphane ABI uyuşmazlığı). Bu satır geçersizdir; yerine §6.4 (m150 damgalı gerçek APM).
 - Çift NS, tek RNNoise'tan kötüdür → "ikisi aynı anda asla" politikası ölçümle desteklenir.
 - eSTOI tek başına kalite başarısı değildir; dinleme testi ve cihaz ölçümü yapılmadı (§9).
 
@@ -124,6 +125,118 @@ WebRTC APM: masaüstü `webrtc-audio-processing 0.3.1` (m150 değil; eğilim gö
 - qemu altındaki ARM süreleri emülasyon süresidir, telefon performansı **değildir**.
 - Emülatör (x86_64, 16 kHz yolu): ortalama 391 µs, en uzun 4682 µs / 10 ms çerçeve (§7b); telefon yerine geçmez.
 - Telefon CPU / RAM / ısı / pil / gecikme ölçümü **yapılmadı** (cihaz yok).
+
+### 6.4 AGC1 / AGC2 çalışması — m150 damgalı gerçek APM (masaüstü x86; Android cihaz sonucu DEĞİLDİR)
+
+Araç ve yeniden üretim: `tools/agc_study/` (`build_apm_tool.sh` → `fetch_data.sh` → `eval_agc6.py` → `summarize.py`).
+
+**Sürüm kanıtı (doğrulanmış):** aşağıdaki üç ikilide aynı `WebRTC source stamp 2026-06-01T04:07:44` dizgisi bulunur:
+Android `io.github.webrtc-sdk:android:150.7871.04` AAR `libjingle_peerconnection_so.so` (arm64/armv7/x86), LiveKit Python
+`livekit 1.3.0` `liblivekit_ffi.so`, LiveKit `webrtc-a545de4` `linux-x64-release` `libwebrtc.a` (zip SHA256
+`2ece73b9…bd`). Bu `libwebrtc.a`'nın `api/audio/audio_processing.h` başlığı m150_release kopyasıyla bayt bayt aynıdır.
+`build_apm_tool.sh` damga farklıysa derlemeyi durdurur. Ölçüm aracı (`apm_m150_tool`) bu kütüphanedeki **gerçek APM**'yi
+kullanır; RNNoise, Android'deki gibi `capture_post_processor` olarak (`BuiltinAudioProcessingBuilder.SetCapturePostProcessing`)
+takılır.
+
+**AGC1 ve AGC2 ayrı denetlenebilir mi?**
+- Gerçek APM (C++ aracı): **evet** (doğrulanmış). Her çalıştırmada yapılandırma APM'den geri okunur, ör.
+  `agc1=1(mod=2 hedef=3 sikistirma=9 sinirlayici=1) agc2=0(adaptive=0)` ve `agc1=0 … agc2=1(adaptive=1)`; `mod=2` =
+  `kFixedDigital`. Etki de ölçülür: S3'te AGC2 konuşmada ort. +3.5 dB kazanç uyguladı (aşağıda), AGC kapalıyken kazanç 0.
+- LiveKit Python SDK (`rtc.AudioProcessingModule`): **hayır** (doğrulanmış). `rust-sdks` `webrtc-sys` (`apm.h`/`apm.cpp`)
+  `auto_gain_control=True` için yalnız `gain_controller2.enabled` ve `adaptive_digital.enabled` ayarlar; AGC1 hiç
+  açılamaz, NS seviyesi ve AGC parametreleri ayarlanamaz. Python ile ölçülen AGC2 kazanç izi (−45 dBFS konuşma: 7.8 → 20.8 dB,
+  ~6 dB/s; yalnız gürültü −60 dBFS → −49.3 dBFS) AGC2'nin etkin olduğunu gösterir, ancak Python sonucu Android sonucu
+  olarak KULLANILMADI; tablolar C++ gerçek APM aracındandır.
+
+**Android m150 ile farklar:**
+
+| Konu | Android (uygulama) | Masaüstü aracı | Not |
+|---|---|---|---|
+| Kaynak damgası | 2026-06-01T04:07:44 | aynı | doğrulanmış |
+| AGC1 | açık, `kFixedDigital`, hedef 3, sıkıştırma 9, sınırlayıcı (`audio_processing_controller.cc`) | aynı yapılandırma (geri okundu) | doğrulanmış |
+| AGC2 | **kapalı** (dokunulmuyor; varsayılan) — flutter_webrtc 1.6.3 alan denemesi/AGC2 seçeneği sunmaz | senaryoya göre | doğrulanmış (kaynak) |
+| NS | RNNoise etkinken kapalı; geri dönüşte `kHigh` | aynı | doğrulanmış |
+| İç işleme hızı | en çok 32 kHz, HPF tam bant | aynı (`ic_hiz_ust=32000`) | doğrulanmış |
+| İşlemci | arm64 NEON | x86_64 | **bit düzeyinde aynı değil**; APM NEON farkı ölçülmedi |
+| Mikrofon / analog kazanç / platform AEC-NS-AGC efektleri | cihaza bağlı | yok (dosya girişi) | ölçülmedi |
+
+**Veri seti:** 3 açık konuşma kaydı (librosa/data, SHA256 doğrulamalı) × 8 gürültü (fan, klima, trafik, klavye,
+televizyon, kalabalık, geniş bant, 50 Hz uğultu) × SNR 5/15 dB × konuşma seviyesi −38/−28/−18 dBFS = senaryo başına 48
+koşul, iki düzen (orijinal; ifadeler arasına 350 ms durak eklenmiş "duraklı"). Toplam 576 çalıştırma, her senaryoda
+aynı girişler. Konuşma kaydı kullanılmadı/üretilmedi; yalnız açık veri.
+
+Senaryolar: S1 AGC kapalı → RNNoise · **S2 AGC1 → RNNoise (mevcut zincir)** · S3 AGC2 → RNNoise · S4 AGC1+AGC2 → RNNoise ·
+S5 RNNoise → AGC2 (varsayımsal; Android'de yerel değişiklik gerektirir) · **S6 AGC1 + WebRTC NS kHigh, RNNoise yok (mevcut
+geri dönüş)**. Hepsinde HPF ve AEC3 açık.
+
+Orijinal düzen, 48 koşul ortalaması (masaüstü, doğrulanmış):
+
+| Senaryo | RNNoise girişi konuşma / sessizlik dBFS | Çıkış konuşma dBFS | Durak artığı dBFS | Konuşma−artık dB | İlk 1,5 s artık dBFS | Kırpma ppm | Tepe dBFS | eSTOI | LSD dB | Seviye yayılımı dB |
+|---|---|---|---|---|---|---|---|---|---|---|
+| S1 AGC kapalı | −27.8 / −39.9 | −28.7 | −59.4 | 30.7 | −55.9 | 0.1 | −11.1 | 0.82 | 12.9 | 20.0 |
+| **S2 AGC1 (mevcut)** | −21.7 / −33.9 | −22.7 | −51.8 | 29.1 | −49.1 | 0.2 | −6.4 | 0.81 | 10.9 | 16.7 |
+| S3 AGC2 | −23.3 / −35.0 | −24.2 | −53.4 | 29.2 | **−43.5** | 0.7 | −5.3 | 0.82 | 11.5 | 10.1 |
+| S4 AGC1+AGC2 | −19.8 / −31.0 | −20.9 | −49.0 | 28.1 | −38.1 | 1.6 | −3.2 | 0.81 | 10.5 | 12.1 |
+| S5 RNNoise → AGC2 | −27.8 / −39.9 | −20.6 | −50.5 | 29.9 | −41.6 | **12.7** | −1.7 | 0.81 | 12.9 | 5.7 |
+| **S6 geri dönüş (NS)** | — | −22.7 | −45.6 | 23.0 | −44.4 | 5.0 | −5.8 | 0.77 | 13.8 | 16.6 |
+
+Duraklı düzen (pompalama ve kelime başı):
+
+| Senaryo | AGC kazancı konuşma / durak dB | Kazanç oynaması p95−p5 dB | 10 ms kazanç değişimi std dB | Kelime başı göreli seviye dB |
+|---|---|---|---|---|
+| S1 | — | — | — | −9.7 |
+| **S2** | 6.7 / 6.4 | 1.8 | 0.24 | −8.0 |
+| S3 | 3.5 / 4.2 | 2.7 | 0.04 | −8.1 |
+| S4 | 7.8 / 7.8 | 3.5 | 0.26 | −7.0 |
+| S5 | 6.8 / 7.0 | 6.1 | 0.12 | −8.9 |
+| S6 | — | — | — | −3.9 |
+
+Ölçüt tanımları: durak artığı = iç duraklar + kuyruk (ilk 1,5 s hariç); "ilk 1,5 s artık" = başlangıç geçişi; LSD =
+seviye normalize log-spektral uzaklık (doğallık vekili, düşük iyi); seviye yayılımı = −38 ve −18 dBFS girişlerin çıkış
+konuşma seviyeleri farkı; kelime başı = ifade başındaki ilk 50 ms'nin sonraki 300 ms'ye göre seviyesi (temiz referansa
+göre değil, mutlak; senaryolar arası karşılaştırma içindir).
+
+**Bulgular (masaüstü, doğrulanmış):**
+1. Mevcut AGC1, RNNoise girişinde konuşmayı +6.0 dB, sessizliği +6.1 dB yükseltir; çıkışta artık +7.6 dB, konuşma +6.0 dB
+   → konuşma−artık farkı yalnız −1.6 dB. Eski "6,7 dB gürültü artışı" büyük ölçüde **seviye kazancıdır**, bastırma kaybı
+   değildir. eSTOI farkı −0.01, kırpma ihmal edilebilir (0.2 ppm), pompalama düşük (p95−p5 1.8 dB), kelime başını
+   kötüleştirmez (−8.0 dB, AGC kapalı −9.7 dB).
+2. AGC'yi kapatmak (S1) en düşük mutlak artığı ve +1.6 dB konuşma−artık farkını verir, ancak sessiz konuşanın çıkışı
+   −38.7 dBFS'te kalır (AGC1: −31.6) ve seviye yayılımı 20 dB'dir; LSD daha kötüdür. **AGC'yi kapatma kararı ölçümle
+   desteklenmedi.**
+3. AGC2 (S3) seviye tutarlılığını iyileştirir (yayılım 10.1 dB) ve konuşma−artık farkı AGC1 ile aynıdır; buna karşılık
+   başlangıçta gürültüyü yükseltir (ilk 1,5 s artık −43.5 / AGC1 −49.1 dBFS), kırpma ve kazanç oynaması daha yüksektir,
+   eSTOI farkı +0.01 (anlamlı değil). S4 her ölçütte S2'den kötü ya da eşit. S5 (RNNoise sonrası AGC2) en iyi seviye
+   tutarlılığını verir ama kırpma 12.7 ppm, tepe −1.7 dBFS, kazanç oynaması 6.1 dB; ayrıca yerel değişiklik ister.
+4. Geri dönüş zinciri (S6) RNNoise zincirlerinden belirgin düşük konuşma−artık farkı (23.0) ve eSTOI (0.77) verir, ama
+   artığı sabittir (dalgalanma 4.8 dB) ve kelime başını daha az zayıflatır (−3.9 dB). RNNoise'un kelime başlarını
+   daha çok bastırması (−8 dB civarı) dinleme testinde ayrıca kontrol edilmelidir.
+
+**Karar:** Android'de mevcut AGC1 (kFixedDigital 3/9 + sınırlayıcı) korunur; **AGC2 için Android'e yerel müdahale
+eklenmedi.** AGC2'nin tek belirgin üstünlüğü seviye tutarlılığıdır; bu, başlangıç gürültü artışı, daha yüksek kırpma ve
+yerel değişiklik riskiyle birlikte belirgin fayda sayılmadı. Bu nedenle m150 AGC2 entegrasyon planı hazırlanmadı. Gerçek
+cihaz dinleme testi sessiz konuşanlarda seviye sorunu gösterirse yeniden değerlendirilecek (ilk aday S3; başlangıç
+artığı ve kırpma cihazda ölçülmeden açılmaz).
+
+**Tahmini (doğrulanmamış çıkarım):** ARM NEON'da APM ve RNNoise eğilimlerinin aynı kalması beklenir (RNNoise NEON farkı
+−49 dB, §6.2), ancak gerçek mikrofon seviyeleri, cihazın analog kazancı ve platform ses efektleri bu tablolardaki mutlak
+değerleri değiştirir. Bu çalışmada Android'de hiçbir ayar değişmediği için CPU/pil etkisi yoktur.
+
+### 6.5 Gerçek cihaz ölçüm kiti (HAZIR — cihazda ÇALIŞTIRILMADI)
+
+USB/ADB ile bağlı gerçek telefonda tek komut (emülatörü reddeder; cihaz yoksa `BLOKE` yazıp 2 ile çıkar, rapor üretmez):
+
+```
+tools/device_measure.sh                       # 120 s RNNoise kapalı + 900 s RNNoise açık oda, 5 s örnekleme
+tools/device_measure.sh --rate 48000          # ADM'yi 48 kHz'e zorlar (48 kHz yol doğrulaması)
+tools/device_measure.sh --routes              # hoparlör / kablolu / Bluetooth için 90'ar s yönlendirmeli bölüm
+```
+
+Yerel LiveKit sunucusunu (docker, yalnız loopback, `adb reverse`) başlatır, cihaz ABI'si için sonda APK'sını derler,
+süreç CPU'su (`/proc/<pid>/stat`), RSS, pil seviyesi/sıcaklığı/akımı, termal durum, `dumpsys meminfo/thermalservice`,
+`batterystats` ve sonda günlüğünü toplar; `device_report.py` `report.md` + `summary.json` üretir. Rapor başlığı
+GERÇEK CİHAZ / EMÜLATÖR / SENTETİK etiketini taşır. Ses kaydedilmez. Uçtan uca (ağızdan kulağa) gecikme ve dinleme
+kalitesi bu kitle ölçülmez; USB şarjı açıkken pil akımı gerçek tüketimi göstermez (rapor uyarır).
 
 ## 7. Model ve kaynak paketleme
 
@@ -171,5 +284,8 @@ kapatılırken süreç ölümü (yama 0002) ve denetim yollarında `stats`↔`de
   ısı/pil, gerçek CPU/RAM ve uçtan uca gecikme ölçülmedi.
 - Emülatör sondası kancanın LiveKit tarafından çağrıldığını, NS geçişini ve geri dönüşü emülatörde gösterir; emülatör
   ses donanımı/HW NS gerçek cihazdakiyle aynı değildir.
-- Masaüstü APM 0.3.1 ile yapılan zincir ölçümü m150 ile birebir aynı değildir.
+- Masaüstü APM 0.3.1 ile yapılan zincir ölçümü (§6.1) m150 ile birebir aynı değildir; AGC parametreleri o araçta uygulanmamıştı.
+- §6.4 AGC çalışması m150 damgalı gerçek APM kodu ile ama **masaüstü x86**'da yapıldı; ARM NEON, gerçek mikrofon ve
+  platform ses efektleri içermez. Android cihaz sonucu değildir.
+- §6.5 cihaz kiti hazırdır ama gerçek cihazda **çalıştırılmadı** (cihaz bağlı değil).
 - Dinleme (öznel) testi yapılmadı; eSTOI tek başına kalite kanıtı değildir.
