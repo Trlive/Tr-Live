@@ -24,7 +24,6 @@ import '../widgets/mic_emoji.dart';
 import '../widgets/room_sheets.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
-import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api.dart';
 import '../services/background_service.dart';
 import '../services/beauty.dart';
@@ -41,6 +40,7 @@ import '../services/headset_audio.dart';
 import '../services/audio_processing.dart';
 import '../services/denoiser.dart';
 import '../services/media_stats.dart';
+import '../services/audio_profile.dart';
 import '../services/room_dock.dart';
 import '../services/session.dart';
 import '../services/socket_service.dart';
@@ -796,32 +796,25 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   // ---------- Oda araçları (kayar pencere) ----------
   bool get _isOwnerOrCohost => _myRole == 'owner' || _myRole == 'cohost';
 
-  // ---------- Gürültü engelleme ----------
-  /// Açıkken mikrofon sesinde çevre gürültüsü bastırılır (gürültü engelleme + düşük frekans süzgeci + yankı giderme).
-  static bool noiseCancel = true;
+  // ---------- Gürültü engelleme / ses profili ----------
+  /// Mikrofon ses işleme profili (Hafif / Dengeli / Güçlü). Merkezî tanım: [AudioProfiles].
+  /// Varsayılan Dengeli, eski tek anahtarın AÇIK durumuyla birebir aynıdır.
+  static AudioProfile audioProfile = AudioProfile.balanced;
+
+  /// Geriye dönük uyum: "gürültü engelleme açık mı?" — Hafif dışındaki her profilde açık.
+  /// Denoiser / telefon ses işlemesi bağlantısı bu bayrağa göre sürer (eski davranış korunur).
+  static bool get noiseCancel => audioProfile != AudioProfile.light;
   bool _denoiseStarted = false; // bu oda için yapay zekâ gürültü azaltma bağlandı mı
   lk.EventsListener<lk.RoomEvent>? _lkListener;
   final MediaStats _mediaStats = MediaStats(); // yalnızca okuma: ses/video kalite ölçümü (getStats)
 
   static bool _noiseLoaded = false;
 
-  // Gürültü engelleme açıkken (varsayılan) kalabalığa karşı en güçlü ücretsiz düzen:
-  //  telefonun çoklu mikrofon işlemesi (AudioProcessing) + WebRTC gürültü bastırma + düşük frekans süzgeci +
-  //  yapay zekâ gürültü azaltma (Denoiser) + otomatik ses düzeyi KAPALI. Otomatik ses düzeyi konuşma aralarında
-  //  mikrofonu ~9 dB'e kadar yükselttiği için arkadaki insan seslerini de büyütüyordu; ağıza yakın konuşan kişinin sesi
-  //  zaten yeterince yüksek gelir. Gürültü engelleme kapatılınca otomatik ses düzeyi geri açılır (uzaktan konuşma için).
-  static lk.AudioCaptureOptions get _audioOptions => lk.AudioCaptureOptions(
-        noiseSuppression: noiseCancel,
-        echoCancellation: true,
-        // Otomatik ses düzeyi her zaman açık (YoHo / Agora'nın varsayılanı): kısık ve yüksek konuşan mikrofonlar aynı
-        // düzeye getirilir. Eskiden gürültü engelleme açıkken (varsayılan) kapalıydı; konuşmacıların sesleri arasında
-        // büyük fark oluyor, kısık konuşan hediye/müzik sesinin altında kalıyordu.
-        autoGainControl: true,
-        highPassFilter: noiseCancel,
-        // Konuşma odaklı işleme (Yoho gibi): klavye/tık sesi bastırma ve iPhone ses izolasyonu gürültü engellemeyle birlikte açılır.
-        typingNoiseDetection: noiseCancel,
-        voiceIsolation: noiseCancel,
-              );
+  // Mikrofon yakalama ayarları artık seçili profile göre merkezden üretilir (bkz. [AudioProfiles]).
+  //  - Dengeli (varsayılan): eski "gürültü engelleme açık" düzeniyle BİREBİR aynı.
+  //  - Hafif: en az işleme (müzik / uzaktan konuşma).
+  //  - Güçlü: otomatik ses düzeyi kapalı + gürültü bastırma yazılım (WebRTC) moduna zorlu — kalabalık ortam.
+  static lk.AudioCaptureOptions get _audioOptions => AudioProfiles.capture(audioProfile);
 
   /// Odadaki müzik: alt çubuk (açık) ya da küçültülünce sürüklenebilir dönen plak.
   static final ValueNotifier<bool> _musicBarOpen = ValueNotifier<bool>(true);

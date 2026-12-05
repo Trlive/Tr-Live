@@ -367,16 +367,14 @@ extension _RoomLivekit on _RoomScreenState {
   static Future<void> _loadNoisePref() async {
     if (_RoomScreenState._noiseLoaded) return;
     _RoomScreenState._noiseLoaded = true;
-    try {
-      _RoomScreenState.noiseCancel = (await SharedPreferences.getInstance()).getBool('noise_cancel') ?? true;
-    } catch (_) {}
+    // Merkezî yükleme + eski ikili ayardan geçiş (açık→Dengeli, kapalı→Hafif).
+    _RoomScreenState.audioProfile = await AudioProfiles.load();
   }
 
-  Future<void> _setNoiseCancel(bool v) async {
-    _RoomScreenState.noiseCancel = v;
-    try {
-      await (await SharedPreferences.getInstance()).setBool('noise_cancel', v);
-    } catch (_) {}
+  /// Ses profilini uygular, kaydeder ve mikrofon izini yeni ayarla yeniden başlatır.
+  Future<void> _setAudioProfile(AudioProfile p) async {
+    _RoomScreenState.audioProfile = p;
+    await AudioProfiles.save(p);
     // Mikrofon izi yeni ayarla yeniden başlatılır (ses kısa bir an kesilir).
     final track = _lk?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.microphone)?.track;
     if (track is lk.LocalAudioTrack) {

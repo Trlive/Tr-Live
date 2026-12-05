@@ -59,7 +59,7 @@ extension _RoomAdmin on _RoomScreenState {
 
   /// Efekt ve ses ayarları (yalnızca bu cihazda; uygulama kapanıp açılınca da hatırlanır).
   Future<void> _effectsAndSound() async {
-    var noise = _RoomScreenState.noiseCancel;
+    var prof = _RoomScreenState.audioProfile;
     await Denoiser.load();
     if (!mounted) return;
     await showModalBottomSheet<void>(
@@ -103,13 +103,33 @@ extension _RoomAdmin on _RoomScreenState {
                   sw(tx('Global bildirim'), EffectPrefs.globalNotice, (v) => EffectPrefs.set('fx_global_notice', v)),
                   section(tx('Ses ayarları')),
                   sw(tx('Hediye ve araç sesleri'), EffectPrefs.giftSound, (v) => EffectPrefs.set('fx_gift_sound', v)),
-                  // Tek anahtar: WebRTC bastırma + yapay zekâ azaltma + telefonun ses işlemesi birlikte açılır/kapanır.
-                  sw(tx('Gürültü engelleme'), noise, (v) {
-                    noise = v;
-                    _setNoiseCancel(v);
-                    if (Denoiser.supported) unawaited(Denoiser.setEnabled(v));
-                    if (AudioProcessing.supported && AudioProcessing.platform != v) AudioProcessing.setPlatform(v);
-                  }, note: tx('Fan, klima, trafik, klavye gibi arka plan seslerini bastırır. Telefondan uzakta konuşuyorsan ya da ses boğuk geliyorsa kapat.')),
+                  // Gürültü engelleme profili: Hafif / Dengeli / Güçlü. Seçim, WebRTC bastırma + yapay zekâ
+                  // azaltma + telefonun ses işlemesini birlikte sürdürür (Hafif = kapalı davranışı).
+                  section(tx('Gürültü engelleme')),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final p in AudioProfile.values)
+                          ChoiceChip(
+                            label: Text(tx(AudioProfiles.label(p))),
+                            selected: prof == p,
+                            onSelected: (_) {
+                              setS(() => prof = p);
+                              _setAudioProfile(p);
+                              final on = p != AudioProfile.light;
+                              if (Denoiser.supported) unawaited(Denoiser.setEnabled(on));
+                              if (AudioProcessing.supported && AudioProcessing.platform != on) AudioProcessing.setPlatform(on);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                    child: Text(tx(AudioProfiles.description(prof)), style: const TextStyle(color: Color(0xFFFFB020), fontSize: 12.5)),
+                  ),
                   ListTile(
                     contentPadding: EdgeInsets.symmetric(horizontal: 20),
                     leading: Icon(Icons.phone_in_talk, color: Colors.white70),
