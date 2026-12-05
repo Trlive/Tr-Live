@@ -129,7 +129,9 @@ if [ -z "$APK" ]; then
          2>&1 | tail -n 3 ) || blocked "sonda APK derlenemedi."
   APK="$PLUGIN/example/build/app/outputs/flutter-apk/app-release.apk"
 fi
-A install -r -g "$APK" >/dev/null || blocked "APK kurulamadı."
+# Yalnız test sondası paketi (uygulamanın kendisi değil) kaldırılır: başka makinede imzalanmış eski sonda kurulumu engellemesin.
+A uninstall "$PKG" >/dev/null 2>&1 || true
+A install -g "$APK" >/dev/null || blocked "APK kurulamadı."
 
 # ---- çalıştır + örnekle ----
 CLK="$(SH getconf CLK_TCK)"; [ -n "$CLK" ] || CLK=100

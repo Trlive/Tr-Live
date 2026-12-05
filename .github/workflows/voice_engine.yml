@@ -53,10 +53,13 @@ jobs:
           ctest --test-dir /tmp/b-x64 --output-on-failure
       - name: C testleri — valgrind (başlatılmamış bellek, geçersiz erişim, sızıntı)
         working-directory: mobile/yerel/trlive_voice
+        # Valgrind 10-50x yavaşlatır: gerçek zaman eşiği burada bilgi olarak yazılır, üstteki ctest adımında uygulanır.
+        env:
+          TV_PERF_INFO_ONLY: "1"
         run: |
           valgrind --error-exitcode=9 --track-origins=yes --leak-check=full --errors-for-leak-kinds=definite \
             /tmp/b-x64/tv_tests android/src/main/assets/trlive_voice/rnnoise02_default.bin \
-            android/src/main/assets/trlive_voice/rnnoise02_little.bin 2>&1 | grep -E "ERROR SUMMARY|lost|SONUÇ|HATA"
+            android/src/main/assets/trlive_voice/rnnoise02_little.bin 2>&1 | grep -E "ERROR SUMMARY|lost|SONUÇ|HATA|FAIL"
           exit "${PIPESTATUS[0]}"
       - name: C testleri — aarch64 (NEON, qemu)
         working-directory: mobile/yerel/trlive_voice/native

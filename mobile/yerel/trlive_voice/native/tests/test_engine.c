@@ -211,7 +211,10 @@ int main(int argc, char **argv) {
     double us = ((b.tv_sec - a.tv_sec) * 1e6 + (b.tv_nsec - a.tv_nsec) / 1e3) / N;
     tv_get_stats(x, &st);
     printf("  BİLGİ: %s model: çerçeve başına %.1f µs (RTF %.4f), motor içi ort. %.1f µs, en uzun %u µs\n", names[k], us, us / 10000.0, st.avg_us, st.max_us);
-    CHECK(us < 10000.0, "%s model gerçek zamandan hızlı (10 ms çerçeve < 10000 µs)", names[k]);
+    /* Valgrind/sanitizer altında süre ölçüm değildir (10-50x yavaşlama): TV_PERF_INFO_ONLY=1 ise yalnız bilgi yazılır.
+       Eşik, araçsız ctest çalıştırmasında her zaman uygulanır. */
+    if (getenv("TV_PERF_INFO_ONLY")) printf("  BİLGİ: araçlı çalıştırma, gerçek zaman eşiği uygulanmadı (ctest'te uygulanır)\n");
+    else CHECK(us < 10000.0, "%s model gerçek zamandan hızlı (10 ms çerçeve < 10000 µs)", names[k]);
     tv_destroy(x);
   }
 

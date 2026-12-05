@@ -5,7 +5,9 @@ set -uo pipefail
 APK="$1"; OUT="$2"; WAIT="${3:-300}"; PKG=com.trlive.trlive_voice_probe
 adb wait-for-device
 adb shell getprop ro.build.version.release
-adb install -r -g "$APK" || exit 1
+# Farklı imzalı önceki sonda (ör. aynı işte derlenen ikinci APK) INSTALL_FAILED_UPDATE_INCOMPATIBLE verir: önce kaldır.
+adb uninstall "$PKG" >/dev/null 2>&1 || true
+adb install -g "$APK" || exit 1
 # Yerel LiveKit geliştirme sunucusu: sinyal (7880) ve ICE/TCP (7881) emülatörün 127.0.0.1'ine bağlanır.
 adb reverse tcp:7880 tcp:7880 && adb reverse tcp:7881 tcp:7881 || exit 1
 adb shell am force-stop "$PKG" 2>/dev/null || true
