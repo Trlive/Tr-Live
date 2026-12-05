@@ -5,7 +5,8 @@ import { app } from './app.js';
 import http from 'node:http';
 import { config } from './config.js';
 import { refreshCappedLevels } from './modules/users/users.service.js';
-import { closeDb } from './infrastructure/database/database.js';
+import { closeDb, query } from './infrastructure/database/database.js';
+import { startInternal } from './infrastructure/internal_auth/index.js';
 import { authenticateToken } from './middleware/authentication/auth.js';
 import { attachRealtime, hub } from './infrastructure/websocket/realtime.js';
 import { isRoomMember, startRoomSweeper } from './modules/rooms/rooms.service.js';
@@ -62,6 +63,8 @@ attachRealtime(server, {
   // Gizli kullanıcı, "durumumu gizle" ve hayalet (SWIP) kullanıcılar çevrimiçi görünmez.
   isPresenceVisible: async (u) => u.show_presence !== false && !u.is_hidden && !(await isGhost(u.id)),
 });
+// İç API (iki sunucu): FINANCE_MODE=local (varsayılan) iken hiçbir şey açmaz. remote modda ayar eksikse süreç durur.
+const internalApi = startInternal({ query }).catch((e) => { console.error('İç API başlatılamadı:', e.message); process.exit(1); });
 const plugins = startPlugins().catch((e) => { console.error('Oyun paketleri başlatılamadı:', e.message); return null; });
 const sweeper = startRoomSweeper();
 const musicTicker = startMusicTicker();
@@ -125,6 +128,7 @@ async function shutdown(signal) {
   if (closing) return;
   closing = true;
   console.log(`${signal} alındı, kapatılıyor...`);
+  await (await internalApi)?.stop().catch(() => {});
   (await plugins)?.stop().catch(() => {}); // oyun paketleri durumlarını son kez kaydeder
   clearInterval(sweeper);
   clearInterval(musicTicker);

@@ -88,3 +88,8 @@ jobs:
       - run: npm run test:pg
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test?sslmode=disable
+      # Etkinlik ödülü DB koruması (migration 135) ve iç API altyapısı (migration 136: nonce, idempotency, outbox,
+      # gerçek mTLS ile uçtan uca tek etki) GERÇEK PostgreSQL'de. Testler yalnız kendi etiketli satırlarını kullanır.
+      - run: node --test --test-force-exit test/event_prize_guard.test.js test/internal_api_pg.test.js
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test?sslmode=disable

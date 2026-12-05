@@ -1,8 +1,7 @@
 // Sunucular arası istek imzası (iki sunuculu mimari, docs/IKI_SUNUCU_NIHAI_MIMARI.md §2.2) — YAPI TAŞI.
 //
-// DURUM: hiçbir uca BAĞLI DEĞİL. Bugün tek sunucu çalışıyor ve iç API (FINANCE_MODE, outbox) henüz yazılmadı
-// (aşama 4). Bu dosya yalnızca belgedeki sözleşmeyi koda döküp birim testiyle kilitler; iç API yazılınca doğrudan
-// kullanılır. mTLS'in yerine GEÇMEZ (ikisi birlikte: biri sızarsa diğeri yetmez).
+// DURUM: iç API'de (internal_app.js) kullanılır. İç API yalnız FINANCE_MODE=a|b iken açılır; varsayılan 'local'
+// (bugünkü tek sunucu) iken hiçbir uç bunu çağırmaz. mTLS'in yerine GEÇMEZ (ikisi birlikte: biri sızarsa diğeri yetmez).
 //
 // Sözleşme:
 //   X-Ts    : Unix saniye
@@ -46,7 +45,19 @@ export function memoryNonceStore({ ttlMs = NONCE_TTL_MS, now = Date.now } = {}) 
  * İmzayı doğrular. Dönüş: { ok: true } ya da { ok: false, reason }.
  * Sıra önemli: zaman ve biçim → imza → nonce. Nonce yalnız geçerli imzada tüketilir (sahte istekle depo doldurulamaz).
  */
-export function verify(keys, { method, path, body = '', headers }, { store, nowS = () => Math.floor(Date.now() / 1000) } = {}) {
+export function verify(keys, req, { store, nowS } = {}) {
+  const r = verifySignature(keys, req, { nowS });
+  if (!r.ok) return r;
+  if (!store) return { ok: false, reason: 'no_nonce_store' }; // tekrar koruması olmadan kabul edilmez
+  if (!store.claim(r.nonce)) return { ok: false, reason: 'replay' };
+  return { ok: true };
+}
+
+/**
+ * Zaman, biçim ve imzayı doğrular; nonce'u TÜKETMEZ. Dönüş { ok: true, nonce } ya da { ok: false, reason }.
+ * Nonce deposu zaman uyumsuz olduğunda (PostgreSQL, bkz. pg_nonce_store.js) çağıran, ok ise nonce'u kendisi tüketir.
+ */
+export function verifySignature(keys, { method, path, body = '', headers }, { nowS = () => Math.floor(Date.now() / 1000) } = {}) {
   const h = (n) => headers?.[n] ?? headers?.[n.toLowerCase()];
   const ts = Number(h('X-Ts'));
   const nonce = String(h('X-Nonce') ?? '');
@@ -60,7 +71,5 @@ export function verify(keys, { method, path, body = '', headers }, { store, nowS
     return want.length === given.length && timingSafeEqual(want, given);
   });
   if (!match) return { ok: false, reason: 'signature' };
-  if (!store) return { ok: false, reason: 'no_nonce_store' }; // tekrar koruması olmadan kabul edilmez
-  if (!store.claim(nonce)) return { ok: false, reason: 'replay' };
-  return { ok: true };
+  return { ok: true, nonce };
 }
