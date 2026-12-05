@@ -10,7 +10,7 @@ adb install -r -g "$APK" || exit 1
 adb reverse tcp:7880 tcp:7880 && adb reverse tcp:7881 tcp:7881 || exit 1
 adb logcat -c
 adb shell am start -n "$PKG/.MainActivity" || exit 1
-for i in $(seq 1 240); do
+for i in $(seq 1 300); do
   adb logcat -d -s flutter:I > "$OUT" 2>/dev/null
   grep -q "TRLIVE_PROBE done" "$OUT" && break
   sleep 1
@@ -19,7 +19,17 @@ adb logcat -d > "${OUT%.log}_full.log" 2>/dev/null || true
 grep "TRLIVE_PROBE" "$OUT" | sed 's/^.*TRLIVE_PROBE /TRLIVE_PROBE /'
 grep -q 'TRLIVE_PROBE done {"result":"PASS"' "$OUT" && { echo "SONDA: PASS (EMÜLATÖR)"; exit 0; }
 echo "SONDA: FAIL veya zaman aşımı"
-grep -E "trlive|TrliveVoice|AndroidRuntime|FATAL|ICE|Ice" "${OUT%.log}_full.log" | tail -n 60
+PID="$(adb shell pidof "$PKG" | tr -d '\r')"
+echo "--- süreç: ${PID:-ÖLÜ (çalışmıyor)}"
+echo "--- çökme tamponu"
+adb logcat -d -b crash 2>/dev/null | tail -n 80
+if [ -n "$PID" ]; then
+  echo "--- uygulama süreci günlüğü (son 120 satır, flutter hariç)"
+  grep -E "^[0-9-]+ [0-9:.]+ +$PID " "${OUT%.log}_full.log" | grep -v " flutter " | tail -n 120
+  echo "--- tüm iş parçacıklarının yığını (debuggerd -b, root)"
+  adb root >/dev/null 2>&1; sleep 3; adb wait-for-device
+  adb shell debuggerd -b "$PID" 2>&1 | grep -vE "^\s*$" | grep -E '^"|^  (native: )?#|at |- waiting|- locked|trlive|sysTid' | head -n 400
+fi
 echo "--- LiveKit sunucu günlüğü (son 60 satır)"
 docker logs lk 2>&1 | tail -n 60 || true
 exit 1

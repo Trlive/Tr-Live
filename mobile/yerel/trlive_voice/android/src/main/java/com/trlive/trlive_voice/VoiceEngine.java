@@ -25,6 +25,12 @@ final class VoiceEngine implements AudioProcessingAdapter.ExternalAudioFrameProc
   }
 
   private volatile long handle;
+  /**
+   * Denetim yolları (stats/selfTest/setEnabled/destroy) ana iş parçacığı ile kuyruk iş parçacığından aynı anda
+   * gelebilir: destroy, bir stats çağrısı yerel belleği okurken belleği bırakmasın diye bu kilit altında çalışırlar.
+   * Ses iş parçacığı ({@link #process}) kilit almaz; onun güvenliği kancadan önce çıkarılmakla sağlanır.
+   */
+  private final Object lock = new Object();
   final String model;
   volatile int sampleRate;
   volatile int channels;
@@ -42,21 +48,33 @@ final class VoiceEngine implements AudioProcessingAdapter.ExternalAudioFrameProc
   }
 
   /** Yükleme doğrulaması (kancaya takılmadan önce): 0 = geçti. */
-  int selfTest() { long h = handle; return h == 0 ? -1 : nativeSelfTest(h); }
+  int selfTest() {
+    synchronized (lock) { long h = handle; return h == 0 ? -1 : nativeSelfTest(h); }
+  }
 
-  void setEnabled(boolean on) { long h = handle; if (h != 0) nativeSetEnabled(h, on); }
+  void setEnabled(boolean on) {
+    synchronized (lock) { long h = handle; if (h != 0) nativeSetEnabled(h, on); }
+  }
 
-  void setBudget(int budgetUs, int limitPer100) { long h = handle; if (h != 0) nativeSetBudget(h, budgetUs, limitPer100); }
+  void setBudget(int budgetUs, int limitPer100) {
+    synchronized (lock) { long h = handle; if (h != 0) nativeSetBudget(h, budgetUs, limitPer100); }
+  }
 
-  void clearAutoDisable() { long h = handle; if (h != 0) nativeClearAutoDisable(h); }
+  void clearAutoDisable() {
+    synchronized (lock) { long h = handle; if (h != 0) nativeClearAutoDisable(h); }
+  }
 
-  long[] stats() { long h = handle; return h == 0 ? null : nativeStats(h); }
+  long[] stats() {
+    synchronized (lock) { long h = handle; return h == 0 ? null : nativeStats(h); }
+  }
 
   /** Yalnız kancadan çıkarıldıktan SONRA çağrılmalı. */
   void destroy() {
-    long h = handle;
-    handle = 0;
-    if (h != 0) nativeDestroy(h);
+    synchronized (lock) {
+      long h = handle;
+      handle = 0;
+      if (h != 0) nativeDestroy(h);
+    }
   }
 
   // ---- WebRTC kancası (ses iş parçacığı) ----

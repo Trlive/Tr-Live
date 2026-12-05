@@ -38,6 +38,19 @@ void _log(String key, Object? value) {
 
 final List<String> _failures = [];
 
+/// Her bekleyiş adı ile günlüğe yazılır ve zaman aşımıyla sınırlanır: sonda hiçbir adımda takılı kalmaz, takılırsa
+/// hangi adımda takıldığı görünür.
+Future<T?> _step<T>(String name, Future<T> Function() f, {int sec = 15}) async {
+  _log('step', name);
+  try {
+    return await f().timeout(Duration(seconds: sec));
+  } on TimeoutException {
+    _log('timeout', name);
+    _failures.add('zaman aşımı: $name');
+    return null;
+  }
+}
+
 void _check(bool ok, String what) {
   _log('check', {'ok': ok, 'what': what});
   if (!ok) _failures.add(what);
@@ -113,7 +126,7 @@ Future<void> _run() async {
   lk.Room? room;
   try {
     _log('start', {'url': _url, 'tokenLen': _token.length});
-    _log('available_before_connect', await ch.invokeMethod<dynamic>('available'));
+    _log('available_before_connect', await _step<dynamic>('available0', () => ch.invokeMethod<dynamic>('available')));
 
     room = lk.Room(
       roomOptions: const lk.RoomOptions(
@@ -125,27 +138,27 @@ Future<void> _run() async {
         ),
       ),
     );
-    await room.connect(_url, _token);
+    await _step('connect', () => room!.connect(_url, _token), sec: 30);
     _log('connected', room.connectionState.name);
-    _log('available_after_connect', await ch.invokeMethod<dynamic>('available'));
+    _log('available_after_connect', await _step<dynamic>('available1', () => ch.invokeMethod<dynamic>('available')));
 
     // 1) Motor kancaya GEÇİRGEN takılır; mikrofon henüz yayınlanmadı.
-    final st = await eng.start(model: 'default', enabled: false);
-    _log('start_passthrough', {'ok': st.ok, 'reason': st.reason});
-    _check(st.ok, 'motor kancaya takıldı (SHA-256 + selftest geçti)');
+    final st = await _step('start_passthrough', () => eng.start(model: 'default', enabled: false));
+    _log('start_passthrough', {'ok': st?.ok, 'reason': st?.reason});
+    _check(st?.ok == true, 'motor kancaya takıldı (SHA-256 + selftest geçti)');
     await Future<void>.delayed(const Duration(seconds: 2));
-    final s0 = await eng.stats();
+    final s0 = (await _step('stats0', eng.stats))!;
     _log('stats_before_mic', _stats(s0));
 
     final lp = room.localParticipant!;
-    await lp.setMicrophoneEnabled(true);
+    await _step('mic_on', () => lp.setMicrophoneEnabled(true));
     await Future<void>.delayed(const Duration(seconds: 3));
-    final s1 = await eng.stats();
+    final s1 = (await _step('stats1', eng.stats))!;
     _log('stats_after_mic', _stats(s1));
     _check(s1.framesIn > s0.framesIn + 100, 'LiveKit mikrofonu yayınlanınca kancaya çerçeve geliyor (aynı WebRTC motoru)');
     _check(s1.framesBadFormat == 0, 'kanca biçimi destekleniyor (mono, 48/32/16 kHz)');
-    final ap0 = await _apState('baseline');
-    await eng.stop();
+    final ap0 = await _step('ap_baseline', () => _apState('baseline'));
+    await _step('stop_passthrough', eng.stop);
 
     final pub = lp.audioTrackPublications.firstWhere((p) => p.source == lk.TrackSource.microphone);
     final track = pub.track!;
@@ -165,19 +178,19 @@ Future<void> _run() async {
 
     // 2) Uygulamadaki denetleyici yolu: doğrula → NS kapat → RNNoise aç.
     final ctl = AiNoiseController(platform: eng, applyProcessing: apply);
-    await ctl.enable();
-    await _waitState(ctl, {AiNoiseState.active, AiNoiseState.fallback}, const Duration(seconds: 20));
+    await _step('ctl_enable', ctl.enable);
+    await _step('wait_active', () => _waitState(ctl, {AiNoiseState.active, AiNoiseState.fallback}, const Duration(seconds: 20)), sec: 25);
     _log('state_enable', {'state': ctl.state.value.name, 'reason': ctl.lastReason});
     _check(ctl.state.value == AiNoiseState.active, 'denetleyici aktif oldu');
-    final ap1 = await _apState('ai_on');
+    final ap1 = await _step('ap_ai_on', () => _apState('ai_on'));
     _check(!_nsOn(ap1), 'RNNoise açıkken WebRTC NS kapalı (yazılım + donanım)');
     _check(_aecEffective(ap1) == _aecEffective(ap0), 'AEC değişmedi');
     _check(_agcEffective(ap1) == _agcEffective(ap0), 'AGC değişmedi');
 
     // 3) 20 s süre ölçümü (emülatör).
-    final a = await eng.stats();
+    final a = (await _step('stats_a', eng.stats))!;
     await Future<void>.delayed(const Duration(seconds: 20));
-    final b = await eng.stats();
+    final b = (await _step('stats_b', eng.stats))!;
     _log('stats_20s', _stats(b));
     _log('perf_emulator', {
       'frames': b.framesIn - a.framesIn,
@@ -191,57 +204,57 @@ Future<void> _run() async {
     _check(ctl.state.value == AiNoiseState.active, '20 s sonra hâlâ aktif (geri dönüş yok)');
 
     // 4) Mikrofon kapat / aç (iz yeniden başlayabilir): durum korunmalı, NS ikinci kez açılmamalı.
-    await lp.setMicrophoneEnabled(false);
+    await _step('mic_off', () => lp.setMicrophoneEnabled(false));
     await Future<void>.delayed(const Duration(seconds: 2));
-    await lp.setMicrophoneEnabled(true, audioCaptureOptions: const lk.AudioCaptureOptions(
+    await _step('mic_on2', () => lp.setMicrophoneEnabled(true, audioCaptureOptions: const lk.AudioCaptureOptions(
       echoCancellation: true,
       autoGainControl: true,
       highPassFilter: true,
       noiseSuppression: false,
-    ));
-    await ctl.reassert();
+    )));
+    await _step('reassert', ctl.reassert);
     await Future<void>.delayed(const Duration(seconds: 3));
     _log('state_mic_toggle', {'state': ctl.state.value.name, 'reason': ctl.lastReason});
-    final ap2 = await _apState('mic_toggle');
+    final ap2 = await _step('ap_mic_toggle', () => _apState('mic_toggle'));
     _check(ctl.state.value == AiNoiseState.active && !_nsOn(ap2), 'mikrofon kapat/aç sonrası RNNoise aktif, NS kapalı');
 
     // 5) Aç/kapat döngüsü.
     var cycles = 0;
     for (var i = 0; i < 5; i++) {
-      await ctl.disable();
-      final off = await _apState('cycle${i}_off');
-      await ctl.enable();
-      await _waitState(ctl, {AiNoiseState.active, AiNoiseState.fallback}, const Duration(seconds: 15));
-      final on = await _apState('cycle${i}_on');
+      await _step('cycle${i}_disable', ctl.disable);
+      final off = await _step('cycle${i}_ap_off', () => _apState('cycle${i}_off'));
+      await _step('cycle${i}_enable', ctl.enable);
+      await _step('cycle${i}_wait', () => _waitState(ctl, {AiNoiseState.active, AiNoiseState.fallback}, const Duration(seconds: 15)), sec: 20);
+      final on = await _step('cycle${i}_ap_on', () => _apState('cycle${i}_on'));
       if (_nsOn(off) && !_nsOn(on) && ctl.state.value == AiNoiseState.active) cycles++;
     }
     _check(cycles == 5, '5 aç/kapat döngüsünün hepsinde NS doğru geçti ($cycles/5)');
 
     // 6) Kapatma: NS geri gelmeli.
-    await ctl.disable();
-    final ap3 = await _apState('ai_off');
+    await _step('disable', ctl.disable);
+    final ap3 = await _step('ap_ai_off', () => _apState('ai_off'));
     _check(_nsOn(ap3) == _nsOn(ap0), 'kapatınca NS ilk hâline döndü');
-    await ctl.dispose();
+    await _step('dispose', ctl.dispose);
 
     // 7) Süre bütçesi aşımı → otomatik geri dönüş, NS geri.
     final slow = AiNoiseController(platform: eng, applyProcessing: apply, budgetUs: 1, overrunLimit: 3);
-    await slow.enable();
-    await _waitState(slow, {AiNoiseState.fallback}, const Duration(seconds: 20));
+    await _step('slow_enable', slow.enable);
+    await _step('slow_wait', () => _waitState(slow, {AiNoiseState.fallback}, const Duration(seconds: 20)), sec: 25);
     _log('state_deadline', {'state': slow.state.value.name, 'reason': slow.lastReason});
-    final ap4 = await _apState('after_deadline');
+    final ap4 = await _step('ap_after_deadline', () => _apState('after_deadline'));
     _check(slow.state.value == AiNoiseState.fallback && slow.lastReason == 'deadline', 'bütçe aşımında geri dönüş');
     _check(_nsOn(ap4) == _nsOn(ap0), 'geri dönüşte NS geri açıldı');
     _check(!slow.webRtcNsReplaced, 'geri dönüşte iki NS de kapalı kalmadı');
-    final s9 = await eng.stats();
-    _check(!s9.running, 'geri dönüşte motor kancadan çıkarıldı');
-    await slow.dispose();
+    final s9 = await _step('stats9', eng.stats);
+    _check(s9 != null && !s9.running, 'geri dönüşte motor kancadan çıkarıldı');
+    await _step('slow_dispose', slow.dispose);
   } catch (e, st) {
     _failures.add('istisna: $e');
     _log('exception', '$e\n$st');
   } finally {
     try {
-      await eng.stop();
-      await room?.disconnect();
+      await _step('final_stop', eng.stop);
+      await _step('disconnect', () => room?.disconnect() ?? Future<void>.value());
     } catch (_) {}
     _log('done', {'result': _failures.isEmpty ? 'PASS' : 'FAIL', 'failures': _failures});
   }
