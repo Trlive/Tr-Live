@@ -12,6 +12,7 @@ import 'screens/update_screen.dart';
 import 'services/api.dart';
 import 'services/denoiser.dart';
 import 'services/app_visibility.dart';
+import 'hybrid/feature_flags/feature_flags.dart';
 import 'services/auth_service.dart';
 import 'services/background_service.dart';
 import 'services/error_log.dart';
@@ -90,6 +91,10 @@ Future<void> _boot() async {
   ]);
   // Uygulama ekranda mı: arka plandayken periyodik sorgular durur (pil/internet).
   AppVisibility.instance.init();
+  // Özellik bayrakları (hibrit katmanın geri alma düğmesi) uygulama öne geldiğinde de tazelenir; en çok dakikada bir.
+  AppVisibility.foreground.addListener(() {
+    if (AppVisibility.isForeground) unawaited(Flags.refreshIfStale());
+  });
   try {
     BackgroundService.instance.init();
   } catch (e, s) {
