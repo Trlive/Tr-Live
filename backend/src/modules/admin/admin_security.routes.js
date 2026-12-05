@@ -77,23 +77,27 @@ router.put('/weekly-events/:kind', requireSuperAdmin, async (req, res) => {
       set('gift_id', gid);
     }
   }
+  let coinsChanged = false;
   if (b.rewards !== undefined) {
     const rewards = await validateRewards(b.rewards);
     // Coin ödülü kazanana otomatik yazılan yeni Coin'dir (Coin üretimi): yalnız işletme sahibi değiştirir (checkinCoins gibi).
     // Owner olmayan yönetici WIP/eşya ödüllerini değiştirebilir; mevcut Coin ödüllerini aynen gönderdiği sürece reddedilmez.
-    if (!req.user.is_owner) {
-      const cur = (await query(`SELECT rewards FROM weekly_event_config WHERE kind = $1`, [kind])).rows[0]?.rewards ?? {};
-      if (coinRewardsChanged(cur, rewards)) {
-        await auditDenied(req, 'owner_event_coins_denied', { kind });
-        throw fail(OWNER_ONLY_MESSAGE, 403);
-      }
+    const cur = (await query(`SELECT rewards FROM weekly_event_config WHERE kind = $1`, [kind])).rows[0]?.rewards ?? {};
+    coinsChanged = coinRewardsChanged(cur, rewards);
+    if (coinsChanged && !req.user.is_owner) {
+      await auditDenied(req, 'owner_event_coins_denied', { kind });
+      throw fail(OWNER_ONLY_MESSAGE, 403);
     }
     set('rewards', JSON.stringify(rewards));
   }
   if (b.rules !== undefined) set('rules', text(b.rules ?? '', 'Kurallar', { max: 3000 }));
   if (!sets.length) throw fail('Değiştirilecek alan yok.');
   values.push(kind);
-  await query(`UPDATE weekly_event_config SET ${sets.join(', ')}, updated_at = NOW() WHERE kind = $${values.length}`, values);
+  const update = () => query(`UPDATE weekly_event_config SET ${sets.join(', ')}, updated_at = NOW() WHERE kind = $${values.length}`, values);
+  // Coin ödülü değişikliği veritabanında da korunur (migration 135, event_prize_guard): owner'ın yazımı mali işlem
+  // işaretiyle (ayrı finans bağlantısı) yapılır. Coin'e dokunmayan değişiklik normal bağlantıdan gider.
+  if (coinsChanged) await runAsFinanceActor(req.user.id, update);
+  else await update();
   await query(
     `INSERT INTO financial_audit_logs(admin_id, action, reference_type, reference_id, metadata) VALUES($1,'weekly_event_config','weekly_event',$2,$3)`,
     [req.user.id, kind, JSON.stringify(Object.keys(b))],

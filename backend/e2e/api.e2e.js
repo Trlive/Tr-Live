@@ -53,6 +53,17 @@ async function ownerMintUser(userId, amount, reason = 'e2e owner özel') {
     await c.query('COMMIT');
   } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
 }
+// Owner işaretiyle (sunucu paneli gibi) tek SQL yazımı: mali korumalı tabloları test sonunda eski hâline getirmek için.
+async function ownerSql(q, p = []) {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query(`SELECT set_config('trlive.finance_actor', (SELECT user_id::text FROM finance_owners LIMIT 1), true)`);
+    const r = await c.query(q, p);
+    await c.query('COMMIT');
+    return r;
+  } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
+}
 const giveWip = (u, level) => sql(
   `INSERT INTO user_wip(user_id, level, starts_at, expires_at, is_active) VALUES($1,$2,NOW(),NOW()+INTERVAL '1 day',TRUE)
    ON CONFLICT (user_id) DO UPDATE SET level=$2, expires_at=NOW()+INTERVAL '1 day', is_active=TRUE`, [u.id, level]);
@@ -3181,12 +3192,15 @@ test('Haftalık etkinlik Coin ödülü yalnızca işletme sahibinde (WIP/eşya �
     assert.equal((await sql(`SELECT 1 FROM financial_audit_logs WHERE admin_id = $1 AND action = 'owner_event_coins_denied'`, [adm.id])).rowCount, 1, 'red denetim kaydında');
     // Owner (2FA'lı) Coin ödülü koyabilir; yönetici sonra Coin'e dokunmadan diğer alanları değiştirebilir, Coin'i değiştiremez.
     ok(await api('PUT', '/api/admin/weekly-events/queen', { token: U.d.token, body: { rewards: withCoins } }), 'owner Coin ödülü koyabilir');
+    // Migration 135: uygulama katmanı atlanıp doğrudan SQL ile (işaretsiz) yazılsa da veritabanı reddeder.
+    await assert.rejects(() => sql(`UPDATE weekly_event_config SET rewards = $1 WHERE kind = 'queen'`, [JSON.stringify(wipOnly)]),
+      (e) => e.code === '42501' && /event_prize_guard/.test(e.message), 'DB koruması işaretsiz Coin ödülü değişikliğini reddeder');
     ok(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: withCoins, rules: 'Denetim kuralı' } }), 'Coin ödülü aynen gönderilirse yönetici reddedilmez');
     ok(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { enabled: true } }), 'ödüle dokunmayan değişiklik serbest');
     status(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: { ...withCoins, 1: [{ type: 'coins', amount: 50000000 }] } } }), 403, 'yönetici Coin ödülünü artıramaz');
     status(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: wipOnly } }), 403, 'yönetici Coin ödülünü kaldıramaz da (owner kararı)');
   } finally {
-    await sql(`UPDATE weekly_event_config SET rewards = $1, rules = $2 WHERE kind = 'queen'`, [JSON.stringify(orig.rewards), orig.rules]);
+    await ownerSql(`UPDATE weekly_event_config SET rewards = $1, rules = $2 WHERE kind = 'queen'`, [JSON.stringify(orig.rewards), orig.rules]);
   }
 });
 
