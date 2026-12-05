@@ -18,7 +18,7 @@ UPDATE sdui_screens
  WHERE screen_id = 'settings' AND draft_updated_by IS NULL AND published IS NULL;
 
 UPDATE sdui_screens
-   SET draft = '{"schemaVersion": 2, "screenId": "profile_sections", "root": {"type": "column", "padding": 12, "gap": 8, "children": [{"type": "row", "gap": 8, "children": [{"type": "card", "title": "Etkinlikler", "action": {"type": "openScreen", "screen": "events"}, "children": [{"type": "icon", "name": "event", "size": 24, "tone": "gold"}]}, {"type": "card", "title": "Sıralamalar", "action": {"type": "openScreen", "screen": "leaderboards"}, "children": [{"type": "icon", "name": "trophy", "size": 24, "tone": "gold"}]}]}]}}'::jsonb
+   SET draft = '{"schemaVersion": 2, "screenId": "profile_sections", "root": {"type": "column", "padding": 12, "gap": 2, "children": [{"type": "listItem", "title": "Etkinlikler", "subtitle": "Haftalık etkinlikler ve ödüller", "icon": "event", "tone": "gold", "action": {"type": "openScreen", "screen": "events"}}, {"type": "listItem", "title": "Sıralamalar", "subtitle": "Haftanın öne çıkanları", "icon": "trophy", "tone": "gold", "action": {"type": "openScreen", "screen": "leaderboards"}}]}}'::jsonb
  WHERE screen_id = 'profile_sections' AND draft_updated_by IS NULL AND published IS NULL;
 
 UPDATE sdui_screens

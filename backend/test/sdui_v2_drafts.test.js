@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { validateScreen } from '../src/modules/sdui/v2/sdui_v2.schema.js';
+import { FIXTURE, render } from '../tools/sdui_slot_fixtures.mjs';
 
 // Göçlerle gelen SDUI taslakları sunucu doğrulayıcısından GEÇMELİ: geçmeyen taslak panelde "yayınla" denince
 // reddedilir ya da (daha kötüsü) yönetici onu düzeltirken ne olduğunu anlamaz. Ayrıca göçler yalnız TASLAĞA yazar,
@@ -57,4 +58,8 @@ test('mobil: yuva ekranları yerleşik ekranın içinde bağlı (yayın yoksa g�
   assert.match(read('support_screens.dart'), /SduiScreenView\(screenId: 'help', fallback: _builtIn\)/);
   assert.match(read('notification_screens.dart'), /SduiScreenView\(screenId: 'inbox', fallback: _builtIn\)/);
   assert.match(read('social_screens.dart'), /SduiScreenView\(screenId: 'relations', fallback: _builtInFriends\)/);
+});
+
+test('mobil widget testinin fikstürü migration 137 ile aynı (tek kaynak: migration)', () => {
+  assert.equal(readFileSync(FIXTURE, 'utf8'), render(), 'node tools/sdui_slot_fixtures.mjs --write ile yenileyin');
 });

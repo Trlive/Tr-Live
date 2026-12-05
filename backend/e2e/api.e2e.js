@@ -2415,6 +2415,46 @@ test('SDUI v2: taslak/yayın ayrımı, kademeli açılış, sürüm eşiği ve g
   status(await api('PUT', `/api/admin/sdui2/screens/${S}/draft`, { token: U.a.token, body: { layout } }), 403, 'kullanıcı taslak kaydedemez');
 });
 
+test('SDUI yuva ekranları (137): test panelinde yayınlanabilir, kullanıcı görür, geri alınınca yerleşik ekran döner', { skip, timeout: 60000 }, async () => {
+  const SLOTS = ['events', 'family', 'settings', 'profile_sections', 'agency'];
+  const V = { 'x-app-version': '2.163.7' };
+  const saved = (await sql(`SELECT screen_id, draft, published, revision, rollout, min_app, published_at, published_by, note
+                              FROM sdui_screens WHERE screen_id = ANY($1)`, [SLOTS])).rows;
+  try {
+    for (const S of SLOTS) {
+      // Bugün: yayın yok → uygulama yerleşik ekranı çizer (yuva görünmez).
+      const before = await api('GET', `/api/sdui/v2/${S}`, { token: U.a.token, headers: V });
+      ok(before, `${S} ekran ucu`);
+      assert.equal(before.body.root, null, `${S}: yayın yokken yerleşik ekran`);
+      // Panel taslağı migration 137'den geldi.
+      const adm = await api('GET', `/api/admin/sdui2/screens/${S}`, { token: U.d.token });
+      ok(adm, `${S} panel görünümü`);
+      const draft = adm.body.screen?.draft ?? adm.body.draft;
+      assert.equal(draft?.screenId, S, `${S}: taslak migration 137'den`);
+      // Test panelinde yayın (%100, en düşük sürüm 2.163.7): sunucu doğrulayıcısından geçer.
+      ok(await api('POST', `/api/admin/sdui2/screens/${S}/publish`, { token: U.d.token, body: { rollout: 100, minApp: '2.163.7', note: 'e2e yuva' } }), `${S} yayın`);
+      const pub = await api('GET', `/api/sdui/v2/${S}`, { token: U.a.token, headers: V });
+      ok(pub);
+      assert.ok(pub.body.root?.children?.length > 0, `${S}: yayından sonra içerik geliyor`);
+      assert.deepEqual(JSON.stringify(pub.body.root).includes('"openScreen"'), true, `${S}: eylemler korunur`);
+      // Eski uygulama (en düşük sürümün altı) yayını ALMAZ, yerleşik ekranında kalır.
+      const old = await api('GET', `/api/sdui/v2/${S}`, { token: U.a.token, headers: { 'x-app-version': '2.150.0' } });
+      assert.equal(old.body.root, null, `${S}: eski sürüm yerleşik ekranda`);
+      // Geri alma (panelde tek adım: oran 0) → herkes yerleşik ekrana döner.
+      ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: 0 } }), `${S} geri al`);
+      const off = await api('GET', `/api/sdui/v2/${S}`, { token: U.a.token, headers: V });
+      assert.equal(off.body.root, null, `${S}: geri alınınca yerleşik ekran`);
+    }
+  } finally {
+    // Test veritabanını yayın öncesine döndür (migration provası yayınsız yuva bekler).
+    for (const r of saved) {
+      await sql(`UPDATE sdui_screens SET draft = $2, published = $3, revision = $4, rollout = $5, min_app = $6, published_at = $7,
+                        published_by = $8, note = $9 WHERE screen_id = $1`,
+        [r.screen_id, r.draft, r.published, r.revision, r.rollout, r.min_app, r.published_at, r.published_by, r.note]);
+    }
+  }
+});
+
 test('ana bayi / alt bayi: aktarım Coin yaratmaz, yetki ve iki kat kuralı', { skip, timeout: 60000 }, async () => {
   // İki bayi: biri ana, biri alt. Sahipleri ayrı kullanıcılar, çünkü /api/dealer/* uçları
   // "bu kullanıcının bayisi" üzerinden çalışıyor.
@@ -3210,6 +3250,21 @@ test('Basım bütçeleri listesi açılır; owner gizli türleri listede yok', {
   ok(r, 'bütçe listesi');
   assert.ok(Array.isArray(r.body.budgets) && r.body.budgets.length > 0, 'bütçe kartları geldi');
   assert.deepEqual(r.body.budgets.filter((b) => b.key.startsWith('owner_')), [], 'owner_ türleri gizli');
+});
+
+test('music_media_path yalnız izinli test kullanıcısında: oran açılamaz, diğer kullanıcılar varsayılan yolda', { skip, timeout: 30000 }, async () => {
+  const K = 'music_media_path';
+  const flagOf = async (u) => (await api('GET', '/api/app/config', { token: u.token })).body.flags?.[K];
+  const before = (await sql(`SELECT enabled, rollout_percent, allow_user_ids FROM feature_flags WHERE key = $1`, [K])).rows[0];
+  assert.deepEqual(before, { enabled: false, rollout_percent: 0, allow_user_ids: [] }, 'migration 134 varsayılanı');
+  try {
+    status(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { enabled: true, rolloutPercent: 10 } }), 400, 'oran açılamaz');
+    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { allowUserIds: [U.b.id] } }), 'test kullanıcısı');
+    assert.equal(await flagOf(U.b), true, 'test kullanıcısında açık');
+    assert.equal(await flagOf(U.a), false, 'diğer kullanıcıda kapalı (varsayılan ses yolu)');
+  } finally {
+    await sql(`UPDATE feature_flags SET enabled = false, rollout_percent = 0, allow_user_ids = '{}' WHERE key = $1`, [K]);
+  }
 });
 
 test('hibrit modül kapısı: bayrak yokken açık, panelden kapatılır (503), izinli kullanıcıya açılır, geri alınır', { skip, timeout: 30000 }, async () => {
