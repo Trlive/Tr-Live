@@ -42,3 +42,23 @@ Ekranı tümden taşımaya çalışmak, bugün çalışan akışları bozmak olu
 2. Bilgi ekranları: ajans merkezi · profil bölümleri
 3. Form: ajans/bayi başvurusu
 4. Kısmi: aile tanıtımı · ayarlar bilgi satırları
+
+## Durum (denetim dalı, N5)
+
+| Ekran (screen_id) | Uygulamada | Sunucuda | Not |
+|---|---|---|---|
+| help | tam ekran, yerleşik yedekle | referans taslak (106) | |
+| inbox | tam ekran, yerleşik yedekle | referans taslak (107) | |
+| relations | arkadaş listesi, yerleşik yedekle | referans taslak (108) | istekler sekmesi yerel |
+| events | yuva (`event_screen.dart`) | **taslak (137)** | etkinlik sanatı yerel |
+| family | yuva (`family_screen.dart`) | **taslak (137)** | üyelik işlemleri yerel |
+| settings | yuva (`settings_screens.dart`) | **taslak (137)** | anahtarlar yerel |
+| profile_sections | yuva (`profile_screen.dart`) | **taslak (137)** | |
+| agency | **yuva (`income_screens.dart`, yeni)** | **taslak (137)** | ajans merkezi zaten WebView |
+| dealer | — | boş | Bayi Merkezi WebView'e taşındı (sunucudan dinamik); SDUI gerekmez |
+| apply_form | — | boş | başvurular ajans/bayi WebView'lerinde; SDUI gerekmez |
+| campaign, event_detail | — | boş | etkinlik sayfası WebView (zaten dinamik) |
+
+Taslaklar **yayınlanmadı**: kullanıcı tarafında hiçbir şey değişmedi. Yayın panelden kademeli (%1 → %100) yapılır, geri alma
+panelde tek tık (önceki sürüm). Yuva yayın yokken görünmez; sunucu yanıt vermezse yerleşik ekran çizilir (üç kademeli
+yedek). Göç taslakları `test/sdui_v2_drafts.test.js` ile sunucu doğrulayıcısından geçirilir.

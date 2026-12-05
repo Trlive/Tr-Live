@@ -7,6 +7,7 @@ import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/app_webview_modal.dart';
 import 'misc_screens.dart';
+import '../hybrid/sdui/v2/sdui_screen_view.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
 
@@ -104,6 +105,7 @@ class _IncomeCenterScreenState extends State<IncomeCenterScreen> {
                   Text(tx('Aldığın her hediyenin değerinde elmas kazanırsın. 5 Elmas = 1 Coin.'), style: TextStyle(color: Colors.white70, fontSize: 12)),
                 ]),
               ),
+              SduiScreenView.slot('agency'), // panelden duyuru / yardım bağlantısı (yayın yoksa görünmez)
               const SizedBox(height: 16),
               Row(children: [
                 Expanded(
