@@ -30,7 +30,10 @@ import 'package:flutter/services.dart';
 ///
 /// **Bedeli dürüstçe:** Bluetooth kulaklıkta görüşme bağlantısı dar bantlıdır; müzik hoparlördeki
 /// kadar "hi-fi" duyulmaz. Sesli sohbet uygulamasında doğru takas budur — karşı tarafa yankı
-/// gitmesindense müzik biraz daha tok duyulur. Kablolu kulaklıkta ve hoparlörde fark yoktur.
+/// gitmesindense müzik biraz daha tok duyulur. Kablolu kulaklık ve hoparlör için "fark yoktur" denemez:
+/// görüşme kullanımında (voiceCommunication / speech) Android, üreticiye göre konuşmaya yönelik son işleme,
+/// tek kanala (mono) indirme ve görüşme ses düzeyi uygulayabilir. Bu, gerçek cihazda ÖLÇÜLMEDİ
+/// (bkz. docs/KAPSAMLI_DENETIM_RAPORU.md, müzik bölümü: cihaz testi listesi).
 ///
 /// Sorun çıkarsa panelden `voiceAudioPath` kapatılır; uygulama eski davranışa (medya yolu) döner.
 /// Bunun için yeni APK gerekmez.
