@@ -81,7 +81,7 @@ router.post('/callback/paytr', express.urlencoded({ extended: false, limit: '20k
     if (b.status === 'success') {
       // payment_amount: siparişte gönderilen tutar (kuruş). total_amount taksit farkını içerebilir; eşleşmede kullanılmaz.
       const amount = /^\d+$/.test(String(b.payment_amount ?? '')) ? BigInt(b.payment_amount) : null;
-      await settle({ orderNo: oid, provider: 'paytr', providerRef: oid, amountMinor: amount, source: 'paytr_callback' });
+      await settle({ orderNo: oid, provider: 'paytr', providerRef: oid, amountMinor: amount, currency: 'TRY', source: 'paytr_callback' });
     } else {
       await failOrder(oid, 'paytr', { reason: String(b.failed_reason_msg ?? b.failed_reason_code ?? '').slice(0, 200) });
     }

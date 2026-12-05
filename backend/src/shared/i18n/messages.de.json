@@ -761,6 +761,7 @@
 "Ödeme henüz tamamlanmadı; tamamlanınca Coin otomatik yüklenir.": "Die Zahlung ist noch nicht abgeschlossen; Coins werden nach Abschluss automatisch gutgeschrieben.",
 "Ödeme yöntemi bulunamadı.": "Zahlungsmethode nicht gefunden.",
 "Ödenen tutar sipariş tutarıyla aynı değil.": "Der bezahlte Betrag stimmt nicht mit dem Bestellbetrag überein.",
+"Ödeme para birimi sipariş para birimiyle aynı değil.": "Die Zahlungswährung stimmt nicht mit der Bestellwährung überein.",
 "Ödül bulunamadı.": "Belohnung nicht gefunden.",
 "Önce SMTP ayarlarını kaydedin.": "Speichere zuerst die SMTP-Einstellungen.",
 "Önce ailenin sahipliği devredilmeli veya aile dağıtılmalı.": "Der Familienbesitz muss zuerst übertragen oder die Familie aufgelöst werden.",

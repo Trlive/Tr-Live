@@ -761,6 +761,7 @@
 "Ödeme henüz tamamlanmadı; tamamlanınca Coin otomatik yüklenir.": "भुगतान अभी पूरा नहीं हुआ; पूरा होने पर कॉइन अपने-आप जुड़ जाएँगे।",
 "Ödeme yöntemi bulunamadı.": "भुगतान तरीका नहीं मिला।",
 "Ödenen tutar sipariş tutarıyla aynı değil.": "चुकाई गई राशि ऑर्डर राशि से मेल नहीं खाती।",
+"Ödeme para birimi sipariş para birimiyle aynı değil.": "भुगतान मुद्रा ऑर्डर मुद्रा से मेल नहीं खाती।",
 "Ödül bulunamadı.": "इनाम नहीं मिला।",
 "Önce SMTP ayarlarını kaydedin.": "पहले SMTP सेटिंग्स सेव करें।",
 "Önce ailenin sahipliği devredilmeli veya aile dağıtılmalı.": "पहले फ़ैमिली का स्वामित्व सौंपें या फ़ैमिली भंग करें।",

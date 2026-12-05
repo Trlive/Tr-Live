@@ -761,6 +761,7 @@
 "Ödeme henüz tamamlanmadı; tamamlanınca Coin otomatik yüklenir.": "El pago aún no se ha completado; las Monedas se añadirán automáticamente cuando se complete.",
 "Ödeme yöntemi bulunamadı.": "Método de pago no encontrado.",
 "Ödenen tutar sipariş tutarıyla aynı değil.": "El importe pagado no coincide con el importe del pedido.",
+"Ödeme para birimi sipariş para birimiyle aynı değil.": "La moneda del pago no coincide con la moneda del pedido.",
 "Ödül bulunamadı.": "Recompensa no encontrada.",
 "Önce SMTP ayarlarını kaydedin.": "Guarda primero los ajustes de SMTP.",
 "Önce ailenin sahipliği devredilmeli veya aile dağıtılmalı.": "Primero debe transferirse la propiedad de la familia o disolverse la familia.",

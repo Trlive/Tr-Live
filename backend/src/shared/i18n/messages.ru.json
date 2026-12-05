@@ -761,6 +761,7 @@
 "Ödeme henüz tamamlanmadı; tamamlanınca Coin otomatik yüklenir.": "Платёж ещё не завершён; монеты будут зачислены автоматически после завершения.",
 "Ödeme yöntemi bulunamadı.": "Способ оплаты не найден.",
 "Ödenen tutar sipariş tutarıyla aynı değil.": "Оплаченная сумма не совпадает с суммой заказа.",
+"Ödeme para birimi sipariş para birimiyle aynı değil.": "Валюта платежа не совпадает с валютой заказа.",
 "Ödül bulunamadı.": "Награда не найдена.",
 "Önce SMTP ayarlarını kaydedin.": "Сначала сохраните настройки SMTP.",
 "Önce ailenin sahipliği devredilmeli veya aile dağıtılmalı.": "Сначала нужно передать владение семьёй или распустить её.",

@@ -761,6 +761,7 @@
 "Ödeme henüz tamamlanmadı; tamamlanınca Coin otomatik yüklenir.": "Pembayaran belum selesai; Koin akan ditambahkan otomatis setelah selesai.",
 "Ödeme yöntemi bulunamadı.": "Metode pembayaran tidak ditemukan.",
 "Ödenen tutar sipariş tutarıyla aynı değil.": "Jumlah yang dibayar tidak sesuai dengan jumlah pesanan.",
+"Ödeme para birimi sipariş para birimiyle aynı değil.": "Mata uang pembayaran tidak sesuai dengan mata uang pesanan.",
 "Ödül bulunamadı.": "Hadiah tidak ditemukan.",
 "Önce SMTP ayarlarını kaydedin.": "Simpan pengaturan SMTP terlebih dahulu.",
 "Önce ailenin sahipliği devredilmeli veya aile dağıtılmalı.": "Kepemilikan keluarga harus dialihkan atau keluarga dibubarkan terlebih dahulu.",

@@ -201,10 +201,14 @@ const event = (run, orderId, provider, kind, ok, data) => run(
  * Ödeme doğrulandı: Coin'i yazar. Çağıran tx içinde (c). Dönüş: { already, order, credited }.
  * amountMinor verilirse siparişin tutarıyla aynı olmalı (eksik ödeme yazılmaz).
  */
-export async function fulfillOrder(c, { orderNo, provider, providerRef, amountMinor = null, adminId = null, source = 'provider' }) {
+export async function fulfillOrder(c, { orderNo, provider, providerRef, amountMinor = null, currency = null, adminId = null, source = 'provider' }) {
   const o = (await c.query(`SELECT * FROM payment_orders WHERE order_no = $1 FOR UPDATE`, [orderNo])).rows[0];
   if (!o) throw fail('Sipariş bulunamadı.', 404);
   if (provider && o.provider !== provider) throw fail('Sipariş başka bir ödeme yöntemine ait.', 409);
+  if (currency && o.currency !== currency) {
+    await event(c.query.bind(c), o.id, o.provider, 'currency_mismatch', false, { expected: o.currency, got: currency, providerRef });
+    throw fail('Ödeme para birimi sipariş para birimiyle aynı değil.', 409);
+  }
   if (o.status === 'paid') return { already: true, order: o };
   if (o.status === 'cancelled') throw fail('Sipariş iptal edilmiş; ödeme için yönetimle görüşün.', 409);
   if (amountMinor !== null && BigInt(amountMinor) !== BigInt(o.amount_minor)) {
@@ -328,7 +332,7 @@ export async function runUsdtWatcher({ fetchImpl } = {}) {
       continue;
     }
     try {
-      const out = await settle({ orderNo: pick.order_no, provider: 'usdt_trc20', providerRef: t.txid, amountMinor: t.micro, source: 'trongrid' });
+      const out = await settle({ orderNo: pick.order_no, provider: 'usdt_trc20', providerRef: t.txid, amountMinor: t.micro, currency: 'USDT', source: 'trongrid' });
       if (!out.already) credited += 1;
     } catch (e) {
       log.error('usdt_settle_failed', { orderNo: pick.order_no, txid: t.txid, message: e.message });

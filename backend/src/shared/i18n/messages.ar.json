@@ -761,6 +761,7 @@
 "Ödeme henüz tamamlanmadı; tamamlanınca Coin otomatik yüklenir.": "لم يكتمل الدفع بعد؛ ستُضاف الكوينز تلقائيًا عند اكتماله.",
 "Ödeme yöntemi bulunamadı.": "طريقة الدفع غير موجودة.",
 "Ödenen tutar sipariş tutarıyla aynı değil.": "المبلغ المدفوع لا يطابق مبلغ الطلب.",
+"Ödeme para birimi sipariş para birimiyle aynı değil.": "عملة الدفع لا تطابق عملة الطلب.",
 "Ödül bulunamadı.": "المكافأة غير موجودة.",
 "Önce SMTP ayarlarını kaydedin.": "احفظ إعدادات SMTP أولًا.",
 "Önce ailenin sahipliği devredilmeli veya aile dağıtılmalı.": "يجب نقل ملكية العائلة أو حلّها أولًا.",

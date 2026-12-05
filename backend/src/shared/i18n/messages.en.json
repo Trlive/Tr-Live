@@ -761,6 +761,7 @@
 "Ödeme henüz tamamlanmadı; tamamlanınca Coin otomatik yüklenir.": "The payment is not complete yet; Coins will be added automatically when it completes.",
 "Ödeme yöntemi bulunamadı.": "Payment method not found.",
 "Ödenen tutar sipariş tutarıyla aynı değil.": "The amount paid does not match the order amount.",
+"Ödeme para birimi sipariş para birimiyle aynı değil.": "The payment currency does not match the order currency.",
 "Ödül bulunamadı.": "Reward not found.",
 "Önce SMTP ayarlarını kaydedin.": "Save the SMTP settings first.",
 "Önce ailenin sahipliği devredilmeli veya aile dağıtılmalı.": "The family ownership must be transferred or the family disbanded first.",
