@@ -2433,6 +2433,8 @@ test('SDUI yuva ekranları (137): test panelinde yayınlanabilir, kullanıcı g�
       assert.equal(draft?.screenId, S, `${S}: taslak migration 137'den`);
       // Test panelinde yayın (%100, en düşük sürüm 2.163.7): sunucu doğrulayıcısından geçer.
       ok(await api('POST', `/api/admin/sdui2/screens/${S}/publish`, { token: U.d.token, body: { rollout: 100, minApp: '2.163.7', note: 'e2e yuva' } }), `${S} yayın`);
+      const fresh = await api('GET', `/api/admin/sdui2/screens/${S}`, { token: U.d.token });
+      assert.equal(fresh.body.dirty, false, `${S}: yayından hemen sonra "yayınlanmamış değişiklik" görünmemeli`);
       const pub = await api('GET', `/api/sdui/v2/${S}`, { token: U.a.token, headers: V });
       ok(pub);
       assert.ok(pub.body.root?.children?.length > 0, `${S}: yayından sonra içerik geliyor`);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { validateScreen } from '../src/modules/sdui/v2/sdui_v2.schema.js';
 import { FIXTURE, render } from '../tools/sdui_slot_fixtures.mjs';
+import { draftRevision, revisionOf } from '../src/modules/sdui/v2/sdui_v2.service.js';
 
 // Göçlerle gelen SDUI taslakları sunucu doğrulayıcısından GEÇMELİ: geçmeyen taslak panelde "yayınla" denince
 // reddedilir ya da (daha kötüsü) yönetici onu düzeltirken ne olduğunu anlamaz. Ayrıca göçler yalnız TASLAĞA yazar,
@@ -62,4 +63,17 @@ test('mobil: yuva ekranları yerleşik ekranın içinde bağlı (yayın yoksa g�
 
 test('mobil widget testinin fikstürü migration 137 ile aynı (tek kaynak: migration)', () => {
   assert.equal(readFileSync(FIXTURE, 'utf8'), render(), 'node tools/sdui_slot_fixtures.mjs --write ile yenileyin');
+});
+
+test('migration taslağı yayınlandıktan sonra panel "yayınlanmamış değişiklik" göstermez (draftRevision)', () => {
+  let seen = 0;
+  for (const f of files) {
+    for (const d of draftsOf(readFileSync(new URL(f, dir), 'utf8'))) {
+      const published = revisionOf(validateScreen(d.screen, d.json)); // publish() bunu saklar
+      assert.equal(draftRevision(d.screen, d.json), published, `${f} ${d.screen}: ham taslak yayınla aynı revizyonu vermeli`);
+      seen += 1;
+    }
+  }
+  assert.ok(seen >= 8, `en az 8 taslak denetlenmeli (${seen})`);
+  assert.notEqual(draftRevision('help', { schemaVersion: 2, root: { type: 'bilinmeyen' } }), '', 'geçersiz taslak da bir özet verir');
 });

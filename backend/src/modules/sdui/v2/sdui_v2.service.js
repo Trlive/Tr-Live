@@ -40,6 +40,15 @@ function canonical(v) {
 
 export const revisionOf = (payload) => crypto.createHash('sha256').update(JSON.stringify(canonical(payload))).digest('hex').slice(0, 16);
 
+/**
+ * Taslağın, yayınlansa alacağı revizyon. Yayın doğrulanmış (normalleştirilmiş) hâli saklar; migration'la gelen ham
+ * taslak doğrulayıcının eklediği boş alanları taşımadığı için ham hâlin özeti yayından hemen sonra bile farklı çıkar
+ * ve panel yanlışlıkla "yayınlanmamış değişiklik" gösterirdi. Geçersiz taslakta ham özet kullanılır (fark gösterilir).
+ */
+export function draftRevision(screenId, draft) {
+  try { return revisionOf(validateScreen(screenId, draft)); } catch { return revisionOf(draft); }
+}
+
 const verNum = (v) => String(v || '0.0.0').split('.').map((x) => Number.parseInt(x, 10) || 0);
 /** have >= want ? */
 export function versionAtLeast(have, want) {
@@ -151,7 +160,7 @@ export async function adminScreen(screenId) {
     minApp: row.min_app,
     note: row.note,
     // Taslak ile yayın arasında fark var mı — panelde "yayınlanmamış değişiklik" uyarısı için.
-    dirty: !row.published || revisionOf(row.draft) !== row.revision,
+    dirty: !row.published || draftRevision(row.screen_id, row.draft) !== row.revision,
     flags: flagsOf(row.draft?.root ?? { type: 'column' }),
   };
 }
@@ -170,7 +179,7 @@ export async function listScreens() {
     minApp: x.min_app,
     publishedAt: x.published_at,
     draftUpdatedAt: x.draft_updated_at,
-    dirty: !x.live || revisionOf(x.draft) !== x.revision,
+    dirty: !x.live || draftRevision(x.screen_id, x.draft) !== x.revision,
     note: x.note,
   }));
 }
