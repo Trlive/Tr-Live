@@ -42,7 +42,13 @@ class TvPost : public CustomProcessing {
 };
 
 int main(int argc, char** argv) {
-  if (argc < 9) { fprintf(stderr, "kullanım: in out hpf aec agc1 agc2 ns rnnoise [model] [pre]\n"); return 2; }
+  if (argc < 9 || argc > 11) { fprintf(stderr, "kullanım: in out hpf aec agc1 agc2 ns rnnoise [model] [pre]\n"); return 2; }
+  // Koruma: argüman kayması (ör. tırnaksız boşluklu yol) bayrak/model/pre yerlerini karıştırıp bir dosyanın
+  // (model gibi) üzerine yazmasın diye bayraklar tam "0"/"1" olmalı; yazılan dosyalar .f32 ile bitmeli.
+  for (int i = 3; i <= 8; ++i)
+    if (strcmp(argv[i], "0") != 0 && strcmp(argv[i], "1") != 0) { fprintf(stderr, "bayrak 0/1 olmalı: %s\n", argv[i]); return 2; }
+  auto is_f32 = [](const char* s) { size_t l = strlen(s); return l > 4 && strcmp(s + l - 4, ".f32") == 0; };
+  if (!is_f32(argv[2]) || (argc > 10 && !is_f32(argv[10]))) { fprintf(stderr, "çıkış dosyaları .f32 ile bitmeli\n"); return 2; }
   FILE* f = fopen(argv[1], "rb"); if (!f) return 3; fseek(f, 0, SEEK_END); long n = ftell(f) / 4; fseek(f, 0, SEEK_SET);
   std::vector<float> x(n); if (fread(x.data(), 4, n, f) != (size_t)n) return 3; fclose(f);
   const int hpf = atoi(argv[3]), aec = atoi(argv[4]), agc1 = atoi(argv[5]), agc2 = atoi(argv[6]), ns = atoi(argv[7]), rn = atoi(argv[8]);
