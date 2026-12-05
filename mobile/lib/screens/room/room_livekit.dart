@@ -200,6 +200,7 @@ extension _RoomLivekit on _RoomScreenState {
         return;
       }
       _lk = created;
+      _mediaStats.attach(created); // ses/video kalite ölçümü (yalnızca okuma; yayını etkilemez)
       _lkRetries = 0;
       _lkPrevState = created.connectionState;
       _lkCanPublish = created.localParticipant?.permissions.canPublish;
@@ -354,6 +355,7 @@ extension _RoomLivekit on _RoomScreenState {
 
   /// Ses sunucusu olay dinleyicisini bırakır (oda her kapandığında / yeniden kurulduğunda).
   void _disposeLkListener() {
+    _mediaStats.detach(); // oda dinleyicisiyle birlikte kalite ölçüm dinleyicileri de bırakılır
     final l = _lkListener;
     _lkListener = null;
     // dispose() bu SDK sürümünde Future döndürüyor olabilir; her iki durumda da derlenmesi için try/catch.

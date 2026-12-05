@@ -40,6 +40,7 @@ import '../services/room_playlist.dart';
 import '../services/headset_audio.dart';
 import '../services/audio_processing.dart';
 import '../services/denoiser.dart';
+import '../services/media_stats.dart';
 import '../services/room_dock.dart';
 import '../services/session.dart';
 import '../services/socket_service.dart';
@@ -354,6 +355,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     HeadsetAudio.instance.stop();
     RoomAudio.leave();
     if (_denoiseStarted) unawaited(Denoiser.roomStopped());
+    _mediaStats.dispose();
     EffectPrefs.roomMuted.value = false;
     _beat?.cancel();
     _beatRetry?.cancel();
@@ -799,6 +801,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   static bool noiseCancel = true;
   bool _denoiseStarted = false; // bu oda için yapay zekâ gürültü azaltma bağlandı mı
   lk.EventsListener<lk.RoomEvent>? _lkListener;
+  final MediaStats _mediaStats = MediaStats(); // yalnızca okuma: ses/video kalite ölçümü (getStats)
 
   static bool _noiseLoaded = false;
 
