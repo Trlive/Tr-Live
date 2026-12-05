@@ -701,19 +701,18 @@ test('ajans/yayıncı: başvuru, kod, onay, katılma, hedef/maaş, komisyon kade
   assert.equal(hs.salaryCents, '1000'); assert.equal(hs.penaltyApplied, false); assert.equal(hs.method, 2);
   assert.equal(as.commissionCents, '300'); assert.equal(as.ownerCents, '300');
 
-  // KYC onayı olmadan yayıncı maaşı ödenemez
-  status(await api('POST', `/api/admin/statements/host/${hs.id}/pay`, { token: U.d.token }), 409, 'KYC yok');
+  // K2: maaş yatırmanın tek kapısı SÖZLEŞME. Bu testte yayıncı sözleşmesi yayımlanmadığından kapı açıktır;
+  // telefon/KYC maaşı bloke ETMEZ (sahibin kararı). Dönem kapanınca maaş da ajans primi de cüzdana yatar.
+  assert.equal(hs.status, 'paid', 'maaş dönem kapanınca yatar (telefon/KYC kapı değil)');
+  assert.equal(as.status, 'paid', 'ajans primi dönem kapanınca cüzdana yatar');
+  assert.equal((await api('GET', '/api/usd/me', { token: U.f.token })).body.balanceCents, '1000', 'yayıncı maaşı cüzdana yattı');
+  assert.equal((await api('GET', '/api/usd/me', { token: U.e.token })).body.balanceCents, '300', 'ajans primi cüzdana yattı');
+  // KYC sütunu (aracı şirket için) duruyor ama maaş kapısı DEĞİL: onay akışı çalışır, ödemeyi etkilemez.
   ok(await api('POST', '/api/me/kyc/request', { token: U.f.token }));
   status(await api('POST', '/api/me/kyc/request', { token: U.f.token }), 409);
   ok(await api('POST', `/api/admin/users/${U.f.id}/kyc`, { token: U.d.token, body: { status: 'approved' } }));
-  // Dolar cüzdanı: KYC'siz yayıncının maaşı dönem kapanışında yatmadı; ajans primi yattı.
-  assert.equal((await api('GET', '/api/usd/me', { token: U.f.token })).body.balanceCents, '0');
-  assert.equal(hs.status, 'pending');
-  assert.equal(as.status, 'paid', 'ajans primi dönem kapanınca cüzdana yatar');
-  assert.equal((await api('GET', '/api/usd/me', { token: U.e.token })).body.balanceCents, '300');
-  ok(await api('POST', `/api/admin/statements/host/${hs.id}/pay`, { token: U.d.token }));
-  assert.equal((await api('GET', '/api/usd/me', { token: U.f.token })).body.balanceCents, '1000', 'KYC onayından sonra ödenince maaş cüzdana yatar');
-  status(await api('POST', `/api/admin/statements/host/${hs.id}/pay`, { token: U.d.token }), 409, 'iki kez ödenemez');
+  // Ödenen özet ikinci kez ödenemez (çift ödeme koruması).
+  status(await api('POST', `/api/admin/statements/host/${hs.id}/pay`, { token: U.d.token }), 409, 'maaş zaten cüzdanda');
   status(await api('POST', `/api/admin/statements/agency/${as.id}/pay`, { token: U.d.token }), 409, 'ajans primi zaten cüzdanda');
   assert.equal((await api('GET', '/api/usd/me', { token: U.e.token })).body.balanceCents, '300', 'ikinci kez yatmaz');
   const stm = await api('GET', '/api/broadcaster/statements', { token: U.f.token });
@@ -2549,9 +2548,10 @@ test('maaş aktarımı BİR KERE çalışır: ikinci çağrı kimseye iki kez pa
   status(await api('GET', '/api/admin/salary-transfers', { token: host.token }), 403, 'kullanıcı kayıtları göremez');
 });
 
-test('telefonu doğrulanmamış yayıncının maaşı KAYBOLMAZ, bekler', { skip, timeout: 60000 }, async () => {
+test('telefonu doğrulanmamış yayıncının maaşı ödenir (telefon maaş kapısı değil, K2)', { skip, timeout: 60000 }, async () => {
   const host = await register('salarynophone');
-  // Telefon YOK: ödeme kapısı kapalı.
+  // Telefon YOK. K2: telefon doğrulaması maaş kapısı DEĞİL (yalnızca nakit/USD çıkışında gerekir).
+  // Tek kapı sözleşmedir; yayıncı sözleşmesi bu noktada yayımlanmadığından kapı açıktır → maaş ödenir, kaybolmaz.
   await sql(`UPDATE users SET phone = NULL, phone_verified_at = NULL WHERE id = $1`, [host.id]);
 
   const pk = `e2ep${Date.now() % 100000}`;
@@ -2563,13 +2563,13 @@ test('telefonu doğrulanmamış yayıncının maaşı KAYBOLMAZ, bekler', { skip
 
   const out = await api('POST', `/api/admin/salary-transfers/${pk}`, { token: U.d.token });
   ok(out);
-  assert.equal(out.body.paidCount, 0, 'ödenmedi');
-  assert.equal(out.body.skippedCount, 1, 'atlandı olarak sayıldı');
+  assert.equal(out.body.paidCount, 1, 'telefon olmadan da ödendi (telefon maaş kapısı değil)');
+  assert.equal(out.body.skippedCount, 0, 'atlanmadı');
 
   const st = await sql(`SELECT status, salary_cents::text AS c FROM host_statements WHERE period_id = $1`, [per.rows[0].id]);
-  assert.equal(st.rows[0].status, 'pending', 'özet BEKLEMEDE kalmalı — maaş silinmedi');
+  assert.equal(st.rows[0].status, 'paid', 'özet ödendi');
   assert.equal(st.rows[0].c, '5000', 'tutar korundu');
-  assert.equal((await sql(`SELECT usd_cents::text AS c FROM users WHERE id = $1`, [host.id])).rows[0].c, '0');
+  assert.equal((await sql(`SELECT usd_cents::text AS c FROM users WHERE id = $1`, [host.id])).rows[0].c, '5000', 'maaş cüzdana yattı');
 });
 
 test('ay sonu: kota elması maaşa, kalan elmas 5:1 Coin\'e; kota dolmazsa maaş yok, hepsi Coin; otomatik kapanış; teşhis; bozdurma', { skip, timeout: 90000 }, async () => {
@@ -2588,12 +2588,13 @@ test('ay sonu: kota elması maaşa, kalan elmas 5:1 Coin\'e; kota dolmazsa maaş
   const lv = (diamonds, s, a) => ({ diamonds, days: null, hours: 1, gameHours: 0, salary1Cents: s, salary2Cents: s, agencyCents: a });
   ok(await api('PUT', '/api/admin/pay-levels', { token: U.d.token, body: { levels: [lv('200000', '1500', '300'), lv('400000', '3000', '600')] } }));
 
-  // Teşhis: telefon doğrulanmamış yayıncıya sebebi söylenir (eskiden ekranda "kimlik doğrulama" yazıyordu, gerçek şart telefon).
+  // Teşhis: K2 — telefon doğrulaması maaş kapısı DEĞİL, bu yüzden salaryStatus sebeplerinde telefon YER ALMAZ.
+  // hA henüz kota elmasını doldurmadığından tek sebep kotadır. (Telefon yalnızca çekimde gerekir.)
   await sql(`UPDATE users SET phone = NULL, phone_verified_at = NULL WHERE id = $1`, [hA.id]);
   const diag = await api('GET', '/api/broadcaster/me', { token: hA.token });
   ok(diag);
   const codes = diag.body.broadcaster.salaryStatus.reasons.map((r) => r.code);
-  assert.ok(codes.includes('phone_missing'), `telefon sebebi: ${codes}`);
+  assert.ok(!codes.includes('phone_missing'), `telefon artık maaş sebebi değil: ${codes}`);
   assert.ok(codes.includes('quota'), `kota sebebi: ${codes}`);
   const adiag = await api('GET', `/api/admin/payouts/salary-status/${hA.id}`, { token: U.d.token });
   ok(adiag);
@@ -3031,15 +3032,13 @@ test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokun
   await assert.rejects(sql(`DELETE FROM contract_templates WHERE id = $1`, [pub.body.template.id]), /değiştirilemez/);
   assert.match((await api('GET', '/api/admin/contracts/templates', { token: U.d.token })).body.drafts.dealer, /COIN DEALER AGREEMENT/, 'taslaklar sunucuda');
 
-  // İşlemle birlikte kabul: ajans sahibi kendini yayıncı ekler. contract: true yoksa 428 ve HİÇBİR şey yazılmaz.
-  const noConsent = await api('POST', `/api/agencies/${ag}/self-join`, { token: owner.token, body: {} });
-  status(noConsent, 428);
-  assert.equal(noConsent.body.code, 'contract_required');
-  assert.equal(noConsent.body.kind, 'broadcaster');
-  assert.equal((await sql(`SELECT COUNT(*)::int AS n FROM broadcasters WHERE user_id = $1`, [owner.id])).rows[0].n, 0, '428te yayıncılık başlamaz');
-  ok(await api('POST', `/api/agencies/${ag}/self-join`, { token: owner.token, body: { contract: true, device: { platform: 'android' } } }));
+  // K1: işlemle birlikte OTOMATİK kabul — ajans sahibi kendini yayıncı ekler. Bloke eden 428 YOK: işlem başarılı olur ve
+  // sözleşme AYNI işlemde (via='self_join') otomatik kaydedilir. Kullanıcı metni yalnızca isterse görür.
+  const join = await api('POST', `/api/agencies/${ag}/self-join`, { token: owner.token, body: { device: { platform: 'android' } } });
+  ok(join, 'onay ekranı olmadan yayıncı olundu (otomatik kabul)');
+  assert.equal((await sql(`SELECT COUNT(*)::int AS n FROM broadcasters WHERE user_id = $1 AND status = 'approved'`, [owner.id])).rows[0].n, 1, 'yayıncılık aynı işlemde başladı');
   const viaJoin = (await sql(`SELECT method, via, version, kind FROM contract_acceptances WHERE user_id = $1`, [owner.id])).rows;
-  assert.deepEqual(viaJoin, [{ method: 'clickwrap', via: 'self_join', version: '1.0', kind: 'broadcaster' }], 'yayıncılıkla aynı işlemde kayıt');
+  assert.deepEqual(viaJoin, [{ method: 'clickwrap', via: 'self_join', version: '1.0', kind: 'broadcaster' }], 'yayıncılıkla aynı işlemde otomatik kayıt');
 
   // Onaylamamış yayıncı "bekleyenler"de ve maaş kapısı kapalı; panelden tek dokunuşla kabul edince açılır.
   const payable = async () => (await sql(
@@ -3074,17 +3073,19 @@ test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokun
   assert.equal(list.body.acceptances[0]?.contractNo, acc.body.contractNo);
   assert.equal(list.body.acceptances[0]?.via, 'panel');
 
-  // Bayi paneli kapısı: sözleşme yayımlanınca ilk açılışta 428, tek dokunuşla kabul edince açık.
+  // K1: bayi paneli kapısı da bloke etmez. Sözleşme yayımlandıktan sonra ilk açılış BAŞARILI olur ve sözleşme otomatik
+  // kaydedilir (via='auto_dealer'); kullanıcı metni yalnızca isterse görür.
   ok(await api('POST', '/api/admin/contracts/templates', { token: U.d.token, body: { kind: 'dealer', version: '1.0', body: body.replace('Yayıncı', 'Bayilik') } }));
-  const gated = await api('GET', '/api/dealer/me', { token: dealerOwner.token });
-  status(gated, 428);
-  assert.equal(gated.body.code, 'contract_required');
-  assert.equal(gated.body.kind, 'dealer');
+  const dealerFirst = await api('GET', '/api/dealer/me', { token: dealerOwner.token });
+  ok(dealerFirst, 'bayi paneli ilk açılışta açık (otomatik kabul)');
+  const dealerAcc = (await sql(`SELECT method, via, kind FROM contract_acceptances WHERE user_id = $1 AND kind = 'dealer'`, [dealerOwner.id])).rows;
+  assert.deepEqual(dealerAcc, [{ method: 'clickwrap', via: 'auto_dealer', kind: 'dealer' }], 'ilk açılışta otomatik bayi sözleşmesi kaydı');
+  assert.equal((await api('GET', '/api/contracts', { token: dealerOwner.token })).body.contracts.find((c) => c.kind === 'dealer').upToDate, true, 'kayıt sonrası güncel');
+  // Metni isteyen görebilir; tekrar açmak yeni kayıt oluşturmaz (idempotent).
   const dv = await api('GET', '/api/contracts/dealer', { token: dealerOwner.token });
   assert.match(dv.body.text, /Dealer level: Main Dealer/);
-  status(await api('POST', '/api/contracts/dealer/accept', { token: dealerOwner.token, body: { sha256: dv.body.sha256 } }), 201);
-  ok(await api('GET', '/api/dealer/me', { token: dealerOwner.token }), 'kabulden sonra bayi paneli açık');
-  assert.equal((await api('GET', '/api/contracts', { token: dealerOwner.token })).body.contracts.find((c) => c.kind === 'dealer').upToDate, true);
+  ok(await api('GET', '/api/dealer/me', { token: dealerOwner.token }));
+  assert.equal((await sql(`SELECT COUNT(*)::int AS n FROM contract_acceptances WHERE user_id = $1 AND kind = 'dealer'`, [dealerOwner.id])).rows[0].n, 1, 'tek kayıt (idempotent)');
   assert.notEqual((await api('GET', '/api/dealer/me', { token: host.token })).status, 428, 'kapı yalnızca tarafı etkiler');
 });
 
