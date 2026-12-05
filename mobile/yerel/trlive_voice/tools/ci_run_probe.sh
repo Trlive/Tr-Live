@@ -5,6 +5,13 @@ set -uo pipefail
 APK="$1"; OUT="$2"; WAIT="${3:-300}"; PKG=com.trlive.trlive_voice_probe
 adb wait-for-device
 adb shell getprop ro.build.version.release
+# LiveKit bağlanmadan önce Android'in etkin ağı olup olmadığına bakar ("no internet connection"); trafik adb reverse ile
+# gitse de emülatör açılışından hemen sonra Wi-Fi henüz etkin değildir. Etkin varsayılan ağı en çok 120 s bekle.
+for i in $(seq 1 60); do
+  adb shell dumpsys connectivity 2>/dev/null | grep -qE "Active default network: [0-9]+" && { echo "ağ hazır (${i}. deneme)"; break; }
+  [ "$i" = 60 ] && echo "UYARI: etkin varsayılan ağ görülmedi; sonda yine de çalıştırılıyor"
+  sleep 2
+done
 # Farklı imzalı önceki sonda (ör. aynı işte derlenen ikinci APK) INSTALL_FAILED_UPDATE_INCOMPATIBLE verir: önce kaldır.
 adb uninstall "$PKG" >/dev/null 2>&1 || true
 adb install -g "$APK" || exit 1

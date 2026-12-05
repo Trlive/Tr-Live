@@ -74,6 +74,11 @@ if [ "$IS_EMU" = 1 ] && [ "$ALLOW_EMU" = 0 ]; then
   blocked "bağlı cihaz bir EMÜLATÖR ($HW). Emülatör gerçek cihaz yerine geçmez (--allow-emulator ile yalnız deneme yapılabilir)."
 fi
 
+# LiveKit istemcisi bağlanmadan önce Android'in etkin ağına bakar; trafik adb reverse ile gitse de Wi-Fi/mobil veri açık
+# olmalıdır, yoksa sonda "no internet connection" ile düşer. En çok 60 s beklenir.
+NET=0; for _ in $(seq 1 30); do SH dumpsys connectivity | grep -qE "Active default network: [0-9]+" && { NET=1; break; }; sleep 2; done
+[ "$NET" = 1 ] || echo "UYARI: cihazda etkin ağ görülmedi. Wi-Fi ya da mobil veriyi açın (LiveKit bağlantı denetimi için gerekli; ölçüm trafiği USB'den gider). Sonda \"no internet connection\" ile düşerse neden budur."
+
 MODEL="$(SH getprop ro.product.model)"; MAN="$(SH getprop ro.product.manufacturer)"
 REL="$(SH getprop ro.build.version.release)"; SDK="$(SH getprop ro.build.version.sdk)"
 ABI="$(SH getprop ro.product.cpu.abi)"

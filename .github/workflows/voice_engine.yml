@@ -63,6 +63,9 @@ jobs:
           exit "${PIPESTATUS[0]}"
       - name: C testleri — aarch64 (NEON, qemu)
         working-directory: mobile/yerel/trlive_voice/native
+        # qemu süresi telefon başarımı değildir: gerçek zaman eşiği bilgi olarak yazılır (x86_64 ctest adımında uygulanır).
+        env:
+          TV_PERF_INFO_ONLY: "1"
         run: |
           cmake -S . -B /tmp/b-a64 -DTV_BUILD_TESTS=ON -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
             -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc "-DCMAKE_CROSSCOMPILING_EMULATOR=qemu-aarch64;-L;/usr/aarch64-linux-gnu"
@@ -70,6 +73,9 @@ jobs:
           ctest --test-dir /tmp/b-a64 --output-on-failure
       - name: C testleri — armv7 (NEON, qemu)
         working-directory: mobile/yerel/trlive_voice/native
+        # qemu süresi telefon başarımı değildir: gerçek zaman eşiği bilgi olarak yazılır (x86_64 ctest adımında uygulanır).
+        env:
+          TV_PERF_INFO_ONLY: "1"
         run: |
           cmake -S . -B /tmp/b-arm -DTV_BUILD_TESTS=ON -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=arm \
             -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc "-DCMAKE_C_FLAGS=-mfpu=neon -mfloat-abi=hard" \
