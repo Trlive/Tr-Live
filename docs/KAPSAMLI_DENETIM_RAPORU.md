@@ -177,14 +177,14 @@ doğrulanmamış iddia düzeltildi. Önce/sonra ses kalitesi ölçümü **yok** 
 | flutter analyze | 0 hata, 0 uyarı, 316 bilgi | CI (Mobile, `83990ca`) |
 | flutter test | 101 geçti | CI |
 | Backend birim (`npm test`) | 625: 613 geçti + 12 DB'li atlandı → DB ile 624 geçti, 1 bayat test düzeltildi → 625/625 | yerel |
-| Backend e2e | 68 test: 66 geçti, 0 hata, 2 atlandı (`E2E_DB_ROLES`) | yerel PostgreSQL **16**; CI'da PG 18 ile `83990ca` geçti, `58f1a91` için CI sonucu bu rapor yazılırken sürüyordu |
+| Backend e2e | 68 test: 66 geçti, 0 hata, 2 atlandı (`E2E_DB_ROLES`) | yerel PostgreSQL **16**; CI'da PG 18 ile `83990ca`, `58f1a91` ve `a524fd3` geçti |
 | Gerçek-PG kontrolleri (`test:pg`) | TÜMÜ GEÇTİ | yerel PG 16 |
 | HMAC yapı taşı | 9/9 | yerel |
 | Modül grafiği | 4/4 | yerel + CI |
 | Panel | `next build` başarılı; `eslint` 0 hata / 15 uyarı | yerel |
 | Güvenlik taraması | backend audit 0; panel audit 1 yüksek + 1 orta (postcss, derleme zamanı); gizli anahtar taraması temiz | yerel |
 | Yük testi | 100 eşzamanlı kullanıcı, 60 sn (15 sn rampa): **9.172 istek, %0 hata, 117,5 istek/sn**. p95: `me` 15 ms, `room_list` 11 ms, `app_config` 2 ms, `register` 456 ms (bcrypt, beklenen) | **yalnız test ortamı**: 4 çekirdek/15 GB konteyner, aynı makinede PG 16, ağ gecikmesi yok. Üretim kapasitesi değildir; WebSocket ve hediye trafiği bu araçta yok |
-| CI | Backend + Mobile, denetim dalının her itmesinde geçti (`be35635`, `83990ca`) | GitHub Actions |
+| CI | Backend (birim Node 20/22 + e2e PG 18) ve Mobile, denetim dalının her itmesinde geçti (`be35635`, `83990ca`, `58f1a91`, `a524fd3`) | GitHub Actions |
 | Gerçek cihaz | **YAPILMADI**: ses/müzik/RNNoise dinleme, Bluetooth, uzun süreli oda, pil/ısınma, ANR | BLOKE |
 
 ---
