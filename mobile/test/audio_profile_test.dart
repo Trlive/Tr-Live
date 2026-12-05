@@ -43,6 +43,30 @@ void main() {
     expect(o.echoCancellationMode, lk.AudioProcessingMode.automatic);
   });
 
+  test('aiDenoise: yalnız WebRTC gürültü bastırma kapanır; AEC/AGC/süzgeç profildeki gibi kalır', () {
+    for (final p in AudioProfile.values) {
+      final b = AudioProfiles.capture(p);
+      final a = AudioProfiles.capture(p, aiDenoise: true);
+      expect(a.noiseSuppression, false, reason: '$p: iki gürültü bastırıcı üst üste çalışmasın');
+      expect(a.voiceIsolation, false, reason: '$p: ses izolasyonu da WebRTC NS kısıtına bağlı');
+      expect(a.echoCancellation, b.echoCancellation, reason: '$p: AEC korunur');
+      expect(a.autoGainControl, b.autoGainControl, reason: '$p: AGC bağımsız (profil ayarı)');
+      expect(a.highPassFilter, b.highPassFilter);
+      expect(a.echoCancellationMode, b.echoCancellationMode);
+      expect(a.autoGainControlMode, b.autoGainControlMode);
+      expect(a.typingNoiseDetection, b.typingNoiseDetection);
+      expect(a.processing.noiseSuppression, false);
+      expect(a.processing.echoCancellation, true);
+    }
+  });
+
+  test('aiDenoise=false (varsayılan) çağrı eski sonuçla birebir aynı', () {
+    for (final p in AudioProfile.values) {
+      expect(AudioProfiles.capture(p, aiDenoise: false).toMap(), AudioProfiles.capture(p).toMap());
+      expect(AudioProfiles.capture(p).toMediaConstraintsMap(), AudioProfiles.capture(p, aiDenoise: false).toMediaConstraintsMap());
+    }
+  });
+
   test('fromName eşlemesi ve bilinmeyen değerde varsayılan Dengeli', () {
     expect(AudioProfiles.fromName('light'), AudioProfile.light);
     expect(AudioProfiles.fromName('balanced'), AudioProfile.balanced);

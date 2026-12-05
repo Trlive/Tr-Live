@@ -24,7 +24,17 @@ class AudioProfiles {
   static const _legacyKey = 'noise_cancel'; // eski ikili ayar (true=Dengeli, false=Hafif)
 
   /// Profilin LiveKit mikrofon yakalama ayarları. Saf fonksiyon (yan etkisiz).
-  static lk.AudioCaptureOptions capture(AudioProfile p) {
+  ///
+  /// [aiDenoise] = true: yapay zekâ gürültü azaltma (RNNoise, bkz. Denoiser) WebRTC gürültü bastırmasının yerini aldı.
+  /// Yalnız gürültü bastırma (ve ona bağlı ses izolasyonu) kapanır; yankı giderme, otomatik ses düzeyi ve süzgeç
+  /// profildeki gibi kalır. İki gürültü bastırıcı üst üste çalışmasın diye.
+  static lk.AudioCaptureOptions capture(AudioProfile p, {bool aiDenoise = false}) {
+    final base = _capture(p);
+    if (!aiDenoise) return base;
+    return base.copyWith(noiseSuppression: false, voiceIsolation: false);
+  }
+
+  static lk.AudioCaptureOptions _capture(AudioProfile p) {
     switch (p) {
       case AudioProfile.light:
         return const lk.AudioCaptureOptions(

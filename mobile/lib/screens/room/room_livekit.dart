@@ -180,6 +180,11 @@ extension _RoomLivekit on _RoomScreenState {
           e.track.mediaStreamTrack.enabled = false;
         } catch (_) {/* iz o anda kapanmış */}
       });
+      // Yapay zekâ gürültü azaltma etkinken yeni mikrofon izi (koltuğa yeniden oturma) profilin NS ayarıyla
+      // başlayabilir: WebRTC NS hemen yeniden kapatılır (iki NS üst üste binmesin). Bayrak kapalıyken etkisiz.
+      listener.on<lk.LocalTrackPublishedEvent>((e) {
+        if (gen == _lkGen && e.publication.source == lk.TrackSource.microphone) unawaited(Denoiser.trackRecreated());
+      });
       // Konuşma varken oda müziği ve hediye sesleri kısılır (RoomAudio.speaking).
       listener.on<lk.ActiveSpeakersChangedEvent>((e) {
         if (gen == _lkGen) RoomAudio.setSpeaking(e.speakers.isNotEmpty);
@@ -214,7 +219,10 @@ extension _RoomLivekit on _RoomScreenState {
       // Yapay zekâ gürültü azaltma: ses altyapısı artık hazır (bkz. Denoiser). Bu ekran için bir kez.
       if (!_denoiseStarted) {
         _denoiseStarted = true;
-        unawaited(Denoiser.roomStarted());
+        unawaited(Denoiser.roomStarted(
+          applyProcessing: _applyAiProcessing,
+          profileAllows: _RoomScreenState.audioProfile != AudioProfile.light,
+        ));
       }
     } catch (e) {
       final failed = room;
@@ -276,7 +284,12 @@ extension _RoomLivekit on _RoomScreenState {
     for (var attempt = 0; attempt < 3; attempt++) {
       if (!identical(room, _lk)) return; // bağlantı bu arada yenilendi: yeni bağlantı kendi eşitlemesini yapar
       try {
-        await room.localParticipant?.setMicrophoneEnabled(_onSeat && _micOn && !_seatMuted && !CallGuard.instance.inCall.value);
+        await room.localParticipant?.setMicrophoneEnabled(
+          _onSeat && _micOn && !_seatMuted && !CallGuard.instance.inCall.value,
+          // Yalnız yapay zekâ gürültü azaltma WebRTC NS'nin yerini aldıysa güncel (NS kapalı) ayar verilir;
+          // aksi hâlde null = odanın varsayılanı (önceki davranışla birebir aynı).
+          audioCaptureOptions: Denoiser.webRtcNsReplaced ? _RoomScreenState._audioOptions : null,
+        );
         if (_isVideo) {
           await room.localParticipant?.setCameraEnabled(_onSeat && _camOn && !_videoPaused);
           // Kayıtlı güzellik ayarları yayındaki kameraya uygulanır (kamera her açıldığında yeni takip gelir).
@@ -387,6 +400,25 @@ extension _RoomLivekit on _RoomScreenState {
         await track.restartTrack(_RoomScreenState._audioOptions);
         if (track.muted) await track.disable(); // kapalı mikrofon yeniden başlatınca açılmasın
       } catch (_) {/* sonraki açılışta yeni ayar geçerli olur */}
+    }
+    // Yapay zekâ gürültü azaltma: Hafif profilde kapalı; diğerlerinde yeni ize geçerli işleme yeniden uygulanır.
+    unawaited(Denoiser.profileChanged(profileAllows: p != AudioProfile.light).then((_) => Denoiser.trackRecreated()));
+  }
+
+  /// Yapay zekâ gürültü azaltma (Denoiser) için WebRTC işleme ayarını yayındaki mikrofon izine uygular:
+  /// [aiActive] = true → yalnız WebRTC gürültü bastırma kapanır (AEC/AGC/süzgeç profildeki gibi kalır);
+  /// false → profilin normal ayarı. İz yeniden başlatılmaz (ses kesilmez). Yayında mikrofon yoksa yapılacak bir şey
+  /// yoktur: bir sonraki iz [_RoomScreenState._audioOptions] ile doğru ayarla başlar.
+  Future<bool> _applyAiProcessing(bool aiActive) async {
+    final track = _lk?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.microphone)?.track;
+    if (track is! lk.LocalAudioTrack) return true;
+    try {
+      final o = AudioProfiles.capture(_RoomScreenState.audioProfile, aiDenoise: aiActive);
+      // Deneysel API (livekit_client 2.14.0): çalışma anında işleme ayarı, yakalama yeniden başlatılmadan.
+      await track.setAudioProcessingOptions(o.processing); // ignore: experimental_member_use
+      return true;
+    } catch (_) {
+      return false;
     }
   }
 

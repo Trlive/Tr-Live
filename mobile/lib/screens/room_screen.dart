@@ -810,7 +810,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   //  - Dengeli (varsayılan): eski "gürültü engelleme açık" düzeniyle BİREBİR aynı.
   //  - Hafif: en az işleme (müzik / uzaktan konuşma).
   //  - Güçlü: otomatik ses düzeyi kapalı + gürültü bastırma yazılım (WebRTC) moduna zorlu — kalabalık ortam.
-  static lk.AudioCaptureOptions get _audioOptions => AudioProfiles.capture(audioProfile);
+  // Yapay zekâ gürültü azaltma (Denoiser, özellik bayrağı) WebRTC NS'nin yerini aldıysa yeni iz NS kapalı başlar;
+  // bayrak kapalıyken webRtcNsReplaced hep false'tur ve sonuç öncekiyle birebir aynıdır.
+  static lk.AudioCaptureOptions get _audioOptions =>
+      AudioProfiles.capture(audioProfile, aiDenoise: Denoiser.webRtcNsReplaced);
 
   /// Kamera çözünürlük katmanı. Şarj modu 360p; canlıda güçlü cihazda (tier 2) 720p (HD açıksa 1080p),
   /// diğer durumlarda 540p. 1080p yalnızca güçlü cihaz + canlı + kullanıcı onayı (EffectPrefs.hdVideo) ile;

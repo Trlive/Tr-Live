@@ -1,43 +1,55 @@
 import 'dart:async';
-import 'package:shared_preferences/shared_preferences.dart';
 
-/// Yapay zekâ gürültü azaltma (RNNoise). Mikrofon sesi, telefonun / WebRTC'nin gürültü bastırmasından sonra ve
-/// gönderilmeden hemen önce RNNoise'tan geçer (flutter_webrtc'nin mikrofon işleme yuvası).
+import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:trlive_voice/trlive_voice.dart';
+
+import 'fx_load.dart';
+
+/// Yapay zekâ gürültü azaltma (RNNoise 0.2, yerel eklenti `yerel/trlive_voice`).
 ///
-/// Ne işe yarar: klavye, tabak-çatal, TV müziği, trafik gibi konuşma dışı sesleri ek olarak azaltır.
-/// Sınırı: RNNoise insan sesine benzeyen her şeyi korur; yanınızda konuşan birinin sesi büyük ölçüde geçer.
+/// ## Nerede çalışır
+/// LiveKit'in kullandığı flutter_webrtc örneğinin mikrofon "işleme sonrası" kancasında: WebRTC ses işleme modülünün
+/// (yankı giderme AEC, otomatik ses düzeyi AGC, düşük frekans süzgeci) çıktısı gönderilmeden hemen önce RNNoise'tan
+/// geçer. İkinci bir mikrofon yakalama, ikinci bir WebRTC oturumu ya da ikinci bir yankı giderici yoktur.
 ///
-/// ## ŞU AN DEVRE DIŞI — eklenti kaynağı kayboldu
+/// ## Güvenli geçiş (bkz. [AiNoiseController])
+/// - RNNoise açıkken WebRTC gürültü bastırması (NS) KAPALI; RNNoise kapalıyken profilin NS ayarı aynen geçerlidir.
+///   İki NS aynı anda çalışmaz. AEC ve AGC profilde ne ise o kalır.
+/// - NS, ancak kancadan gerçekten mikrofon sesi geçtiği doğrulandıktan sonra kapatılır.
+/// - Kütüphane/model yüklenemezse, biçim desteklenmezse, cihaz gerçek zamanda yetişemezse ya da herhangi bir hata
+///   olursa RNNoise bırakılır ve WebRTC NS geri açılır; mikrofon kesilmez.
 ///
-/// Eklenti `github.com/SERDUN/flutter_webrtc_noise_suppression` deposundan geliyordu. O depo
-/// artık erişilemiyor (silinmiş ya da özel yapılmış): `git clone` kimlik doğrulaması istiyor.
-/// Bu yüzden **her APK derlemesi `flutter pub get` adımında kırılıyordu** — bağımlılık
-/// indirilemediği için derleme hiç başlayamıyordu.
-///
-/// Bir üretim derlemesini, kontrolümüz dışındaki bir kişisel depoya bağlı bırakmak baştan
-/// kırılgandı; pubspec'teki not da bunu öngörüyordu: *"Sorun çıkarsa bu satır ve denoiser.dart'taki
-/// içe aktarma kaldırılır."* Şimdi o durum gerçekleşti.
-///
-/// Sınıf **yerinde bırakıldı** ve çağrı noktaları (oda ekranı, efekt ayarları) olduğu gibi
-/// çalışıyor — yalnızca hiçbir şey yapmıyor. Çağrıları tek tek sökmek, eklenti geri geldiğinde
-/// ya da yerine bir başkası konduğunda hepsini yeniden yazmak demekti.
-///
-/// `supported` artık **false**: arayüz, açılamayacak bir anahtarı kullanıcıya göstermez.
-///
-/// Yerine ne var: WebRTC'nin kendi gürültü bastırması (`noiseSuppression`) ve ses yalıtımı
-/// (`voiceIsolation`) oda ekranında zaten açık — temel gürültü azaltma çalışmaya devam ediyor.
-/// Kaybedilen, RNNoise'un klavye/tabak gibi sesler için verdiği EK kazanç.
+/// ## Özellik bayrağı
+/// Varsayılan olarak KAPALIDIR: yalnız `--dart-define=TRLIVE_RNNOISE=true` ile derlenen sürümde etkinleşir.
+/// Bayrak kapalıyken davranış öncekiyle birebir aynıdır (ayar anahtarı görünmez, NS profil ayarındadır).
 class Denoiser {
   Denoiser._();
   static const _key = 'ai_denoise';
 
+  /// Derleme zamanı özellik bayrağı (varsayılan kapalı).
+  static const bool featureFlag = bool.fromEnvironment('TRLIVE_RNNOISE', defaultValue: false);
+
   static bool enabled = true;
   static bool _loaded = false;
   static int _users = 0; // açık oda sayısı (küçültülmüş oda + yeni oda geçişi)
+  static bool _profileAllows = true;
+  static ApplyWebRtcProcessing? _apply;
+  static AiNoiseController? _ctl;
+  static int _deadlineStrikes = 0; // bu oturumda cihazın gerçek zamanda yetişemediği deneme sayısı
 
-  /// Eklenti kaynağı kaybolduğu için şu an hiçbir platformda desteklenmiyor.
-  /// Yerine bir eklenti konduğunda burası tekrar açılır; çağrı noktaları değişmez.
-  static bool get supported => false;
+  /// Yalnız Android ve özellik bayrağı açık derlemede.
+  static bool get supported => featureFlag && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// WebRTC NS şu an RNNoise lehine kapalı mı? Mikrofon izi yeniden oluşturulurken yakalama ayarı buna göre seçilir.
+  static bool get webRtcNsReplaced => _ctl?.webRtcNsReplaced ?? false;
+
+  /// Tanı: denetleyici durumu ve son geri dönüş nedeni.
+  static AiNoiseState get state => _ctl?.state.value ?? AiNoiseState.off;
+  static String? get lastReason => _ctl?.lastReason;
+
+  /// Lisans kaydı (kütüphane APK içinde olduğu için bayraktan bağımsız).
+  static void registerLicenses() => registerTrliveVoiceLicenses();
 
   static Future<void> load() async {
     if (_loaded) return;
@@ -47,16 +59,20 @@ class Denoiser {
     } catch (_) {}
   }
 
-  /// Oda ses bağlantısı kurulunca çağrılır.
-  static Future<void> roomStarted() async {
+  /// Oda ses bağlantısı kurulunca çağrılır. [applyProcessing] o odanın mikrofon izine WebRTC işleme ayarını uygular;
+  /// [profileAllows] seçili ses profilinin yapay zekâ bastırmaya izin verip vermediği (Hafif: hayır).
+  static Future<void> roomStarted({ApplyWebRtcProcessing? applyProcessing, bool profileAllows = true}) async {
     _users++;
-    await _sync();
+    if (applyProcessing != null) _apply = applyProcessing;
+    _profileAllows = profileAllows;
+    await _sync(retry: true); // yeni oda: önceki odada geri dönülmüş olsa da bir kez yeniden denenir
   }
 
   /// Oda kapanınca çağrılır.
   static Future<void> roomStopped() async {
     if (_users > 0) _users--;
     await _sync();
+    if (_users == 0) _apply = null;
   }
 
   static Future<void> setEnabled(bool v) async {
@@ -67,10 +83,49 @@ class Denoiser {
     await _sync();
   }
 
-  /// Eklenti yokken yapacak bir şey yok. Tercih yine de saklanıyor: eklenti geri geldiğinde
-  /// kullanıcının ayarı olduğu gibi devam etsin.
-  static Future<void> _sync() async {
+  /// Ses profili değişti (Hafif'te yapay zekâ bastırma kapalı).
+  static Future<void> profileChanged({required bool profileAllows}) async {
+    _profileAllows = profileAllows;
+    await _sync();
+  }
+
+  /// Mikrofon izi yeniden oluşturuldu (profil değişimi / yeniden yayın): yeni iz profilin ayarıyla başladığı için
+  /// geçerli duruma uygun WebRTC işleme yeniden uygulanır.
+  static Future<void> trackRecreated() async {
+    final c = _ctl;
+    if (c != null && c.webRtcNsReplaced) await c.reassert();
+  }
+
+  static Future<bool> _applyCurrent(bool aiActive) async {
+    final f = _apply;
+    if (f == null) return true; // oda yok: sonraki iz yakalama ayarıyla başlar
+    return f(aiActive);
+  }
+
+  static String _model() => (_deadlineStrikes == 0 && FxLoad.tier >= 2) ? 'default' : 'little';
+
+  static Future<void> _sync({bool retry = false}) async {
     if (!supported) return;
     await load();
+    final want = enabled && _profileAllows && _users > 0 && _deadlineStrikes < 2;
+    var c = _ctl;
+    if (!want) {
+      if (c != null) await c.disable();
+      return;
+    }
+    if (c != null && c.state.value == AiNoiseState.fallback && c.lastReason == 'deadline') {
+      // Cihaz bu modelle yetişemedi: bir sonraki denemede daha hafif model (ikinci kez olursa bu oturumda denenmez).
+      _deadlineStrikes++;
+      await c.dispose();
+      _ctl = c = null;
+      if (_deadlineStrikes >= 2) return;
+    }
+    c ??= _ctl = AiNoiseController(
+      platform: MethodChannelVoiceEngine(),
+      applyProcessing: _applyCurrent,
+      model: _model(),
+    );
+    final st = c.state.value;
+    if (st == AiNoiseState.off || (retry && st == AiNoiseState.fallback)) await c.enable();
   }
 }
