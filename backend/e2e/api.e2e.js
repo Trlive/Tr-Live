@@ -1170,6 +1170,10 @@ test('roller: yardımcı admin (dar yetki, süreli ban) ve oda moderatörü', { 
   status(await api('GET', '/api/admin/staff', { token: sup.token }), 403);
   status(await api('GET', '/api/admin/reports', { token: sup.token }), 403);
   status(await api('POST', `/api/admin/users/${U.d.id}/ban`, { token: sup.token, body: {} }), 403, 'yöneticiyi banlayamaz');
+  // K3: ayrı mount edilen admin-only yönlendiriciler supportMayCall allowlist'inden GEÇMEZ; requireSuperAdmin ile reddedilir.
+  // "Menü gizleme = API erişimi değil" kanıtı: yardımcı admin bu uçlara arayüzden bağımsız olarak giremez.
+  status(await api('GET', '/api/admin/usd', { token: sup.token }), 403, 'yardımcı admin dolar yönetimine giremez');
+  status(await api('GET', '/api/admin/contracts/templates', { token: sup.token }), 403, 'yardımcı admin sözleşme yönetimine giremez');
   // süreli ban: giriş reddedilir, süre dolunca otomatik açılır
   ok(await api('POST', `/api/admin/users/${v.id}/ban`, { token: sup.token, body: { hours: 2, reason: 'spam' } }));
   const lg = await api('POST', '/api/auth/login', { body: { username: v.username, password: 'sifre123' } });
