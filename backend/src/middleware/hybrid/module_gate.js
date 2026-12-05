@@ -33,7 +33,9 @@ const bearer = (req) => {
 /** Kapı middleware'i. deps testte değiştirilebilir. */
 export function moduleGate(name, deps = {}) {
   if (!Object.hasOwn(GATED_MODULES, name)) throw new Error(`module_gate: bilinmeyen modül ${name}`);
-  const { flags = allFlags, auth = authenticateToken, log = console } = deps;
+  const flags = deps.flags ?? allFlags;
+  const auth = deps.auth ?? authenticateToken;
+  const log = deps.log ?? console;
   const key = flagKey(name);
   return async (req, res, next) => {
     let flag;
