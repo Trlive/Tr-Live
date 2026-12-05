@@ -6,6 +6,8 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tr_live/services/audio_profile.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized(); // SharedPreferences mock'u için gerekli
+
   test('Dengeli profili eski "gürültü engelleme açık" ayarıyla BİREBİR aynı (regresyon koruması)', () {
     final o = AudioProfiles.capture(AudioProfile.balanced);
     expect(o.noiseSuppression, true);
