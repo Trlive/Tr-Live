@@ -851,5 +851,7 @@
 "Bu ad kullanılamaz: kullanımdan kaldırılmış terimler içeriyor.": "This name cannot be used: it contains discontinued terms.",
 "Bu paket kurulamaz: ad, kimlik ya da etkinlik başlığı kullanımdan kaldırılmış terimler içeriyor.": "This package cannot be installed: its name, id or activity title contains discontinued terms.",
 "Kur denetimi yüklenemedi; kur değişikliği kaydedilmedi.": "Rate check could not be loaded; the rate change was not saved.",
-"Bu özellik şu an kullanılamıyor.": "This feature is currently unavailable."
+"Bu özellik şu an kullanılamıyor.": "This feature is currently unavailable.",
+"Bu bayrak yalnız izinli test kullanıcılarına açılabilir; oran 0 kalmalı.": "This flag can only be enabled for allowed test users; the rollout must stay at 0.",
+"Bu bayrak en çok 5 test kullanıcısına açılabilir.": "This flag can be enabled for at most 5 test users."
 }

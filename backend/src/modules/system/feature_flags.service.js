@@ -52,6 +52,8 @@ export function evaluate(flag, { userId, appVersion, platform } = {}) {
   // Yasaklı liste her şeyin önünde: bir kullanıcıda sorun çıkarsa yüzdeyi düşürmeden o kullanıcı kapatılır.
   if (userId && (flag.deny_user_ids || []).includes(userId)) return false;
   if (userId && (flag.allow_user_ids || []).includes(userId)) return true;
+  // Yalnız-test bayrağı listede olmayan HİÇ KİMSEYE açılmaz (satır elle %100 yapılsa bile).
+  if (Object.hasOwn(TEST_ONLY_FLAGS, flag.key)) return false;
   if (!flag.enabled) return false;
   if (!versionAtLeast(appVersion, flag.min_app_version)) return false;
   const plats = flag.platforms || [];
@@ -73,6 +75,14 @@ export async function flagsFor(ctx = {}) {
   return out;
 }
 
+/// Yalnız cihaz testine açılabilen bayraklar: oran %0'ın üstüne çıkarılamaz, yalnız izinli kullanıcı listesiyle (en çok
+/// TEST_ONLY_MAX_USERS kişi) açılır. Herkese açmak kod değişikliği ve ayrı onay ister (ör. music_media_path: varsayılan ses
+/// yolu cihazda ölçülmeden değişmesin).
+export const TEST_ONLY_FLAGS = Object.freeze({
+  music_media_path: 'Oda müziği ses yolu cihazda doğrulanmadı; yalnız izinli test kullanıcılarına açılabilir.',
+});
+export const TEST_ONLY_MAX_USERS = 5;
+
 const FIELDS = ['description', 'enabled', 'rollout_percent', 'allow_user_ids', 'deny_user_ids', 'min_app_version', 'platforms'];
 
 /// Panelden bayrak oluşturma/güncelleme. Her değişiklik önce/sonra değeriyle kaydedilir.
@@ -88,6 +98,12 @@ export async function upsertFlag(key, patch, adminId) {
     if (patch[k] === undefined) continue;
     const ok = Array.isArray(patch[k]) && patch[k].every((v) => /^[0-9a-f-]{36}$/i.test(String(v)));
     if (!ok) throw fail('Kullanıcı listesinde geçersiz kimlik var.');
+  }
+  if (Object.hasOwn(TEST_ONLY_FLAGS, key)) {
+    if (pct !== undefined && pct > 0) throw fail('Bu bayrak yalnız izinli test kullanıcılarına açılabilir; oran 0 kalmalı.');
+    if (patch.allow_user_ids !== undefined && patch.allow_user_ids.length > TEST_ONLY_MAX_USERS) {
+      throw fail('Bu bayrak en çok 5 test kullanıcısına açılabilir.'); // TEST_ONLY_MAX_USERS
+    }
   }
 
   const row = await tx(async (c) => {
