@@ -78,7 +78,7 @@ bağlanan yerel sunucu ve yerel API'ye derlenmiş gerçek panel** demektir. Canl
 | Yuva yayını diğer 7 SDUI ekranının kullanıcı yanıtını değiştirmedi | aynı araç | GEÇTİ |
 | Panel canlı TR Live sunucusuna hiç istek atmadı (yalnız 127.0.0.1 serbest; Google Fonts engellendi) | aynı araç | GEÇTİ |
 | Panelde JavaScript hatası yok | aynı araç | GEÇTİ |
-| **Mevcut ekranla karşılaştırma:** her yuva, yerleşik ekranın üst ve alt öğeleri arasında doğru sırada çiziliyor; taslaktaki tüm metinler görünüyor; 360×640 ekranda, 1.0 ve 1.3 yazı ölçeğinde taşma ya da hata yok; yuva yayınsızken yerleşik ekran birebir aynı | `mobile/test/sdui_slot_drafts_test.dart` (fikstür: `mobile/test/fixtures/sdui_slot_drafts.json`, sunucu doğrulayıcısının çıktısı) | CI'de (Flutter yerelde yok) |
+| **Mevcut ekranla karşılaştırma:** her yuva, yerleşik ekranın üst ve alt öğeleri arasında doğru sırada çiziliyor; taslaktaki tüm metinler görünüyor; 360×640 ekranda, 1.0 ve 1.3 yazı ölçeğinde taşma ya da hata yok; yuva yayınsızken yerleşik ekran birebir aynı | `mobile/test/sdui_slot_drafts_test.dart` (fikstür: `mobile/test/fixtures/sdui_slot_drafts.json`, sunucu doğrulayıcısının çıktısı) | **GEÇTİ**: Mobile CI çalışması 47569733585, 121/121 Flutter testi; 15 yuva testi dahil |
 | Fikstür, migration 137'deki taslağın sunucudaki çözümlenmiş hâliyle aynı | `test/sdui_v2_drafts.test.js` | GEÇTİ |
 
 ### Bu çalışmada bulunan ve düzeltilen panel hataları
