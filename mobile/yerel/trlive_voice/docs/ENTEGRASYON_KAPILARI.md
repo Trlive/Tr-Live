@@ -277,6 +277,26 @@ Ortam: Android 14 (API 34) x86_64 emülatör, yerel LiveKit sunucusu v1.13.11, r
 Bu sonda sırasında bulunan iki hata düzeltildi: RNNoise `rnnoise_model_from_buffer` başlatılmamış alan → motor
 kapatılırken süreç ölümü (yama 0002) ve denetim yollarında `stats`↔`destroy` yarışı (VoiceEngine kilidi).
 
+## 7c. Emülatör 48 kHz + uzun süreli oda koşusu (CI çalıştırması 47546710129, commit 2a7dc2e) — EMÜLATÖR, cihaz değil
+
+İkinci sonda APK'sı `PROBE_RATE=48000` (flutter_webrtc `WebRTC.initialize(audioSampleRate: 48000)`) ve
+`PROBE_SOAK_SEC=480` ile derlenir; varsayılan sonda koşusu (16 kHz yolu) ayrıca PASS verdi.
+
+| Ölçüt | Sonuç |
+|---|---|
+| Kancanın gördüğü biçim | 48000 Hz, mono, 480 örnek (yeniden örnekleme yok) |
+| 20 s başarım | 2001 çerçeve, hepsi işlendi; ort. 238 µs, en uzun 6273 µs / 10 ms; aşım 0 |
+| 480 s oda | 48 005 / 48 005 çerçeve işlendi; aşım 0; NaN/Inf 0; biçim dışı 0; durum sürekli `active`, geri dönüş yok |
+| RSS | ısınma sonrası 188 084 kB → son 190 540 kB (artış 2.4 MB; en çok 192 516 kB; JIT/GC dahil) |
+| Diğer kontroller | NS kapalı / AEC ve AGC değişmedi, mikrofon kapat-aç, 5 aç/kapat döngüsü, bütçe aşımında geri dönüş: hepsi geçti |
+| Sonuç | **PASS (EMÜLATÖR)** |
+
+Sınırlar: x86_64 emülatör, sanal mikrofon, donanım ses efekti yok; süreler telefon başarımı değildir. Gerçek
+mikrofonun 48 kHz yolu, Bluetooth (genelde 16 kHz) ve kablolu kulaklık yolları cihazda doğrulanmadı (§6.5 kiti).
+CI notları: aynı işte derlenen iki APK farklı imzalı olduğundan sonda kurulmadan önce kaldırılır; bir koşuda sonda,
+emülatör açılışından hemen sonra LiveKit'in ağ denetiminde ("no internet connection") düştü — betik artık etkin ağı
+bekler (bu koşuda ağ ilk denemede hazırdı; düşmenin kesin nedeni zamanlama olarak doğrulanmadı).
+
 ## 8. iOS (yalnız kaynak araştırması — UYGULANMADI)
 
 - flutter_webrtc 1.6.3 iOS'ta da yakalama-sonrası kanca vardır: `AudioManager.sharedInstance.capturePostProcessingAdapter`
