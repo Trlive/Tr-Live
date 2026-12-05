@@ -56,7 +56,8 @@ class AudioProfiles {
           // Gürültü bastırma yazılım (WebRTC APM) motoruna zorlanır — donanımdan
           // bağımsız, her cihazda tutarlı ve güçlü. Yankı/süzgeç moduna
           // dokunulmaz (otomatik): yankı hassas, cihaz donanımı daha iyidir.
-          noiseSuppressionMode: lk.AudioProcessingMode.software,
+          // AudioProcessingMode bu SDK sürümünde deneysel; bilinçli kullanılıyor.
+          noiseSuppressionMode: lk.AudioProcessingMode.software, // ignore: experimental_member_use
         );
     }
   }
@@ -115,21 +116,6 @@ class AudioProfiles {
         return 'Dengeli (önerilen). Fan, klima, trafik, klavye gibi arka plan seslerini bastırır; çoğu oda için uygun.';
       case AudioProfile.strong:
         return 'En güçlü gürültü engelleme. Kalabalık/gürültülü ortam için; otomatik ses yükseltme kapanır, bastırma yazılım motoruna zorlanır. Ses biraz boğuklaşabilir.';
-    }
-  }
-
-  /// Tanı: motorda gerçekten uygulanan ses işleme durumunun okunur özeti
-  /// (deneysel SDK API'si). Alınamazsa null. Yalnızca gözlem amaçlı.
-  static Future<String?> processingStateSummary() async {
-    try {
-      final st = await lk.AudioManager.instance.getAudioProcessingState();
-      if (st == null) return null;
-      String c(lk.AudioProcessingComponentState s) => s.effective.name;
-      return 'APM:${st.hasAudioProcessingModule ? 'var' : 'yok'} '
-          'NS:${c(st.noiseSuppression)} AEC:${c(st.echoCancellation)} '
-          'AGC:${c(st.autoGainControl)} HPF:${c(st.highPassFilter)}';
-    } catch (_) {
-      return null;
     }
   }
 }

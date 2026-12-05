@@ -57,9 +57,13 @@ kalite kısıtı (bant genişliği/CPU) ve indirme özeti üretir. Odaya
   güçlü işleme. Kullanıcının "gürültü engelleme işe yaramıyor" geri bildirimine
   doğrudan yanıt.
 - Eski `noise_cancel` ayarından otomatik geçiş; UI 3 seçenekli seçici.
-- Doğrulama: kaynak eşlemesi + birim test. **Güçlü profilin yazılım-NS etkisinin
-  cihazda hissedilir olup olmadığı: TEST EDİLEMEDİ.**
-- Tanı: `getAudioProcessingState()` özeti (deneysel SDK API'si) eklendi (gözlem).
+- Doğrulama: kaynak eşlemesi + birim test (`flutter analyze` + `flutter test`
+  CI'da yeşil). **Güçlü profilin yazılım-NS etkisinin cihazda hissedilir olup
+  olmadığı: TEST EDİLEMEDİ.**
+- Not: Güçlü profil `AudioProcessingMode.software` kullanır; bu enum bu SDK
+  sürümünde **deneysel** (ileride değişebilir) — bilinçli, `// ignore` ile.
+  İlk denemede eklenen `getAudioProcessingState()` tanısı, üç deneysel API
+  bağımlılığı getirdiği için kaldırıldı (gözlem M1'de zaten var).
 
 ### M3 · 1080p üst video katmanı — **GEÇTİ (varsayılan kapalı)**
 Canlı video yayınına isteğe bağlı 1080p@30. `EffectPrefs.hdVideo` (varsayılan
@@ -87,16 +91,23 @@ Zayıf bağlantıda kullanıcı uyarısı (dakikada bir) zaten vardı; M1 artık
 ## FAZ 4 — Performans, platform, CI, gözlemlenebilirlik
 
 ### CI · gerçek derleme doğrulaması — **GEÇTİ**
-- `mobile.yml` (mevcut): her push/PR'da sürüm tutarlılığı + `flutter pub get` +
-  `flutter analyze` (hata/uyarıda **kırmızı**) + `flutter test`. **Tüm `lib/`
-  Dart kodunu tip-denetler** → medya değişikliklerinin gerçek derleme doğrulaması.
-- **Eklendi:** `mobile.yml`'a `build` işi — `flutter build apk --debug`
-  (arm64, Gradle bellek ayarlı, **hiçbir yere yüklemez**): analyze/test'in
-  yakalamadığı Gradle/eklenti/derleme sorunlarını yakalar.
-- Yayın (release) APK/AAB: `apk_build.yml` (main'e birleşince + elle), iOS:
-  `ios_build.yml` (elle, imzasız/ imzalı). Mevcut, korundu.
+- `mobile.yml`: her push/PR'da sürüm tutarlılığı + `flutter pub get` +
+  `flutter analyze` (**hata ve uyarıda kırmızı**) + `flutter test`. `analyze`
+  **tüm `lib/` Dart kodunu tam tip-denetler** → medya değişikliklerinin gerçek
+  derleme (compile) doğrulaması. Bu görevdeki tüm Dart değişiklikleri **saf Dart
+  olup mevcut bağımlılıkları kullanır** (yeni native/eklenti yok), bu yüzden
+  analyze+test kapsamı yeterlidir.
+- **Tam APK/AAB derlemesi** (Gradle/native dahil): mevcut `apk_build.yml`
+  (release, arm64, bellek+swap ayarlı) main'e birleşince ve elle (dispatch)
+  üretir — gerçek derleme doğrulaması bu işte yapılır. iOS: `ios_build.yml`.
+  İlk denemede `mobile.yml`'a eklenen debug-build işi, `apk_build.yml`'daki
+  dikkatli kurulumu (gradle.properties, bellek, swap) tekrarladığı ve kırılgan
+  olduğu için geri alındı — çalışan derleme altyapısını riske atmamak adına.
+- CI tarafından yakalanıp düzeltildi (gerçek doğrulamanın değeri): `VideoSenderStats`
+  tip adının dışa aktarılmaması (çıkarıma geçildi), kullanılmayan getter, deneysel
+  API uyarıları.
 - **Düzeltme:** `lib/version.dart` (2.163.4) pubspec (2.163.6) ile uyuşmuyordu —
-  CI sürüm tutarlılığı adımı kırılacaktı; **2.163.7**'de hizalandı.
+  CI sürüm tutarlılığı adımı zaten kırmızıydı; **2.163.7**'de hizalandı.
 
 ### Android/iOS, performans — kısmen (TEST EDİLEMEDİ)
 - Şarj tüketimi modu (360p, animasyon kısma) ve cihaz sınıfına göre (FxLoad.tier)
@@ -104,8 +115,8 @@ Zayıf bağlantıda kullanıcı uyarısı (dakikada bir) zaten vardı; M1 artık
 - Gerçek cihazda CPU/pil/ısınma/kare ölçümü: **cihaz laboratuvarına** bırakıldı.
 
 ### Gözlemlenebilirlik — **GEÇTİ**
-M1 getStats modülü + `getAudioProcessingState()` tanısı gerçek motor durumunu
-okunur kılar.
+M1 getStats modülü gerçek ağ/kodek durumunu (bit hızı, RTT, titreme, paket
+kaybı %, FPS, çözünürlük, kalite kısıtı) okunur kılar.
 
 ## FAZ 5 — Nihai kabul (GO / NO-GO)
 
@@ -127,6 +138,7 @@ derlenip test ediliyor. Çalışan sistemleri bozma riski düşük.
   `mobile/test/media_stats_test.dart`, `mobile/test/audio_profile_test.dart`, bu rapor.
 - **Değişen:** `mobile/lib/screens/room_screen.dart`, `.../room/room_livekit.dart`,
   `.../room/room_admin.dart`, `mobile/lib/services/effect_prefs.dart`,
-  `.github/workflows/mobile.yml`, sürüm (pubspec + version.dart + backend).
+  sürüm (pubspec + version.dart + backend). `mobile.yml` mevcut haliyle korundu
+  (debug-build denemesi geri alındı).
 - **Dokunulmadı:** ekonomi (Coin/Diamond/Fasulye/maaş/ajans/bayi), sözleşme,
   yönetim paneli iş mantığı, veritabanı, canlı sunucu.

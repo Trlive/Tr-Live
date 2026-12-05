@@ -800,10 +800,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   /// Mikrofon ses işleme profili (Hafif / Dengeli / Güçlü). Merkezî tanım: [AudioProfiles].
   /// Varsayılan Dengeli, eski tek anahtarın AÇIK durumuyla birebir aynıdır.
   static AudioProfile audioProfile = AudioProfile.balanced;
-
-  /// Geriye dönük uyum: "gürültü engelleme açık mı?" — Hafif dışındaki her profilde açık.
-  /// Denoiser / telefon ses işlemesi bağlantısı bu bayrağa göre sürer (eski davranış korunur).
-  static bool get noiseCancel => audioProfile != AudioProfile.light;
   bool _denoiseStarted = false; // bu oda için yapay zekâ gürültü azaltma bağlandı mı
   lk.EventsListener<lk.RoomEvent>? _lkListener;
   final MediaStats _mediaStats = MediaStats(); // yalnızca okuma: ses/video kalite ölçümü (getStats)

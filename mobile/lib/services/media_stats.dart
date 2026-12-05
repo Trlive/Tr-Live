@@ -138,17 +138,19 @@ class MediaStats {
   void _onVideoUp(lk.VideoSenderStatsEvent e) {
     // Katmanlar (simulcast): bit hızı toplamı olayda hazır; çözünürlük/FPS için
     // en büyük (etkin) katman, paket kaybı için tüm katmanların toplamı.
+    // Not: VideoSenderStats sınıf adı SDK barrel'ında dışa aktarılmadığından tip
+    // yazılmaz; `top` olay alanından çıkarımla tutulur (VideoSenderStats?).
     num? lostSum, sentSum;
-    lk.VideoSenderStats? top;
     String? limitation;
-    for (final v in e.stats.values) {
+    final layers = e.stats.values;
+    var top = layers.isEmpty ? null : layers.first;
+    for (final v in layers) {
       if (v.packetsLost != null) lostSum = (lostSum ?? 0) + v.packetsLost!;
       if (v.packetsSent != null) sentSum = (sentSum ?? 0) + v.packetsSent!;
       if (v.qualityLimitationReason != null && v.qualityLimitationReason != 'none') {
         limitation = v.qualityLimitationReason;
       }
-      final w = v.frameWidth ?? 0;
-      if (w > 0 && (top == null || w > (top.frameWidth ?? 0))) top = v;
+      if ((v.frameWidth ?? 0) > (top?.frameWidth ?? 0)) top = v;
     }
     final loss = _lossPct(
       prev: _videoUp?._rawLost,

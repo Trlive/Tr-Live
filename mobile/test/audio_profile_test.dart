@@ -1,3 +1,5 @@
+// AudioProcessingMode bu SDK sürümünde deneysel; testte bilinçli doğrulanıyor.
+// ignore_for_file: experimental_member_use
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:shared_preferences/shared_preferences.dart';
