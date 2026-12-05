@@ -11,6 +11,8 @@ dependencies:
     sdk: flutter
   # Uygulamadaki sürümün aynısı (mobile/pubspec.lock: livekit_client 2.14.0 → flutter_webrtc 1.6.3).
   livekit_client: 2.14.0
+  # 48 kHz zorlama (WebRTC.initialize audioSampleRate) için doğrudan erişim; sürüm livekit_client'ın çözdüğüyle aynı.
+  flutter_webrtc: 1.6.3
   trlive_voice:
     path: ../
 

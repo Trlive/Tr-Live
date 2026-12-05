@@ -8,14 +8,19 @@
 //   4. Kapatınca NS'nin geri geldiği; aç/kapat döngüsü; mikrofon kapat/aç.
 //   5. Süre bütçesi aşımında otomatik geri dönüş ve NS'nin geri açılması.
 //   6. Çerçeve başına işlem süresi (EMÜLATÖR değeridir; telefon performansı yerine geçmez).
+//   7. (isteğe bağlı) PROBE_RATE=48000: WebRTC ses aygıtı 48 kHz'e zorlanır; kancanın 48 kHz / 480 örnek yolu doğrulanır.
+//   8. (isteğe bağlı) PROBE_BASELINE_SEC: RNNoise KAPALI temel faz (cihaz kiti CPU/pil karşılaştırması için).
+//   9. (isteğe bağlı) PROBE_SOAK_SEC: uzun süreli oda — her 10 s'de RSS bellek, çerçeve, aşım, durum günlüğe yazılır.
 //
 // Sonuçlar logcat'e "TRLIVE_PROBE" önekli tek satırlar olarak yazılır; CI bunları okur. Ses kaydedilmez/gönderilmez:
 // oda yerel bir LiveKit geliştirme sunucusudur ve başka katılımcı yoktur.
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
+import 'package:flutter_webrtc/flutter_webrtc.dart' as rtc;
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:trlive_voice/trlive_voice.dart';
 
@@ -24,6 +29,19 @@ import 'package:trlive_voice/trlive_voice.dart';
 
 const _url = String.fromEnvironment('LK_URL');
 const _token = String.fromEnvironment('LK_TOKEN');
+const _rate = int.fromEnvironment('PROBE_RATE');
+const _baselineSec = int.fromEnvironment('PROBE_BASELINE_SEC');
+const _soakSec = int.fromEnvironment('PROBE_SOAK_SEC');
+
+/// Süreç bellek kullanımı (VmRSS, kB); okunamazsa -1.
+int _rssKb() {
+  try {
+    final m = RegExp(r'VmRSS:\s+(\d+)').firstMatch(File('/proc/self/status').readAsStringSync());
+    return m == null ? -1 : int.parse(m.group(1)!);
+  } catch (_) {
+    return -1;
+  }
+}
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -113,6 +131,61 @@ bool _nsOn(Map<String, Object?>? ap) {
 String? _aecEffective(Map<String, Object?>? ap) => (ap?['aec'] as Map<String, Object?>?)?['effective'] as String?;
 String? _agcEffective(Map<String, Object?>? ap) => (ap?['agc'] as Map<String, Object?>?)?['effective'] as String?;
 
+/// Uzun süreli oda: RNNoise açık, her 10 s'de bellek + motor istatistikleri. Sonunda bellek artışı, aşım oranı ve durum
+/// denetlenir. Ses kaydedilmez.
+Future<void> _soak(MethodChannelVoiceEngine eng, AiNoiseController ctl) async {
+  _log('phase', {'name': 'soak_start', 'rssKb': _rssKb()});
+  final start = (await _step('soak_stats0', eng.stats))!;
+  final t0 = DateTime.now();
+  var rssWarm = -1;
+  var maxRss = 0;
+  VoiceEngineStats last = start;
+  for (var t = 10; t <= _soakSec; t += 10) {
+    await Future<void>.delayed(const Duration(seconds: 10));
+    final s = await _step('soak_stats', eng.stats);
+    if (s == null) break;
+    last = s;
+    final rss = _rssKb();
+    if (t == 60 || (rssWarm < 0 && t >= _soakSec)) rssWarm = rss; // ilk dakika ısınma sayılır
+    if (rss > maxRss) maxRss = rss;
+    _log('soak', {
+      't': DateTime.now().difference(t0).inSeconds,
+      'rssKb': rss,
+      'state': ctl.state.value.name,
+      'reason': ctl.lastReason,
+      'sampleRate': s.sampleRate,
+      'framesIn': s.framesIn - start.framesIn,
+      'processed': s.framesProcessed - start.framesProcessed,
+      'badFormat': s.framesBadFormat - start.framesBadFormat,
+      'overruns': s.overruns - start.overruns,
+      'avgUs': s.avgUs,
+      'maxUs': s.maxUs,
+    });
+    // Geri dönüşte de döngü sürer: cihaz kitinin ses yolu adımları (hoparlör/kulaklık/Bluetooth) durumu izlemeye devam eder.
+  }
+  final rssEnd = _rssKb();
+  _log('phase', {'name': 'soak_end', 'rssKb': rssEnd});
+  final dIn = last.framesIn - start.framesIn;
+  final dProc = last.framesProcessed - start.framesProcessed;
+  final dOver = last.overruns - start.overruns;
+  final growthMb = rssWarm > 0 && rssEnd > 0 ? (rssEnd - rssWarm) / 1024 : 0.0;
+  _log('soak_summary', {
+    'sec': DateTime.now().difference(t0).inSeconds,
+    'framesIn': dIn,
+    'processed': dProc,
+    'overruns': dOver,
+    'nonFinite': last.nonFiniteFixed - start.nonFiniteFixed,
+    'rssWarmKb': rssWarm,
+    'rssEndKb': rssEnd,
+    'rssMaxKb': maxRss,
+    'growthMb': growthMb,
+  });
+  _check(ctl.state.value == AiNoiseState.active, 'uzun süreli odada RNNoise aktif kaldı (${ctl.state.value.name} ${ctl.lastReason ?? ''})');
+  _check(dIn > 0 && dProc >= dIn * 0.95, 'uzun süreli odada çerçevelerin >=%95\'i işlendi ($dProc/$dIn)');
+  _check(dIn > 0 && dOver <= dIn * 0.01, 'uzun süreli odada süre aşımı <= %1 ($dOver/$dIn)');
+  _check(growthMb < 30, 'uzun süreli odada bellek artışı < 30 MB (${growthMb.toStringAsFixed(1)} MB; emülatörde JIT/GC payı dahil)');
+}
+
 Future<void> _waitState(AiNoiseController c, Set<AiNoiseState> want, Duration max) async {
   final end = DateTime.now().add(max);
   while (!want.contains(c.state.value) && DateTime.now().isBefore(end)) {
@@ -125,7 +198,11 @@ Future<void> _run() async {
   final eng = MethodChannelVoiceEngine();
   lk.Room? room;
   try {
-    _log('start', {'url': _url, 'tokenLen': _token.length});
+    _log('start', {'url': _url, 'tokenLen': _token.length, 'rate': _rate, 'baselineSec': _baselineSec, 'soakSec': _soakSec});
+    if (_rate > 0) {
+      // WebRTC ses aygıtı oluşturulmadan ÖNCE (ilk WebRTC çağrısından önce) yapılmalı.
+      await _step('webrtc_init_rate', () => rtc.WebRTC.initialize(options: {'audioSampleRate': _rate}));
+    }
     _log('available_before_connect', await _step<dynamic>('available0', () => ch.invokeMethod<dynamic>('available')));
 
     room = lk.Room(
@@ -157,7 +234,16 @@ Future<void> _run() async {
     _log('stats_after_mic', _stats(s1));
     _check(s1.framesIn > s0.framesIn + 100, 'LiveKit mikrofonu yayınlanınca kancaya çerçeve geliyor (aynı WebRTC motoru)');
     _check(s1.framesBadFormat == 0, 'kanca biçimi destekleniyor (mono, 48/32/16 kHz)');
+    if (_rate == 48000) {
+      _check(s1.sampleRate == 48000 && s1.channels == 1, '48 kHz zorlandı: kanca 48 kHz mono görüyor (${s1.sampleRate} Hz)');
+    }
     final ap0 = await _step('ap_baseline', () => _apState('baseline'));
+    if (_baselineSec > 0) {
+      // Cihaz kiti: RNNoise kapalı (motor geçirgen) temel ölçüm fazı.
+      _log('phase', {'name': 'baseline_start', 'rssKb': _rssKb()});
+      await Future<void>.delayed(const Duration(seconds: _baselineSec));
+      _log('phase', {'name': 'baseline_end', 'rssKb': _rssKb()});
+    }
     await _step('stop_passthrough', eng.stop);
 
     final pub = lp.audioTrackPublications.firstWhere((p) => p.source == lk.TrackSource.microphone);
@@ -202,6 +288,12 @@ Future<void> _run() async {
     });
     _check(b.framesProcessed - a.framesProcessed >= (b.framesIn - a.framesIn) * 0.95, 'çerçevelerin >=%95\'i işlendi');
     _check(ctl.state.value == AiNoiseState.active, '20 s sonra hâlâ aktif (geri dönüş yok)');
+    if (_rate == 48000) {
+      _check(b.sampleRate == 48000 && b.framesProcessed > a.framesProcessed, '48 kHz yolunda RNNoise çerçeve işliyor (480 örnek, yeniden örnekleme yok)');
+    }
+
+    // 3b) Uzun süreli oda (isteğe bağlı).
+    if (_soakSec > 0) await _soak(eng, ctl);
 
     // 4) Mikrofon kapat / aç (iz yeniden başlayabilir): durum korunmalı, NS ikinci kez açılmamalı.
     await _step('mic_off', () => lp.setMicrophoneEnabled(false));
