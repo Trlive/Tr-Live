@@ -1,6 +1,6 @@
 # TR Live: nokta atışı eksik tamamlama, teslim raporu
 
-Dal: `ccr-80e047e0-denetim`. Başlangıç: f715b6c (kabul edilen yeşil CI). Son: f5d3185.
+Dal: `ccr-80e047e0-denetim`. Başlangıç: f715b6c (kabul edilen yeşil CI). Son kod commit'i: e263b2a.
 
 **Üretime hiçbir şey dağıtılmadı.**
 - Canlı veritabanına bağlanılmadı.
@@ -15,7 +15,7 @@ Durum anahtarı: **TAMAMLANDI** · **KISMEN TAMAMLANDI** · **ENGELLİ**.
 | # | Konu | Durum | Commit |
 |---|---|---|---|
 | 1 | Müzik: otomatik kısma kaldırıldı, mikrofon işlemesi müziğe uygulanmıyor | **TAMAMLANDI** (cihaz doğrulaması kullanıcıda) | e4e5fdd |
-| 2 | Hibrit: modül bayrak kapısı | **TAMAMLANDI** | c1c33d8 |
+| 2 | Hibrit: modül bayrak kapısı | **TAMAMLANDI** | c1c33d8, e263b2a |
 | 2 | Hibrit: modül döngüsü azaltma (21 → 10) | **KISMEN TAMAMLANDI** | 42183b7, baeb17f |
 | 2 | Hibrit: SDUI ekranları | **KISMEN TAMAMLANDI** (bağlantı ve taslak tamam; yayın panelde) | f5d3185 |
 | 3 | İki sunucu: kod tarafı (mTLS, HMAC, outbox, idempotency) | **TAMAMLANDI** | d62945a |
@@ -168,7 +168,7 @@ Ayrıntı: `docs/IKI_SUNUCU_IC_API_KURULUM.md`.
 | Backend birim, DB ile | yerel PG16 | 651/651 geçti (N4 aşamasında) |
 | İç API DB testleri + etkinlik ödülü | yerel PG16 ve CI PG18 | 10/10 geçti |
 | e2e (`test:e2e`) | yerel PG16, boş DB | 69 test: 67 geçti, 0 başarısız, 2 atlandı (rol ayrımı testleri; N2 aşamasında E2E_DB_ROLES=1 ile 68/68) |
-| CI Backend / Mobile | GitHub Actions | e4e5fdd, bbcf528, 90d09e9, d62945a ve baeb17f için yeşil; f5d3185 bu rapor yazılırken sürüyordu |
+| CI Backend / Mobile | GitHub Actions | son commit 1e5b3e5'te ikisi de yeşil. f5d3185'te Backend `npm run check` adımında kırıldı (statik denetim aracı varsayılanlı nesne açmayı tanımadı); e263b2a ile düzeltildi |
 | Voice Engine + test APK | GitHub Actions | yeşil |
 
 Not:
