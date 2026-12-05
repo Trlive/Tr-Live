@@ -70,11 +70,12 @@ jobs:
         working-directory: mobile
         run: python3 "$HELPER" step "Derleme makinesini hazırla" > /tmp/s5.sh && bash /tmp/s5.sh
 
-      - name: APK derle (RNNoise AÇIK, arm64)
+      - name: APK derle (RNNoise AÇIK, arm64 + armeabi-v7a)
         working-directory: mobile
         run: |
           set -euo pipefail
-          flutter build apk --release --no-shrink --target-platform android-arm64 \
+          # İki ARM mimarisi: test telefonunun (ör. Omix O1) işlemcisi önceden bilinmediği için 32 ve 64 bit birlikte.
+          flutter build apk --release --no-shrink --target-platform android-arm,android-arm64 \
             --dart-define=API_URL="$API_URL" --dart-define=TRLIVE_RNNOISE=true 2>&1 | tee build.log | tail -n 30
           ls -la build/app/outputs/flutter-apk/
 
@@ -112,7 +113,9 @@ jobs:
           Derleme bayrağı: TRLIVE_RNNOISE=true (yalnız bu test APK'sında; üretimde kapalı)
           İmza: derleme makinesinin hata ayıklama anahtarı (her derlemede farklı; yeni test APK'sı kurarken önce
           eski TEST uygulamasını kaldırmak gerekebilir — normal uygulamayı değil)
-          Mimari: arm64-v8a
+          Mimari: arm64-v8a + armeabi-v7a (64 ve 32 bit ARM telefonlar)
+          En düşük Android: 7.0 (API 24)
+          Kurulum ve test: docs/RNNOISE_TEST_APK_KURULUM.md
           EOF
           cat out/BILGI.txt
           { echo; echo "- Dosya: \`$NAME\` · $SIZE bayt · SHA-256 \`$SHA\`"; echo "- Sürüm $VER · commit \`$GITHUB_SHA\` · sunucu \`$API_URL\`"; } >> "$GITHUB_STEP_SUMMARY"

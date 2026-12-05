@@ -70,6 +70,15 @@ def check(apk: str, aapt2: str) -> None:
     print(f"- Paket: `{pkg.group(1) if pkg else '?'}` · sürüm {pkg.group(3) if pkg else '?'} (kod {pkg.group(2) if pkg else '?'})")
     print(f"- Ad: {label.group(1) if label else '?'}")
     print(f"- İçerik sağlayıcı yetkileri: {', '.join(auths) or 'yok'}")
+    # Her ARM mimarisinde Flutter motoru ve uygulama kodu bulunmalı (yoksa o mimarideki telefonda açılışta çöker).
+    import zipfile
+    with zipfile.ZipFile(apk) as z:
+        names = set(z.namelist())
+    for abi in ("arm64-v8a", "armeabi-v7a"):
+        for lib in ("libflutter.so", "libapp.so", "libtrlive_voice.so"):
+            if f"lib/{abi}/{lib}" not in names:
+                problems.append(f"{abi}: {lib} yok")
+    print("- ARM mimarileri: arm64-v8a, armeabi-v7a (libflutter/libapp/libtrlive_voice denetlendi)")
     if problems:
         for p in problems:
             print(f"- SORUN: {p}")
