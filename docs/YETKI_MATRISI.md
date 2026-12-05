@@ -8,7 +8,7 @@ yetki her istekte arka uçta denetlenir.
 Kaynak dosyalar:
 - `backend/src/middleware/authentication/auth.js` — `requireRole`, `requireStaff`, `requireSuperAdmin`
 - `backend/src/middleware/authentication/privilege.js` — `requireOwner` (MFA + mali aktör + denetim)
-- `backend/src/modules/agencies/staff.rules.js` — `SUPPORT_ROUTES` allowlist, `supportMayCall`
+- `backend/src/modules/shared/rules/staff.rules.js` — `SUPPORT_ROUTES` allowlist, `supportMayCall`
 - `backend/src/modules/admin/admin.routes.js` — ana `/api/admin` yönlendiricisi (default-deny)
 - `backend/src/app.js` — ayrı mount edilen admin yönlendiricileri
 - `web/panel/src/core/layout/panel-shell.tsx` — role göre menü gizleme (`adminOnly` + `isFull`)

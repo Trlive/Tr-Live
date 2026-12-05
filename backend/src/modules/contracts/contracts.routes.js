@@ -7,7 +7,7 @@ import { query } from '../../infrastructure/database/database.js';
 import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
 import { userLimit, clientIp } from '../../middleware/security/firewall.js';
 import { fail, uuid } from '../../shared/errors/http.js';
-import { cleanDevice } from '../users/sessions.service.js';
+import { cleanDevice } from '../../shared/rules/device.rules.js';
 import { log } from '../../infrastructure/observability/log.js';
 import { KINDS, isKind, statusFor, viewFor, recordAcceptance, publishTemplate, hasAccepted, ensureAutoAccept } from './contracts.service.js';
 

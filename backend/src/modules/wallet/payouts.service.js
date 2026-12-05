@@ -1,9 +1,9 @@
 // Ajans / yayıncı maaşları (v2.66: 44 seviyeli tablo, iki maaş yöntemi, ajans primi, asistan ve davet primleri).
 import { query, tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
-import { periodBounds, parsePeriodKey, commissionFor, nextCommissionTier } from '../games/settlement.service.js';
+import { periodBounds, parsePeriodKey, commissionFor, nextCommissionTier } from '../payroll/settlement.service.js';
 import { loadPayConfig, gradesJson, hostPeriodMetrics, agencyGiftRows, eventCounts, estimateHosts, evaluateHost, videoRules } from '../agencies/agency_metrics.service.js';
-import { evaluatePay, agencyPrim, payLevelJson } from '../games/paytable.rules.js';
+import { evaluatePay, agencyPrim, payLevelJson } from '../payroll/paytable.rules.js';
 import { grantLevelRewards } from '../agencies/agency_rewards.service.js';
 import { creditPeriod } from './usd_wallet.service.js';
 import { getConfig } from '../system/app_config.service.js';

@@ -13,7 +13,7 @@ import { publicUser, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, roomUser } from '..
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { token as livekitToken, setCanPublish, removeParticipant } from '../../infrastructure/livekit/livekit.js';
 import { canManage } from './permissions.js';
-import { roomStaffShield } from '../agencies/staff.rules.js';
+import { roomStaffShield } from '../../shared/rules/staff.rules.js';
 import { featuresFor, requireFeature } from '../system/wip.service.js';
 import { skinUntil } from './mic_skins.service.js';
 import { refreshGhost } from './ghost.service.js';

@@ -7,7 +7,7 @@
 // örneği aynı anda denese de biri "zaten kapatılmış" (409) alır ve sessizce çıkar.
 import { log } from '../../infrastructure/observability/log.js';
 import { query } from '../../infrastructure/database/database.js';
-import { previousPeriod } from '../games/settlement.service.js';
+import { previousPeriod } from '../payroll/settlement.service.js';
 import { loadPayConfig } from '../agencies/agency_metrics.service.js';
 import { closePeriod } from './payouts.service.js';
 import { notifyUser } from '../notifications/notify.service.js';

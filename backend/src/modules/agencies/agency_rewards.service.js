@@ -1,6 +1,6 @@
 // Maaş seviyesi ödülleri (VIP günü, yayıncı rozeti, özel ID) ve özel ID yardımcıları.
 import { query } from '../../infrastructure/database/database.js';
-import { BADGES, badgeRank, prettyIdCandidate } from '../games/paytable.rules.js';
+import { BADGES, badgeRank, prettyIdCandidate } from '../payroll/paytable.rules.js';
 
 const BADGE_DAYS = 35; // bir sonraki dönem kapanana kadar görünür
 

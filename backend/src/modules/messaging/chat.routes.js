@@ -11,7 +11,7 @@ import { canManage } from '../rooms/permissions.js';
 import { featuresFor } from '../system/wip.service.js';
 import { noteTask } from '../events/daily.service.js';
 import { loadPublicRow } from '../users/users.service.js';
-import { roomStaffShield } from '../agencies/staff.rules.js';
+import { roomStaffShield } from '../../shared/rules/staff.rules.js';
 import { logModeration } from '../rooms/room_bans.service.js';
 import { publicUser, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, roomUser } from '../../shared/utils/views.js';
 

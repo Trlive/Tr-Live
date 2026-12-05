@@ -3,7 +3,7 @@
 import { getConfig, setSalaryLoopGuard } from '../system/app_config.service.js';
 import { fail } from '../../shared/errors/http.js';
 import { loadPayConfig } from './agency_metrics.service.js';
-import { cheapestDiamondsPerUsd, salaryLoopError } from '../games/paytable.rules.js';
+import { cheapestDiamondsPerUsd, salaryLoopError } from '../payroll/paytable.rules.js';
 
 /**
  * Fasulye→Coin kurları maaş tablosuyla para döngüsü kurmasın (bkz. paytable.rules.js salaryLoopError).

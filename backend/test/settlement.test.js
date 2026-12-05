@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { periodBounds, previousPeriod, parsePeriodKey, achievedTier, evaluateHost, commissionFor, nextCommissionTier } from '../src/modules/games/settlement.service.js';
+import { periodBounds, previousPeriod, parsePeriodKey, achievedTier, evaluateHost, commissionFor, nextCommissionTier } from '../src/modules/payroll/settlement.service.js';
 import { validateAgencyConfig } from '../src/modules/agencies/agency.constants.js';
 import { decideWinner, validDuration, remainingSeconds } from '../src/modules/rooms/pk.rules.js';
 

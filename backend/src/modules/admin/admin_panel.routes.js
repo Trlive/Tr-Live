@@ -10,7 +10,7 @@ import { fail, uuid, oneOf, text } from '../../shared/errors/http.js';
 import { normalizePhone } from '../auth/auth.routes.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { closeRoom, leaveRoom } from '../rooms/rooms.service.js';
-import { roomStaffShield } from '../agencies/staff.rules.js';
+import { roomStaffShield } from '../../shared/rules/staff.rules.js';
 import { adminLedgerText, adminAuditMeta } from '../../shared/legacy_terms.js';
 
 export const PANEL_PAGE = 50;

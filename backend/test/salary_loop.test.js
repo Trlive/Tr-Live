@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PAY_LEVELS, cheapestDiamondsPerUsd, salaryLoopError } from '../src/modules/games/paytable.rules.js';
+import { DEFAULT_PAY_LEVELS, cheapestDiamondsPerUsd, salaryLoopError } from '../src/modules/payroll/paytable.rules.js';
 
 test('varsayılan tablo: en cömert seviye 1$ için ~10.638 elmas ister (maaş + ajans primi)', () => {
   assert.equal(cheapestDiamondsPerUsd(DEFAULT_PAY_LEVELS), 10638n);

@@ -1,6 +1,6 @@
 import { clientIp } from '../../middleware/security/firewall.js';
 import { acceptWithAction } from '../contracts/contracts.service.js';
-import { cleanDevice } from '../users/sessions.service.js';
+import { cleanDevice } from '../../shared/rules/device.rules.js';
 import { requireContract } from '../contracts/contracts.routes.js';
 import { Router } from 'express';
 import { hub } from '../../infrastructure/websocket/realtime.js';
@@ -8,7 +8,7 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
 import { fail, uuid, text, httpsUrl } from '../../shared/errors/http.js';
 import crypto from 'node:crypto';
-import { periodBounds, parsePeriodKey } from '../games/settlement.service.js';
+import { periodBounds, parsePeriodKey } from '../payroll/settlement.service.js';
 import { loadConfig, configJson, hostProgress, hostStatementJson, agencyStatementJson, assistantStatementJson } from '../wallet/payouts.service.js';
 import { estimateHosts, agencyGiftRows, agencyPrimSummary } from './agency_metrics.service.js';
 import { salaryStatus } from '../wallet/instant_salary.service.js';

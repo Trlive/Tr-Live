@@ -2686,7 +2686,7 @@ test('ay sonu: kota elması maaşa, kalan elmas 5:1 Coin\'e; kota dolmazsa maaş
   // Otomatik kapanış (yönetici tuşu yok): dönem bitişinden 10 dk sonra sunucu kendisi kapatır. Burada servis doğrudan çağrılır.
   process.env.DATABASE_URL = DB; process.env.DATABASE_SSL = 'false'; process.env.JWT_SECRET = env.JWT_SECRET; process.env.NODE_ENV = 'test';
   const { runAutoClose } = await import('../src/modules/wallet/period_autoclose.service.js');
-  const { parsePeriodKey } = await import('../src/modules/games/settlement.service.js');
+  const { parsePeriodKey } = await import('../src/modules/payroll/settlement.service.js');
   const end = parsePeriodKey(pk).end;
   assert.equal((await runAutoClose({ now: new Date(end.getTime() + 60e3) })).skipped, 'bekleme', 'bitişten hemen sonra beklenir');
   const out = await runAutoClose({ now: new Date(end.getTime() + 11 * 60e3) });
