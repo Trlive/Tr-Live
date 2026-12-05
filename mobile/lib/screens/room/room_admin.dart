@@ -130,6 +130,12 @@ extension _RoomAdmin on _RoomScreenState {
                     padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
                     child: Text(tx(AudioProfiles.description(prof)), style: const TextStyle(color: Color(0xFFFFB020), fontSize: 12.5)),
                   ),
+                  // Yüksek çözünürlük (1080p): yalnızca canlı video + güçlü cihazda (tier 2) sunulur; varsayılan kapalı.
+                  if (_isLive && FxLoad.tier == 2) ...[
+                    section(tx('Görüntü')),
+                    sw(tx('Yüksek çözünürlük (1080p)'), EffectPrefs.hdVideo, (v) => _setHdVideo(v),
+                        note: tx('Canlı yayında daha net görüntü. Yalnızca güçlü cihaz ve hızlı internette önerilir; ısınma ve veri kullanımı artar.')),
+                  ],
                   ListTile(
                     contentPadding: EdgeInsets.symmetric(horizontal: 20),
                     leading: Icon(Icons.phone_in_talk, color: Colors.white70),

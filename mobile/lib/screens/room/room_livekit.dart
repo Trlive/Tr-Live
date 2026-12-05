@@ -133,6 +133,8 @@ extension _RoomLivekit on _RoomScreenState {
       // bağlantısı kullanılır ve bu sesler yankı gidericinin referansına girer.
       await RoomAudio.enter();
       final saver = EffectPrefs.powerSave.value;
+      // 1080p üst katman: yalnızca güçlü cihaz (tier 2) + canlı + kullanıcı onayı (varsayılan kapalı).
+      final hd = _isLive && !saver && FxLoad.tier == 2 && EffectPrefs.hdVideo;
       room = lk.Room(roomOptions: lk.RoomOptions(
         adaptiveStream: true,
         dynacast: true,
@@ -146,16 +148,19 @@ extension _RoomLivekit on _RoomScreenState {
         // kendiliğinden açar; burada elle verilirse o sürümde tersine döner.
         defaultAudioPublishOptions: lk.AudioPublishOptions(encoding: lk.AudioEncoding(maxBitrate: saver ? 32000 : 64000), dtx: true),
         // Kamera 540p (varsayılan 720p): güzellik filtresi her kareyi telefonda işlediği için 720p orta sınıf telefonda
-        // kare düşürür; 540p'de görüntü akıcı kalır. Canlı yayında güçlü telefonda (FxLoad.tier 2) 720p (Mico gibi). Şarj modunda 360p.
+        // kare düşürür; 540p'de görüntü akıcı kalır. Canlı yayında güçlü telefonda (FxLoad.tier 2) 720p (Mico gibi),
+        // HD açıksa 1080p. Şarj modunda 360p. (Katman seçimi: _RoomScreenState._camParams.)
         defaultCameraCaptureOptions: lk.CameraCaptureOptions(
-          params: saver
-              ? lk.VideoParametersPresets.h360_169
-              : (_isLive && FxLoad.tier == 2 ? lk.VideoParametersPresets.h720_169 : lk.VideoParametersPresets.h540_169),
+          params: _RoomScreenState._camParams(saver: saver, live: _isLive, hd: hd),
         ),
         // Canlı (tek yayıncı, tam ekran) yayında aynı çözünürlükte daha yüksek bit hızı: hareketli görüntüde bulanıklık
         // ve kareleşme azalır. İzleyicinin interneti zayıfsa sunucu düşük katmanı gönderir (simulcast + dynacast).
+        // HD (1080p) açıkken 3000 kbps @30 fps (preset önerisi); 720p'de 2000, 540p'de 1300 kbps @25 fps.
         defaultVideoPublishOptions: _isLive && !saver
-            ? lk.VideoPublishOptions(videoEncoding: lk.VideoEncoding(maxBitrate: (FxLoad.tier == 2 ? 2000 : 1300) * 1000, maxFramerate: 25))
+            ? lk.VideoPublishOptions(
+                videoEncoding: hd
+                    ? lk.VideoEncoding(maxBitrate: 3000 * 1000, maxFramerate: 30)
+                    : lk.VideoEncoding(maxBitrate: (FxLoad.tier == 2 ? 2000 : 1300) * 1000, maxFramerate: 25))
             : lk.VideoPublishOptions(),
       ));
       final created = room;
@@ -381,6 +386,23 @@ extension _RoomLivekit on _RoomScreenState {
       try {
         await track.restartTrack(_RoomScreenState._audioOptions);
         if (track.muted) await track.disable(); // kapalı mikrofon yeniden başlatınca açılmasın
+      } catch (_) {/* sonraki açılışta yeni ayar geçerli olur */}
+    }
+  }
+
+  /// HD (1080p) tercihini kaydeder; yayındaki kamera varsa yeni çözünürlükle yeniden başlatır
+  /// (görüntü kısa bir an kesilir). Yayında kamera yoksa bir sonraki açılışta geçerli olur.
+  Future<void> _setHdVideo(bool v) async {
+    await EffectPrefs.setHdVideo(v);
+    if (!_isVideo) return;
+    final track = _lk?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.camera)?.track;
+    if (track is lk.LocalVideoTrack) {
+      final saver = EffectPrefs.powerSave.value;
+      final hd = _isLive && !saver && FxLoad.tier == 2 && v;
+      final params = _RoomScreenState._camParams(saver: saver, live: _isLive, hd: hd);
+      try {
+        await track.restartTrack(lk.CameraCaptureOptions(params: params));
+        unawaited(Beauty.attach(track)); // yeniden başlayan kameraya güzellik takibi yeniden bağlanır
       } catch (_) {/* sonraki açılışta yeni ayar geçerli olur */}
     }
   }

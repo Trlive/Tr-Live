@@ -816,6 +816,15 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   //  - Güçlü: otomatik ses düzeyi kapalı + gürültü bastırma yazılım (WebRTC) moduna zorlu — kalabalık ortam.
   static lk.AudioCaptureOptions get _audioOptions => AudioProfiles.capture(audioProfile);
 
+  /// Kamera çözünürlük katmanı. Şarj modu 360p; canlıda güçlü cihazda (tier 2) 720p (HD açıksa 1080p),
+  /// diğer durumlarda 540p. 1080p yalnızca güçlü cihaz + canlı + kullanıcı onayı (EffectPrefs.hdVideo) ile;
+  /// zayıf izleyiciye SFU simulcast ile düşük katman gider (üst katman yayıncıyı zorlamaz çünkü opt-in).
+  static lk.VideoParameters _camParams({required bool saver, required bool live, required bool hd}) {
+    if (saver) return lk.VideoParametersPresets.h360_169;
+    if (hd) return lk.VideoParametersPresets.h1080_169;
+    return live && FxLoad.tier == 2 ? lk.VideoParametersPresets.h720_169 : lk.VideoParametersPresets.h540_169;
+  }
+
   /// Odadaki müzik: alt çubuk (açık) ya da küçültülünce sürüklenebilir dönen plak.
   static final ValueNotifier<bool> _musicBarOpen = ValueNotifier<bool>(true);
   static final ValueNotifier<Offset?> _discPos = ValueNotifier<Offset?>(null);
