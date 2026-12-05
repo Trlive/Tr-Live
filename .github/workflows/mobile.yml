@@ -42,3 +42,37 @@ jobs:
           echo "Bilgi (info) satırı: $(grep -cE '^\s*info •' analyze.txt)"
           exit $code
       - run: flutter test
+
+  # Gerçek derleme doğrulaması: analyze/test'in yakalamadığı Gradle/eklenti/derleme sorunlarını yakalar.
+  # Debug APK (release'den hafif, imza/küçültme yok) — hiçbir yere YÜKLENMEZ (yayın yan etkisi yok).
+  # Yayın (release) APK/AAB zaten apk_build.yml ile main'e birleşince ve elle (dispatch) üretilir.
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - run: flutter --version
+      - name: Gradle bellek ayarı (büyük proje; OOM'u önler)
+        run: |
+          {
+            echo ""
+            echo "# TRLIVE_BELLEK (mobile.yml build): sondaki satırlar baştakileri geçersiz kılar."
+            echo "org.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=2g -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8"
+            echo "kotlin.daemon.jvmargs=-Xmx1536m"
+            echo "org.gradle.parallel=false"
+            echo "org.gradle.workers.max=2"
+          } >> android/gradle.properties
+      - run: flutter pub get
+      # arm64 debug: bugünkü telefonların tamamını kapsar; API_URL yer tutucu (derleme doğrulaması, çalıştırma değil).
+      - name: Debug APK derle (gerçek derleme doğrulaması)
+        run: flutter build apk --debug --target-platform android-arm64 --dart-define=API_URL=https://example.invalid
+      - run: ls -la build/app/outputs/flutter-apk/
