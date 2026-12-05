@@ -837,14 +837,6 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | GET | `/api/legal/data-deletion` | açık |  |  | `router` |
 | GET | `/api/legal/terms` | açık |  |  | `router` |
 
-## modules/system/wip.routes.js
-
-| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
-|---|---|---|---|---|---|
-| GET | `/api/wip/tiers` | 🔒 |  | Kademeler ve satın alınabilir paketler. | `router` |
-| GET | `/api/wip` | 🔒 |  |  | `router` |
-| POST | `/api/wip/purchase` | 🔒 | wip_buy | düşük seviye aktifken satın alınamaz. | `router` |
-
 ## modules/users/checkin.routes.js
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
@@ -926,6 +918,14 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | POST | `/api/verify/reset/email/send` | açık | reset_email | Şifremi unuttum (e-posta): hesap var mı yok mu belli edilmez; her durumda aynı yanıt. | `router` |
 | POST | `/api/verify/reset/email` | açık | reset_email_confirm |  | `router` |
 | POST | `/api/verify/reset/phone` | açık | reset_phone | Şifremi unuttum (telefon): SMS kodu uygulamada Firebase ile doğrulanır. | `router` |
+
+## modules/users/wip.routes.js
+
+| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
+|---|---|---|---|---|---|
+| GET | `/api/wip/tiers` | 🔒 |  | Kademeler ve satın alınabilir paketler. | `router` |
+| GET | `/api/wip` | 🔒 |  |  | `router` |
+| POST | `/api/wip/purchase` | 🔒 | wip_buy | düşük seviye aktifken satın alınamaz. | `router` |
 
 ## modules/wallet/usd.routes.js
 
