@@ -93,3 +93,8 @@ jobs:
       - run: node --test --test-force-exit test/event_prize_guard.test.js test/internal_api_pg.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test?sslmode=disable
+      # Migration 134-137 provası (veri dolu e2e veritabanında): geri al → uygula → geri al → yeniden uygula; para ve
+      # kimlik tabloları bayt bayt aynı kalmalı, geri alma birebir dönmeli (tools/migration_rehearsal.mjs).
+      - run: node tools/migration_rehearsal.mjs
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test?sslmode=disable
