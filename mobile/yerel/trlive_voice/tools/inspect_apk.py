@@ -25,6 +25,16 @@ problems: list[str] = []
 lines = [f"#### {pathlib.Path(apk).name}"]
 
 z = zipfile.ZipFile(apk)
+
+
+def data_offset(info: zipfile.ZipInfo) -> int:
+    """Dosya verisinin APK içindeki gerçek konumu (yerel başlıktaki ad + ek alan uzunluğundan)."""
+    with open(apk, "rb") as f:
+        f.seek(info.header_offset)
+        h = f.read(30)
+    return info.header_offset + 30 + int.from_bytes(h[26:28], "little") + int.from_bytes(h[28:30], "little")
+
+
 names = z.namelist()
 abis = sorted({n.split("/")[1] for n in names if n.startswith("lib/") and n.count("/") == 2})
 lines.append(f"- ABI: {', '.join(abis) or 'YOK'}")
@@ -54,10 +64,12 @@ with tempfile.TemporaryDirectory() as tmp:
             if not aligns or min(aligns) < 0x4000:
                 problems.append(f"{abi}: ELF LOAD hizalaması 16 KB değil: {sorted(hex(a) for a in aligns)}")
             stored = info.compress_type == zipfile.ZIP_STORED
-            zalign = (info.header_offset + 30 + len(info.filename.encode()) + len(info.extra)) % 16384 == 0 if stored else None
+            zalign = data_offset(info) % 16384 == 0 if stored else None
+            jg = z.getinfo(f"lib/{abi}/libjingle_peerconnection_so.so") if webrtc else None
+            jalign = data_offset(jg) % 16384 == 0 if jg is not None and jg.compress_type == zipfile.ZIP_STORED else None
             detail = (f" · {info.file_size // 1024} KB · JNI {len(JNI) - len(missing)}/{len(JNI)} · ELF hizalama "
                       f"{', '.join(hex(a) for a in sorted(aligns))} · zip: {'sıkıştırmasız' if stored else 'sıkıştırılmış'}"
-                      + (f", 16 KB hizalı={zalign}" if stored else ""))
+                      + (f", 16 KB hizalı={zalign} (karşılaştırma: WebRTC .so {jalign})" if stored else ""))
         lines.append(f"- {abi}: libtrlive_voice.so={'var' if ok_tv else 'YOK'} · WebRTC: {webrtc}{detail}")
 
 for line in sums.read_text().split("\n"):

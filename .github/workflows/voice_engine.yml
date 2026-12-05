@@ -151,12 +151,17 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
+      # Emülatör sunucuya adb reverse ile bağlanır (7880 sinyal, 7881 ICE/TCP); emülatör NAT'ı (10.0.2.2) üzerinden UDP
+      # medya yolu kurulamadığı için TCP yolu kullanılır. Sunucu yalnız bu makinede çalışır.
       - name: LiveKit geliştirme sunucusu (yalnız bu makinede, dışarıya açık değil)
         run: |
-          docker run -d --name lk --network host livekit/livekit-server:v1.13.11 --dev --bind 0.0.0.0 --node-ip 10.0.2.2
+          # Geri döngü (127.0.0.1) ICE adayı açık: emülatör adb reverse ile 127.0.0.1:7881'e (ICE/TCP) bağlanır.
+          # Anahtar/sır yalnız bu geçici CI sunucusu içindir (gizli değer değil).
+          CFG='{"port":7880,"bind_addresses":["0.0.0.0"],"rtc":{"tcp_port":7881,"udp_port":7882,"use_external_ip":false,"enable_loopback_candidate":true},"keys":{"probekey":"trlive-ci-probe-secret-0123456789abcdef"},"logging":{"level":"debug"}}'
+          docker run -d --name lk --network host -e LIVEKIT_CONFIG="$CFG" livekit/livekit-server:v1.13.11
           for i in $(seq 1 30); do curl -sf http://127.0.0.1:7880 >/dev/null && break; sleep 1; done
           curl -sf http://127.0.0.1:7880 >/dev/null && echo "LiveKit hazır"
-          TOKEN="$(python3 "$GITHUB_WORKSPACE/$PLUGIN/tools/lk_dev_token.py" devkey secret probe-room probe)"
+          TOKEN="$(python3 "$GITHUB_WORKSPACE/$PLUGIN/tools/lk_dev_token.py" probekey trlive-ci-probe-secret-0123456789abcdef probe-room probe)"
           echo "::add-mask::$TOKEN"
           echo "LK_TOKEN=$TOKEN" >> "$GITHUB_ENV"
       - name: Sonda APK (x86_64, release)
@@ -167,7 +172,7 @@ jobs:
           python3 "$GITHUB_WORKSPACE/$PLUGIN/tools/ci_android_prep.py" android --probe
           flutter pub get
           flutter build apk --release --target-platform android-x64 \
-            --dart-define=LK_URL=ws://10.0.2.2:7880 --dart-define=LK_TOKEN="$LK_TOKEN" 2>&1 | tail -n 30
+            --dart-define=LK_URL=ws://127.0.0.1:7880 --dart-define=LK_TOKEN="$LK_TOKEN" 2>&1 | tail -n 30
       - name: Emülatörde çalıştır (API 34, x86_64)
         uses: reactivecircus/android-emulator-runner@v2
         with:

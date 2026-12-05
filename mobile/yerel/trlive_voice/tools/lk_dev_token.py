@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""CI: yerel LiveKit GELİŞTİRME sunucusu (--dev, anahtar devkey/secret) için erişim belirteci (HS256 JWT).
+"""CI: yerel LiveKit GELİŞTİRME sunucusu (CI içi geçici sunucu) için erişim belirteci (HS256 JWT).
 Yalnız standart kütüphane. Kullanım: lk_dev_token.py <api_key> <api_secret> <oda> <kimlik>
 """
 import base64
