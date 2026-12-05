@@ -3190,6 +3190,14 @@ test('Haftalık etkinlik Coin ödülü yalnızca işletme sahibinde (WIP/eşya �
   }
 });
 
+// Denetim (2.163.7): basım bütçesi listesi 2.163.1'den beri SQL söz dizimi hatası veriyordu (WHERE, JOIN'den önce).
+test('Basım bütçeleri listesi açılır; owner gizli türleri listede yok', { skip, timeout: 30000 }, async () => {
+  const r = await api('GET', '/api/admin/finance/budgets', { token: U.d.token });
+  ok(r, 'bütçe listesi');
+  assert.ok(Array.isArray(r.body.budgets) && r.body.budgets.length > 0, 'bütçe kartları geldi');
+  assert.deepEqual(r.body.budgets.filter((b) => b.key.startsWith('owner_')), [], 'owner_ türleri gizli');
+});
+
 // Konu 1 (geri dönüş güvenliği): mali işlem koruması VERİTABANINDA. Eski sürüm (2.160.0) owner işaretini bilmez; o sürüme
 // dönülse bile owner dışında hiç kimse — hatta işareti koymayan kod — Coin üretemez. Burada işaretsiz (eski sürümün yaptığı
 // gibi) doğrudan ekleme denenir ve veritabanı reddetmeli. İşaret owner için set edilince geçmeli.
