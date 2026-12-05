@@ -238,6 +238,16 @@ süreç CPU'su (`/proc/<pid>/stat`), RSS, pil seviyesi/sıcaklığı/akımı, te
 GERÇEK CİHAZ / EMÜLATÖR / SENTETİK etiketini taşır. Ses kaydedilmez. Uçtan uca (ağızdan kulağa) gecikme ve dinleme
 kalitesi bu kitle ölçülmez; USB şarjı açıkken pil akımı gerçek tüketimi göstermez (rapor uyarır).
 
+### 6.6 Kör dinleme testi kiti (HAZIR — dinleyiciyle YAPILMADI)
+
+`tools/agc_study/make_listening_kit.py` aynı açık veri ve aynı gerçek APM aracıyla 6 madde × 6 körleştirilmiş örnek
+üretir (temiz referans, işlenmemiş, S1, S2 mevcut, S3 AGC2, S6 geri dönüş; fan/kalabalık/klavye/trafik SNR 5 dB, sessiz
+konuşan −38 dBFS, duraklı düzen). Örnekler aynı etkin konuşma seviyesine (−26 dBFS) getirilir, madde başına ortak
+kısma ile tepe ≤ −1 dBFS. Dinleyici çevrimdışı `index.html`'de P.835 benzeri üç ölçek (konuşma, arka plan, genel; 1–5)
+ve "kelime/hece kaybı" işareti verir; puanlar yalnız JSON olarak indirilir. `score_listening.py ANAHTAR_key.json
+dinleme_*.json` senaryo başına ortalama ve %95 GA verir; dinleyici dosyası yoksa çalışmaz, 8'den az dinleyicide uyarır.
+Kullanıcı konuşması kullanılmaz ve kaydedilmez. **Henüz hiçbir dinleyiciyle yapılmadı; öznel kalite sonucu yoktur.**
+
 ## 7. Model ve kaynak paketleme
 
 Ayrıntılar: `MODEL_PROVENANCE.md`. Özet: RNNoise 0.2 (BSD-3), Debian `rnnoise_0.2+ds-1` kaynak paketi (SHA-256
@@ -288,4 +298,4 @@ kapatılırken süreç ölümü (yama 0002) ve denetim yollarında `stats`↔`de
 - §6.4 AGC çalışması m150 damgalı gerçek APM kodu ile ama **masaüstü x86**'da yapıldı; ARM NEON, gerçek mikrofon ve
   platform ses efektleri içermez. Android cihaz sonucu değildir.
 - §6.5 cihaz kiti hazırdır ama gerçek cihazda **çalıştırılmadı** (cihaz bağlı değil).
-- Dinleme (öznel) testi yapılmadı; eSTOI tek başına kalite kanıtı değildir.
+- Dinleme (öznel) testi yapılmadı (kit hazır, §6.6); eSTOI ve LSD tek başına kalite kanıtı değildir.
