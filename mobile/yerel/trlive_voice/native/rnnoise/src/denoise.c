@@ -234,7 +234,10 @@ struct RNNModel {
 
 RNNModel *rnnoise_model_from_buffer(const void *ptr, int len) {
   RNNModel *model;
-  model = malloc(sizeof(*model));
+  /* TR Live yaması 0002: calloc — üst projede malloc ile ayrılıp model->file başlatılmıyordu; rnnoise_model_free
+   * çöp işaretçiyle fclose çağırıyordu (Android/scudo'da süreç çöküyor). */
+  model = calloc(1, sizeof(*model));
+  if (model == NULL) return NULL;
   model->blob = NULL;
   model->const_blob = ptr;
   model->blob_len = len;

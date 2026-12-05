@@ -36,7 +36,7 @@ jobs:
       - name: Araçlar (çapraz derleyiciler, qemu)
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q cmake gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf libc6-dev-arm64-cross libc6-dev-armhf-cross qemu-user
+          sudo apt-get install -y -q cmake valgrind gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf libc6-dev-arm64-cross libc6-dev-armhf-cross qemu-user
       - name: SHA-256 (paketlenen kaynak + model)
         working-directory: mobile/yerel/trlive_voice
         run: |
@@ -51,6 +51,13 @@ jobs:
           cmake -S . -B /tmp/b-x64 -DTV_BUILD_TESTS=ON
           cmake --build /tmp/b-x64 -j"$(nproc)"
           ctest --test-dir /tmp/b-x64 --output-on-failure
+      - name: C testleri — valgrind (başlatılmamış bellek, geçersiz erişim, sızıntı)
+        working-directory: mobile/yerel/trlive_voice
+        run: |
+          valgrind --error-exitcode=9 --track-origins=yes --leak-check=full --errors-for-leak-kinds=definite \
+            /tmp/b-x64/tv_tests android/src/main/assets/trlive_voice/rnnoise02_default.bin \
+            android/src/main/assets/trlive_voice/rnnoise02_little.bin 2>&1 | grep -E "ERROR SUMMARY|lost|SONUÇ|HATA"
+          exit "${PIPESTATUS[0]}"
       - name: C testleri — aarch64 (NEON, qemu)
         working-directory: mobile/yerel/trlive_voice/native
         run: |

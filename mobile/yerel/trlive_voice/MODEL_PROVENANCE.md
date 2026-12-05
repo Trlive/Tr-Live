@@ -11,6 +11,7 @@
 | `rnnoise_0.2+ds-1.debian.tar.xz` SHA-256 | `a51dbd031514a5dd98244ffa6ecbe3f9d0f3159d7ee02c3a682179c19bdd55d4` |
 | `rnnoise_0.2+ds-1.dsc` SHA-256 | `0d76874d5566ff275f1a1d5f0e381f9d2fde854d1a15172479e3e0284dc5e009` |
 | Uygulanan yama | `native/rnnoise/patches/0001-upstream-372f7b4-fix-compilation-errors.patch` — upstream commit `372f7b4` (GitHub #222). 0.2 sürümü x86 dışı (ARM NEON / genel C) hedeflerde `os_support.h` eksikliği nedeniyle derlenmiyordu; Debian da aynı yamayı uygular. |
+| TR Live yaması | `native/rnnoise/patches/0002-trlive-model-from-buffer-calloc.patch` — `rnnoise_model_from_buffer` modeli `malloc` ile ayırıp `file` alanını başlatmıyordu; `rnnoise_model_free` çöp işaretçiyle `fclose` çağırıyordu. Android emülatöründe motor kapatılırken süreç öldü; masaüstünde `MALLOC_PERTURB_=165` ile yeniden üretildi (SIGSEGV). Düzeltme: `calloc` + NULL denetimi. Üst proje `main` dalında (2026-12) düzeltilmemiş. Gerileme testi: ctest `tv_engine_dirty_malloc`; valgrind 0 hata. |
 | Kopyalanan dosyalar | `native/rnnoise/` — yalnız çalışma anında gereken `src/*.c` alt kümesi, tüm `src/*.h`, `src/x86/*.h`, `include/rnnoise.h`, `COPYING`, `AUTHORS`, `debian-copyright.txt`. SHA-256 listesi: `native/rnnoise/VENDORED_SHA256SUMS` (yama sonrası hâl). |
 | Eklenen dosya | `native/rnnoise/src/rnnoise_data_init.c` — üst projenin `rnnoise_data.c` dosyasından **ağırlık dizileri çıkarılmış** hâli (yalnız `init_rnnoise` işlevi). Model koda gömülmez; ikili dosyadan yüklenir (`USE_WEIGHTS_FILE`). Varsayılan ve "little" modelin başlatma kodu aynıdır. |
 

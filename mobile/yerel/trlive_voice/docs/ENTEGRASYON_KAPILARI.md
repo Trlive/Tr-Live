@@ -128,7 +128,8 @@ WebRTC APM: masaüstü `webrtc-audio-processing 0.3.1` (m150 değil; eğilim gö
 ## 7. Model ve kaynak paketleme
 
 Ayrıntılar: `MODEL_PROVENANCE.md`. Özet: RNNoise 0.2 (BSD-3), Debian `rnnoise_0.2+ds-1` kaynak paketi (SHA-256
-doğrulamalı), upstream `372f7b4` yaması, `VENDORED_SHA256SUMS`; model dosyaları kaynaktan **birebir** yeniden
+doğrulamalı), upstream `372f7b4` yaması, kendi `0002` yamamız (`rnnoise_model_from_buffer` başlatılmamış `file`
+alanı → kapatırken çökme; emülatörde bulundu, masaüstünde yeniden üretildi, gerileme testi + valgrind), `VENDORED_SHA256SUMS`; model dosyaları kaynaktan **birebir** yeniden
 üretilebilir (`tools/make_model_blobs.sh`, CI'da her çalıştırmada). Çalışma anında SHA-256 + `rnnoise_create` +
 `tv_selftest`; bozuk model kancaya takılmaz.
 

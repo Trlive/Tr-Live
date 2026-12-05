@@ -52,4 +52,8 @@ if(TV_BUILD_TESTS)
   target_link_libraries(tv_cli tv_core)
   set(TV_ASSETS ${CMAKE_CURRENT_SOURCE_DIR}/../android/src/main/assets/trlive_voice)
   add_test(NAME tv_engine COMMAND tv_tests ${TV_ASSETS}/rnnoise02_default.bin ${TV_ASSETS}/rnnoise02_little.bin)
+  # Gerileme: ayrılan bellek sıfır DEĞİLKEN (Android scudo gibi) de çalışmalı. glibc MALLOC_PERTURB_ yeni ayrılan
+  # belleği çöple doldurur; başlatılmamış alan kullanan kod burada çöker (bkz. rnnoise/patches/0002).
+  add_test(NAME tv_engine_dirty_malloc COMMAND tv_tests ${TV_ASSETS}/rnnoise02_default.bin ${TV_ASSETS}/rnnoise02_little.bin)
+  set_tests_properties(tv_engine_dirty_malloc PROPERTIES ENVIRONMENT "MALLOC_PERTURB_=165")
 endif()
