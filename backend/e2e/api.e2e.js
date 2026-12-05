@@ -3164,6 +3164,32 @@ test('Paket 1: Coin, Fasulye, bayi stoğu ve ekonomi ayarları yalnızca işletm
   status(await api('GET', '/api/admin/app-config', { token: adm.token }), 403, '2FA kapanınca yönetici işlemleri kapanır');
 });
 
+// Denetim (2.163.7): haftalık etkinlik Coin ödülü, kazanana otomatik yazılan YENİ Coin'dir (Coin üretimi). Owner olmayan
+// yönetici bunu 100.000.000'a kadar ayarlayabiliyordu; checkinCoins gibi yalnız owner'a bağlandı. WIP/eşya ödülü serbest.
+test('Haftalık etkinlik Coin ödülü yalnızca işletme sahibinde (WIP/eşya ödülü yöneticide serbest)', { skip, timeout: 60000 }, async () => {
+  const adm = await register('evadm');
+  await sql(`UPDATE users SET system_role = 'admin' WHERE id = $1`, [adm.id]);
+  await elevate(adm);
+  const orig = (await sql(`SELECT rewards, rules FROM weekly_event_config WHERE kind = 'queen'`)).rows[0];
+  const wipOnly = { 1: [{ type: 'wip', level: 2, days: 5 }], 2: [], 3: [] };
+  const withCoins = { 1: [{ type: 'wip', level: 2, days: 5 }, { type: 'coins', amount: 5000 }], 2: [], 3: [] };
+  try {
+    ok(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: wipOnly } }), 'yönetici WIP ödülünü değiştirebilir');
+    status(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: withCoins } }), 403, 'yönetici Coin ödülü ekleyemez');
+    const after = (await sql(`SELECT rewards FROM weekly_event_config WHERE kind = 'queen'`)).rows[0].rewards;
+    assert.deepEqual(after['1'].filter((r) => r.type === 'coins'), [], 'reddedilen Coin ödülü yazılmadı');
+    assert.equal((await sql(`SELECT 1 FROM financial_audit_logs WHERE admin_id = $1 AND action = 'owner_event_coins_denied'`, [adm.id])).rowCount, 1, 'red denetim kaydında');
+    // Owner (2FA'lı) Coin ödülü koyabilir; yönetici sonra Coin'e dokunmadan diğer alanları değiştirebilir, Coin'i değiştiremez.
+    ok(await api('PUT', '/api/admin/weekly-events/queen', { token: U.d.token, body: { rewards: withCoins } }), 'owner Coin ödülü koyabilir');
+    ok(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: withCoins, rules: 'Denetim kuralı' } }), 'Coin ödülü aynen gönderilirse yönetici reddedilmez');
+    ok(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { enabled: true } }), 'ödüle dokunmayan değişiklik serbest');
+    status(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: { ...withCoins, 1: [{ type: 'coins', amount: 50000000 }] } } }), 403, 'yönetici Coin ödülünü artıramaz');
+    status(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: wipOnly } }), 403, 'yönetici Coin ödülünü kaldıramaz da (owner kararı)');
+  } finally {
+    await sql(`UPDATE weekly_event_config SET rewards = $1, rules = $2 WHERE kind = 'queen'`, [JSON.stringify(orig.rewards), orig.rules]);
+  }
+});
+
 // Konu 1 (geri dönüş güvenliği): mali işlem koruması VERİTABANINDA. Eski sürüm (2.160.0) owner işaretini bilmez; o sürüme
 // dönülse bile owner dışında hiç kimse — hatta işareti koymayan kod — Coin üretemez. Burada işaretsiz (eski sürümün yaptığı
 // gibi) doğrudan ekleme denenir ve veritabanı reddetmeli. İşaret owner için set edilince geçmeli.

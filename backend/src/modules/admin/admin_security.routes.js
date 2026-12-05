@@ -5,6 +5,7 @@ import { CONFIG_DEFAULTS, DASH_SQL, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACK
 import { auditDenied, OWNER_ONLY_MESSAGE, requireOwner } from '../../middleware/authentication/privilege.js';
 import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
 import { adminAuditMeta } from '../../shared/legacy_terms.js';
+import { coinRewardsChanged } from '../events/weekly_events.service.js';
 
 export const router = Router();
 
@@ -76,7 +77,19 @@ router.put('/weekly-events/:kind', requireSuperAdmin, async (req, res) => {
       set('gift_id', gid);
     }
   }
-  if (b.rewards !== undefined) set('rewards', JSON.stringify(await validateRewards(b.rewards)));
+  if (b.rewards !== undefined) {
+    const rewards = await validateRewards(b.rewards);
+    // Coin ödülü kazanana otomatik yazılan yeni Coin'dir (Coin üretimi): yalnız işletme sahibi değiştirir (checkinCoins gibi).
+    // Owner olmayan yönetici WIP/eşya ödüllerini değiştirebilir; mevcut Coin ödüllerini aynen gönderdiği sürece reddedilmez.
+    if (!req.user.is_owner) {
+      const cur = (await query(`SELECT rewards FROM weekly_event_config WHERE kind = $1`, [kind])).rows[0]?.rewards ?? {};
+      if (coinRewardsChanged(cur, rewards)) {
+        await auditDenied(req, 'owner_event_coins_denied', { kind });
+        throw fail(OWNER_ONLY_MESSAGE, 403);
+      }
+    }
+    set('rewards', JSON.stringify(rewards));
+  }
   if (b.rules !== undefined) set('rules', text(b.rules ?? '', 'Kurallar', { max: 3000 }));
   if (!sets.length) throw fail('Değiştirilecek alan yok.');
   values.push(kind);

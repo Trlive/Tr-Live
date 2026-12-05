@@ -201,6 +201,19 @@ export function rewardView(r) {
   };
 }
 
+/**
+ * Coin ödüllerinin sıralama başına özeti ("1" → [miktarlar]). Coin dışı ödüller (WIP, eşya) yok sayılır.
+ * Kullanım: Coin ödülü, kazanana otomatik yazılan YENİ Coin'dir (wallet_transactions 'event_reward'); yani Coin üretimidir.
+ * Coin üretimi yalnız işletme sahibine (owner) aittir. Owner olmayan yönetici Coin dışı ödülleri değiştirebilir, Coin
+ * ödüllerini değiştiremez (bkz. admin_security.routes.js PUT /weekly-events/:kind; checkinCoins ile aynı kural).
+ */
+export function coinRewardsByRank(rewards) {
+  return Object.fromEntries(['1', '2', '3'].map((k) => [k, (rewards?.[k] ?? [])
+    .filter((r) => r?.type === 'coins').map((r) => String(r.amount)).sort()]));
+}
+
+export const coinRewardsChanged = (cur, next) => JSON.stringify(coinRewardsByRank(cur)) !== JSON.stringify(coinRewardsByRank(next));
+
 export const rewardsView = (rewards) => Object.fromEntries(['1', '2', '3'].map((k) => [k, (rewards?.[k] ?? []).map(rewardView)]));
 
 /** Tek ödülü verir (işlem içinde). */
