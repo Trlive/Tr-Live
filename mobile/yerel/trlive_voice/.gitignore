@@ -3,3 +3,4 @@ pubspec.lock
 build/
 android/.cxx/
 android/build/
+__pycache__/
