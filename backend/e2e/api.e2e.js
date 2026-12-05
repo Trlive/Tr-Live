@@ -2063,7 +2063,10 @@ test('dolar cüzdanı: bakiye, admin\'e gönderim (öde / reddet / vazgeç), bay
   ok(me);
   assert.equal(me.body.balanceCents, '0');
   assert.deepEqual(me.body.settings, { enabled: true, withdrawMinCents: '1000', dealerMinCents: '1000', coinsPerUsd: '4000', exchangeCoinsPerUsd: '4000', sendCoinsPerUsd: '4000', exchangeMinCents: '100' });
-  status(await api('POST', '/api/usd/withdrawals', { token: h.token, body: { amountCents: 1000, method: 'IBAN', account: 'TR00 1111' } }), 409, 'bakiye yok');
+  // K2: para çekmek için telefon doğrulanmış olmalı (maaşın/Fasulyenin YATMASI için değil, yalnızca para ÇIKIŞI için).
+  status(await api('POST', '/api/usd/withdrawals', { token: h.token, body: { amountCents: 1000, method: 'IBAN', account: 'TR00 1111' } }), 403, 'telefon doğrulanmadan çekim yok');
+  await sql(`UPDATE users SET phone = '+905550000001', phone_verified_at = NOW() WHERE id = $1`, [h.id]);
+  status(await api('POST', '/api/usd/withdrawals', { token: h.token, body: { amountCents: 1000, method: 'IBAN', account: 'TR00 1111' } }), 409, 'telefon doğrulandı ama bakiye yok');
   // Yönetim uçları yalnızca tam yetkili admin'e açıktır
   status(await api('GET', '/api/admin/usd', { token: h.token }), 403, 'kullanıcı yönetim ucuna giremez');
   status(await api('POST', '/api/admin/usd/adjust', { token: h.token, body: { userId: h.id, amountCents: 100000, note: 'x' } }), 403, 'kullanıcı kendine dolar yazamaz');

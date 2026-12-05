@@ -407,7 +407,7 @@ class WithdrawScreen extends StatelessWidget {
               onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => hostCenterPage(tab: 'history'))),
             ),
             const SizedBox(height: 16),
-            Text(tx('Kota dolunca maaşın ay içinde birkaç dakikada bir Fasulye olarak yatar (telefon numaran doğrulanmış olmalı). Ay sonunda kota kadar elmas maaşa çevrilir, kalan elmasın otomatik Coin olur (5 Elmas = 1 Coin). Kota dolmazsa maaş yatmaz, elmasın tamamı Coin\'e çevrilir.'), style: TextStyle(color: Pal.textDim, fontSize: 12, height: 1.4)),
+            Text(tx('Kota dolunca maaşın ay içinde birkaç dakikada bir Fasulye olarak yatar. Ay sonunda kota kadar elmas maaşa çevrilir, kalan elmasın otomatik Coin olur (5 Elmas = 1 Coin). Kota dolmazsa maaş yatmaz, elmasın tamamı Coin\'e çevrilir. Fasulyeni Coin\'e çevirebilirsin; para çekmek için telefonunu doğrulaman gerekir.'), style: TextStyle(color: Pal.textDim, fontSize: 12, height: 1.4)),
           ]);
         },
       ),

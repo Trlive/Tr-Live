@@ -251,11 +251,11 @@ class _UsdWalletScreenState extends State<UsdWalletScreen> {
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: Pal.gold)),
                     child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const Icon(Icons.phone_android, color: Pal.gold, size: 20),
+                      const Icon(Icons.description_outlined, color: Pal.gold, size: 20),
                       const SizedBox(width: 10),
                       Expanded(
                         child: Text(
-                          tx('{a} maaşın bekliyor. Telefon numaran doğrulanınca cüzdanına yatar (Ayarlar → Telefon). Sözleşme isteniyorsa Ayarlar → Sözleşmelerim.', {'a': usdText(_held)}),
+                          tx('{a} maaşın bekliyor. Yayıncı sözleşmeni kabul edince cüzdanına yatar (Ayarlar → Sözleşmelerim).', {'a': usdText(_held)}),
                           style: const TextStyle(fontSize: 12.5),
                         ),
                       ),

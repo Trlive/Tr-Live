@@ -122,19 +122,24 @@ export async function creditStatement(c, kind, row, adminId) {
  * kinds: yalnızca bu türler (verilmezse hepsi).
  */
 /**
- * Maaşın ödenebilmesi için kullanıcıda aranan koşul — SQL parçası, "u" takma adlı users ile.
+ * Maaşın/Fasulyenin YATIRILABİLMESİ için kullanıcıda aranan koşul — SQL parçası, "u" takma adlı users ile.
  *
  * TEK YERDE olmasının sebebi: bu koşul iki ayrı sorguda kullanılıyor (cüzdana yatırma ve
  * özeti "ödendi" işaretleme). İkisi ayrışırsa, koşulu birinde tutup diğerinde tutmayan bir
  * yayıncının özeti "ödendi" olur ama parası hiç yatmaz — yani maaş sessizce kaybolur.
- * Aynı metni iki yere yazmak bu hatayı davet ediyordu.
  *
- * Koşul: telefon bağlı ve doğrulanmış. Kimlik fotoğrafı istenmiyor (sahibinin kararı);
- * geri kalan doğrulamayı ödemeyi yapacak aracı şirket belirleyecek.
+ * TELEFON DOĞRULAMASI ARTIK MAAŞ KAPISI DEĞİL (sahibinin kararı, K2): telefon doğrulanmadı diye
+ * hak edilmiş maaş/Fasulye bloke edilmez, hesaplanmaz ya da kaybolmaz. Telefon OTP ile kimlik/KYC
+ * ayrı şeylerdir; telefonun doğrulanması tek başına ödeme alıcısının hak sahibi olduğunu kanıtlamaz.
+ * Telefon doğrulaması yalnızca NAKİT/USD çıkışı tarafında (çekim, ilk ödeme hesabı, şüpheli işlem)
+ * istenir — Fasulye kazanımı ve yatırımı tarafında değil. (Eskiden burada
+ * `u.phone IS NOT NULL AND u.phone_verified_at IS NOT NULL` vardı; kaldırıldı.)
+ *
+ * Kalan tek kapı: SÖZLEŞME (contracts.rules.js). Yayıncı sözleşmesi yayımlandıysa en az bir sürümü
+ * onaylanmış olmalı (K1 ile hizmete girişte otomatik kabul ediliyor). Onaylanmamış maaş kaybolmaz,
+ * onaydan sonraki ödeme çalışmasında yatar. Dönem kapanışı, toplu ödeme ve ay içi avans bunu kullanır.
  */
-// + Sözleşme kapısı (contracts.rules.js): yayıncı sözleşmesi yayımlandıysa en az bir sürümü onaylanmış olmalı. Dönem kapanışı,
-// toplu ödeme ve ay içi avans bu koşulu kullanır; onaylanmamış maaş kaybolmaz, onaydan sonra yatar.
-export const SALARY_PAYABLE_SQL = `u.phone IS NOT NULL AND u.phone_verified_at IS NOT NULL AND ${BROADCASTER_CONTRACT_SQL}`;
+export const SALARY_PAYABLE_SQL = BROADCASTER_CONTRACT_SQL;
 
 export async function creditPeriod(c, periodId, adminId, { kinds = null, note = 'Dolar cüzdanına yatırıldı' } = {}) {
   const sets = [
@@ -200,6 +205,14 @@ export async function walletOf(userId) {
 export async function requestWithdrawal(userId, { cents, method, account }) {
   const s = usdSettings(await getConfig());
   if (!s.enabled) throw fail('Dolar gönderimi şu an kapalı.', 403);
+  // NAKİT/USD ÇIKIŞI kimlik kapısı (K2, 2.3/2.4): para ÇEKMEK için telefon doğrulanmış olmalı. Maaşın/Fasulyenin YATMASI
+  // için telefon aranmaz (SALARY_PAYABLE_SQL'den çıkarıldı); kapı yalnızca para çıkışında. Telefon OTP ile KYC ayrıdır:
+  // bu yalnızca asgari kimlik/ödeme-alıcısı kapısıdır, ileri doğrulamayı ödemeyi yapacak taraf belirler.
+  const u = (await query(`SELECT phone_verified_at FROM users WHERE id = $1`, [userId])).rows[0];
+  if (!u) throw fail('Kullanıcı bulunamadı.', 404);
+  if (!u.phone_verified_at) {
+    throw Object.assign(fail('Para çekmek için önce telefon numaranı doğrulamalısın (Ayarlar → Hesap güvenliği).', 403), { appCode: 'phone_required' });
+  }
   if (cents < s.withdrawMinCents) throw fail(`En az ${Number(s.withdrawMinCents) / 100} dolar gönderebilirsiniz.`);
   const id = crypto.randomUUID();
   return tx(async (c) => {

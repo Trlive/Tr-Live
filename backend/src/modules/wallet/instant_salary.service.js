@@ -15,7 +15,6 @@ import { periodBounds } from '../games/settlement.service.js';
 import { loadPayConfig, estimateHosts } from '../agencies/agency_metrics.service.js';
 import { creditUsd, SALARY_PAYABLE_SQL } from './usd_wallet.service.js';
 import { advanceDue } from './instant_salary.rules.js';
-import { getConfig, phoneVerifyOn } from '../system/app_config.service.js';
 
 async function payAdvance(userId, b, { targetCents, consumeTotal, entitledCents }) {
   return tx(async (c) => {
@@ -108,7 +107,6 @@ export async function salaryStatus(userId, { now = new Date(), run = query } = {
   const b = periodBounds(s.cycle, now);
   const row = (await run(
     `SELECT b.user_id, b.status, b.agency_id, b.approved_at, b.pay_method_pref, b.contract_tier,
-            (u.phone IS NOT NULL) AS has_phone, (u.phone_verified_at IS NOT NULL) AS phone_ok,
             (${SALARY_PAYABLE_SQL}) AS payable, a.status AS agency_status
      FROM users u LEFT JOIN broadcasters b ON b.user_id = u.id LEFT JOIN agencies a ON a.id = b.agency_id WHERE u.id = $1`, [userId],
   )).rows[0];
@@ -123,12 +121,10 @@ export async function salaryStatus(userId, { now = new Date(), run = query } = {
   if (row.status !== 'approved') add('not_approved', 'Yayıncılığın henüz onaylanmadı.');
   if (!row.agency_id) add('no_agency', 'Bir ajansa bağlı değilsin. Maaş yalnızca ajanstaki yayıncıya hesaplanır.');
   else if (row.agency_status !== 'active') add('agency_inactive', 'Ajansın etkin değil.');
-  const sms = phoneVerifyOn(await getConfig());
-  const where = sms ? 'Ayarlar → Hesap güvenliği → Telefon numarası' : 'SMS doğrulaması şu an kapalı; destek ekibine yaz, telefonunu panelden doğrulasınlar';
-  if (!row.has_phone) add('phone_missing', `Hesabına telefon numarası bağlı değil. Maaş yalnızca doğrulanmış telefonu olan hesaba yatar (${where}).`);
-  else if (!row.phone_ok) add('phone_unverified', `Telefon numaran doğrulanmamış. Maaş yalnızca doğrulanmış telefona yatar (${where}).`);
-  if (row.phone_ok && !row.payable) add('contract_missing', 'Yayıncı sözleşmesini kabul etmen gerekiyor (Ayarlar → Sözleşmelerim).');
-  if (!sms && (!row.has_phone || !row.phone_ok)) base.smsOff = true;
+  // Telefon doğrulaması ARTIK maaş kapısı DEĞİL (K2, 2.3): maaş hesaplanması ve Fasulye yatması için telefon aranmaz.
+  // Telefon yalnızca nakit/USD çıkışında (çekim, ilk ödeme hesabı, şüpheli işlem) gerekir. Bu yüzden "telefon yok/doğrulanmamış"
+  // artık maaşın yatmama SEBEBİ olarak gösterilmez. Kalan tek kapı sözleşmedir (payable = yayıncı sözleşmesi kabul koşulu).
+  if (!row.payable) add('contract_missing', 'Yayıncı sözleşmesini kabul etmen gerekiyor (Ayarlar → Sözleşmelerim).');
   if (s.instantSalaryEnabled !== true) add('instant_off', 'Ay içi maaş (avans) yönetim tarafından durduruldu; maaşın dönem kapanınca yatar.');
   if (s.salaryWeightedEnabled === true) add('weighted', 'Ağırlıklı maaş sistemi açık: maaş dönem kapanınca hesaplanıp yatar.');
   let estimated = 0n;
