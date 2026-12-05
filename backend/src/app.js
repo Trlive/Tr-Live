@@ -20,6 +20,7 @@ import { router as inventoryRouter } from './modules/users/inventory.routes.js';
 import { router as roomsRouter } from './modules/rooms/rooms.routes.js';
 import { router as familiesRouter } from './modules/families/families.routes.js';
 import { router as wipRouter } from './modules/users/wip.routes.js';
+import { GATED_MODULES, moduleGate } from './middleware/hybrid/module_gate.js';
 import { router as dealersRouter, startDealerDeliveryTicker, shopAdminRouter as dealerShopAdminRouter } from './modules/dealers/dealers.routes.js';
 import { hostedGamesRouter, playRouter as activityPlayRouter, router as activitiesRouter, providerRouter as activityProviderRouter, adminRouter as activitiesAdminRouter } from './modules/games/activities.routes.js';
 import { router as adminRouter } from './modules/admin/admin.routes.js';
@@ -164,6 +165,8 @@ app.use('/api', async (req, res, next) => {
   res.status(426).json({ code: 'update_required', message: c.updateMessage, minVersion: c.minAppVersion, updateUrl: c.updateUrl || null });
 });
 app.use('/api', systemRouter);
+// Hibrit: isteğe bağlı modüller panelden kapatılabilir (bayrak yoksa açık). Bkz. middleware/hybrid/module_gate.js.
+for (const [name, path] of Object.entries(GATED_MODULES)) app.use(path, moduleGate(name));
 // Oda içi etkinlikler H5 sayfası (WebView). /api dışındadır; kendi CSP'sini ve token denetimini uygular.
 app.use('/room-activities', roomActivitiesRouter);
 app.use('/room-game', roomGamePageRouter); // oda içi oyun sayfası (WebView): TEK kart oyunu

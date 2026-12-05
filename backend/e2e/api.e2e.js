@@ -3212,6 +3212,34 @@ test('Basım bütçeleri listesi açılır; owner gizli türleri listede yok', {
   assert.deepEqual(r.body.budgets.filter((b) => b.key.startsWith('owner_')), [], 'owner_ türleri gizli');
 });
 
+test('hibrit modül kapısı: bayrak yokken açık, panelden kapatılır (503), izinli kullanıcıya açılır, geri alınır', { skip, timeout: 30000 }, async () => {
+  const K = 'module_leaderboards';
+  const path = '/api/leaderboards?type=senders&period=weekly';
+  await sql(`DELETE FROM feature_flags WHERE key = $1`, [K]);
+  ok(await api('GET', path, { token: U.a.token }), 'bayrak yokken modül AÇIK (geriye uyum)');
+  try {
+    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { enabled: false, rolloutPercent: 0, description: 'e2e' } }), 'kapat');
+    const off = await api('GET', path, { token: U.a.token });
+    assert.equal(off.status, 503);
+    assert.equal(off.body.code, 'module_disabled');
+    // Kademeli: yalnız izinli kullanıcıya açık, diğerine kapalı.
+    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { allowUserIds: [U.b.id] } }), 'izinli liste');
+    ok(await api('GET', path, { token: U.b.token }), 'izinli kullanıcı geçer');
+    assert.equal((await api('GET', path, { token: U.a.token })).status, 503, 'diğer kullanıcı kapalı');
+    // Kapı yalnız kendi modülünü etkiler; çekirdek uçlar etkilenmez.
+    ok(await api('GET', '/api/me', { token: U.a.token }), 'çekirdek uç etkilenmez');
+    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { enabled: true, rolloutPercent: 100, allowUserIds: [] } }), 'aç');
+    ok(await api('GET', path, { token: U.a.token }), 'yeniden açıldı');
+    // Geri alma: bayrak satırı silinince (önbellek 10 sn) varsayılan AÇIK davranışa döner.
+    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { enabled: false, rolloutPercent: 0 } }), 'yeniden kapat');
+    assert.equal((await api('GET', path, { token: U.a.token })).status, 503);
+  } finally {
+    await sql(`DELETE FROM feature_flags WHERE key = $1`, [K]);
+  }
+  await new Promise((r) => setTimeout(r, 10500)); // bayrak önbelleği (10 sn) dolsun
+  ok(await api('GET', path, { token: U.a.token }), 'bayrak silinince modül açık');
+});
+
 // Konu 1 (geri dönüş güvenliği): mali işlem koruması VERİTABANINDA. Eski sürüm (2.160.0) owner işaretini bilmez; o sürüme
 // dönülse bile owner dışında hiç kimse — hatta işareti koymayan kod — Coin üretemez. Burada işaretsiz (eski sürümün yaptığı
 // gibi) doğrudan ekleme denenir ve veritabanı reddetmeli. İşaret owner için set edilince geçmeli.
