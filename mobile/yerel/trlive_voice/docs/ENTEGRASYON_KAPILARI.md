@@ -122,7 +122,7 @@ WebRTC APM: masaüstü `webrtc-audio-processing 0.3.1` (m150 değil; eğilim gö
 
 - x86 masaüstü: default ~414 µs/çerçeve (gerçek zaman oranı 0.041), little ~250 µs; 32k/16k yolu ~419 µs.
 - qemu altındaki ARM süreleri emülasyon süresidir, telefon performansı **değildir**.
-- Emülatör (x86_64) süresi CI `emulator` işinin `perf_emulator` satırındadır; telefon yerine geçmez.
+- Emülatör (x86_64, 16 kHz yolu): ortalama 391 µs, en uzun 4682 µs / 10 ms çerçeve (§7b); telefon yerine geçmez.
 - Telefon CPU / RAM / ısı / pil / gecikme ölçümü **yapılmadı** (cihaz yok).
 
 ## 7. Model ve kaynak paketleme
@@ -132,6 +132,27 @@ doğrulamalı), upstream `372f7b4` yaması, kendi `0002` yamamız (`rnnoise_mode
 alanı → kapatırken çökme; emülatörde bulundu, masaüstünde yeniden üretildi, gerileme testi + valgrind), `VENDORED_SHA256SUMS`; model dosyaları kaynaktan **birebir** yeniden
 üretilebilir (`tools/make_model_blobs.sh`, CI'da her çalıştırmada). Çalışma anında SHA-256 + `rnnoise_create` +
 `tv_selftest`; bozuk model kancaya takılmaz.
+
+## 7b. Emülatör sondası sonucu (CI çalıştırması 47537428703, commit 7815a66) — EMÜLATÖR, cihaz değil
+
+Ortam: Android 14 (API 34) x86_64 emülatör, yerel LiveKit sunucusu v1.13.11, release sonda APK'sı
+(`example/`, livekit_client 2.14.0 + flutter_webrtc 1.6.3). Sonuç: **PASS, 16/16 denetim**.
+
+| Gözlem | Değer |
+|---|---|
+| Bağlantıdan önce ses işleme denetleyicisi | yok (`controller:false`); bağlantıdan sonra var — flutter_webrtc fabrikası LiveKit bağlanınca kurulur |
+| Mikrofon yayınından önce / sonra kancaya gelen çerçeve | 0 / 285 (3 s) → kancayı LiveKit'in WebRTC motoru çağırıyor |
+| Kancanın gördüğü biçim (emülatör) | **16 kHz, mono**, 160 örnek (yeniden örnekleme yolu çalıştı); biçim dışı çerçeve 0 |
+| Başlangıç APM durumu | NS / AEC / AGC / HPF: yazılım, açık (emülatörde donanım efekti yok) |
+| RNNoise açıkken | NS `disabled` (yazılım+donanım kapalı); AEC ve AGC `software` — değişmedi |
+| 20 s işlem | 2000 çerçevenin 2000'i işlendi; ortalama 391 µs, en uzun 4682 µs; bütçe aşımı 0; NaN 0 (**emülatör süresi**) |
+| Mikrofon kapat/aç | RNNoise aktif, NS kapalı kaldı |
+| 5 aç/kapat döngüsü | 5/5 — kapalıda NS `software`, açıkta `disabled` |
+| Kapatma | NS ilk hâline döndü |
+| Süre bütçesi aşımı (1 µs bütçe) | `fallback/deadline`; NS geri açıldı; motor kancadan çıkarıldı |
+
+Bu sonda sırasında bulunan iki hata düzeltildi: RNNoise `rnnoise_model_from_buffer` başlatılmamış alan → motor
+kapatılırken süreç ölümü (yama 0002) ve denetim yollarında `stats`↔`destroy` yarışı (VoiceEngine kilidi).
 
 ## 8. iOS (yalnız kaynak araştırması — UYGULANMADI)
 
