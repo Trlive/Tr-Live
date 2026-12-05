@@ -1,7 +1,9 @@
 import 'dart:async';
 import '../l10n/l10n.dart';
 import 'package:flutter/foundation.dart';
+import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
+import '../hybrid/feature_flags/feature_flags.dart';
 import 'api.dart';
 import 'call_guard.dart';
 import 'effect_prefs.dart';
@@ -28,17 +30,36 @@ class MusicService {
 
   /// Çaların hangi ses yoluyla kurulduğu. Oda açılıp ses görüşme yoluna alınınca (RoomAudio) çalar
   /// yeniden kurulur: just_audio, ses aygıtı ayarlarını çaları yaratırken okur, sonradan değiştirmez.
-  bool? _playerVoicePath;
+  /// Anahtar: "media" (bayrakla sabit medya yolu) ya da "voice"/"session" (oturumu izler).
+  String? _playerKey;
+
+  String get _wantKey {
+    if (MusicLevel.output(mediaFlag: Flags.on('music_media_path')) == MusicOutput.media) return 'media';
+    return RoomAudio.voicePath.value ? 'voice' : 'session';
+  }
+
+  static const _mediaAttributes = AndroidAudioAttributes(
+    contentType: AndroidAudioContentType.music,
+    usage: AndroidAudioUsage.media,
+  );
 
   AudioPlayer get _p {
-    final want = RoomAudio.voicePath.value;
-    if (_player != null && _playerVoicePath != want) {
+    final want = _wantKey;
+    if (_player != null && _playerKey != want) {
       final old = _player;
       _player = null;
       old?.dispose().catchError((_) {});
     }
-    _playerVoicePath = want;
-    return _player ??= AudioPlayer();
+    _playerKey = want;
+    if (_player != null) return _player!;
+    if (want == 'media') {
+      // Oturumun (görüşme yolu) özniteliklerini izlemez; müzik medya yolunda kalır. Öznitelik yüklemeden önce
+      // eşzamanlı yazılır (just_audio setAndroidAudioAttributes ilk satırda saklar), ilk şarkı da medya yolundan açılır.
+      final pl = AudioPlayer(androidApplyAudioAttributes: false);
+      unawaited(pl.setAndroidAudioAttributes(_mediaAttributes).catchError((_) {}));
+      return _player = pl;
+    }
+    return _player = AudioPlayer();
   }
 
   /// DJ telefonunda şarkı sunucudan indirilmez, telefondaki dosyadan çalar (sunucu kimliği → dosya yolu).
@@ -120,8 +141,6 @@ class MusicService {
         user: volume.value,
         room: roomVolume,
         gain: trackGain,
-        speaking: RoomAudio.speaking.value,
-        duck: RoomAudio.musicDuck,
       );
 
   /// Parçanın ses yüksekliği eşitleme kazancı (sunucu ölçer: music_tracks.gain_db, yalnızca kısar). Ölçülmemiş
@@ -130,23 +149,6 @@ class MusicService {
   double get trackGain {
     final g = mapOf(state.value?['track'])?['gainDb'] as num?;
     return MusicLevel.trackGain(g, measured: _trackId != null);
-  }
-
-  /// Konuşma başlayınca / bitince müzik düzeyi birden değil ~300 ms'de yumuşakça değişir.
-  Timer? _ramp;
-  void _rampVolume() {
-    final p = _player;
-    if (p == null) return;
-    _ramp?.cancel();
-    final from = p.volume;
-    final to = _vol;
-    var i = 0;
-    _ramp = Timer.periodic(const Duration(milliseconds: 50), (t) {
-      i++;
-      final v = i >= 6 ? to : from + (to - from) * i / 6;
-      p.setVolume(v).catchError((_) {});
-      if (i >= 6) t.cancel();
-    });
   }
 
   Timer? _volSend;
@@ -185,9 +187,9 @@ class MusicService {
       CallGuard.instance.inCall.addListener(() => _player?.setVolume(_vol).catchError((_) {}));
       // Ses yolu değişince (oda açıldı / kapandı) çalan şarkı yeni yoldan devam eder.
       RoomAudio.voicePath.addListener(_rebindPlayer);
+      Flags.revision.addListener(_rebindPlayer); // panelden music_media_path değişince çalar yeni yoldan sürer
       EffectPrefs.roomMuted.addListener(() => _player?.setVolume(_vol).catchError((_) {}));
       RoomAudio.systemSilent.addListener(() => _player?.setVolume(_vol).catchError((_) {}));
-      RoomAudio.speaking.addListener(_rampVolume);
     }
     await refresh();
     _resync?.cancel();
@@ -296,14 +298,14 @@ class MusicService {
 
   /// Ses yolu değişti: çalar yeni ses aygıtı ayarıyla yeniden kurulur, şarkı kaldığı yerden sürer.
   void _rebindPlayer() {
-    if (_player == null || _playerVoicePath == RoomAudio.voicePath.value) return;
+    if (_player == null || _playerKey == _wantKey) return;
     final playing = _player!.playing;
     final pos = _player!.position;
     final st = state.value;
     if (!playing || st == null) {
       final old = _player;
       _player = null;
-      _playerVoicePath = RoomAudio.voicePath.value;
+      _playerKey = _wantKey;
       old?.dispose().catchError((_) {});
       return;
     }

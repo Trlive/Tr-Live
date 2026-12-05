@@ -185,7 +185,7 @@ extension _RoomLivekit on _RoomScreenState {
       listener.on<lk.LocalTrackPublishedEvent>((e) {
         if (gen == _lkGen && e.publication.source == lk.TrackSource.microphone) unawaited(Denoiser.trackRecreated());
       });
-      // Konuşma varken oda müziği ve hediye sesleri kısılır (RoomAudio.speaking).
+      // Konuşma varken hediye/araç efekt sesleri kısılır (RoomAudio.speaking). Oda müziği kısılmaz.
       listener.on<lk.ActiveSpeakersChangedEvent>((e) {
         if (gen == _lkGen) RoomAudio.setSpeaking(e.speakers.isNotEmpty);
       });

@@ -67,9 +67,9 @@ class RoomAudio {
     } catch (_) {/* eski APK: kanal yok */}
   }
 
-  /// Odada şu an biri konuşuyor mu (ses sunucusunun "konuşanlar" bildirimi). Konuşma varken oda müziği ve hediye
-  /// sesleri otomatik kısılır (konuşmanın üstüne çıkmasın); konuşma bitince [_duckHold] kadar sonra geri açılır
-  /// (cümle aralarındaki kısa sessizliklerde müzik inip çıkıp "pompalamasın").
+  /// Odada şu an biri konuşuyor mu (ses sunucusunun "konuşanlar" bildirimi). Konuşma varken yalnız HEDİYE/ARAÇ
+  /// efekt sesleri kısılır ([effectVolume]); konuşma bitince [_duckHold] kadar sonra geri açılır.
+  /// ODA MÜZİĞİ KISILMAZ (ürün kararı, 2.163.7 denetimi): müzik düzeyini yalnız kullanıcı ve DJ belirler.
   static final ValueNotifier<bool> speaking = ValueNotifier<bool>(false);
   static Timer? _duckTimer;
   static const _duckHold = Duration(milliseconds: 900);
@@ -87,9 +87,6 @@ class RoomAudio {
       speaking.value = false;
     });
   }
-
-  /// Konuşma varken müzik bu oranda çalar (yaklaşık -6 dB).
-  static const musicDuck = 0.5;
 
   /// Hediye / araç sesi düzeyi: normalde ve konuşma varken. Hediye videolarının sesi çoğu zaman çok yüksek
   /// kaydedilmiş; tam düzeyde çalınca konuşmaları bastırıyordu.
