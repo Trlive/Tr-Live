@@ -40,6 +40,7 @@ import { startSkinSweeper } from './modules/rooms/mic_skins.service.js';
 import { startThemeSweeper, seedThemeImages } from './modules/rooms/room_themes.service.js';
 import { startPkTicker } from './modules/rooms/pk.service.js';
 import { startGameTicker } from './modules/games/games.service.js';
+import { startGameCenterTicker } from './modules/game_center/sessions.service.js';
 import { closeStaleMicSessions } from './modules/rooms/mic.service.js';
 import { seedAssetPacks } from './modules/assets/asset_packs.service.js';
 import { loadBans, startFirewallJanitor, wsClientIp, isBanned, noteViolation } from './middleware/security/firewall.js';
@@ -80,6 +81,7 @@ const reconcileTicker = startReconcileTicker(); // günlük bakiye ↔ defter mu
 const dealerDeliveryTicker = startDealerDeliveryTicker();
 const offloadTicker = startOffloadTicker({ backfillHashes }); // medyayı veritabanından R2'ye taşır (R2 kapalıysa iş yapmaz)
 const gameTicker = startGameTicker();
+const gameCenterTicker = startGameCenterTicker(); // süresi dolan / sahipsiz Game Center oturumları (iade kuralıyla)
 const eventsTicker = startWeeklyEventsTicker();
 const notifyJanitor = startNotificationJanitor();
 const relationTicker = startRelationRefundTicker();
@@ -146,6 +148,7 @@ async function shutdown(signal) {
   clearInterval(paymentTicker);
   clearInterval(offloadTicker);
   clearInterval(gameTicker);
+  clearInterval(gameCenterTicker);
   clearInterval(eventsTicker);
   clearInterval(notifyJanitor);
   clearInterval(relationTicker);

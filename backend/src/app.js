@@ -44,6 +44,8 @@ import { router as safetyRouter } from './modules/moderation/safety.routes.js';
 import { router as leaderboardsRouter } from './modules/analytics/leaderboards.routes.js';
 import { router as pkRouter } from './modules/rooms/pk.routes.js';
 import { router as gamesRouter } from './modules/games/games.routes.js';
+import { router as gameCenterRouter, playRouter as gameCenterPlayRouter, providerRouter as gameCenterProviderRouter, adminRouter as gameCenterAdminRouter } from './modules/game_center/game_center.routes.js';
+import { installEngineHooks as installGameCenterHooks } from './modules/game_center/sessions.service.js';
 import { startPlugins, pluginClientRouter, pluginApiRouter, pluginAdminRouter } from './modules/games/plugins.service.js';
 import { router as feedRouter } from './modules/moments/feed.routes.js';
 import { router as systemRouter } from './modules/system/system.routes.js';
@@ -86,6 +88,8 @@ app.use(firewall()); // IP yasağı, WAF kuralları, IP başına hız sınırı 
 app.use(timing);
 // Etkinlik oyun sayfaları başka adreste barınır: yalnızca bu uç, kimlik bilgisi taşımadan her adresten çağrılabilir (yetki = oyun bileti).
 app.use('/api/activity-play', cors({ origin: true, allowedHeaders: ['Content-Type'], maxAge: 600 }));
+// Game Center oyun sayfası da ayrı kökende: çerez/kimlik bilgisi taşınmaz (credentials yok); yetki = kısa ömürlü oyun bileti.
+app.use('/api/game-center/play', cors({ origin: true, allowedHeaders: ['Content-Type', 'Authorization'], maxAge: 600 }));
 app.use(cors({
   origin: config.corsOrigin.includes('*') ? true : config.corsOrigin,
   allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version', 'X-App-Lang', 'X-App-Channel', 'X-Play-Country', 'Idempotency-Key', 'X-Client', 'X-Totp-Code'],
@@ -204,6 +208,10 @@ app.use('/api/dealer', dealersRouter);
 app.use('/api/activities', activitiesRouter);
 app.use('/api/activity-play', activityPlayRouter); // oyun sayfası → sunucu (oyun bileti ile salt okunur oyuncu bilgisi; Coin hareketi yok)
 app.use('/api/activity-provider', activityProviderRouter); // oyun sağlayıcısı (sunucu → sunucu, imzalı)
+app.use('/api/game-center/play', gameCenterPlayRouter); // oyun sayfası → sunucu (oyun bileti; Coin hareketi yok)
+app.use('/api/game-center/providers', gameCenterProviderRouter); // harici sağlayıcı sonucu (sunucu → sunucu, imzalı)
+app.use('/api/game-center', gameCenterRouter); // 'game_center' bayrağı kapalıysa 404
+app.use('/api/admin/game-center', gameCenterAdminRouter);
 app.use('/api/admin/plugins', pluginAdminRouter);
 app.use('/api/g', pluginApiRouter); // oyun paketlerinin oyuncu API'si
 app.use('/api/admin/activities', activitiesAdminRouter);
@@ -230,6 +238,9 @@ app.use('/api', gamesRouter);
 app.use('/api', safetyRouter);
 
 app.use('/api', (req, res) => res.status(404).json({ message: 'Adres bulunamadı.' }));
+
+// Ludo/TEK motor olayları → Game Center (Coin'li oda masası sonuç/iptal/çıkış). Kayıt yoksa motor davranışı aynıdır.
+installGameCenterHooks();
 
 const PG_ERRORS = {
   '22P02': [400, 'Geçersiz değer gönderildi.'],

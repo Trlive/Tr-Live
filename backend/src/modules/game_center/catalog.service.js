@@ -1,0 +1,358 @@
+// Game Center kataloğu: yönetimin düzenlediği taslak (gc_games) → owner'ın yayınladığı değişmez sürüm (gc_game_versions).
+// Kullanıcı her zaman yayınlanmış sürümün anlık görüntüsünü görür; "test" durumundaki oyunu yalnız test listesindekiler
+// (taslağın o anki hâliyle) görür. Oyun bilgisi mobil uygulamada sabit kodlu DEĞİLDİR.
+import crypto from 'node:crypto';
+import { query, tx } from '../../infrastructure/database/database.js';
+import { fail, text, oneOf, assetUrl, uuidArray } from '../../shared/errors/http.js';
+import { publishErrors, visibleTo, originOf, PLAY_MODES, TAGS, MAX_ENTRY } from './rules.js';
+
+const SNAP_FIELDS = ['id', 'slug', 'provider_id', 'engine', 'title', 'subtitle', 'description', 'icon_url', 'cover_url', 'category_id',
+  'tags', 'entry_url', 'allowed_origins', 'open_mode', 'orientation', 'play_modes', 'min_players', 'max_players', 'mechanic',
+  'economy', 'entry_options', 'house_fee_bps', 'payout_bps', 'result_source', 'max_minutes', 'min_app_version', 'countries',
+  'langs', 'platforms', 'sort_order', 'featured', 'revision', 'provider_kind'];
+
+export function snapshotOf(row) {
+  const s = {};
+  for (const k of SNAP_FIELDS) s[k] = row[k];
+  s.entry_options = (row.entry_options ?? []).map(String);
+  return s;
+}
+
+const GAME_SQL = `SELECT g.*, p.kind AS provider_kind, p.secret_env AS provider_secret_env, p.enabled AS provider_enabled
+                    FROM gc_games g JOIN gc_providers p ON p.id = g.provider_id`;
+
+export async function gameRow(id, run = query) {
+  return (await run(`${GAME_SQL} WHERE g.id = $1`, [id])).rows[0] ?? null;
+}
+
+/** Kullanıcıya görünen oyun kartı (açılış adresi ve köken listesi burada YOK; açılışta verilir). */
+export function cardView(snap, version, extra = {}) {
+  return {
+    id: snap.id, slug: snap.slug, title: snap.title, subtitle: snap.subtitle, description: snap.description,
+    icon: snap.icon_url, cover: snap.cover_url, category: snap.category_id, tags: snap.tags ?? [],
+    engine: snap.engine, providerKind: snap.provider_kind, openMode: snap.open_mode, orientation: snap.orientation,
+    playModes: snap.play_modes ?? [], minPlayers: snap.min_players, maxPlayers: snap.max_players,
+    economy: snap.economy, mechanic: snap.mechanic, entryOptions: (snap.entry_options ?? []).map(String),
+    houseFeeBps: snap.house_fee_bps, payoutBps: snap.payout_bps ?? [], resultSource: snap.result_source,
+    featured: snap.featured === true, sortOrder: snap.sort_order ?? 0, version, ...extra,
+  };
+}
+
+/**
+ * Kullanıcının oynayabileceği oyunlar: { snap, version } listesi. Yayınlanmış sürüm + (test listesindeyse) test taslağı.
+ * Kapalı sağlayıcının oyunları görünmez.
+ */
+export async function playableGames(userId, ctx = {}, run = query) {
+  const r = await run(
+    `SELECT g.*, p.kind AS provider_kind, p.enabled AS provider_enabled, v.snapshot
+       FROM gc_games g JOIN gc_providers p ON p.id = g.provider_id
+       LEFT JOIN gc_game_versions v ON v.game_id = g.id AND v.version = g.published_version
+      WHERE g.status IN ('published', 'test') AND p.enabled`, [],
+  );
+  const out = [];
+  for (const row of r.rows) {
+    let snap = null;
+    let version = null;
+    if (row.status === 'test' && userId && (row.test_user_ids ?? []).includes(userId)) {
+      snap = snapshotOf(row); version = 0; // test taslağı
+    } else if (row.status === 'published' && row.snapshot) {
+      snap = row.snapshot; version = row.published_version;
+    } else if (row.status === 'test' && row.snapshot && row.published_version) {
+      // Test listesinde olmayanlar, oyun yeniden teste alınmış olsa da son yayınlanmış sürümü görmeye devam eder.
+      snap = row.snapshot; version = row.published_version;
+    }
+    if (snap && visibleTo(snap, ctx)) out.push({ snap, version });
+  }
+  return out;
+}
+
+export async function playableGame(gameId, userId, ctx = {}, run = query) {
+  return (await playableGames(userId, ctx, run)).find((x) => x.snap.id === gameId) ?? null;
+}
+
+/** Katalog yanıtı + ETag (aynı içerik → aynı ETag → 304). */
+export async function catalogFor(userId, ctx = {}) {
+  const games = await playableGames(userId, ctx);
+  const cats = (await query(`SELECT id, name, sort_order FROM gc_categories WHERE enabled ORDER BY sort_order, id`)).rows;
+  const fav = new Set(userId ? (await query(`SELECT game_id FROM gc_favorites WHERE user_id = $1`, [userId])).rows.map((x) => x.game_id) : []);
+  const recent = userId ? (await query(
+    `SELECT s.game_id, MAX(p.joined_at) AS at FROM gc_session_players p JOIN gc_sessions s ON s.id = p.session_id
+      WHERE p.user_id = $1 GROUP BY s.game_id ORDER BY at DESC LIMIT 12`, [userId],
+  )).rows : [];
+  const last = new Map(recent.map((x) => [x.game_id, x.at]));
+  const cards = games
+    .map(({ snap, version }) => cardView(snap, version, { favorite: fav.has(snap.id), lastPlayedAt: last.get(snap.id) ?? null }))
+    .sort((a, b) => (b.featured - a.featured) || (a.sortOrder - b.sortOrder) || a.title.localeCompare(b.title, 'tr'));
+  const usedCats = new Set(cards.map((c) => c.category));
+  const body = {
+    categories: cats.filter((c) => usedCats.has(c.id)).map((c) => ({ id: c.id, name: c.name })),
+    games: cards,
+    recent: recent.map((x) => x.game_id).filter((id) => cards.some((c) => c.id === id)),
+  };
+  const etag = `"gc-${crypto.createHash('sha256').update(JSON.stringify(body)).digest('base64url').slice(0, 27)}"`;
+  return { body, etag };
+}
+
+// ------------------------------------------------------------------ yönetim
+
+const ARR = (v, field, max = 50) => {
+  if (v === undefined) return undefined;
+  if (!Array.isArray(v) || v.length > max) throw fail(`${field} geçersiz.`);
+  return v;
+};
+
+/** Panelden gelen alanları doğrular. partial=true ise yalnız gönderilen alanlar döner. */
+export function normalizeGameInput(b = {}, partial = false) {
+  const o = {};
+  const has = (k) => Object.hasOwn(b, k);
+  if (!partial || has('slug')) {
+    const s = String(b.slug ?? '').trim().toLowerCase();
+    if (!/^[a-z0-9-]{2,40}$/.test(s)) throw fail('Kısa ad (slug) 2–40 karakter, yalnız küçük harf, rakam ve tire olmalı.');
+    o.slug = s;
+  }
+  if (!partial || has('providerId')) {
+    const s = String(b.providerId ?? '');
+    if (!/^[a-z0-9_-]{2,40}$/.test(s)) throw fail('Sağlayıcı geçersiz.');
+    o.provider_id = s;
+  }
+  if (!partial || has('engine')) {
+    const s = String(b.engine ?? '').trim().toLowerCase();
+    if (!/^[a-z0-9_-]{2,30}$/.test(s)) throw fail('Oyun motoru geçersiz.');
+    o.engine = s;
+  }
+  if (!partial || has('title')) o.title = text(b.title, 'Oyun adı', { min: 1, max: 60, required: true });
+  if (has('subtitle')) o.subtitle = text(b.subtitle, 'Alt başlık', { max: 120 }) ?? '';
+  if (has('description')) o.description = text(b.description, 'Açıklama', { max: 2000 }) ?? '';
+  if (has('iconUrl')) o.icon_url = b.iconUrl ? assetUrl(b.iconUrl, 'İkon') : '';
+  if (has('coverUrl')) o.cover_url = b.coverUrl ? assetUrl(b.coverUrl, 'Kapak') : '';
+  if (!partial || has('categoryId')) {
+    const s = String(b.categoryId ?? '');
+    if (!/^[a-z0-9_-]{2,30}$/.test(s)) throw fail('Kategori geçersiz.');
+    o.category_id = s;
+  }
+  if (has('tags')) o.tags = [...new Set(ARR(b.tags, 'Etiketler', 3).map((t) => oneOf(t, TAGS, 'Etiket')))];
+  if (has('entryUrl')) {
+    const u = String(b.entryUrl ?? '').trim();
+    if (u && (!/^https:\/\//.test(u) || u.length > 500 || !originOf(u))) throw fail('Açılış adresi https ile başlamalı.');
+    o.entry_url = u;
+  }
+  if (has('allowedOrigins')) {
+    o.allowed_origins = [...new Set(ARR(b.allowedOrigins, 'İzinli kökenler', 10).map((x) => {
+      const s = String(x).trim().toLowerCase().replace(/\/+$/, '');
+      if (!/^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/.test(s)) throw fail(`Köken geçersiz: ${String(x).slice(0, 60)}`);
+      return s;
+    }))];
+  }
+  if (has('openMode')) o.open_mode = oneOf(b.openMode, ['overlay', 'full'], 'Açılış biçimi');
+  if (has('orientation')) o.orientation = oneOf(b.orientation, ['portrait', 'landscape', 'any'], 'Yön');
+  if (has('playModes')) o.play_modes = [...new Set(ARR(b.playModes, 'Oynama biçimi', 3).map((m) => oneOf(m, PLAY_MODES, 'Oynama biçimi')))];
+  for (const [k, col, lo, hi] of [['minPlayers', 'min_players', 1, 50], ['maxPlayers', 'max_players', 1, 50], ['maxMinutes', 'max_minutes', 1, 240],
+    ['sortOrder', 'sort_order', -100000, 100000], ['houseFeeBps', 'house_fee_bps', 0, 3000]]) {
+    if (has(k)) {
+      const n = Number(b[k]);
+      if (!Number.isInteger(n) || n < lo || n > hi) throw fail(`${k} ${lo}–${hi} arasında tam sayı olmalı.`);
+      o[col] = n;
+    }
+  }
+  if (has('mechanic')) o.mechanic = oneOf(b.mechanic, ['skill', 'mixed', 'chance'], 'Mekanik');
+  if (has('economy')) o.economy = oneOf(b.economy, ['free', 'fee', 'pool'], 'Ekonomi modeli');
+  if (has('entryOptions')) {
+    o.entry_options = [...new Set(ARR(b.entryOptions, 'Giriş tutarları', 8).map((x) => {
+      const n = Number(x);
+      if (!Number.isSafeInteger(n) || n < 1 || n > MAX_ENTRY) throw fail('Giriş tutarı geçersiz.');
+      return n;
+    }))].sort((a, c) => a - c);
+  }
+  if (has('payoutBps')) {
+    o.payout_bps = ARR(b.payoutBps, 'Havuz payları', 10).map((x) => {
+      const n = Number(x);
+      if (!Number.isInteger(n) || n < 1 || n > 10000) throw fail('Havuz payı geçersiz.');
+      return n;
+    });
+  }
+  if (has('resultSource')) o.result_source = oneOf(b.resultSource, ['engine', 'provider_signed', 'none'], 'Sonuç kaynağı');
+  if (has('minAppVersion')) {
+    const s = String(b.minAppVersion ?? '').trim();
+    if (s && !/^\d{1,3}(\.\d{1,4}){0,3}$/.test(s)) throw fail('En düşük uygulama sürümü geçersiz.');
+    o.min_app_version = s;
+  }
+  if (has('countries')) o.countries = [...new Set(ARR(b.countries, 'Ülkeler', 250).map((c) => { const s = String(c).toUpperCase(); if (!/^[A-Z]{2}$/.test(s)) throw fail('Ülke kodu geçersiz.'); return s; }))];
+  if (has('langs')) o.langs = [...new Set(ARR(b.langs, 'Diller', 20).map((c) => { const s = String(c).toLowerCase(); if (!/^[a-z]{2}$/.test(s)) throw fail('Dil kodu geçersiz.'); return s; }))];
+  if (has('platforms')) o.platforms = [...new Set(ARR(b.platforms, 'Platformlar', 2).map((p) => oneOf(p, ['android', 'ios'], 'Platform')))];
+  if (has('featured')) o.featured = b.featured === true;
+  if (has('testUserIds')) o.test_user_ids = uuidArray(b.testUserIds, 'Test kullanıcıları', 50);
+  return o;
+}
+
+export function adminView(row, stats = null) {
+  return {
+    id: row.id, slug: row.slug, providerId: row.provider_id, providerKind: row.provider_kind, engine: row.engine,
+    title: row.title, subtitle: row.subtitle, description: row.description, iconUrl: row.icon_url, coverUrl: row.cover_url,
+    categoryId: row.category_id, tags: row.tags, entryUrl: row.entry_url, allowedOrigins: row.allowed_origins,
+    openMode: row.open_mode, orientation: row.orientation, playModes: row.play_modes, minPlayers: row.min_players,
+    maxPlayers: row.max_players, mechanic: row.mechanic, economy: row.economy, entryOptions: (row.entry_options ?? []).map(String),
+    houseFeeBps: row.house_fee_bps, payoutBps: row.payout_bps, resultSource: row.result_source, maxMinutes: row.max_minutes,
+    minAppVersion: row.min_app_version, countries: row.countries, langs: row.langs, platforms: row.platforms,
+    sortOrder: row.sort_order, featured: row.featured, status: row.status, testUserIds: row.test_user_ids,
+    compliance: row.compliance ?? {}, revision: row.revision, publishedVersion: row.published_version,
+    publishedRevision: row.published_revision ?? null,
+    unpublishedChanges: row.published_version != null && row.published_revision != null && row.published_revision !== row.revision,
+    publishErrors: publishErrors(row),
+    createdAt: row.created_at, updatedAt: row.updated_at,
+    ...(stats ? { stats } : {}),
+  };
+}
+
+async function audit(run, { gameId = null, userId, type, payload }) {
+  await run(`INSERT INTO gc_events(game_id, user_id, source, type, payload) VALUES($1,$2,'server',$3,$4)`,
+    [gameId, userId, type, JSON.stringify(payload ?? {})]);
+}
+
+const COLS = ['slug', 'provider_id', 'engine', 'title', 'subtitle', 'description', 'icon_url', 'cover_url', 'category_id', 'tags', 'entry_url',
+  'allowed_origins', 'open_mode', 'orientation', 'play_modes', 'min_players', 'max_players', 'mechanic', 'economy', 'entry_options',
+  'house_fee_bps', 'payout_bps', 'result_source', 'max_minutes', 'min_app_version', 'countries', 'langs', 'platforms', 'sort_order',
+  'featured', 'test_user_ids'];
+
+async function assertRefs(run, o) {
+  if (o.provider_id && !(await run(`SELECT 1 FROM gc_providers WHERE id = $1`, [o.provider_id])).rowCount) throw fail('Sağlayıcı bulunamadı.', 404);
+  if (o.category_id && !(await run(`SELECT 1 FROM gc_categories WHERE id = $1`, [o.category_id])).rowCount) throw fail('Kategori bulunamadı.', 404);
+}
+
+export async function createGame(body, adminId) {
+  const o = normalizeGameInput(body, false);
+  return tx(async (c) => {
+    const run = (t, p) => c.query(t, p);
+    await assertRefs(run, o);
+    if ((await run(`SELECT 1 FROM gc_games WHERE slug = $1`, [o.slug])).rowCount) throw fail('Bu kısa ad kullanılıyor.', 409);
+    const keys = Object.keys(o).filter((k) => COLS.includes(k));
+    const r = await run(
+      `INSERT INTO gc_games(${keys.join(', ')}, created_by) VALUES(${keys.map((_, i) => `$${i + 1}`).join(', ')}, $${keys.length + 1}) RETURNING id`,
+      [...keys.map((k) => o[k]), adminId],
+    );
+    await audit(run, { gameId: r.rows[0].id, userId: adminId, type: 'admin.create', payload: { slug: o.slug } });
+    return r.rows[0].id;
+  });
+}
+
+export async function updateGame(id, body, adminId) {
+  const o = normalizeGameInput(body, true);
+  const keys = Object.keys(o).filter((k) => COLS.includes(k));
+  if (!keys.length) throw fail('Değişiklik yok.');
+  return tx(async (c) => {
+    const run = (t, p) => c.query(t, p);
+    await assertRefs(run, o);
+    const cur = (await run(`SELECT id FROM gc_games WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+    if (!cur) throw fail('Oyun bulunamadı.', 404);
+    if (o.slug && (await run(`SELECT 1 FROM gc_games WHERE slug = $1 AND id <> $2`, [o.slug, id])).rowCount) throw fail('Bu kısa ad kullanılıyor.', 409);
+    await run(
+      `UPDATE gc_games SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, revision = revision + 1, updated_at = NOW() WHERE id = $1`,
+      [id, ...keys.map((k) => o[k])],
+    );
+    await audit(run, { gameId: id, userId: adminId, type: 'admin.update', payload: { fields: keys } });
+  });
+}
+
+/** draft / test / disabled — yönetici. 'published' yalnız publish() ile (owner). */
+export async function setStatus(id, status, adminId) {
+  oneOf(status, ['draft', 'test', 'disabled'], 'Durum');
+  const r = await query(`UPDATE gc_games SET status = $2, updated_at = NOW() WHERE id = $1 RETURNING id`, [id, status]);
+  if (!r.rowCount) throw fail('Oyun bulunamadı.', 404);
+  await audit(query, { gameId: id, userId: adminId, type: 'admin.status', payload: { status } });
+  return status;
+}
+
+/** Owner yayını: denetimden geçen taslağın değişmez anlık görüntüsü yeni sürüm olur. */
+export async function publish(id, ownerId) {
+  return tx(async (c) => {
+    const run = (t, p) => c.query(t, p);
+    await run(`SELECT 1 FROM gc_games WHERE id = $1 FOR UPDATE`, [id]);
+    const row = await gameRow(id, run);
+    if (!row) throw fail('Oyun bulunamadı.', 404);
+    const errors = publishErrors(row);
+    if (errors.length) throw Object.assign(fail(`Yayınlanamaz: ${errors.join(' ')}`, 409), { errors });
+    const version = Number((await run(`SELECT COALESCE(MAX(version), 0) + 1 AS v FROM gc_game_versions WHERE game_id = $1`, [id])).rows[0].v);
+    await run(`INSERT INTO gc_game_versions(game_id, version, snapshot, published_by) VALUES($1,$2,$3,$4)`, [id, version, JSON.stringify(snapshotOf(row)), ownerId]);
+    await run(`UPDATE gc_games SET status = 'published', published_version = $2, updated_at = NOW() WHERE id = $1`, [id, version]);
+    await audit(run, { gameId: id, userId: ownerId, type: 'owner.publish', payload: { version, revision: row.revision } });
+    return version;
+  });
+}
+
+/** Owner: daha önce yayınlanmış bir sürüme dönüş. */
+export async function rollback(id, version, ownerId) {
+  return tx(async (c) => {
+    const run = (t, p) => c.query(t, p);
+    const ok = (await run(`SELECT 1 FROM gc_game_versions WHERE game_id = $1 AND version = $2`, [id, version])).rowCount;
+    if (!ok) throw fail('Sürüm bulunamadı.', 404);
+    await run(`UPDATE gc_games SET status = 'published', published_version = $2, updated_at = NOW() WHERE id = $1`, [id, version]);
+    await audit(run, { gameId: id, userId: ownerId, type: 'owner.rollback', payload: { version } });
+  });
+}
+
+/** Owner: hukuk ve mağaza uygunluk kaydı (havuzlu ya da şanslı ücretli oyun için yayın şartı). */
+export async function setCompliance(id, b, ownerId) {
+  const approved = b?.approved === true;
+  const legalRef = text(b?.legalRef, 'Hukuki görüş kaynağı', { max: 300, required: approved });
+  const storeNote = text(b?.storeNote, 'Mağaza politikası notu', { max: 600, required: approved });
+  const doc = { approved, legalRef: legalRef ?? '', storeNote: storeNote ?? '', by: ownerId, at: new Date().toISOString() };
+  const r = await query(`UPDATE gc_games SET compliance = $2, revision = revision + 1, updated_at = NOW() WHERE id = $1 RETURNING id`, [id, JSON.stringify(doc)]);
+  if (!r.rowCount) throw fail('Oyun bulunamadı.', 404);
+  await audit(query, { gameId: id, userId: ownerId, type: 'owner.compliance', payload: { approved } });
+  return doc;
+}
+
+const ADMIN_SQL = `SELECT g.*, p.kind AS provider_kind, p.secret_env AS provider_secret_env, p.enabled AS provider_enabled,
+            (SELECT (v.snapshot->>'revision')::int FROM gc_game_versions v WHERE v.game_id = g.id AND v.version = g.published_version) AS published_revision
+       FROM gc_games g JOIN gc_providers p ON p.id = g.provider_id`;
+
+export async function listAdminGames() {
+  return (await query(`${ADMIN_SQL} ORDER BY g.sort_order, g.created_at`)).rows.map((r) => adminView(r));
+}
+
+export async function adminGame(id) {
+  const r = (await query(`${ADMIN_SQL} WHERE g.id = $1`, [id])).rows[0];
+  if (!r) throw fail('Oyun bulunamadı.', 404);
+  return adminView(r);
+}
+
+export async function versions(id) {
+  return (await query(`SELECT version, published_by, published_at, snapshot->>'revision' AS revision FROM gc_game_versions WHERE game_id = $1 ORDER BY version DESC`, [id])).rows;
+}
+
+// Sağlayıcılar: gizli anahtar veritabanında DEĞİL, ortam değişkenindedir; burada yalnız değişkenin adı durur.
+export function providerView(p) {
+  return { id: p.id, name: p.name, kind: p.kind, secretEnv: p.secret_env, secretSet: Boolean(p.secret_env && process.env[p.secret_env]), enabled: p.enabled, note: p.note };
+}
+
+export async function upsertProvider(b, adminId) {
+  const id = String(b?.id ?? '');
+  if (!/^[a-z0-9_-]{2,40}$/.test(id)) throw fail('Sağlayıcı kimliği geçersiz.');
+  const name = text(b?.name, 'Ad', { min: 1, max: 80, required: true });
+  const kind = oneOf(b?.kind, ['internal_html5', 'external'], 'Tür');
+  const secretEnv = b?.secretEnv ? String(b.secretEnv) : null;
+  if (secretEnv && !/^GC_[A-Z0-9_]{2,60}$/.test(secretEnv)) throw fail('Anahtar değişkeni GC_ ile başlayan büyük harfli bir ad olmalı (anahtarın kendisi buraya yazılmaz).');
+  const note = text(b?.note, 'Not', { max: 500 }) ?? '';
+  const enabled = b?.enabled !== false;
+  const builtIn = ['trlive_room', 'trlive_html5'].includes(id);
+  if (builtIn) throw fail('Yerleşik sağlayıcı değiştirilemez.', 409);
+  await query(
+    `INSERT INTO gc_providers(id, name, kind, secret_env, enabled, note) VALUES($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (id) DO UPDATE SET name = $2, kind = $3, secret_env = $4, enabled = $5, note = $6, updated_at = NOW()`,
+    [id, name, kind, secretEnv, enabled, note],
+  );
+  await audit(query, { userId: adminId, type: 'admin.provider', payload: { id, enabled } });
+  return id;
+}
+
+export async function upsertCategory(b, adminId) {
+  const id = String(b?.id ?? '');
+  if (!/^[a-z0-9_-]{2,30}$/.test(id)) throw fail('Kategori kimliği geçersiz.');
+  const name = text(b?.name, 'Ad', { min: 1, max: 40, required: true });
+  const sort = Number.isInteger(Number(b?.sortOrder)) ? Number(b.sortOrder) : 0;
+  await query(
+    `INSERT INTO gc_categories(id, name, sort_order, enabled) VALUES($1,$2,$3,$4)
+     ON CONFLICT (id) DO UPDATE SET name = $2, sort_order = $3, enabled = $4`, [id, name, sort, b?.enabled !== false],
+  );
+  await audit(query, { userId: adminId, type: 'admin.category', payload: { id } });
+  return id;
+}

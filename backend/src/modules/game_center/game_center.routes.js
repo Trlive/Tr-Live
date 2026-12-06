@@ -1,0 +1,335 @@
+// Game Center uçları.
+//
+//   /api/game-center/*               uygulama (oturum bileti) — 'game_center' özellik bayrağı kapalıysa 404.
+//   /api/game-center/play/*          oyun sayfası (ayrı köken; tek kullanımlık kod → kısa ömürlü oyun bileti).
+//                                    Coin hareketi YOKTUR; oyun sayfası sonuç bildiremez (yalnız sonuçsuz oyunda "bitti").
+//   /api/game-center/providers/:id/result   harici sağlayıcı → sunucu (HMAC imzalı, zaman pencereli, tekrar korumalı).
+//   /api/admin/game-center/*         yönetim (admin + MFA). Yayın, geri alma, uygunluk kaydı ve oturum iptali YALNIZ owner.
+import { Router } from 'express';
+import { query } from '../../infrastructure/database/database.js';
+import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
+import { requireOwner } from '../../middleware/authentication/privilege.js';
+import { userLimit, ipLimit } from '../../middleware/security/firewall.js';
+import { allFlags, evaluate } from '../system/feature_flags.service.js';
+import { fail, uuid, uuidArray, text, oneOf, positiveInt } from '../../shared/errors/http.js';
+import * as catalog from './catalog.service.js';
+import * as sessions from './sessions.service.js';
+import { readGameToken, providerSignature, safeEqual } from './tickets.js';
+
+export const router = Router();
+export const playRouter = Router();
+export const providerRouter = Router();
+export const adminRouter = Router();
+
+export const FLAG = 'game_center';
+
+const ctxOf = (req) => ({
+  userId: req.user?.id ?? null,
+  appVersion: String(req.get('x-app-version') || ''),
+  platform: String(req.get('x-platform') || '') || (/ios/i.test(String(req.get('user-agent') || '')) ? 'ios' : 'android'),
+  country: req.user?.country ?? null,
+  lang: String(req.get('accept-language') || req.user?.language || '').slice(0, 2).toLowerCase() || null,
+});
+
+export async function gameCenterOn(ctx) {
+  const flag = (await allFlags()).find((f) => f.key === FLAG);
+  return evaluate(flag, ctx);
+}
+
+// ------------------------------------------------------------------ uygulama
+
+router.use(requireAuth, async (req, res, next) => {
+  if (!(await gameCenterOn(ctxOf(req)))) return next(fail('Bulunamadı.', 404));
+  next();
+});
+
+router.get('/status', async (req, res) => {
+  res.json({ enabled: true, active: await sessions.activeFor(req.user.id) });
+});
+
+router.get('/catalog', userLimit('gc_catalog', 60, 60e3), async (req, res) => {
+  const { body, etag } = await catalog.catalogFor(req.user.id, ctxOf(req));
+  res.set('ETag', etag);
+  res.set('Cache-Control', 'private, no-cache');
+  if (req.get('if-none-match') === etag) return res.status(304).end();
+  res.json(body);
+});
+
+router.get('/games/:id', async (req, res) => {
+  const g = await catalog.playableGame(uuid(req.params.id), req.user.id, ctxOf(req));
+  if (!g) throw fail('Oyun bulunamadı.', 404);
+  const fav = (await query(`SELECT 1 FROM gc_favorites WHERE user_id = $1 AND game_id = $2`, [req.user.id, g.snap.id])).rowCount > 0;
+  res.json({ game: catalog.cardView(g.snap, g.version, { favorite: fav }) });
+});
+
+router.put('/favorites/:id', userLimit('gc_fav', 60, 60e3), async (req, res) => {
+  const id = uuid(req.params.id);
+  if (req.body?.favorite === false) await query(`DELETE FROM gc_favorites WHERE user_id = $1 AND game_id = $2`, [req.user.id, id]);
+  else {
+    if (!(await catalog.playableGame(id, req.user.id, ctxOf(req)))) throw fail('Oyun bulunamadı.', 404);
+    await query(`INSERT INTO gc_favorites(user_id, game_id) VALUES($1,$2) ON CONFLICT DO NOTHING`, [req.user.id, id]);
+  }
+  res.json({ ok: true });
+});
+
+const entryOf = (v) => (v === undefined || v === null || v === '' ? null : String(v));
+
+router.post('/sessions', userLimit('gc_create', 20, 60e3), async (req, res) => {
+  const b = req.body ?? {};
+  const mode = oneOf(b.mode, ['room', 'solo'], 'Oynama biçimi');
+  const s = await sessions.createSession(req.user, {
+    gameId: uuid(b.gameId, 'Oyun'), mode, roomId: mode === 'room' ? uuid(b.roomId, 'Oda') : null, entry: entryOf(b.entry), ctx: ctxOf(req),
+  });
+  res.status(201).json({ session: s });
+});
+
+router.post('/match', userLimit('gc_match', 20, 60e3), async (req, res) => {
+  const b = req.body ?? {};
+  res.json({ session: await sessions.quickMatch(req.user, { gameId: uuid(b.gameId, 'Oyun'), entry: entryOf(b.entry), ctx: ctxOf(req) }) });
+});
+
+router.get('/sessions/:id', async (req, res) => {
+  const v = await sessions.sessionView(uuid(req.params.id), req.user.id);
+  if (!v) throw fail('Oyun oturumu bulunamadı.', 404);
+  if (!v.me && !(v.roomId && (await query(`SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2`, [v.roomId, req.user.id])).rowCount)) {
+    throw fail('Oyun oturumu bulunamadı.', 404);
+  }
+  res.json({ session: v });
+});
+
+router.get('/rooms/:roomId/session', async (req, res) => {
+  const roomId = uuid(req.params.roomId);
+  if (!(await query(`SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2`, [roomId, req.user.id])).rowCount) throw fail('Önce odaya girin.', 403);
+  res.json({ session: await sessions.roomSession(roomId, req.user.id) });
+});
+
+router.post('/sessions/:id/join', userLimit('gc_join', 30, 60e3), async (req, res) => {
+  res.json({ session: await sessions.joinSession(req.user, uuid(req.params.id), ctxOf(req)) });
+});
+
+router.post('/sessions/:id/leave', userLimit('gc_leave', 30, 60e3), async (req, res) => {
+  const id = uuid(req.params.id);
+  await sessions.leaveSession(req.user.id, id);
+  res.json({ session: await sessions.sessionView(id, req.user.id) });
+});
+
+router.post('/sessions/:id/start', userLimit('gc_start', 20, 60e3), async (req, res) => {
+  const id = uuid(req.params.id);
+  await sessions.startSession(req.user.id, id);
+  res.json({ session: await sessions.sessionView(id, req.user.id) });
+});
+
+router.post('/sessions/:id/launch', userLimit('gc_launch', 30, 60e3), async (req, res) => {
+  res.json({ launch: await sessions.launch(req.user.id, uuid(req.params.id)) });
+});
+
+router.post('/sessions/:id/invite', userLimit('gc_invite', 20, 60e3), async (req, res) => {
+  const n = await sessions.invite(req.user.id, uuid(req.params.id), uuidArray(req.body?.userIds ?? [], 'Davet listesi', 20));
+  res.json({ invited: n });
+});
+
+router.get('/history', async (req, res) => {
+  res.json({ items: await sessions.history(req.user.id, Number(req.query.limit) || 30) });
+});
+
+router.get('/leaderboard', async (req, res) => {
+  const gameId = req.query.gameId ? uuid(String(req.query.gameId), 'Oyun') : null;
+  res.json(await sessions.leaderboard(gameId, req.user.id));
+});
+
+// ------------------------------------------------------------------ oyun sayfası (ayrı köken)
+
+const bearerOf = (req) => {
+  const h = String(req.get('authorization') || '');
+  return h.startsWith('Bearer ') ? h.slice(7) : null;
+};
+
+/** Oyun bileti → { sessionId, pid, gameId }. Geçersizse güvenlik olayı yazılır. */
+async function gameAuth(req) {
+  const t = readGameToken(bearerOf(req));
+  if (!t) {
+    await sessions.recordEvent(query, { source: 'security', type: 'token.invalid', payload: { path: req.path } }).catch(() => {});
+    throw fail('Oyun bileti geçersiz.', 401);
+  }
+  return t;
+}
+
+playRouter.post('/exchange', ipLimit('gc_exchange', 30, 60e3), async (req, res) => {
+  const out = await sessions.exchange(req.body?.code);
+  if (!out) {
+    await sessions.recordEvent(query, { source: 'security', type: 'code.rejected' }).catch(() => {});
+    throw fail('Açılış kodu geçersiz, süresi dolmuş ya da kullanılmış.', 401);
+  }
+  res.json(out);
+});
+
+playRouter.get('/me', ipLimit('gc_play_me', 120, 60e3), async (req, res) => {
+  const t = await gameAuth(req);
+  const v = await sessions.playView(t.sessionId, t.pid);
+  if (!v?.me) throw fail('Oyuncu bulunamadı.', 404);
+  res.json(v);
+});
+
+/** Oyun sayfası verisinden yalnız düz alanlar (en çok 20 anahtar, kısa metin, sonlu sayı) saklanır. */
+export function flatPayload(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(raw).slice(0, 20)) {
+    if (!/^[a-zA-Z0-9_]{1,32}$/.test(k)) continue;
+    if (typeof v === 'number' && Number.isFinite(v)) out[k] = v;
+    else if (typeof v === 'boolean') out[k] = v;
+    else if (typeof v === 'string') out[k] = v.slice(0, 200);
+  }
+  return out;
+}
+
+const CLIENT_EVENTS = ['ready', 'perf', 'error', 'score', 'progress', 'pause', 'resume'];
+
+/** Oyun sayfasından gelen bilgi amaçlı olaylar (puan dahil). HİÇBİRİ Coin ya da sıralama belirlemez. */
+playRouter.post('/event', ipLimit('gc_play_event', 120, 60e3), async (req, res) => {
+  const t = await gameAuth(req);
+  const type = oneOf(req.body?.type, CLIENT_EVENTS, 'Olay türü');
+  const payload = flatPayload(req.body?.data);
+  const p = (await query(`SELECT user_id FROM gc_session_players WHERE session_id = $1 AND pid = $2`, [t.sessionId, t.pid])).rows[0];
+  await sessions.recordEvent(query, { gameId: t.gameId, sessionId: t.sessionId, userId: p?.user_id ?? null, source: 'client', type, payload });
+  res.json({ ok: true });
+});
+
+playRouter.post('/end', ipLimit('gc_play_end', 30, 60e3), async (req, res) => {
+  const t = await gameAuth(req);
+  await sessions.finishFromClient(t.sessionId, t.pid);
+  res.json({ ok: true });
+});
+
+// ------------------------------------------------------------------ harici sağlayıcı (sunucu → sunucu)
+
+const SIG_WINDOW_SEC = 300;
+
+providerRouter.post('/:providerId/result', ipLimit('gc_provider', 120, 60e3), async (req, res) => {
+  const providerId = text(req.params.providerId, 'Sağlayıcı', { required: true, max: 40 });
+  const b = req.body ?? {};
+  const p = (await query(`SELECT * FROM gc_providers WHERE id = $1 AND enabled AND kind = 'external'`, [providerId])).rows[0];
+  const secret = p?.secret_env ? process.env[p.secret_env] : null;
+  const security = (type, payload) => sessions.recordEvent(query, { source: 'security', type, payload: { providerId, ...payload } }).catch(() => {});
+  if (!p || !secret) { await security('provider.unknown'); throw fail('Sağlayıcı tanımlı değil.', 404); }
+  const sessionId = uuid(b.sessionId, 'Oturum');
+  const eventId = text(b.eventId, 'Olay', { required: true, max: 80 });
+  const ts = Number(b.ts);
+  const ranking = Array.isArray(b.ranking) ? b.ranking.map(String) : null;
+  if (!ranking || ranking.length > 20 || ranking.some((x) => x.length > 40)) throw fail('Sıralama geçersiz.', 400);
+  if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > SIG_WINDOW_SEC) { await security('provider.stale', { sessionId }); throw fail('Zaman damgası geçersiz.', 401); }
+  const want = providerSignature(secret, { sessionId, eventId, ts, ranking });
+  if (!safeEqual(want, String(b.sign ?? ''))) { await security('provider.bad_signature', { sessionId }); throw fail('İmza geçersiz.', 401); }
+  const s = (await query(`SELECT game_id FROM gc_sessions WHERE id = $1`, [sessionId])).rows[0];
+  if (!s) throw fail('Oturum bulunamadı.', 404);
+  // Aynı olay ikinci kez gelirse (sağlayıcı yeniden deneme) yeniden işlenmez.
+  const fresh = await sessions.recordEvent(query, { gameId: s.game_id, sessionId, source: 'provider', type: 'result', key: `${providerId}:${eventId}`, payload: { ranking, ts } });
+  if (!fresh) return res.json({ ok: true, duplicate: true });
+  const outcome = await sessions.settleFromProvider(sessionId, providerId, ranking, eventId);
+  res.json({ ok: true, outcome });
+});
+
+// ------------------------------------------------------------------ yönetim
+
+adminRouter.use(requireAuth, requireSuperAdmin);
+
+adminRouter.get('/games', async (req, res) => {
+  res.json({ games: await catalog.listAdminGames() });
+});
+adminRouter.post('/games', async (req, res) => {
+  res.status(201).json({ game: await catalog.adminGame(await catalog.createGame(req.body ?? {}, req.user.id)) });
+});
+adminRouter.patch('/games/:id', async (req, res) => {
+  const id = uuid(req.params.id);
+  await catalog.updateGame(id, req.body ?? {}, req.user.id);
+  res.json({ game: await catalog.adminGame(id) });
+});
+adminRouter.post('/games/:id/status', async (req, res) => {
+  const id = uuid(req.params.id);
+  await catalog.setStatus(id, oneOf(req.body?.status, ['draft', 'test', 'disabled'], 'Durum'), req.user.id);
+  res.json({ game: await catalog.adminGame(id) });
+});
+adminRouter.get('/games/:id/versions', async (req, res) => {
+  res.json({ versions: await catalog.versions(uuid(req.params.id)) });
+});
+adminRouter.post('/games/:id/publish', requireOwner, async (req, res) => {
+  const id = uuid(req.params.id);
+  const version = await catalog.publish(id, req.user.id);
+  res.json({ version, game: await catalog.adminGame(id) });
+});
+adminRouter.post('/games/:id/rollback', requireOwner, async (req, res) => {
+  const id = uuid(req.params.id);
+  await catalog.rollback(id, positiveInt(req.body?.version, 'Sürüm', 1e6), req.user.id);
+  res.json({ game: await catalog.adminGame(id) });
+});
+adminRouter.put('/games/:id/compliance', requireOwner, async (req, res) => {
+  const id = uuid(req.params.id);
+  await catalog.setCompliance(id, req.body ?? {}, req.user.id);
+  res.json({ game: await catalog.adminGame(id) });
+});
+
+adminRouter.get('/categories', async (req, res) => {
+  res.json({ categories: (await query(`SELECT * FROM gc_categories ORDER BY sort_order, id`)).rows });
+});
+adminRouter.put('/categories', async (req, res) => {
+  res.json({ category: await catalog.upsertCategory(req.body ?? {}, req.user.id) });
+});
+
+adminRouter.get('/providers', async (req, res) => {
+  res.json({ providers: (await query(`SELECT * FROM gc_providers ORDER BY id`)).rows.map(catalog.providerView) });
+});
+adminRouter.put('/providers', async (req, res) => {
+  res.json({ provider: await catalog.upsertProvider(req.body ?? {}, req.user.id) });
+});
+
+adminRouter.get('/status', async (req, res) => {
+  const flag = (await allFlags()).find((f) => f.key === FLAG) ?? null;
+  const open = (await query(`SELECT status, COUNT(*)::int AS n FROM gc_sessions WHERE status IN ('waiting','playing','settling') GROUP BY status`)).rows;
+  res.json({ flag: flag ? { enabled: flag.enabled, rolloutPercent: flag.rollout_percent, allowUserIds: flag.allow_user_ids ?? [] } : null, open });
+});
+
+const days = (req) => Math.min(Math.max(Number(req.query.days) || 30, 1), 365);
+
+adminRouter.get('/reports', async (req, res) => {
+  res.json({ games: await sessions.report(days(req)) });
+});
+adminRouter.get('/reconcile', async (req, res) => {
+  res.json(await sessions.reconcile(days(req)));
+});
+
+adminRouter.get('/sessions', async (req, res) => {
+  const status = req.query.status ? oneOf(String(req.query.status), ['waiting', 'playing', 'settling', 'finished', 'cancelled'], 'Durum') : null;
+  const gameId = req.query.gameId ? uuid(String(req.query.gameId), 'Oyun') : null;
+  const r = await query(
+    `SELECT s.id FROM gc_sessions s WHERE ($1::text IS NULL OR s.status = $1) AND ($2::uuid IS NULL OR s.game_id = $2)
+      ORDER BY s.created_at DESC LIMIT 100`, [status, gameId],
+  );
+  res.json({ sessions: await Promise.all(r.rows.map((x) => sessions.sessionView(x.id))) });
+});
+adminRouter.post('/sessions/:id/cancel', requireOwner, async (req, res) => {
+  res.json({ session: await sessions.adminCancel(uuid(req.params.id), req.user.id) });
+});
+
+/** Coin işlem geçmişi: yalnız mevcut defterden (activity_ledger, activity='game_center') okunur. */
+adminRouter.get('/ledger', async (req, res) => {
+  const sessionId = req.query.sessionId ? uuid(String(req.query.sessionId), 'Oturum') : null;
+  const userId = req.query.userId ? uuid(String(req.query.userId), 'Kullanıcı') : null;
+  const r = await query(
+    `SELECT l.id::text, l.user_id, u.display_name, u.public_id, l.provider AS game, l.type, l.amount::text, l.balance_after::text,
+            l.tx_id, l.round_id AS session_id, l.metadata, l.created_at
+       FROM activity_ledger l JOIN users u ON u.id = l.user_id
+      WHERE l.activity = 'game_center' AND ($1::text IS NULL OR l.round_id = $1) AND ($2::uuid IS NULL OR l.user_id = $2)
+      ORDER BY l.id DESC LIMIT 200`, [sessionId, userId],
+  );
+  res.json({ items: r.rows });
+});
+
+adminRouter.get('/events', async (req, res) => {
+  const source = req.query.source ? oneOf(String(req.query.source), ['client', 'provider', 'server', 'security'], 'Kaynak') : null;
+  const r = await query(
+    `SELECT e.id::text, e.game_id, g.title, e.session_id, e.user_id, e.source, e.type, e.payload, e.created_at
+       FROM gc_events e LEFT JOIN gc_games g ON g.id = e.game_id
+      WHERE ($1::text IS NULL OR e.source = $1) ORDER BY e.id DESC LIMIT 200`, [source],
+  );
+  res.json({ items: r.rows });
+});
