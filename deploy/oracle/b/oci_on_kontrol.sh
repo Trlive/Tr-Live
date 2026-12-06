@@ -34,6 +34,14 @@ for AD in $(oci iam availability-domain list --compartment-id "$COMP" --query 'd
   done
 done
 
+hr "Diskler (ücretsiz kota: toplam 200 GB önyükleme + blok disk) — her erişilebilirlik alanı için"
+for AD in $(oci iam availability-domain list --compartment-id "$COMP" --query 'data[].name' --raw-output | tr -d '[]",'); do
+  oci bv boot-volume list --compartment-id "$COMP" --availability-domain "$AD" \
+    --query 'data[?"lifecycle-state"!=`TERMINATED`].{tur:`onyukleme`,ad:"display-name",gb:"size-in-gbs"}' --output table 2>/dev/null || true
+done
+oci bv volume list --compartment-id "$COMP" \
+  --query 'data[?"lifecycle-state"!=`TERMINATED`].{tur:`blok`,ad:"display-name",gb:"size-in-gbs"}' --output table 2>/dev/null || true
+
 hr "VCN'ler"
 oci network vcn list --compartment-id "$COMP" --query 'data[].{ad:"display-name",cidr:"cidr-block",id:id}' --output table
 
