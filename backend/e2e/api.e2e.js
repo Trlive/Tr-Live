@@ -3256,19 +3256,17 @@ test('Basım bütçeleri listesi açılır; owner gizli türleri listede yok', {
   assert.deepEqual(r.body.budgets.filter((b) => b.key.startsWith('owner_')), [], 'owner_ türleri gizli');
 });
 
-test('music_media_path yalnız izinli test kullanıcısında: oran açılamaz, diğer kullanıcılar varsayılan yolda', { skip, timeout: 30000 }, async () => {
-  const K = 'music_media_path';
-  const flagOf = async (u) => (await api('GET', '/api/app/config', { token: u.token })).body.flags?.[K];
-  const before = (await sql(`SELECT enabled, rollout_percent, allow_user_ids FROM feature_flags WHERE key = $1`, [K])).rows[0];
-  assert.deepEqual(before, { enabled: false, rollout_percent: 0, allow_user_ids: [] }, 'migration 134 varsayılanı');
-  try {
-    status(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { enabled: true, rolloutPercent: 10 } }), 400, 'oran açılamaz');
-    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { allowUserIds: [U.b.id] } }), 'test kullanıcısı');
-    assert.equal(await flagOf(U.b), true, 'test kullanıcısında açık');
-    assert.equal(await flagOf(U.a), false, 'diğer kullanıcıda kapalı (varsayılan ses yolu)');
-  } finally {
-    await sql(`UPDATE feature_flags SET enabled = false, rollout_percent = 0, allow_user_ids = '{}' WHERE key = $1`, [K]);
-  }
+test('bayrak temizliği (migration 140): kullanılmayan/kaldırılan bayraklar yok, sdui_home ve game_center operasyon düğmesi olarak açık', { skip, timeout: 30000 }, async () => {
+  const keys = (await sql(`SELECT key FROM feature_flags`)).rows.map((r) => r.key);
+  for (const gone of ['webview_games', 'game_sdk_v2', 'asset_bundles', 'music_media_path']) assert.ok(!keys.includes(gone), `${gone} silinmiş olmalı`);
+  const on = (await sql(`SELECT key FROM feature_flags WHERE key IN ('sdui_home', 'game_center') AND enabled AND rollout_percent = 100 ORDER BY key`)).rows.map((r) => r.key);
+  assert.deepEqual(on, ['game_center', 'sdui_home']);
+  const cfg = await api('GET', '/api/app/config', { token: U.a.token });
+  for (const gone of ['webview_games', 'game_sdk_v2', 'asset_bundles', 'music_media_path']) assert.equal(cfg.body.flags?.[gone], undefined, `${gone} uygulamaya gitmez`);
+  assert.equal(cfg.body.flags?.sdui_home, true);
+  assert.equal(cfg.body.flags?.game_center, true);
+  const audit = (await sql(`SELECT key FROM feature_flag_audit WHERE action = 'delete' AND admin_id IS NULL AND key = 'music_media_path'`)).rowCount;
+  assert.ok(audit >= 1, 'silme denetim kaydına yazıldı');
 });
 
 test('hibrit modül kapısı: bayrak yokken açık, panelden kapatılır (503), izinli kullanıcıya açılır, geri alınır', { skip, timeout: 30000 }, async () => {
