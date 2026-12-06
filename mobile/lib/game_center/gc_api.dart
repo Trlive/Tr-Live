@@ -55,6 +55,9 @@ class GcApi {
     invalidate();
   }
 
+  /// Oyun oynanan odalar ve oyun başına oynayan sayısı.
+  static Future<GcLive> live() async => GcLive.fromJson(await Api.get('/api/game-center/live'));
+
   static Future<List<Map<String, dynamic>>> history() async => listOf((await Api.get('/api/game-center/history'))['items']);
 
   static Future<({List<Map<String, dynamic>> rows, Map<String, dynamic>? me})> leaderboard([String? gameId]) async {

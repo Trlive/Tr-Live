@@ -14,6 +14,7 @@ import { allFlags, evaluate } from '../system/feature_flags.service.js';
 import { fail, uuid, uuidArray, text, oneOf, positiveInt } from '../../shared/errors/http.js';
 import * as catalog from './catalog.service.js';
 import * as sessions from './sessions.service.js';
+import { liveRooms } from './live_rooms.js';
 import { readGameToken, providerSignature, safeEqual } from './tickets.js';
 
 export const router = Router();
@@ -53,6 +54,11 @@ router.get('/catalog', userLimit('gc_catalog', 60, 60e3), async (req, res) => {
   res.set('Cache-Control', 'private, no-cache');
   if (req.get('if-none-match') === etag) return res.status(304).end();
   res.json(body);
+});
+
+// Ana ekran: oyun oynanan herkese açık odalar + oyun başına oynayan sayısı (yalnız okuma, 10 sn önbellek).
+router.get('/live', userLimit('gc_live', 60, 60e3), async (req, res) => {
+  res.json(await liveRooms());
 });
 
 router.get('/games/:id', async (req, res) => {

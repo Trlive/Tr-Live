@@ -7,12 +7,16 @@ import '../services/socket_service.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/net_image.dart';
+import '../screens/home_screen.dart' show openRoom, createOwnRoom;
+import '../screens/misc_screens.dart' show WalletScreen;
+import '../services/room_dock.dart' show RoomRequest;
 import 'gc_api.dart';
+import 'gc_home.dart';
 import 'gc_launcher.dart';
 import 'gc_models.dart';
 
-/// Game Center ana ekranı: kategoriler, öne çıkanlar, son oynananlar, oyun listesi; geçmiş ve sıralama sekmeleri.
-/// Bayrak ('game_center') kapalıysa bu ekrana giriş hiç gösterilmez.
+/// Game Center ana ekranı: profil + Coin, vitrin, "Arkadaşlarınla oyna", oyun kapakları ve şu an oyun oynanan odalar.
+/// Bayrak ('game_center') kapalıysa bu ekrana giriş hiç gösterilmez. Görsel parçalar `gc_home.dart` içindedir.
 class GameCenterScreen extends StatefulWidget {
   const GameCenterScreen({super.key});
 
@@ -23,97 +27,65 @@ class GameCenterScreen extends StatefulWidget {
 class _GameCenterScreenState extends State<GameCenterScreen> {
   String _cat = '';
   Future<({List<GcCategory> categories, List<GcGame> games, List<String> recent})>? _f;
+  GcLive _live = const GcLive();
 
   @override
   void initState() {
     super.initState();
     _f = GcApi.catalog();
+    _loadLive();
+    _refreshMe();
+  }
+
+  /// Canlı odalar ek bilgidir: alınamazsa ekran yine açılır (boş liste).
+  Future<void> _loadLive() async {
+    try {
+      final l = await GcApi.live();
+      if (mounted) setState(() => _live = l);
+    } catch (_) {}
   }
 
   Future<void> _reload() async {
     setState(() => _f = GcApi.catalog(force: true));
-    await _f;
+    await Future.wait([_f!, _loadLive()]);
   }
+
+  void _push(Widget page) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        backgroundColor: Pal.bg,
-        appBar: AppBar(
-          backgroundColor: Pal.bg,
-          title: Text(tx('Game Center')),
-          bottom: TabBar(tabs: [Tab(text: tx('Oyunlar')), Tab(text: tx('Geçmiş')), Tab(text: tx('Sıralama'))]),
-        ),
-        body: TabBarView(children: [
-          RefreshIndicator(onRefresh: _reload, child: _catalog()),
-          const GcHistoryView(),
-          const GcLeaderboardView(),
-        ]),
+    return Scaffold(
+      backgroundColor: GcPal.bottom,
+      body: FutureBuilder(
+        future: _f,
+        builder: (context, snap) {
+          if (snap.hasError) return SafeArea(child: ListView(children: [const BackButton(color: Colors.white), LoadError(message: '${snap.error}', onRetry: _reload)]));
+          final d = snap.data;
+          if (d == null) return const Center(child: CircularProgressIndicator());
+          return ValueListenableBuilder(
+            valueListenable: Session.me,
+            builder: (context, me, _) => GcHomeView(
+              user: me,
+              coins: Session.coins,
+              categories: d.categories,
+              games: d.games.where((g) => g.startableOutsideRoom || g.canRoom).toList(),
+              live: _live,
+              category: _cat,
+              onCategory: (c) => setState(() => _cat = c),
+              onGame: _open,
+              onRoom: (r) => openRoom(context, RoomRequest(roomId: r.id, name: r.name, locked: r.locked)),
+              onBack: () => Navigator.of(context).maybePop(),
+              onTopUp: () => _push(const WalletScreen()),
+              onFriends: () => createOwnRoom(context, 'audio'),
+              onRanking: () => _push(Scaffold(backgroundColor: Pal.bg, appBar: AppBar(backgroundColor: Pal.bg, title: Text(tx('Sıralama'))), body: const GcLeaderboardView())),
+              onHistory: () => _push(Scaffold(backgroundColor: Pal.bg, appBar: AppBar(backgroundColor: Pal.bg, title: Text(tx('Geçmiş'))), body: const GcHistoryView())),
+              onRefresh: _reload,
+            ),
+          );
+        },
       ),
     );
   }
-
-  Widget _catalog() {
-    return FutureBuilder(
-      future: _f,
-      builder: (context, snap) {
-        if (snap.hasError) return ListView(children: [LoadError(message: '${snap.error}', onRetry: _reload)]);
-        final d = snap.data;
-        if (d == null) return const Center(child: CircularProgressIndicator());
-        final games = d.games.where((g) => g.startableOutsideRoom || g.canRoom).toList();
-        if (games.isEmpty) return ListView(children: [EmptyState(icon: Icons.sports_esports, text: tx('Şu an oyun yok.'))]);
-        final shown = _cat.isEmpty ? games : games.where((g) => g.category == _cat).toList();
-        final recent = [for (final id in d.recent) ...games.where((g) => g.id == id)];
-        return ListView(padding: const EdgeInsets.all(12), children: [
-          SizedBox(
-            height: 38,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              _chip('', tx('Hepsi')),
-              for (final c in d.categories) _chip(c.id, c.name),
-            ]),
-          ),
-          if (_cat.isEmpty && recent.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(tx('Son oynananlar'), style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 92,
-              child: ListView(scrollDirection: Axis.horizontal, children: [for (final g in recent) _mini(g)]),
-            ),
-          ],
-          const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 0.82,
-            children: [for (final g in shown) GcGameCard(game: g, onTap: () => _open(g))],
-          ),
-        ]);
-      },
-    );
-  }
-
-  Widget _chip(String id, String label) => Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: ChoiceChip(label: Text(label), selected: _cat == id, onSelected: (_) => setState(() => _cat = id)),
-      );
-
-  Widget _mini(GcGame g) => GestureDetector(
-        onTap: () => _open(g),
-        child: SizedBox(
-          width: 72,
-          child: Column(children: [
-            ClipRRect(borderRadius: BorderRadius.circular(14), child: _icon(g.icon, 56)),
-            const SizedBox(height: 4),
-            Text(g.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.textDim, fontSize: 11)),
-          ]),
-        ),
-      );
 
   void _open(GcGame g) => showGcGameDetail(context, g, onChanged: () => setState(() => _f = GcApi.catalog(force: true)));
 }

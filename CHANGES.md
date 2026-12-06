@@ -1,3 +1,13 @@
+## v2.167.0 — Game Center yeniden tasarım
+
+- **Ana ekran baştan tasarlandı** (sekmeli liste yerine): profil başlığı (avatar, ad, kimlik, Coin bakiyesi ve "+" ile yükleme),
+  büyük vitrin görseli, "Arkadaşlarınla oyna" (kendi odanı açar), Sıralama/Geçmiş kısayolları, kapak görselli oyun kartları
+  ("N oynuyor", Popüler/Yeni etiketi, "Oyna") ve **Canlı oyun odaları**: şu an Ludo/TEK masası açık olan herkese açık odalar
+  (bekleyen masa önce; boş koltuk varsa "Katıl", yoksa "İzle"). Ludo ve TEK için uygulamayla gelen özgün kapak görselleri.
+- **Sunucu**: `GET /api/game-center/live` (yalnız okuma, 10 sn önbellek, gizli odalar listelenmez, şifre/oda kodu dönmez).
+  Coin, oturum ya da oda durumu değişmez; migration yok. e2e ile denendi.
+- Ana sayfadaki "oda aç" mantığı `createOwnRoom` olarak paylaşıldı (Game Center aynı yolu kullanır, davranış aynı).
+
 ## v2.166.0 — Oda roketi: yeni görseller, animasyon; kendine hediye de yakıt
 
 - **Roket görselleri yenilendi**: her seviyenin (LV1–LV5) kendi rengi ve arka planı kaldırılmış (şeffaf) roket görseli var. Roket hafifçe

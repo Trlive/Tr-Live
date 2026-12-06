@@ -900,6 +900,15 @@ test('Ludo: kurma, katılma, başlatma, zar/hamle yetkisi, ayrılma', { skip, ti
   status(await api('POST', `/api/games/${gid}/start`, { token: U.a.token }), 409, 'tek kişiyle başlamaz');
   ok(await api('POST', `/api/games/${gid}/join`, { token: U.b.token }));
   status(await api('POST', `/api/games/${gid}/join`, { token: U.x.token }), 403, 'odada olmayan katılamaz');
+  // Game Center ana ekranı: oyun oynanan oda ve oynayan sayısı (odada olmayan da görür; yalnız okuma).
+  const live = await api('GET', '/api/game-center/live', { token: U.x.token });
+  ok(live);
+  const lr = live.body.rooms.find((r) => r.id === roomId);
+  assert.ok(lr, 'oyun oynanan oda listede');
+  assert.deepEqual([lr.game.engine, lr.game.status, lr.game.players, lr.game.maxPlayers], ['ludo', 'waiting', 2, 4]);
+  assert.ok(live.body.playing.byEngine.ludo >= 2, 'Ludo oynayan sayısı');
+  assert.ok(!/password|join_code|joinCode/.test(JSON.stringify(live.body)), 'oda şifresi/kodu sızmaz');
+  status(await api('GET', '/api/game-center/live'), 401, 'girişsiz');
   status(await api('POST', `/api/games/${gid}/start`, { token: U.b.token }), 403, 'yalnızca kurucu başlatır');
   ok(await api('POST', `/api/games/${gid}/start`, { token: U.a.token }));
   const view = await api('GET', `/api/rooms/${roomId}/game`, { token: U.b.token });

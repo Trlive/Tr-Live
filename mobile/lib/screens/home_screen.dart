@@ -395,6 +395,38 @@ Future<void> openRoom(BuildContext context, RoomRequest req, {bool confirmed = f
   RoomDock.open(req);
 }
 
+/// Kendi odanı aç. Sesli oda bir kez kurulur: kayıtlıysa doğrudan odana girersin. Görüntülü yayın açık değilse her seferinde
+/// "Yayın başlat" ekranı gelir (kamera önizlemesi, başlık, tür, Canlı/Çoklu seçimi); açıksa doğrudan girersin.
+/// Ana sayfa ve Game Center ("Arkadaşlarınla oyna") aynı yolu kullanır.
+Future<void> createOwnRoom(BuildContext context, String roomType) async {
+  final mine = await guard(context, () => Api.get('/api/rooms/mine'));
+  if (mine == null || !context.mounted) return;
+  final rooms = mapOf(mine['rooms']) ?? <String, dynamic>{};
+  final profile = mapOf(rooms[roomType]);
+  final activeId = profile?['activeRoomId']?.toString();
+  // Zaten kendi açık odandaysan (küçültülmüş) yalnızca büyütülür.
+  if (activeId != null && RoomDock.request.value?.roomId == activeId) {
+    RoomDock.expand();
+    return;
+  }
+  // Tek oda kuralı: kendi odanı açınca bulunduğun odadan çıkarsın; o oda senin odansa önce sorulur
+  // (soru odayı açmadan önce: vazgeçersen boşuna oda açılmaz).
+  if (!await confirmLeaveCurrentRoom(context, activeId)) return;
+  if (!context.mounted) return;
+  Map<String, dynamic>? room;
+  if (profile != null && (roomType == 'audio' || activeId != null)) {
+    final r = await guard(context, () => Api.post('/api/rooms', {'roomType': roomType}));
+    room = mapOf(r?['room']);
+  } else {
+    room = await Navigator.of(context).push<Map<String, dynamic>>(
+      MaterialPageRoute(fullscreenDialog: true, builder: (_) => GoLiveScreen(initialType: roomType, profiles: rooms)),
+    );
+  }
+  if (room != null && context.mounted) {
+    await openRoom(context, RoomRequest(roomId: room['id'] as String, name: (room['name'] ?? '').toString()), confirmed: true);
+  }
+}
+
 /// Açık odadan çıkılacaksa (başka odaya geçiş / kendi odanı açma) ve kişi o odanın sahibiyse onay ister.
 Future<bool> confirmLeaveCurrentRoom(BuildContext context, String? nextRoomId) async {
   if (!RoomDock.isOpen || RoomDock.request.value?.roomId == nextRoomId) return true;
@@ -608,35 +640,8 @@ class RoomsTabState extends State<RoomsTab> {
 
   Future<void> _open(String id, String name, {bool locked = false, bool confirmed = false}) => openRoom(context, RoomRequest(roomId: id, name: name, locked: locked), confirmed: confirmed);
 
-  /// Oda aç. Sesli oda bir kez kurulur: kayıtlıysa doğrudan odana girersin. Görüntülü yayın açık değilse her seferinde
-  /// "Yayın başlat" ekranı gelir (kamera önizlemesi, başlık, tür, Canlı/Çoklu seçimi); açıksa doğrudan girersin.
-  Future<void> createRoom({String? type}) async {
-    final roomType = type ?? widget.type;
-    final mine = await guard(context, () => Api.get('/api/rooms/mine'));
-    if (mine == null || !mounted) return;
-    final rooms = mapOf(mine['rooms']) ?? <String, dynamic>{};
-    final profile = mapOf(rooms[roomType]);
-    final activeId = profile?['activeRoomId']?.toString();
-    // Zaten kendi açık odandaysan (küçültülmüş) yalnızca büyütülür.
-    if (activeId != null && RoomDock.request.value?.roomId == activeId) {
-      RoomDock.expand();
-      return;
-    }
-    // Tek oda kuralı: kendi odanı açınca bulunduğun odadan çıkarsın; o oda senin odansa önce sorulur
-    // (soru odayı açmadan önce: vazgeçersen boşuna oda açılmaz).
-    if (!await confirmLeaveCurrentRoom(context, activeId)) return;
-    if (!mounted) return;
-    if (profile != null && (roomType == 'audio' || activeId != null)) {
-      final r = await guard(context, () => Api.post('/api/rooms', {'roomType': roomType}));
-      final room = mapOf(r?['room']);
-      if (room != null && mounted) await _open(room['id'] as String, (room['name'] ?? '').toString(), confirmed: true);
-      return;
-    }
-    final room = await Navigator.of(context).push<Map<String, dynamic>>(
-      MaterialPageRoute(fullscreenDialog: true, builder: (_) => GoLiveScreen(initialType: roomType, profiles: rooms)),
-    );
-    if (room != null && mounted) await _open(room['id'] as String, (room['name'] ?? '').toString(), confirmed: true);
-  }
+  /// Oda aç (bkz. [createOwnRoom]).
+  Future<void> createRoom({String? type}) => createOwnRoom(context, type ?? widget.type);
 
   /// Yoho sekmesi: seçili olan büyük ve kalın, altında kısa çizgi; diğerleri küçük ve soluk.
   Widget _topTab(String id, String label) {
