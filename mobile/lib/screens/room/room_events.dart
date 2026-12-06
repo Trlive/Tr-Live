@@ -206,6 +206,10 @@ extension _RoomEvents on _RoomScreenState {
         }
         _softRefresh();
         break;
+      case 'room_rocket':
+      case 'room_rocket_boom':
+        _rocketKey.currentState?.onEvent(e);
+        break;
       case 'room_chat_cleared':
         _applyChatClear(e['clearedAt']);
         break;

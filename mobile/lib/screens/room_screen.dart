@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import '../widgets/anim_asset.dart';
 import '../widgets/app_webview_modal.dart';
 import '../widgets/room_tek_dock.dart';
+import '../widgets/room_rocket.dart';
 import '../widgets/room_theme_sheet.dart';
 import '../widgets/beauty_sheet.dart';
 import 'family_screen.dart';
@@ -216,6 +217,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   int _flyCost = 99;
   bool _activitiesOn = true; // yönetimdeki genel "Oda Etkinlikleri" anahtarı
   bool _cardGameOn = true; // yönetimdeki genel "TEK kart oyunu" anahtarı
+  final _rocketKey = GlobalKey<RoomRocketDockState>(); // sağ alttaki küçük roket
   final _tekDockKey = GlobalKey<RoomTekDockState>(); // odadaki TEK oyunu balonu / penceresi
   String _appNotice = '';
   Timer? _followTimer;
@@ -1053,6 +1055,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   ),
                 // Oda oyunları (Ludo, TEK): açık oyun varken sağda balon; dokununca üstte oyun penceresi. En üstte durur.
                 Positioned.fill(child: RoomTekDock(key: _tekDockKey, roomId: widget.roomId, seatStrip: _gameSeatStrip)),
+                // Roket Patlaması: sağ altta küçük; klavye açıkken gizlenir (durumu kaybolmasın diye Offstage).
+                Positioned(
+                  right: 8,
+                  bottom: g.barH + MediaQuery.paddingOf(context).bottom + 10,
+                  child: Offstage(offstage: _inputOpen, child: RoomRocketDock(key: _rocketKey, roomId: widget.roomId)),
+                ),
                 ]);
                 }))),
       ),
