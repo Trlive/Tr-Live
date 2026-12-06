@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import '../widgets/anim_asset.dart';
 import '../widgets/app_webview_modal.dart';
 import '../widgets/room_tek_dock.dart';
+import '../widgets/room_rocket.dart';
 import '../widgets/room_theme_sheet.dart';
 import '../widgets/beauty_sheet.dart';
 import 'family_screen.dart';
@@ -24,13 +25,14 @@ import '../widgets/mic_emoji.dart';
 import '../widgets/room_sheets.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
-import 'package:shared_preferences/shared_preferences.dart';
 import '../services/api.dart';
 import '../services/background_service.dart';
 import '../services/beauty.dart';
 import '../services/call_guard.dart';
 import '../services/room_audio.dart';
 import '../hybrid/feature_flags/feature_flags.dart';
+import '../game_center/gc_models.dart';
+import '../game_center/gc_room.dart';
 import '../hybrid/asset_manager/asset_prefetch.dart';
 import '../services/effect_prefs.dart';
 import '../services/error_log.dart';
@@ -40,6 +42,8 @@ import '../services/room_playlist.dart';
 import '../services/headset_audio.dart';
 import '../services/audio_processing.dart';
 import '../services/denoiser.dart';
+import '../services/media_stats.dart';
+import '../services/audio_profile.dart';
 import '../services/room_dock.dart';
 import '../services/session.dart';
 import '../services/socket_service.dart';
@@ -213,6 +217,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   int _flyCost = 99;
   bool _activitiesOn = true; // yönetimdeki genel "Oda Etkinlikleri" anahtarı
   bool _cardGameOn = true; // yönetimdeki genel "TEK kart oyunu" anahtarı
+  final _rocketKey = GlobalKey<RoomRocketDockState>(); // sağ alttaki küçük roket
   final _tekDockKey = GlobalKey<RoomTekDockState>(); // odadaki TEK oyunu balonu / penceresi
   String _appNotice = '';
   Timer? _followTimer;
@@ -354,6 +359,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     HeadsetAudio.instance.stop();
     RoomAudio.leave();
     if (_denoiseStarted) unawaited(Denoiser.roomStopped());
+    _mediaStats.dispose();
     EffectPrefs.roomMuted.value = false;
     _beat?.cancel();
     _beatRetry?.cancel();
@@ -794,31 +800,33 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   // ---------- Oda araçları (kayar pencere) ----------
   bool get _isOwnerOrCohost => _myRole == 'owner' || _myRole == 'cohost';
 
-  // ---------- Gürültü engelleme ----------
-  /// Açıkken mikrofon sesinde çevre gürültüsü bastırılır (gürültü engelleme + düşük frekans süzgeci + yankı giderme).
-  static bool noiseCancel = true;
+  // ---------- Gürültü engelleme / ses profili ----------
+  /// Mikrofon ses işleme profili (Hafif / Dengeli / Güçlü). Merkezî tanım: [AudioProfiles].
+  /// Varsayılan Dengeli, eski tek anahtarın AÇIK durumuyla birebir aynıdır.
+  static AudioProfile audioProfile = AudioProfile.balanced;
   bool _denoiseStarted = false; // bu oda için yapay zekâ gürültü azaltma bağlandı mı
   lk.EventsListener<lk.RoomEvent>? _lkListener;
+  final MediaStats _mediaStats = MediaStats(); // yalnızca okuma: ses/video kalite ölçümü (getStats)
 
   static bool _noiseLoaded = false;
 
-  // Gürültü engelleme açıkken (varsayılan) kalabalığa karşı en güçlü ücretsiz düzen:
-  //  telefonun çoklu mikrofon işlemesi (AudioProcessing) + WebRTC gürültü bastırma + düşük frekans süzgeci +
-  //  yapay zekâ gürültü azaltma (Denoiser) + otomatik ses düzeyi KAPALI. Otomatik ses düzeyi konuşma aralarında
-  //  mikrofonu ~9 dB'e kadar yükselttiği için arkadaki insan seslerini de büyütüyordu; ağıza yakın konuşan kişinin sesi
-  //  zaten yeterince yüksek gelir. Gürültü engelleme kapatılınca otomatik ses düzeyi geri açılır (uzaktan konuşma için).
-  static lk.AudioCaptureOptions get _audioOptions => lk.AudioCaptureOptions(
-        noiseSuppression: noiseCancel,
-        echoCancellation: true,
-        // Otomatik ses düzeyi her zaman açık (YoHo / Agora'nın varsayılanı): kısık ve yüksek konuşan mikrofonlar aynı
-        // düzeye getirilir. Eskiden gürültü engelleme açıkken (varsayılan) kapalıydı; konuşmacıların sesleri arasında
-        // büyük fark oluyor, kısık konuşan hediye/müzik sesinin altında kalıyordu.
-        autoGainControl: true,
-        highPassFilter: noiseCancel,
-        // Konuşma odaklı işleme (Yoho gibi): klavye/tık sesi bastırma ve iPhone ses izolasyonu gürültü engellemeyle birlikte açılır.
-        typingNoiseDetection: noiseCancel,
-        voiceIsolation: noiseCancel,
-              );
+  // Mikrofon yakalama ayarları artık seçili profile göre merkezden üretilir (bkz. [AudioProfiles]).
+  //  - Dengeli (varsayılan): eski "gürültü engelleme açık" düzeniyle BİREBİR aynı.
+  //  - Hafif: en az işleme (müzik / uzaktan konuşma).
+  //  - Güçlü: otomatik ses düzeyi kapalı + gürültü bastırma yazılım (WebRTC) moduna zorlu — kalabalık ortam.
+  // Yapay zekâ gürültü azaltma (Denoiser, özellik bayrağı) WebRTC NS'nin yerini aldıysa yeni iz NS kapalı başlar;
+  // bayrak kapalıyken webRtcNsReplaced hep false'tur ve sonuç öncekiyle birebir aynıdır.
+  static lk.AudioCaptureOptions get _audioOptions =>
+      AudioProfiles.capture(audioProfile, aiDenoise: Denoiser.webRtcNsReplaced);
+
+  /// Kamera çözünürlük katmanı. Şarj modu 360p; canlıda güçlü cihazda (tier 2) 720p (HD açıksa 1080p),
+  /// diğer durumlarda 540p. 1080p yalnızca güçlü cihaz + canlı + kullanıcı onayı (EffectPrefs.hdVideo) ile;
+  /// zayıf izleyiciye SFU simulcast ile düşük katman gider (üst katman yayıncıyı zorlamaz çünkü opt-in).
+  static lk.VideoParameters _camParams({required bool saver, required bool live, required bool hd}) {
+    if (saver) return lk.VideoParametersPresets.h360_169;
+    if (hd) return lk.VideoParametersPresets.h1080_169;
+    return live && FxLoad.tier == 2 ? lk.VideoParametersPresets.h720_169 : lk.VideoParametersPresets.h540_169;
+  }
 
   /// Odadaki müzik: alt çubuk (açık) ya da küçültülünce sürüklenebilir dönen plak.
   static final ValueNotifier<bool> _musicBarOpen = ValueNotifier<bool>(true);
@@ -1047,6 +1055,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   ),
                 // Oda oyunları (Ludo, TEK): açık oyun varken sağda balon; dokununca üstte oyun penceresi. En üstte durur.
                 Positioned.fill(child: RoomTekDock(key: _tekDockKey, roomId: widget.roomId, seatStrip: _gameSeatStrip)),
+                // Roket Patlaması: sağ altta küçük; klavye açıkken gizlenir (durumu kaybolmasın diye Offstage).
+                Positioned(
+                  right: 8,
+                  bottom: g.barH + MediaQuery.paddingOf(context).bottom + 10,
+                  child: Offstage(offstage: _inputOpen, child: RoomRocketDock(key: _rocketKey, roomId: widget.roomId)),
+                ),
                 ]);
                 }))),
       ),

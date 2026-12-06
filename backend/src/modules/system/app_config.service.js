@@ -242,7 +242,10 @@ export function validateConfigPatch(body) {
 export async function saveConfig(patch, adminId) {
   // Tek işlem: birbirine bağlı ayarlar (ör. şanslı hediye oranları) yarım kaydedilmesin.
   // Denetim işlemden ÖNCE: işlem içinde ayar/tablo okumak havuzdan ikinci bağlantı ister (küçük havuzda kilitlenme).
-  if ('usdCoinsPerUsd' in patch || 'usdDealerCoinsPerUsd' in patch || 'usdCoinsPerUsdOthers' in patch) await assertNoSalaryLoop(query, patch);
+  if ('usdCoinsPerUsd' in patch || 'usdDealerCoinsPerUsd' in patch || 'usdCoinsPerUsdOthers' in patch) {
+    if (!salaryLoopGuard) throw fail('Kur denetimi yüklenemedi; kur değişikliği kaydedilmedi.', 503);
+    await salaryLoopGuard(query, patch);
+  }
   await tx(async (c) => {
     for (const [k, v] of Object.entries(patch)) {
       await c.query(
@@ -256,25 +259,11 @@ export async function saveConfig(patch, adminId) {
   return getConfig();
 }
 
-/**
- * Fasulye→Coin kurları maaş tablosuyla para döngüsü kurmasın (bkz. paytable.rules.js salaryLoopError).
- * rates verilmezse kayıtlı kurlar, levels verilmezse kayıtlı tablolar kullanılır. Döngü varsa 400 fırlatır.
- * Dinamik import: ajans modülleri bu dosyayı dolaylı olarak içe aktarabilir (döngüsel import olmasın).
- */
-export async function assertNoSalaryLoop(run, rates = {}, levels = null) {
-  const [{ loadPayConfig }, { cheapestDiamondsPerUsd, salaryLoopError }] = await Promise.all([
-    import('../agencies/agency_metrics.service.js'), import('../games/paytable.rules.js'),
-  ]);
-  const cfg = await getConfig();
-  const pay = levels ?? await loadPayConfig(run);
-  const diamondsPerUsd = cheapestDiamondsPerUsd(pay.levels, pay.videoLevels);
-  for (const [k, label] of [['usdCoinsPerUsd', 'Fasulye → Coin kuru'], ['usdDealerCoinsPerUsd', 'Bayiye gönderim kuru'], ['usdCoinsPerUsdOthers', 'Başkasına Coin gönderme kuru']]) {
-    const v = rates[k] ?? cfg[k];
-    if (k === 'usdCoinsPerUsdOthers' && !(Number(v) > 0)) continue; // 0 = kendine kuruyla aynı (o zaten denetlendi)
-    const msg = salaryLoopError({ coinsPerUsd: v, diamondsPerUsd, label });
-    if (msg) throw fail(msg);
-  }
-}
+// Fasulye→Coin kurlarının maaş tablosuyla para döngüsü kurmadığını denetleyen fonksiyon AJANS modülündedir
+// (agencies/salary_loop_guard.service.js) ve yüklenince buraya kendini kaydeder. Böylece system modülü ajans/oyun
+// modüllerini içe aktarmaz (modül döngüsü). Kayıt yoksa kur değişikliği REDDEDİLİR (denetimsiz kayıt olmaz).
+let salaryLoopGuard = null;
+export function setSalaryLoopGuard(fn) { salaryLoopGuard = fn; }
 
 /** "2.36.0" < "2.40.1" karşılaştırması. Geçersiz sürüm 0.0.0 sayılır. */
 export function compareVersions(a, b) {

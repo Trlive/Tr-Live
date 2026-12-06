@@ -4,12 +4,14 @@
 // + yardımcı admin izin listesi); yalnızca yöneticiye açık uçlar ayrıca requireSuperAdmin taşır.
 import { query } from '../../infrastructure/database/database.js';
 import { hiddenTxTypes } from '../wallet/coin_budgets.service.js';
+import { ACTIVITY_TX_TYPES } from '../games/activity_coins.service.js';
 import { requireSuperAdmin } from '../../middleware/authentication/auth.js';
 import { fail, uuid, oneOf, text } from '../../shared/errors/http.js';
 import { normalizePhone } from '../auth/auth.routes.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { closeRoom, leaveRoom } from '../rooms/rooms.service.js';
-import { roomStaffShield } from '../agencies/staff.rules.js';
+import { roomStaffShield } from '../../shared/rules/staff.rules.js';
+import { adminLedgerText, adminAuditMeta } from '../../shared/legacy_terms.js';
 
 export const PANEL_PAGE = 50;
 const pageNo = (v) => Math.max(1, Math.min(Math.floor(Number(v)) || 1, 10000));
@@ -256,12 +258,12 @@ export function mountPanelRoutes(router) {
         // Basım bütçesi satırları (test, etkinlik, telafi, pazarlama) panelde de gösterilmez.
         `SELECT id, transaction_type, coin_amount, diamond_amount, reference_id, description, created_at FROM wallet_transactions
          WHERE user_id = $1 AND NOT (transaction_type = ANY($3::text[]))
-         ORDER BY created_at DESC, id LIMIT ${PANEL_PAGE + 1} OFFSET $2`, [id, off, await hiddenTxTypes()],
+         ORDER BY created_at DESC, id LIMIT ${PANEL_PAGE + 1} OFFSET $2`, [id, off, [...await hiddenTxTypes(), ...ACTIVITY_TX_TYPES]],
       );
       const p = paged(r.rows, page);
       return res.json({ ...p, rows: undefined, items: p.rows.map((x) => ({
         id: x.id, type: x.transaction_type, coins: str(x.coin_amount), diamonds: str(x.diamond_amount), referenceId: x.reference_id ?? null,
-        description: x.description ?? null, createdAt: x.created_at,
+        ...adminLedgerText(x.description, x.transaction_type), createdAt: x.created_at,
       })) });
     }
     if (kind === 'audit') {
@@ -278,7 +280,7 @@ export function mountPanelRoutes(router) {
       const p = paged(r.rows, page);
       return res.json({ ...p, rows: undefined, items: p.rows.map((x) => ({
         id: x.id, action: x.action, referenceType: x.reference_type, referenceId: x.reference_id, amountCoins: str(x.amount_coins),
-        balanceBefore: str(x.balance_before), balanceAfter: str(x.balance_after), metadata: x.metadata, createdAt: x.created_at,
+        balanceBefore: str(x.balance_before), balanceAfter: str(x.balance_after), ...adminAuditMeta(x.metadata), createdAt: x.created_at,
         actor: userBrief('a_', { a_id: x.a_id, a_username: x.a_username, a_name: x.a_name }),
         target: userBrief('t_', { t_id: x.t_id, t_username: x.t_username, t_name: x.t_name }),
       })) });
@@ -461,11 +463,11 @@ export function mountPanelRoutes(router) {
        WHERE ($1::text IS NULL OR w.transaction_type = $1)
          AND NOT (w.transaction_type = ANY($3::text[]))
        ORDER BY w.created_at DESC, w.id LIMIT ${PANEL_PAGE + 1} OFFSET $2`,
-      [type, (page - 1) * PANEL_PAGE, await hiddenTxTypes()],
+      [type, (page - 1) * PANEL_PAGE, [...await hiddenTxTypes(), ...ACTIVITY_TX_TYPES]],
     );
     const p = paged(r.rows, page);
     res.json({ page, hasMore: p.hasMore, types: WALLET_TYPES, items: p.rows.map((x) => ({
-      id: x.id, type: x.transaction_type, coins: str(x.coin_amount), diamonds: str(x.diamond_amount), description: x.description ?? null,
+      id: x.id, type: x.transaction_type, coins: str(x.coin_amount), diamonds: str(x.diamond_amount), ...adminLedgerText(x.description, x.transaction_type),
       createdAt: x.created_at, user: userBrief('u_', x),
     })) });
   });

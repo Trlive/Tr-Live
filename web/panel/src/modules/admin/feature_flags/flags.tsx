@@ -221,7 +221,7 @@ function Storage() {
         <div className="text-sm text-white/70">
           R2 yapılandırılmamış — görseller veritabanından sunuluyor. Ayarlar ekranındaki beş R2
           alanının <b>hepsi</b> doldurulunca taşıma kendiliğinden başlar (saatte bir, 25 dosya).
-          Yarım yapılandırma ile başlanmaz: dosyaların yarısını R2'de yarısını veritabanında
+          Yarım yapılandırma ile başlanmaz: dosyaların yarısını R2&apos;de yarısını veritabanında
           bırakmak, temizlemesi taşımaktan zor bir karışıklık yaratır.
         </div>
       ) : (
@@ -264,7 +264,7 @@ function Storage() {
             </button>
           </div>
           <div className="text-xs text-white/40">
-            Taşıma ile veritabanı kopyasının silinmesi bilerek ayrı: R2'de sorun çıkarsa taşıma geri
+            Taşıma ile veritabanı kopyasının silinmesi bilerek ayrı: R2&apos;de sorun çıkarsa taşıma geri
             alınabilsin diye bir süre iki kopya birden durur.
           </div>
         </div>

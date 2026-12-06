@@ -2,7 +2,6 @@ import { query } from '../../infrastructure/database/database.js';
 import { getConfig } from '../system/app_config.service.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
 import { r2Config, keyFor, putObject, headObject, deleteObject, sha256hex, publicUrl } from '../../infrastructure/storage/storage.js';
-import { backfillHashes } from '../assets/manifest.service.js';
 import { processDrops, processDeletes } from './media_bytes.rules.js';
 import { log } from '../../infrastructure/observability/log.js';
 
@@ -147,7 +146,9 @@ export function cdnUrlFor(cfg, storageKey) {
  * 10 dakikada bir çalışır: silme kuyruğu HER turda (ucuz; hesap silinince dosya hızla kalksın), taşıma + doğrulamalı kopya silme
  * saatte bir (her 6. tur). R2 kapalıysa hiçbir şey yapmaz (tek bir yapılandırma okuması dışında).
  */
-export function startOffloadTicker() {
+/// backfillHashes: varlık damgası doldurma işi (assets/manifest.service.js). server.js verir: media modülü assets'i içe
+/// aktarmasın (assets zaten media'yı kullanır; iki modül arası döngü olmasın). Verilmezse o adım atlanır.
+export function startOffloadTicker({ backfillHashes = null } = {}) {
   let n = 0;
   return setInterval(nonOverlapping(async () => {
     const heavy = n++ % 6 === 0;
@@ -156,7 +157,7 @@ export function startOffloadTicker() {
       if (q.deleted || q.failed) log.info('media_delete_queue', q);
       if (!heavy) return;
       // Damgalar R2'den bağımsız: varlık listesi ve uygulamanın bütünlük denetimi için gerekli.
-      await backfillHashes(50);
+      if (backfillHashes) await backfillHashes(50);
       await runOffload({});
       // Doğrulanmış taşımaların veritabanı kopyasını (7 gün sonra) otomatik sil: veritabanı ve yedekler şişmesin. Her turda en çok 100 dosya.
       const d = await dropDbCopies({ olderThanDays: 7, limit: 100 });

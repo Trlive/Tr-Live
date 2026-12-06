@@ -7,25 +7,30 @@ import { query } from '../../infrastructure/database/database.js';
 import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
 import { userLimit, clientIp } from '../../middleware/security/firewall.js';
 import { fail, uuid } from '../../shared/errors/http.js';
-import { cleanDevice } from '../users/sessions.service.js';
+import { cleanDevice } from '../../shared/rules/device.rules.js';
 import { log } from '../../infrastructure/observability/log.js';
-import { KINDS, isKind, statusFor, viewFor, recordAcceptance, publishTemplate, relationOf, hasAccepted } from './contracts.service.js';
+import { KINDS, isKind, statusFor, viewFor, recordAcceptance, publishTemplate, hasAccepted, ensureAutoAccept } from './contracts.service.js';
 
 export const router = Router();
 export const adminRouter = Router();
 router.use(requireAuth);
 
 /**
- * Kapı: kullanıcı bu türün tarafıysa (ör. bayi hesabı sahibi) ve o tür için yayımlanmış bir sözleşme varsa, en az bir sürümü
- * onaylamış olmalı. Değilse 428 + code: 'contract_required' (uygulama sözleşme ekranını açar). Taraf olmayan (ör. ajans asistanı)
- * ve sözleşme yayımlanmamış türler etkilenmez.
+ * Kapı (kullanıcı kararı: OTOMATİK kabul, bloke etme): kullanıcı bu türün tarafıysa (ör. bayi hesabı sahibi) ve o tür için
+ * yayımlanmış bir sözleşme varsa, henüz onaylamadıysa onay OTOMATİK kaydedilir ve işleme devam edilir — sözleşme ekranı
+ * açılmaz, 428 contract_required DÖNMEZ. Taraf olmayan ve sözleşme yayımlanmamış türler etkilenmez. Kullanıcı metni
+ * yalnızca isterse (/api/contracts/:kind) görür. Otomatik kabul kaydı başarısız olursa işlem yine engellenmez (kayıt
+ * sonradan tamamlanır); kapının amacı erişimi kesmek değil, kabulü garanti altına almaktır.
  */
 export const requireContract = (kind) => async (req, res, next) => {
   try {
     if (!req.user) return next();
-    if (!(await relationOf(req.user.id, kind))) return next();
     if (await hasAccepted(req.user.id, kind)) return next();
-    return res.status(428).json({ code: 'contract_required', kind, message: `${KINDS[kind].title} onayınızı bekliyor. Devam etmek için sözleşmeyi okuyup onaylayın.` });
+    try {
+      const out = await ensureAutoAccept(req.user.id, kind, { via: `auto_${kind}`, ip: clientIp(req), device: cleanDevice(req.body?.device) });
+      if (out && !out.already) log.info('contract_auto_accepted', { userId: req.user.id, kind, contractNo: out.contractNo, via: `auto_${kind}` });
+    } catch (e) { log.warn('contract_auto_accept_failed', { userId: req.user.id, kind, error: e.message }); }
+    return next();
   } catch (e) { return next(e); }
 };
 

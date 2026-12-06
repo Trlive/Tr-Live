@@ -9,7 +9,7 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { SALARY_PAYABLE_SQL, creditPeriod, creditStatement, isWalletPeriod } from '../wallet/usd_wallet.service.js';
 import { requireAuth, requireStaff, requireSuperAdmin, hashPassword, passwordRules } from '../../middleware/authentication/auth.js';
 import { USERNAME_RE, normalizePhone } from '../auth/auth.routes.js';
-import { supportMayCall, banEnd, mayActOnUser } from '../agencies/staff.rules.js';
+import { supportMayCall, banEnd, mayActOnUser } from '../../shared/rules/staff.rules.js';
 import { fail, uuid, bigAmount, positiveInt, text, oneOf, httpsUrl, assetUrl } from '../../shared/errors/http.js';
 import { prepareMp4 } from '../media/media_tools.service.js';
 import * as budget from '../media/media_budget.service.js';
@@ -19,13 +19,13 @@ import { validateAgencyConfig } from '../agencies/agency.constants.js';
 import {
   loadConfig, configJson, closePeriod, hostStatementJson, agencyStatementJson, assistantStatementJson, referralStatementJson,
 } from '../wallet/payouts.service.js';
-import { validatePayLevels, validateGrades, DEFAULT_PAY_LEVELS, BADGES, SPECIAL_ID_RE } from '../games/paytable.rules.js';
+import { validatePayLevels, validateGrades, DEFAULT_PAY_LEVELS, BADGES, SPECIAL_ID_RE } from '../payroll/paytable.rules.js';
 import { grantSpecialId, grantBadge } from '../agencies/agency_rewards.service.js';
 import { applyTransfer, notifyTransferResult, logTransfer } from '../agencies/agency_ops.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import { chargeBudget, listBudgets, periodKey, hiddenTxTypes, invalidateHidden } from '../wallet/coin_budgets.service.js';
 import { runReconciliation, reconcileStatus } from '../wallet/reconcile.service.js';
-import { parsePeriodKey, previousPeriod } from '../games/settlement.service.js';
+import { parsePeriodKey, previousPeriod } from '../payroll/settlement.service.js';
 import { ensureAgencyCode, TRANSFER_SELECT, transferJson } from '../agencies/agencies.routes.js';
 import { equipIfNone, announceUserChange } from '../users/users.service.js';
 import { EVENT_KINDS, EVENT_TITLES, isStar, validateRewards, rewardsView, defaultRules } from '../events/weekly_events.service.js';
@@ -108,12 +108,7 @@ export async function lockBanState(c, userId, actorRole) {
   return cur;
 }
 
-export async function auditStaff(c, adminId, userId, action, meta) {
-  await c.query(
-    `INSERT INTO financial_audit_logs(admin_id, user_id, action, reference_type, metadata) VALUES($1,$2,$3,'user',$4)`,
-    [adminId, userId, action, JSON.stringify(meta)],
-  );
-}
+export { auditStaff } from '../users/staff_audit.service.js';
 
 // Süreli veya süresiz ban. hours yoksa/0 ise süresiz.
 

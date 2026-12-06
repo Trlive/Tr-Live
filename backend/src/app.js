@@ -19,7 +19,8 @@ import { router as usersRouter } from './modules/users/users.routes.js';
 import { router as inventoryRouter } from './modules/users/inventory.routes.js';
 import { router as roomsRouter } from './modules/rooms/rooms.routes.js';
 import { router as familiesRouter } from './modules/families/families.routes.js';
-import { router as wipRouter } from './modules/system/wip.routes.js';
+import { router as wipRouter } from './modules/users/wip.routes.js';
+import { GATED_MODULES, moduleGate } from './middleware/hybrid/module_gate.js';
 import { router as dealersRouter, startDealerDeliveryTicker, shopAdminRouter as dealerShopAdminRouter } from './modules/dealers/dealers.routes.js';
 import { hostedGamesRouter, playRouter as activityPlayRouter, router as activitiesRouter, providerRouter as activityProviderRouter, adminRouter as activitiesAdminRouter } from './modules/games/activities.routes.js';
 import { router as adminRouter } from './modules/admin/admin.routes.js';
@@ -43,6 +44,8 @@ import { router as safetyRouter } from './modules/moderation/safety.routes.js';
 import { router as leaderboardsRouter } from './modules/analytics/leaderboards.routes.js';
 import { router as pkRouter } from './modules/rooms/pk.routes.js';
 import { router as gamesRouter } from './modules/games/games.routes.js';
+import { router as gameCenterRouter, playRouter as gameCenterPlayRouter, providerRouter as gameCenterProviderRouter, adminRouter as gameCenterAdminRouter } from './modules/game_center/game_center.routes.js';
+import { installEngineHooks as installGameCenterHooks } from './modules/game_center/sessions.service.js';
 import { startPlugins, pluginClientRouter, pluginApiRouter, pluginAdminRouter } from './modules/games/plugins.service.js';
 import { router as feedRouter } from './modules/moments/feed.routes.js';
 import { router as systemRouter } from './modules/system/system.routes.js';
@@ -51,6 +54,7 @@ import { router as usdRouter, adminRouter as usdAdminRouter } from './modules/wa
 import { router as roomGamePageRouter } from './modules/rooms/room_game_page.routes.js';
 import { router as dealerTopupPageRouter } from './modules/dealers/dealer_topup_page.routes.js';
 import { getConfig, compareVersions } from './modules/system/app_config.service.js';
+import { router as rocketRouter } from './modules/rooms/rocket.routes.js';
 import { router as luckyRouter, startBagTicker } from './modules/gifts/luckybag.routes.js';
 import { firewall, bodyGuard, ipLimit, loadBans, startFirewallJanitor, wsClientIp, isBanned, noteViolation } from './middleware/security/firewall.js';
 import { timing } from './middleware/observability/timing.js';
@@ -85,6 +89,8 @@ app.use(firewall()); // IP yasağı, WAF kuralları, IP başına hız sınırı 
 app.use(timing);
 // Etkinlik oyun sayfaları başka adreste barınır: yalnızca bu uç, kimlik bilgisi taşımadan her adresten çağrılabilir (yetki = oyun bileti).
 app.use('/api/activity-play', cors({ origin: true, allowedHeaders: ['Content-Type'], maxAge: 600 }));
+// Game Center oyun sayfası da ayrı kökende: çerez/kimlik bilgisi taşınmaz (credentials yok); yetki = kısa ömürlü oyun bileti.
+app.use('/api/game-center/play', cors({ origin: true, allowedHeaders: ['Content-Type', 'Authorization'], maxAge: 600 }));
 app.use(cors({
   origin: config.corsOrigin.includes('*') ? true : config.corsOrigin,
   allowedHeaders: ['Content-Type', 'Authorization', 'X-App-Version', 'X-App-Lang', 'X-App-Channel', 'X-Play-Country', 'Idempotency-Key', 'X-Client', 'X-Totp-Code'],
@@ -164,6 +170,8 @@ app.use('/api', async (req, res, next) => {
   res.status(426).json({ code: 'update_required', message: c.updateMessage, minVersion: c.minAppVersion, updateUrl: c.updateUrl || null });
 });
 app.use('/api', systemRouter);
+// Hibrit: isteğe bağlı modüller panelden kapatılabilir (bayrak yoksa açık). Bkz. middleware/hybrid/module_gate.js.
+for (const [name, path] of Object.entries(GATED_MODULES)) app.use(path, moduleGate(name));
 // Oda içi etkinlikler H5 sayfası (WebView). /api dışındadır; kendi CSP'sini ve token denetimini uygular.
 app.use('/room-activities', roomActivitiesRouter);
 app.use('/room-game', roomGamePageRouter); // oda içi oyun sayfası (WebView): TEK kart oyunu
@@ -201,6 +209,10 @@ app.use('/api/dealer', dealersRouter);
 app.use('/api/activities', activitiesRouter);
 app.use('/api/activity-play', activityPlayRouter); // oyun sayfası → sunucu (oyun bileti ile salt okunur oyuncu bilgisi; Coin hareketi yok)
 app.use('/api/activity-provider', activityProviderRouter); // oyun sağlayıcısı (sunucu → sunucu, imzalı)
+app.use('/api/game-center/play', gameCenterPlayRouter); // oyun sayfası → sunucu (oyun bileti; Coin hareketi yok)
+app.use('/api/game-center/providers', gameCenterProviderRouter); // harici sağlayıcı sonucu (sunucu → sunucu, imzalı)
+app.use('/api/game-center', gameCenterRouter); // 'game_center' bayrağı kapalıysa 404
+app.use('/api/admin/game-center', gameCenterAdminRouter);
 app.use('/api/admin/plugins', pluginAdminRouter);
 app.use('/api/g', pluginApiRouter); // oyun paketlerinin oyuncu API'si
 app.use('/api/admin/activities', activitiesAdminRouter);
@@ -222,11 +234,15 @@ app.use('/api', sduiRouter);
 app.use('/api', sduiV2Router);
 app.use('/api', musicRouter);
 app.use('/api', luckyRouter);
+app.use('/api', rocketRouter);
 app.use('/api', pkRouter);
 app.use('/api', gamesRouter);
 app.use('/api', safetyRouter);
 
 app.use('/api', (req, res) => res.status(404).json({ message: 'Adres bulunamadı.' }));
+
+// Ludo/TEK motor olayları → Game Center (Coin'li oda masası sonuç/iptal/çıkış). Kayıt yoksa motor davranışı aynıdır.
+installGameCenterHooks();
 
 const PG_ERRORS = {
   '22P02': [400, 'Geçersiz değer gönderildi.'],
@@ -277,7 +293,9 @@ app.use((error, req, res, next) => {
   }
   if (error.type === 'entity.parse.failed') return res.status(400).json({ message: 'Geçersiz JSON.' });
   if (error.type === 'entity.too.large') return res.status(413).json({ message: 'İstek çok büyük.' });
-  // Sözleşme gerekli (428): uygulama hangi sözleşmeyi açacağını bilsin (contracts.service.js acceptWithAction).
+  // Eski (inert) geri-uyum: güncel akış sözleşmeyi işlemle birlikte OTOMATİK kabul eder (contracts.routes.js requireContract
+  // → ensureAutoAccept), 428 contract_required ARTIK fırlatılmaz. Hiçbir güncel uç error.contractKind set etmez; bu dal yalnızca
+  // ileride bir yol yeniden 428 isterse biçimi korumak için durur.
   if (error.contractKind) return res.status(error.status).json({ message: error.message, code: 'contract_required', kind: error.contractKind });
   if (error.status && error.status >= 400 && error.status < 500) return res.status(error.status).json({ message: error.message, ...(error.appCode ? { code: error.appCode } : {}) });
   if (error.status === 503) return res.status(503).json({ message: error.message });

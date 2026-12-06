@@ -51,11 +51,13 @@ export async function listBudgets(period = periodKey()) {
     `SELECT b.key, b.name, b.monthly_limit, b.enabled, b.note, b.updated_at,
             COALESCE(u.used, 0) AS used, COALESCE(u.grants, 0) AS grants
        FROM coin_budgets b
-      WHERE b.key NOT LIKE 'owner\\_%'
        LEFT JOIN (SELECT transaction_type AS budget_key, SUM(coin_amount) AS used, COUNT(*)::int AS grants
                     FROM wallet_transactions
                    WHERE ${PERIOD_SQL} = $1
                    GROUP BY transaction_type) u ON u.budget_key = b.key
+      -- Owner'ın gizli işlem türleri ('owner_…') bütçe kartlarında görünmez. WHERE, JOIN'den SONRA gelmeli: 2.163.1'de
+      -- JOIN'in önüne yazılmıştı ve sorgu her çağrıda söz dizimi hatası veriyordu (panel bütçe kartları açılmıyordu).
+      WHERE b.key NOT LIKE 'owner\\_%'
       ORDER BY b.name`, [period],
   );
   return r.rows.map((x) => ({

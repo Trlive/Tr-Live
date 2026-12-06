@@ -99,7 +99,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE trlive_owner IN SCHEMA public GRANT SELECT ON 
 -- panelden tekrar çalıştırılır (tekrar çalıştırılabilir).
 --
 -- 1) Yalnızca eklenebilir defterler: uygulama okur ve ekler; geçmiş satırları DEĞİŞTİREMEZ, SİLEMEZ, BOŞALTAMAZ.
--- @append-only: wallet_transactions, gift_transactions, usd_transactions, usd_coin_exchanges, usd_dealer_transfers, period_diamond_conversions, agency_commissions, payment_events, game_wallet_tx, financial_audit_logs
+-- @append-only: wallet_transactions, gift_transactions, usd_transactions, usd_coin_exchanges, usd_dealer_transfers, period_diamond_conversions, agency_commissions, payment_events, game_wallet_tx, activity_ledger, financial_audit_logs
 -- 2) Durum alanları güncellenen kayıtlar: yalnızca listelenen sütunlar güncellenebilir (tutar / kişi / tarih sütunları
 --    değiştirilemez); silme yok.
 -- @update usd_withdrawals: status, admin_note, decided_by, decided_at
@@ -122,7 +122,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE trlive_owner IN SCHEMA public GRANT SELECT ON 
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY string_to_array('wallet_transactions,gift_transactions,usd_transactions,usd_coin_exchanges,usd_dealer_transfers,period_diamond_conversions,agency_commissions,payment_events,game_wallet_tx,financial_audit_logs', ',') LOOP
+  FOREACH t IN ARRAY string_to_array('wallet_transactions,gift_transactions,usd_transactions,usd_coin_exchanges,usd_dealer_transfers,period_diamond_conversions,agency_commissions,payment_events,game_wallet_tx,activity_ledger,financial_audit_logs', ',') LOOP
     IF to_regclass(t) IS NOT NULL THEN
       EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON %I FROM trlive_app', t);
       EXECUTE format('GRANT SELECT, INSERT ON %I TO trlive_app', t);

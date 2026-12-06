@@ -1,4 +1,5 @@
 {
+"Para çekmek için önce telefon numaranı doğrulamalısın (Ayarlar → Hesap güvenliği).": "पैसे निकालने से पहले अपना फ़ोन नंबर सत्यापित करें (सेटिंग्स → खाता सुरक्षा)।",
 "\"{0}\" ailesine başvurun kabul edildi.": "\"{0}\" फ़ैमिली में आपका आवेदन स्वीकार हुआ।",
 "\"{0}\" ajans öneriniz onaylanmadı.": "आपका \"{0}\" एजेंसी प्रस्ताव स्वीकृत नहीं हुआ।",
 "\"{0}\" ajansı açıldı. Davet Merkezi'nde takip edebilirsiniz.": "\"{0}\" एजेंसी खुल गई। आप इसे इनविटेशन सेंटर में देख सकते हैं।",
@@ -760,6 +761,7 @@
 "Ödeme henüz tamamlanmadı; tamamlanınca Coin otomatik yüklenir.": "भुगतान अभी पूरा नहीं हुआ; पूरा होने पर कॉइन अपने-आप जुड़ जाएँगे।",
 "Ödeme yöntemi bulunamadı.": "भुगतान तरीका नहीं मिला।",
 "Ödenen tutar sipariş tutarıyla aynı değil.": "चुकाई गई राशि ऑर्डर राशि से मेल नहीं खाती।",
+"Ödeme para birimi sipariş para birimiyle aynı değil.": "भुगतान मुद्रा ऑर्डर मुद्रा से मेल नहीं खाती।",
 "Ödül bulunamadı.": "इनाम नहीं मिला।",
 "Önce SMTP ayarlarını kaydedin.": "पहले SMTP सेटिंग्स सेव करें।",
 "Önce ailenin sahipliği devredilmeli veya aile dağıtılmalı.": "पहले फ़ैमिली का स्वामित्व सौंपें या फ़ैमिली भंग करें।",

@@ -10,7 +10,9 @@ import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/update_screen.dart';
 import 'services/api.dart';
+import 'services/denoiser.dart';
 import 'services/app_visibility.dart';
+import 'hybrid/feature_flags/feature_flags.dart';
 import 'services/auth_service.dart';
 import 'services/background_service.dart';
 import 'services/error_log.dart';
@@ -55,6 +57,8 @@ Future<void> _boot() async {
         'International License (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/. One emoji is also shown '
         'mirrored (horizontally flipped).',
       )));
+  // RNNoise (yerel/trlive_voice) BSD-3 lisansı: kütüphane APK içinde olduğu için özellik bayrağından bağımsız kaydedilir.
+  Denoiser.registerLicenses();
   // Uygulama yalnızca dikey çalışır (telefon yan çevrilince ekran dönüp yarım görünmesin).
   unawaited(SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]).catchError((_) {}));
   // Google/Facebook girişinden dönüş bağlantısı (sayfa yönlendirmesinden önce yakalansın diye en başta).
@@ -87,6 +91,10 @@ Future<void> _boot() async {
   ]);
   // Uygulama ekranda mı: arka plandayken periyodik sorgular durur (pil/internet).
   AppVisibility.instance.init();
+  // Özellik bayrakları (hibrit katmanın geri alma düğmesi) uygulama öne geldiğinde de tazelenir; en çok dakikada bir.
+  AppVisibility.foreground.addListener(() {
+    if (AppVisibility.isForeground) unawaited(Flags.refreshIfStale());
+  });
   try {
     BackgroundService.instance.init();
   } catch (e, s) {

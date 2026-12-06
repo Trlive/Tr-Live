@@ -4,6 +4,9 @@ import { Router } from 'express';
 import { CONFIG_DEFAULTS, DASH_SQL, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, OWN_IMAGE_RE, PKG_VERSION, SECRET_MASK, USERNAME_RE, assertUser, auditStaff, banIpPersist, bigAmount, compareVersions, config, cpuPercent, defaultRules, express, fail, getConfig, hashPassword, httpsUrl, hub, isStar, listBans, livekitHealth, mailOn, maskSecrets, mayActOnUser, mb, mediaCacheStats, net, normalizeEmail, normalizePhone, oneOf, os, passwordRules, poolStats, positiveInt, query, removeUpload, requireSuperAdmin, revokeAllSessions, rewardsView, saveConfig, saveUpload, securityStats, sendMail, text, tx, unbanIp, userLimit, uuid, validateConfigPatch, validateRewards } from './admin.shared.js';
 import { auditDenied, OWNER_ONLY_MESSAGE, requireOwner } from '../../middleware/authentication/privilege.js';
 import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
+import { adminAuditMeta } from '../../shared/legacy_terms.js';
+import { coinRewardsChanged } from '../events/weekly_events.service.js';
+import '../agencies/salary_loop_guard.service.js'; // kur değişikliğinde para döngüsü denetimi (saveConfig'e kendini kaydeder)
 
 export const router = Router();
 
@@ -75,11 +78,27 @@ router.put('/weekly-events/:kind', requireSuperAdmin, async (req, res) => {
       set('gift_id', gid);
     }
   }
-  if (b.rewards !== undefined) set('rewards', JSON.stringify(await validateRewards(b.rewards)));
+  let coinsChanged = false;
+  if (b.rewards !== undefined) {
+    const rewards = await validateRewards(b.rewards);
+    // Coin ödülü kazanana otomatik yazılan yeni Coin'dir (Coin üretimi): yalnız işletme sahibi değiştirir (checkinCoins gibi).
+    // Owner olmayan yönetici WIP/eşya ödüllerini değiştirebilir; mevcut Coin ödüllerini aynen gönderdiği sürece reddedilmez.
+    const cur = (await query(`SELECT rewards FROM weekly_event_config WHERE kind = $1`, [kind])).rows[0]?.rewards ?? {};
+    coinsChanged = coinRewardsChanged(cur, rewards);
+    if (coinsChanged && !req.user.is_owner) {
+      await auditDenied(req, 'owner_event_coins_denied', { kind });
+      throw fail(OWNER_ONLY_MESSAGE, 403);
+    }
+    set('rewards', JSON.stringify(rewards));
+  }
   if (b.rules !== undefined) set('rules', text(b.rules ?? '', 'Kurallar', { max: 3000 }));
   if (!sets.length) throw fail('Değiştirilecek alan yok.');
   values.push(kind);
-  await query(`UPDATE weekly_event_config SET ${sets.join(', ')}, updated_at = NOW() WHERE kind = $${values.length}`, values);
+  const update = () => query(`UPDATE weekly_event_config SET ${sets.join(', ')}, updated_at = NOW() WHERE kind = $${values.length}`, values);
+  // Coin ödülü değişikliği veritabanında da korunur (migration 135, event_prize_guard): owner'ın yazımı mali işlem
+  // işaretiyle (ayrı finans bağlantısı) yapılır. Coin'e dokunmayan değişiklik normal bağlantıdan gider.
+  if (coinsChanged) await runAsFinanceActor(req.user.id, update);
+  else await update();
   await query(
     `INSERT INTO financial_audit_logs(admin_id, action, reference_type, reference_id, metadata) VALUES($1,'weekly_event_config','weekly_event',$2,$3)`,
     [req.user.id, kind, JSON.stringify(Object.keys(b))],
@@ -265,7 +284,7 @@ router.get('/actions', requireSuperAdmin, async (req, res) => {
       id: x.id, action: x.action, referenceType: x.reference_type, referenceId: x.reference_id,
       amountCoins: x.amount_coins == null ? null : String(x.amount_coins), amountDiamonds: x.amount_diamonds == null ? null : String(x.amount_diamonds),
       balanceBefore: x.balance_before == null ? null : String(x.balance_before), balanceAfter: x.balance_after == null ? null : String(x.balance_after),
-      metadata: x.metadata, createdAt: x.created_at,
+      ...adminAuditMeta(x.metadata), createdAt: x.created_at,
       actor: x.actor_id ? { id: x.actor_id, username: x.actor_username, displayName: x.actor_name, role: x.actor_role } : null,
       target: x.target_id ? { id: x.target_id, username: x.target_username, displayName: x.target_name } : null,
     })),

@@ -1027,6 +1027,13 @@ packages:
       relative: true
     source: path
     version: "1.0.0"
+  trlive_voice:
+    dependency: "direct main"
+    description:
+      path: "yerel/trlive_voice"
+      relative: true
+    source: path
+    version: "1.0.0"
   typed_data:
     dependency: transitive
     description:

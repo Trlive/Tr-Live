@@ -60,38 +60,30 @@ type PanelShellProps = {
 
 // Yönetim menüsü: işe göre gruplar (bir yöneticinin günlük akışı: bekleyen işler → kullanıcı/oda → para → içerik → ayar).
 // adminOnly bağlantılar yardımcı admine gösterilmez; badge bekleyen iş sayısının anahtarıdır; keys arama kelimeleridir.
+// K4: en çok 6 kategori. Bir yöneticinin günlük akışı: ana sayfa → kullanıcılar →
+// finans → işletme yönetimi → destek/güvenlik → sistem ayarları.
+// adminOnly bağlantılar yardımcı admine gösterilmez; badge bekleyen iş sayısının
+// anahtarıdır; keys arama kelimeleridir. Siyah-altın kimlik korunur.
 const adminGroups: NavGroup[] = [
   {
-    title: "Genel",
+    title: "Ana Sayfa",
     links: [
       { label: "Genel Bakış", href: "/admin/dashboard", icon: LayoutDashboard, adminOnly: true, keys: "özet istatistik gelir" },
       { label: "Ölçümler", href: "/admin/metrics", icon: Activity, adminOnly: true, keys: "grafik metrik kullanım" },
     ],
   },
   {
-    title: "Bekleyen işler",
-    links: [
-      { label: "Destek", href: "/admin/support", icon: Headphones, badge: "support", keys: "talep yardım müşteri" },
-      { label: "Şikâyetler", href: "/admin/reports", icon: Flag, adminOnly: true, badge: "reports", keys: "rapor bildirim moderasyon küfür link" },
-      { label: "Kimlik Onayları", href: "/admin/kyc", icon: Fingerprint, adminOnly: true, badge: "kyc", keys: "kyc doğrulama" },
-      { label: "Ajanslar", href: "/admin/agencies", icon: Building2, adminOnly: true, badge: "agencyTotal", keys: "ajans prim transfer yayıncı başvuru" },
-    ],
-  },
-  {
-    title: "Kullanıcı ve oda",
+    title: "Kullanıcılar",
     links: [
       { label: "Kullanıcılar", href: "/admin/users", icon: Users, match: ["/admin/user"], keys: "ban hesap ara profil" },
-      { label: "Odalar", href: "/admin/rooms", icon: Radio, match: ["/admin/room"], adminOnly: true, keys: "canlı yayın" },
       { label: "Aileler", href: "/admin/families", icon: Home, adminOnly: true, keys: "family" },
-      { label: "Yetkililer", href: "/admin/staff", icon: UserCog, adminOnly: true, keys: "admin yardımcı rol" },
-      { label: "Güvenlik", href: "/admin/security", icon: ShieldAlert, adminOnly: true, badge: "errors", keys: "hata kayıt saldırı" },
-      { label: "Ekran Görüntüleri", href: "/admin/screenshots", icon: Camera, adminOnly: true, keys: "ss" },
     ],
   },
   {
-    title: "Para",
+    title: "Finans",
     links: [
       { label: "Mali Kayıtlar", href: "/admin/coins", icon: Coins, adminOnly: true, keys: "coin elmas bakiye işlem" },
+      { label: "Etkinlik İşlemleri", href: "/admin/activity-ledger", icon: Gamepad2, adminOnly: true, keys: "oyun etkinlik tur defter harcama kazanç" },
       { label: "Ödemeler", href: "/admin/payments", icon: CreditCard, adminOnly: true, keys: "paytr usdt havale sipariş satış kanalı" },
       { label: "Maaş Dönemleri", href: "/admin/payouts", icon: Banknote, match: ["/admin/payout"], adminOnly: true, keys: "maaş ay sonu kapanış" },
       { label: "Fasulye Cüzdanı", href: "/admin/usd", icon: Wallet, adminOnly: true, keys: "usd çekim fasulye" },
@@ -100,8 +92,10 @@ const adminGroups: NavGroup[] = [
     ],
   },
   {
-    title: "Mağaza ve hediye",
+    title: "İşletme Yönetimi",
     links: [
+      { label: "Ajanslar", href: "/admin/agencies", icon: Building2, adminOnly: true, badge: "agencyTotal", keys: "ajans prim transfer yayıncı başvuru" },
+      { label: "Odalar", href: "/admin/rooms", icon: Radio, match: ["/admin/room"], adminOnly: true, keys: "canlı yayın" },
       { label: "Katalog", href: "/admin/catalog", icon: Package, adminOnly: true, keys: "hediye ürün çerçeve araç" },
       { label: "İçerik Yükle", href: "/admin/upload", icon: Upload, adminOnly: true, keys: "mp4 svga animasyon" },
       { label: "Oda Temaları", href: "/admin/room-themes", icon: Palette, adminOnly: true, keys: "arka plan" },
@@ -109,19 +103,26 @@ const adminGroups: NavGroup[] = [
       { label: "Madalyalar", href: "/admin/medals", icon: Medal, adminOnly: true, keys: "rozet" },
       { label: "Şanslı Havuzlar", href: "/admin/lucky", icon: Clover, adminOnly: true, keys: "şans hediye" },
       { label: "Medya Bütçesi", href: "/admin/media-budget", icon: Gauge, adminOnly: true, keys: "boyut sınır r2 cloudflare depo" },
-    ],
-  },
-  {
-    title: "Etkinlik ve duyuru",
-    links: [
       { label: "Duyurular", href: "/admin/announcements", icon: Megaphone, adminOnly: true, keys: "bildirim mesaj" },
       { label: "Etkinlikler", href: "/admin/events", icon: CalendarDays, adminOnly: true, keys: "kral kraliçe yarışma" },
+      { label: "Game Center", href: "/admin/game-center", icon: Gamepad2, adminOnly: true, keys: "oyun merkezi ludo tek yayın sağlayıcı lobi" },
       { label: "Oda Etkinlikleri", href: "/admin/activities", icon: PartyPopper, adminOnly: true, keys: "oyun etkinlik" },
       { label: "Oyun Paketleri", href: "/admin/plugins", icon: Gamepad2, adminOnly: true, keys: "oyun eklenti" },
     ],
   },
   {
-    title: "Uygulama ve sistem",
+    title: "Destek ve Güvenlik",
+    links: [
+      { label: "Destek", href: "/admin/support", icon: Headphones, badge: "support", keys: "talep yardım müşteri" },
+      { label: "Şikâyetler", href: "/admin/reports", icon: Flag, adminOnly: true, badge: "reports", keys: "rapor bildirim moderasyon küfür link" },
+      { label: "Kimlik Onayları", href: "/admin/kyc", icon: Fingerprint, adminOnly: true, badge: "kyc", keys: "kyc doğrulama" },
+      { label: "Yetkililer", href: "/admin/staff", icon: UserCog, adminOnly: true, keys: "admin yardımcı rol" },
+      { label: "Güvenlik", href: "/admin/security", icon: ShieldAlert, adminOnly: true, badge: "errors", keys: "hata kayıt saldırı" },
+      { label: "Ekran Görüntüleri", href: "/admin/screenshots", icon: Camera, adminOnly: true, keys: "ss" },
+    ],
+  },
+  {
+    title: "Sistem Ayarları",
     links: [
       { label: "Ayarlar", href: "/admin/settings", icon: Settings, adminOnly: true, keys: "uygulama ayar oran limit" },
       { label: "Sözleşmeler", href: "/admin/contracts", icon: FileSignature, adminOnly: true, keys: "kvkk yayıncı bayi" },

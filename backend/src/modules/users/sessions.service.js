@@ -4,7 +4,8 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { jwtSecret } from '../../config.js';
 import { fail } from '../../shared/errors/http.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
-import { banExpired, banMessage } from '../agencies/staff.rules.js';
+import { banExpired, banMessage } from '../../shared/rules/staff.rules.js';
+import { cleanDevice } from '../../shared/rules/device.rules.js';
 
 // Erişim token'ı kısa ömürlüdür; uygulama süresi dolmadan yenileme token'ıyla yenisini alır.
 export const ACCESS_TTL_SEC = 60 * 60;
@@ -24,20 +25,8 @@ export function signAccess(user, sid) {
   return jwt.sign({ sub: user.id, tv: user.token_version ?? 0, sid }, jwtSecret(), { expiresIn: ACCESS_TTL_SEC, algorithm: 'HS256' });
 }
 
-/** İstemcinin gönderdiği cihaz bilgisini temizler. Hiçbir alan zorunlu değildir. */
-export function cleanDevice(raw) {
-  const d = raw && typeof raw === 'object' && !Array.isArray(raw) ? raw : {};
-  const str = (v, max) => (typeof v === 'string' ? v.replace(/[\u0000-\u001f\u007f​-‏‪-‮]/g, '').trim().slice(0, max) || null : null);
-  const id = str(d.id, 64);
-  const version = str(d.appVersion, 20);
-  return {
-    id: id && /^[A-Za-z0-9_-]{8,64}$/.test(id) ? id : null,
-    name: str(d.name, 80),
-    platform: ['android', 'ios'].includes(d.platform) ? d.platform : null,
-    appVersion: version && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(version) ? version : null,
-    emulator: d.emulator === true,
-  };
-}
+// cleanDevice saf bir doğrulayıcıdır; ortak katmana taşındı (ajans, sözleşme ve giriş uçları kullanıcı modülüne bağlanmasın).
+export { cleanDevice };
 
 /** IP'nin yalnızca ilk yarısı gösterilir (kişisel veri). */
 export function maskIp(ip) {

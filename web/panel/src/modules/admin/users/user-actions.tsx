@@ -706,19 +706,18 @@ function BroadcasterCard({ data, onChanged }: { data: Detail; onChanged: () => v
   );
 }
 
-type SalaryStatus = { ok: boolean; periodKey: string; paidCents: string; estimatedCents: string; smsOff?: boolean; reasons: { code: string; text: string }[] };
+type SalaryStatus = { ok: boolean; periodKey: string; paidCents: string; estimatedCents: string; reasons: { code: string; text: string }[] };
 
-/** Maaş neden yatmıyor: yayıncının uygulamada gördüğü teşhisin aynısı + telefonu elle doğrulama (SMS kurulu değilse tek yol). */
-function SalaryStatusCard({ data, onChanged }: { data: Detail; onChanged: () => void }) {
+/** Maaş neden yatmıyor: yayıncının uygulamada gördüğü teşhisin aynısı. Telefon doğrulaması ARTIK maaş kapısı değil (K2),
+ *  bu yüzden burada telefon doğrulama adımı yoktur; telefon yalnızca nakit/USD çıkışı tarafında gerekir. */
+function SalaryStatusCard({ data }: { data: Detail; onChanged?: () => void }) {
   const u = data.user;
   const st = useApi<SalaryStatus>(`/api/admin/payouts/salary-status/${u.id}`);
-  const [phone, setPhone] = useState(u.phone ?? "");
   const s = st.data;
-  const phoneIssue = s?.reasons.some((r) => r.code === "phone_missing" || r.code === "phone_unverified");
   const usd = (c: string) => `${(Number(c) / 100).toFixed(2)} $`;
   return (
     <ActionCard title={`Maaş durumu${s ? ` · ${s.periodKey}` : ""}`} icon={<Coins size={16} />}>
-      {(run, busy) => (
+      {() => (
         <>
           {st.error && <p className="text-xs text-red-500">{st.error}</p>}
           {!s && !st.error && <p className="text-xs text-gray-500">Yükleniyor…</p>}
@@ -735,27 +734,6 @@ function SalaryStatusCard({ data, onChanged }: { data: Detail; onChanged: () => 
                     <li key={r.code}>{r.text}</li>
                   ))}
                 </ul>
-              )}
-              {phoneIssue && (
-                <div className="flex flex-wrap items-center gap-2">
-                  <input className={inputCls} placeholder="+905xxxxxxxxx" value={phone} onChange={(e) => setPhone(e.target.value)} />
-                  <button
-                    type="button"
-                    disabled={busy}
-                    className={btnOk}
-                    onClick={() =>
-                      run("Telefon doğrulandı.", async () => {
-                        if (!window.confirm(`${phone || u.phone} numarası doğrulanmış sayılsın mı? Bu işlem denetim kaydına yazılır.`)) return false;
-                        await api(`/api/admin/users/${u.id}/phone-verify`, { method: "POST", body: { verified: true, ...(phone && phone !== u.phone ? { phone } : {}) } });
-                        st.reload();
-                        onChanged();
-                      })
-                    }
-                  >
-                    Telefonu doğrula
-                  </button>
-                  {s.smsOff && <span className="text-xs text-gray-500">SMS doğrulaması kapalı (Firebase ayarı yok): yayıncı kendi doğrulayamaz.</span>}
-                </div>
               )}
             </>
           )}

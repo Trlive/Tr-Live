@@ -8,6 +8,9 @@ import { getConfig } from '../system/app_config.service.js';
 import { fail, text, uuid, assetUrl, oneOf } from '../../shared/errors/http.js';
 import { jwtSecret } from '../../config.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
+import { hasLegacyTerm, safeLabelPart } from '../../shared/legacy_terms.js';
+import { removeOrArchiveActivities } from './activity_archive.service.js';
+import { applyOn } from './activity_coins.service.js';
 import { installGame, removeGame, gameLink, getGameFile, gameInfo, SDK_JS, injectSdk, GAME_LIMITS } from './activity_games.service.js';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -107,11 +110,33 @@ router.get('/', requireAuth, async (req, res) => {
   res.json({ items: rows.map((r) => itemView(r)) });
 });
 
+// Kullanıcının ETKİNLİK (oyun) geçmişi: tek Coin bakiyesi + ayrı defterden (activity_ledger) tur kayıtları. Bu kayıtlar
+// normal cüzdan geçmişinde GÖRÜNMEZ (ayrı tutulur); kullanıcı etkinlik turlarını burada görür.
+router.get('/wallet', requireAuth, async (req, res) => {
+  const limit = Math.min(Math.max(Number(req.query.limit) || 50, 1), 100);
+  const before = /^\d{1,19}$/.test(String(req.query.before ?? '')) ? String(req.query.before) : null;
+  const u = (await query(`SELECT coins FROM users WHERE id = $1`, [req.user.id])).rows[0];
+  const rows = (await query(
+    `SELECT id, activity, provider, type, amount::text, balance_after::text, round_id, created_at
+       FROM activity_ledger
+      WHERE user_id = $1 AND ($2::bigint IS NULL OR id < $2)
+      ORDER BY id DESC LIMIT $3`, [req.user.id, before, limit],
+  )).rows;
+  res.json({
+    coins: String(u?.coins ?? 0),
+    rounds: rows.map((x) => ({
+      id: String(x.id), activity: x.activity, provider: x.provider, type: x.type,
+      amount: x.amount, balanceAfter: x.balance_after, roundId: x.round_id, createdAt: x.created_at,
+    })),
+    nextBefore: rows.length === limit ? String(rows[rows.length - 1].id) : null,
+  });
+});
+
 router.post('/:id/launch', requireAuth, userLimit('activity_launch', 60, 60e3), async (req, res) => {
   if (!(await canSeeActivities(req.user.id))) throw fail('Etkinlikler için izniniz yok.', 403);
   const id = uuid(req.params.id, 'Etkinlik');
   const item = (await query(`SELECT * FROM activity_items WHERE id = $1 AND enabled`, [id])).rows[0];
-  if (!item) throw fail('Etkinlik bulunamadı.', 404);
+  if (!item || hasLegacyTerm(item.title)) throw fail('Etkinlik bulunamadı.', 404); // eski adlı kayıt kullanıma kapalı (ürün kararı)
   if (!item.link_url) throw fail('Bu etkinlik yakında açılacak.', 409);
   const u = (await query(`SELECT id, public_id, display_name, username, avatar_url FROM users WHERE id = $1`, [req.user.id])).rows[0];
   const roomId = typeof req.body?.roomId === 'string' && /^[0-9a-f-]{36}$/i.test(req.body.roomId) ? req.body.roomId : '';
@@ -131,8 +156,10 @@ async function providerContext(req) {
   if ((await getConfig()).roomActivitiesEnabled === false) return { err: [1005, 'Etkinlikler şu an kapalı.'] };
   const id = String(req.params.id ?? '');
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { err: [1005, 'Etkinlik geçersiz.'] };
-  const item = (await query(`SELECT id, app_secret FROM activity_items WHERE id = $1 AND enabled`, [id])).rows[0];
+  const item = (await query(`SELECT id, app_secret, title FROM activity_items WHERE id = $1 AND enabled`, [id])).rows[0];
   if (!item || !item.app_secret) return { err: [1005, 'Etkinlik bulunamadı ya da Coin API kapalı.'] };
+  // Eski adlı bir etkinlik Coin hareketi YAPAMAZ (ürün kararı; migration 131 bu kayıtları zaten kapatır, bu ikinci güvencedir).
+  if (hasLegacyTerm(item.title)) return { err: [1005, 'Bu etkinlik kullanımdan kaldırıldı.'] };
   const b = req.body ?? {};
   const ts = Number(b.ts);
   if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > 300) return { err: [1002, 'Zaman damgası geçersiz.'] };
@@ -164,32 +191,30 @@ providerRouter.post('/:id/balance', ipLimit('activity_provider', 6000, 60e3), as
   }
   const amount = BigInt(amountStr);
   const reason = typeof req.body?.reason === 'string' ? req.body.reason.slice(0, 120) : null;
+  // Tek Coin bakiyesi hareket eder (users.coins); tur AYRINTISI ayrı `activity_ledger`'a yazılır (wallet_transactions'a
+  // DEĞİL). `activity_orders` sağlayıcı sipariş kaydı + tekrar callback guard'ı olarak korunur.
   const out = await tx(async (c) => {
-    const done = (await c.query(`SELECT balance_after, amount FROM activity_orders WHERE activity_id = $1 AND order_id = $2`, [ctx.id, orderId])).rows[0];
-    const u = (await c.query(`SELECT id, public_id, display_name, username, avatar_url, coins FROM users WHERE id = $1 AND account_status = 'active' FOR UPDATE`, [ctx.userId])).rows[0];
-    if (!u) return { code: 1003, message: 'Kullanıcı bulunamadı.' };
-    if (done) return { code: 0, data: { ...userData(u), balance: String(done.balance_after) }, duplicate: true };
-    const before = BigInt(u.coins);
-    const after = before + amount;
-    if (after < 0n) return { code: 1004, message: 'Bakiye yetersiz.' };
-    await c.query(`UPDATE users SET coins = $1, updated_at = NOW() WHERE id = $2`, [after.toString(), u.id]);
+    const done = (await c.query(`SELECT balance_after FROM activity_orders WHERE activity_id = $1 AND order_id = $2`, [ctx.id, orderId])).rows[0];
+    const info = (await c.query(`SELECT id, public_id, display_name, username, avatar_url FROM users WHERE id = $1`, [ctx.userId])).rows[0];
+    if (!info) return { code: 1003, message: 'Kullanıcı bulunamadı.' };
+    if (done) return { code: 0, data: { ...userData({ ...info, coins: done.balance_after }) }, duplicate: true };
+    const r = await applyOn(c, ctx.userId, {
+      activity: ctx.id, provider: safeLabelPart(reason) || null, type: amount > 0n ? 'win' : 'spend',
+      delta: Number(amount), txId: `${ctx.id}:${orderId}`, roundId: orderId, meta: { orderId, ...(reason ? { reason } : {}) },
+    });
+    if (!r.ok) {
+      if (r.error === 'INSUFFICIENT_FUNDS') return { code: 1004, message: 'Bakiye yetersiz.' };
+      if (r.error === 'NO_USER') return { code: 1003, message: 'Kullanıcı bulunamadı.' };
+      return { code: 1005, message: 'İşlem yapılamadı.' };
+    }
+    // Sağlayıcı sipariş kaydı (ham `reason` burada ve denetim kaydında KORUNUR; defter etiketi temizlenmiştir).
     await c.query(
       `INSERT INTO activity_orders(activity_id, order_id, user_id, amount, balance_after, reason) VALUES($1,$2,$3,$4,$5,$6)`,
-      [ctx.id, orderId, u.id, amount.toString(), after.toString(), reason],
+      [ctx.id, orderId, ctx.userId, amount.toString(), r.balanceText, reason],
     );
-    await c.query(
-      `INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, reference_id, description) VALUES($1,$2,$3,$4,$5)`,
-      [u.id, amount > 0n ? 'activity_win' : 'activity_spend', amount.toString(), `${ctx.id}:${orderId}`,
-       `${amount > 0n ? 'Etkinlik kazancı' : 'Etkinlik kaybı'}${reason ? `: ${reason}` : ''}`.slice(0, 200)],
-    );
-    await c.query(
-      `INSERT INTO financial_audit_logs(user_id, action, reference_type, reference_id, amount_coins, balance_before, balance_after, metadata)
-       VALUES($1,'activity_balance','activity',$2,$3,$4,$5,$6)`,
-      [u.id, ctx.id, amount.toString(), before.toString(), after.toString(), JSON.stringify({ orderId, reason })],
-    );
-    return { code: 0, data: { ...userData(u), balance: after.toString() }, userId: u.id };
+    return { code: 0, data: { ...userData({ ...info, coins: r.balanceText }) }, notify: r.notify };
   });
-  if (out.code === 0 && out.userId) hub.sendToUser(out.userId, { type: 'wallet', coins: out.data.balance });
+  if (out.code === 0 && out.notify) hub.sendToUser(out.notify.userId, { type: 'wallet', coins: out.notify.coins });
   res.json({ code: out.code, ...(out.data ? { data: out.data } : { message: out.message }) });
 });
 
@@ -209,7 +234,7 @@ async function playContext(req) {
   const id = String(req.params.id ?? '');
   if (!/^[0-9a-f-]{36}$/i.test(id)) return { err: [1005, 'Etkinlik geçersiz.'] };
   const item = (await query(`SELECT * FROM activity_items WHERE id = $1 AND enabled`, [id])).rows[0];
-  if (!item) return { err: [1005, 'Etkinlik bulunamadı ya da kapalı.'] };
+  if (!item || hasLegacyTerm(item.title)) return { err: [1005, 'Etkinlik bulunamadı ya da kapalı.'] };
   const userId = readGameToken(req.body?.token, id);
   if (!userId) return { err: [1003, 'Oyun bileti geçersiz ya da süresi doldu.'] };
   if (!(await canSeeActivities(userId))) return { err: [1003, 'Etkinlikler için izniniz yok.'] };
@@ -280,7 +305,8 @@ adminRouter.delete('/access/:userId', async (req, res) => {
 });
 
 adminRouter.get('/', async (req, res) => {
-  const rows = (await query(`SELECT * FROM activity_items ORDER BY sort_order, created_at`)).rows;
+  // Arşivlenmiş etkinlikler (mali kaydı olduğu için silinmeyen) varsayılan olarak gizlidir; ?archived=1 ile görülür.
+  const rows = (await query(`SELECT * FROM activity_items ${req.query.archived === '1' ? '' : 'WHERE archived_at IS NULL'} ORDER BY sort_order, created_at`)).rows;
   const games = await gameInfo(rows.map((r) => r.id));
   res.json({ items: rows.map((r) => ({ ...itemView(r, { admin: true }), game: games.get(r.id) ?? null })) });
 });
@@ -289,6 +315,8 @@ async function readItem(b, partial) {
   const out = {};
   if (!partial || b.title !== undefined) out.title = text(b.title, 'Başlık', { required: true, max: 80 });
   if (b.subtitle !== undefined) out.subtitle = text(b.subtitle, 'Açıklama', { max: 160 }) ?? '';
+  // Eski terimli ad kullanılamaz (ürün kararı): panelden bu adla yeni ya da yeniden adlandırılmış kayıt oluşmaz.
+  if (hasLegacyTerm(out.title) || hasLegacyTerm(out.subtitle)) throw fail('Bu ad kullanılamaz: kullanımdan kaldırılmış terimler içeriyor.');
   if (b.icon !== undefined) {
     const ic = String(b.icon ?? '').trim();
     out.icon = !ic ? '🎮' : (/^(https:|\/media\/)/.test(ic) ? assetUrl(ic, 'Simge') : text(ic, 'Simge', { max: 16 }));
@@ -361,6 +389,7 @@ adminRouter.delete('/:id/game', async (req, res) => {
 
 adminRouter.delete('/:id', async (req, res) => {
   const id = uuid(req.params.id, 'Etkinlik');
-  await query(`DELETE FROM activity_items WHERE id = $1`, [id]);
-  res.json({ ok: true });
+  // Mali kaydı (sipariş/tur) olan etkinlik SİLİNMEZ, arşivlenir: silme, bağlı mali geçmişi de silerdi (eskiden ON DELETE CASCADE).
+  const r = await tx((c) => removeOrArchiveActivities(c, 'id = $1', [id]));
+  res.json({ ok: true, ...r });
 });

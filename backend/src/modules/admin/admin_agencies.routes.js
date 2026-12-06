@@ -3,7 +3,7 @@
 import { Router } from 'express';
 import { DEFAULT_PAY_LEVELS, SETTING_COLUMNS, TRANSFER_SELECT, agencyDupError, agencyIdByCode, auditStaff, applyTransfer, cleanPublic, config, configJson, createAgency, ensureAgencyCode, fail, hub, loadConfig, logTransfer, notifyTransferResult, notifyUser, oneOf, positiveInt, query, requireSuperAdmin, savePayLevels, text, transferJson, tx, uuid, validateAgencyConfig, validateGrades, validatePayLevels } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
-import { assertNoSalaryLoop } from '../system/app_config.service.js';
+import { assertNoSalaryLoop } from '../agencies/salary_loop_guard.service.js';
 
 export const router = Router();
 

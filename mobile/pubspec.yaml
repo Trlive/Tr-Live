@@ -1,7 +1,7 @@
 name: tr_live
 description: TR Live - canlı sesli/görüntülü odalar, aile, WIP, ajans/yayıncı, hediyeler ve yönetim
 publish_to: none
-version: 2.163.3+140
+version: 2.165.0+149
 environment:
   sdk: '>=3.8.0 <4.0.0'
   flutter: '>=3.32.0'
@@ -40,8 +40,11 @@ dependencies:
   # Buraya yeni bir git bağımlılığı eklenecekse: ya yayımlanmış (pub.dev) bir paket olmalı,
   # ya da bizim denetimimizdeki bir depodan ve SABİT bir commit'e (ref:) kilitlenmiş olmalı.
   #
-  # Yerine ne var: WebRTC'nin kendi gürültü bastırması ve ses yalıtımı oda ekranında zaten açık.
-  # services/denoiser.dart yerinde duruyor ama devre dışı; eklenti geri gelirse tek yerden açılır.
+  # Yerine: kendi depomuzdaki yerel eklenti (RNNoise 0.2, BSD-3; kaynak/model kaydı yerel/trlive_voice/MODEL_PROVENANCE.md).
+  # LiveKit'in kullandığı flutter_webrtc örneğinin mikrofon işleme-sonrası kancasına takılır; ikinci bir WebRTC yoktur.
+  # Android'de her derlemede açık; kullanıcı oda ayarlarından kapatabilir, cihazda yetişemezse kendiliğinden bırakılır (services/denoiser.dart).
+  trlive_voice:
+    path: yerel/trlive_voice
   cupertino_icons: ^1.0.8
   # Yönetimden herkese telefon bildirimi (Firebase gerektirmez). Sürüm sabit: API'si bu sürüme göre yazıldı.
   flutter_local_notifications: 19.5.0

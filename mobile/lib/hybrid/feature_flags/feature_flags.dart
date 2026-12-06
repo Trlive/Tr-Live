@@ -53,12 +53,36 @@ class Flags {
 
   /// Uygulama açılışında ve öne geldiğinde çağrılır. Hata yutulur: bayraklar okunamazsa
   /// hepsi kapalı kalır ve uygulama bilinen davranışla çalışmaya devam eder.
-  static Future<void> refresh() async {
+  static Future<void> refresh({Future<Map<String, dynamic>> Function()? fetch}) async {
     try {
-      applyConfig(await Api.get('/api/app/config'));
+      applyConfig(await (fetch ?? () => Api.get('/api/app/config'))());
     } catch (_) {
       // Ağ yok ya da sunucu yanıt vermiyor: var olan değerler korunur, yeni özellik açılmaz.
     }
+  }
+
+  static DateTime? _lastRefresh;
+
+  /// Uygulama öne geldiğinde çağrılır (main.dart → AppVisibility). Panelden kapatılan bir özellik,
+  /// uygulamayı arka plandan geri açan kullanıcıda da kapansın; sık geçişte sunucuyu yormamak için
+  /// en çok [minGap]'te bir sorulur. true: istek gönderildi.
+  static Future<bool> refreshIfStale({
+    Duration minGap = const Duration(minutes: 1),
+    DateTime Function() now = DateTime.now,
+    Future<Map<String, dynamic>> Function()? fetch,
+  }) async {
+    final t = now();
+    final last = _lastRefresh;
+    if (last != null && t.difference(last) < minGap) return false;
+    _lastRefresh = t;
+    await refresh(fetch: fetch);
+    return true;
+  }
+
+  @visibleForTesting
+  static void resetForTest() {
+    _values = const {};
+    _lastRefresh = null;
   }
 
   /// Tanı amaçlı: ayarlar ekranında hangi bayrakların açık olduğunu göstermek için.

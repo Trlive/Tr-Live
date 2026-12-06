@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { advanceDue, netOfAdvance, MIN_ADVANCE_CENTS } from '../src/modules/wallet/instant_salary.rules.js';
-import { DEFAULT_PAY_LEVELS as L, evaluateSimplePay } from '../src/modules/games/paytable.rules.js';
+import { DEFAULT_PAY_LEVELS as L, evaluateSimplePay } from '../src/modules/payroll/paytable.rules.js';
 
 test('bu turda ödenecek: hedef − daha önce ödenen; 1$ altı yazılmaz', () => {
   assert.equal(MIN_ADVANCE_CENTS, 100n);

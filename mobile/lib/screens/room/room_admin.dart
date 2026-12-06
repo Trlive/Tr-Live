@@ -59,7 +59,7 @@ extension _RoomAdmin on _RoomScreenState {
 
   /// Efekt ve ses ayarları (yalnızca bu cihazda; uygulama kapanıp açılınca da hatırlanır).
   Future<void> _effectsAndSound() async {
-    var noise = _RoomScreenState.noiseCancel;
+    var prof = _RoomScreenState.audioProfile;
     await Denoiser.load();
     if (!mounted) return;
     await showModalBottomSheet<void>(
@@ -103,13 +103,39 @@ extension _RoomAdmin on _RoomScreenState {
                   sw(tx('Global bildirim'), EffectPrefs.globalNotice, (v) => EffectPrefs.set('fx_global_notice', v)),
                   section(tx('Ses ayarları')),
                   sw(tx('Hediye ve araç sesleri'), EffectPrefs.giftSound, (v) => EffectPrefs.set('fx_gift_sound', v)),
-                  // Tek anahtar: WebRTC bastırma + yapay zekâ azaltma + telefonun ses işlemesi birlikte açılır/kapanır.
-                  sw(tx('Gürültü engelleme'), noise, (v) {
-                    noise = v;
-                    _setNoiseCancel(v);
-                    if (Denoiser.supported) unawaited(Denoiser.setEnabled(v));
-                    if (AudioProcessing.supported && AudioProcessing.platform != v) AudioProcessing.setPlatform(v);
-                  }, note: tx('Fan, klima, trafik, klavye gibi arka plan seslerini bastırır. Telefondan uzakta konuşuyorsan ya da ses boğuk geliyorsa kapat.')),
+                  // Gürültü engelleme profili: Hafif / Dengeli / Güçlü. Seçim, WebRTC bastırma + yapay zekâ
+                  // azaltma + telefonun ses işlemesini birlikte sürdürür (Hafif = kapalı davranışı).
+                  section(tx('Gürültü engelleme')),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    child: Wrap(
+                      spacing: 8,
+                      children: [
+                        for (final p in AudioProfile.values)
+                          ChoiceChip(
+                            label: Text(tx(AudioProfiles.label(p))),
+                            selected: prof == p,
+                            onSelected: (_) {
+                              setS(() => prof = p);
+                              _setAudioProfile(p);
+                              final on = p != AudioProfile.light;
+                              if (Denoiser.supported) unawaited(Denoiser.setEnabled(on));
+                              if (AudioProcessing.supported && AudioProcessing.platform != on) AudioProcessing.setPlatform(on);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                    child: Text(tx(AudioProfiles.description(prof)), style: const TextStyle(color: Color(0xFFFFB020), fontSize: 12.5)),
+                  ),
+                  // Yüksek çözünürlük (1080p): yalnızca canlı video + güçlü cihazda (tier 2) sunulur; varsayılan kapalı.
+                  if (_isLive && FxLoad.tier == 2) ...[
+                    section(tx('Görüntü')),
+                    sw(tx('Yüksek çözünürlük (1080p)'), EffectPrefs.hdVideo, (v) => _setHdVideo(v),
+                        note: tx('Canlı yayında daha net görüntü. Yalnızca güçlü cihaz ve hızlı internette önerilir; ısınma ve veri kullanımı artar.')),
+                  ],
                   ListTile(
                     contentPadding: EdgeInsets.symmetric(horizontal: 20),
                     leading: Icon(Icons.phone_in_talk, color: Colors.white70),
@@ -335,6 +361,12 @@ extension _RoomAdmin on _RoomScreenState {
                     // TEK kart oyunu: odanın üstünde açılan oyun penceresi (herkes açabilir; oyunu oda yetkilisi kurar).
                     if (_cardGameOn) tile(const TekLogo(size: 56), 'TEK', () => run(() => _tekDockKey.currentState?.openPanel(type: 'tek')), colors: const [Color(0xFF2A2010), Color(0xFF0B0906)], framed: false),
                     if (_activitiesOn) tile(const Icon(Icons.celebration, size: 30, color: Colors.white), tx('Etkinlikler'), () => run(_openRoomActivities), colors: const [Color(0xFF14506B), Color(0xFF0A1F2B)]),
+                    // Game Center (bayrak arkasında): odanın oyun masası. Ludo/TEK başlayınca mevcut oyun penceresi açılır.
+                    if (Flags.on('game_center'))
+                      tile(const Icon(Icons.sports_esports, size: 30, color: Colors.white), tx('Game Center'),
+                          () => run(() => showRoomGameCenter(context, roomId: widget.roomId, canManage: _canSeatManage,
+                              onOpenDock: (t) => _tekDockKey.currentState?.openPanel(type: t))),
+                          colors: const [Color(0xFF0E4D64), Color(0xFF07131A)]),
                   ]),
                   const SizedBox(height: 16),
                   Text(tx('Temel Araçlar'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),

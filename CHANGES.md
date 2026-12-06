@@ -1,3 +1,108 @@
+## v2.165.0 — Oda içi Roket Patlaması
+
+- **Yeni**: odanın sağ altında küçük roket (simge + ilerleme); dokununca LV1–LV5 sekmeleri, ilerleme, ilk 3, ödüller ve kurallar.
+  Hediyeler yakıt olur (kendine gönderilen sayılmaz), roket patlayınca ödüller **otomatik** dağıtılır (MVP + ilk 3 kesin + havuz).
+  Ödüller yalnız mağaza eşyasıdır; Coin/Elmas/Fasulye/WIP hareketi yoktur. Rozet bu sürümde yok.
+- **Duyuru**: roket patlayınca tüm açık odalara "<oda sahibi> adlı kullanıcının odasında <patlatan> tarafından Roket Patlatıldı! Eğlenceyi kaçırma" şeridi düşer (gizli odalar hariç).
+- **Panel**: Etkinlikler → Oda roketi: hedefler, MVP/havuz ödül eşyaları (ekle/düzelt/sil), acil kapatma, son patlamalar. Yalnız yönetici; denetim kaydı.
+- **Sunucu**: migration 141 (geri alma `tools/sql/geri_al_141_room_rocket.sql`), `room_rocket` acil kapatma bayrağı (varsayılan açık). Ayrıntı: `docs/ODA_ROKETI.md`.
+
+## v2.164.3 — Bayrak ve test altyapısı temizliği; oda müziği her zaman medya yolundan
+
+Her bayrağın kod bağımlılığı tek tek denetlendi (karar tablosu: `docs/BAYRAK_TEMIZLIGI.md`).
+
+- **Kaldırıldı**: `music_media_path` (müzik artık her zaman medya yolundan çalar, `music_service.dart` sadeleşti),
+  `asset_bundles` (varlık listesi her zaman kullanılır; liste alınamazsa/boşsa/inmezse eski yola dönüş kodun içinde),
+  `webview_games` ve `game_sdk_v2` (hiçbir kod okumuyordu). **Migration 140** satırları siler, önceki hâllerini
+  `feature_flag_audit`'e yazar. Geri alma: `tools/sql/geri_al_140_flag_cleanup.sql`.
+- **Kaldırıldı**: RNNoise derleme bayrağı `TRLIVE_RNNOISE` (Android'de her derlemede açık; kullanıcı kapatabilir, cihaz
+  yetişemezse kendiliğinden bırakılır). Ayrı test APK'sı (`rnnoise_test_apk.yml`, `test_apk.py`, `com.trlive.tr_live.rnnoisetest`
+  paketi, kurulum belgesi) silindi: özellik ana uygulamada. `voice_engine.yml` ana uygulamayı bayraksız derler.
+- **Kaldırıldı**: sunucudaki "yalnız test kullanıcısı, en çok 5 kişi" mekanizması (`TEST_ONLY_FLAGS`); kullanan bayrak kalmadı.
+- **Korundu (operasyon/güvenlik)**: `game_center` (acil kapatma), `sdui_home` (tek düğmeyle SDUI kapatma; kapalıydı, panelden
+  yayınlanan ekranlar görünmüyordu: migration 140 dokunulmamış varsayılansa AÇAR), `module_*` hibrit modül kapıları, bayrak
+  altyapısı ve denetim kaydı, kullanıcı/oran/platform/sürüm hedefleme, Game Center oyun başına `test` durumu, finans ve MFA kontrolleri.
+- Statik koruma testi: `backend/test/flag_cleanup.test.js` (ölü bayrak, derleme bayrağı ve alternatif APK geri gelirse kırılır).
+- **Fiziksel cihazda denenmedi.** Bilinen risk: Bluetooth'ta görüşme bağlantısı açıkken müzik bazı telefonlarda susabilir ya da
+  hoparlöre gidebilir; artık bayrakla kapatılamaz, yeni APK gerekir.
+
+## v2.164.2 — Oda sesi: yapay zekâ gürültü azaltma (RNNoise) varsayılan AÇIK
+
+- `TRLIVE_RNNOISE` derleme bayrağının varsayılanı `true` oldu (`mobile/lib/services/denoiser.dart`): normal APK/AAB
+  derlemesinde Android'de RNNoise kendiliğinden çalışır; "Hafif" ses profilinde ve kullanıcı oda ayarlarından
+  kapatınca çalışmaz. Derlemede `--dart-define=TRLIVE_RNNOISE=false` ile tamamen kapatılabilir.
+- Mevcut güvenlik önlemleri aynen duruyor: kütüphane/model yüklenemezse, cihaz gerçek zamanda yetişemezse ya da hata
+  olursa RNNoise bırakılır ve WebRTC gürültü bastırması geri açılır; mikrofon kesilmez. Yalnız mikrofonu işler, müziğe
+  dokunmaz.
+- **Fiziksel cihazda (Omix O1 dâhil) denenmedi.** Ses kalitesi ve pil/CPU etkisi gerçek telefonda doğrulanmadı.
+- `music_media_path` (oda müziğini medya yolundan çalma) bayrağına dokunulmadı: kodda yalnız izinli test kullanıcılarına
+  açılabilir.
+- Migration yok; yalnız uygulama (yeni APK) değişir. Sunucu tarafı v2.164.1 ile aynı.
+
+## v2.164.1 — Game Center varsayılan AÇIK: bayrak işlemi gerekmez, Ludo ve TEK yayında
+
+- **Migration 139**: `game_center` bayrağı açık ve %100 olur (denetim kaydıyla); Ludo ve TEK yayınlanmış sürüm 1 ile
+  kataloga eklenir. Bayrağı owner/admin daha önce elle değiştirdiyse (açtı, kısıtladı, izinli liste verdi) DOKUNULMAZ.
+  Idempotent. Geri alma: `tools/sql/geri_al_139_game_center_default_on.sql` (Ludo/TEK oturum kaydı varsa reddeder).
+- Bayrak **acil kapatma düğmesi** olarak kalır: kapatınca uygulama girişleri gizlenir, uçlar 404 döner.
+- Yalnız **ücretsiz** masa: Ludo/TEK'te şans payı var; ücretli/havuzlu masa owner uygunluk kaydı olmadan açılmaz
+  (kural değişmedi). Coin hareketi yoktur.
+- Örnek HTML5 oyun (Refleks) bilerek yayınlanmadı: ayrı alan adı ve oyun sunucusu gerekir.
+- Prova (`migration_rehearsal_138.mjs`) 138+139 için güncellendi; e2e varsayılan açık davranışını doğrular.
+
+## v2.164.0 — Game Center (Coin tabanlı oyun merkezi), bayrak arkasında, varsayılan KAPALI
+
+Ayrıntılı teslim raporu: `docs/GAME_CENTER_TESLIM.md` (mimari: `docs/GAME_CENTER_FAZ1.md`). Özet:
+
+- **Migration 138**: yeni `gc_*` tabloları; `game_center` bayrağı kapalı ve %0 eklenir. Mevcut tablolara dokunulmaz.
+  Geri alma: `tools/sql/geri_al_138_game_center.sql` (açık oturum varken reddeder).
+- **Sunucu**: katalog, oturum, eşleşme, tek başlatıcı, imzalı sağlayıcı sonucu, panel uçları, mutabakat. Bütün Coin
+  hareketleri mevcut yetkili servis (`activity_coins`) üzerinden, oturuma bağlı tekil işlem kimlikleriyle.
+- **Ludo/TEK**: motor kancalarıyla bağlandı; kurallar ve oyun penceresi değişmedi.
+- **Panel**: Game Center yönetimi. Yayın, uygunluk, sürüm geri alma ve oturum iptali yalnız owner (+ MFA).
+- **Uygulama**: Game Center ekranları, tek ortak WebView başlatıcı (izinli kökenler, kamera/mikrofon reddi, nonce'lu
+  köprü), ana sayfa ve oda girişleri (yalnız bayrak açıksa görünür).
+- **Oyun sunucusu** (`backend/game_host`): ayrı kökenden statik oyun dosyaları, ortak SDK, örnek oyun (Refleks).
+- Sınama: backend birim 684 geçti / 0 kaldı; gerçek PG 10/10; e2e 71 geçti / 0 kaldı; Flutter analyze temiz, test 135
+  geçti; migration 138 provası geçti. Fiziksel cihaz testi YAPILMADI.
+
+## v2.163.5 — Yalla modeli ETKİNLİK ekonomisi: tek Coin + ayrı etkinlik defteri (oyunlar KAPATILMADAN)
+
+Ayrıntılı kanıt ve bulgular: `docs/ETKINLIK_EKONOMISI_2_163_5.md`. Özet:
+
+- **Tek Coin (users.coins) korunur.** Ürün kararı: kullanıcının Coin'i TEKTİR; etkinlik (oyun) kazancı bu bakiyeye eklenir, kayıp bu bakiyeden düşer. Ayrı bir "oyun cüzdanı/ikinci para" YOKTUR. Mevcut oyunların hiçbiri kapatılmadı/silinmedi.
+- **Etkinlik turu AYRI deftere yazılır (migration 132: `activity_ledger`).** Her etkinlik hareketi (harcama/kazanç/iade/iptal) tek `users.coins`'u hareket ettirir, ama turun AYRINTISI normal `wallet_transactions` (Mali Kayıtlar) defterine DEĞİL, ayrı `activity_ledger` defterine düşer. Böylece Mali Kayıtlar ekranı etkinlik turlarıyla dolmaz; tek bakiye yine birebir açıklanır.
+- **Tek yazma yolu (`activity_coins.service.js`).** Tüm etkinlikler (oyun paketi `CoinWallet` + sağlayıcı API) artık bu tek servisten geçer: atomik (`users` satırı `FOR UPDATE`), idempotent (`activity_ledger (activity, tx_id)` UNIQUE → tekrar callback çift ödül/düşme yapmaz), değiştirilemez defter satırı + mali denetim kaydı (`financial_audit_logs`, `reference_type='activity_round'`). Hiçbir etkinlik bu servisin dışından `users.coins`/`wallet_transactions`'a doğrudan dokunamaz.
+- **`CoinWallet` yeniden yazıldı.** Oyun paketi sözleşmesi (`balance/debit/credit`) korunur ama artık `activity_coins`'a yönlenir ve `wallet_transactions`'a HİÇ yazmaz; eski adlı (King/Wild King) oyun hâlâ `GAME_RETIRED` ile reddedilir.
+- **Mutabakat iki defteri de kapsar (`reconcile.service.js`, migration 132: `wallet_recon_baseline.led_activity`).** Değişmez: `users.coins − taban = (Σ wallet_transactions − taban) + (Σ activity_ledger − taban)`. Etkinlik + normal hareket birlikte bakiyeyi birebir açıklar; hiçbir deftere yazmayan değişim yine yakalanır.
+- **Mali Kayıtlar ayrımı.** Kullanıcı cüzdan geçmişi (`me.routes.js`) ve yönetici cüzdan/hareket listeleri (`admin_panel.routes.js`) etkinlik tür adlarını (`ACTIVITY_TX_TYPES`) GÖSTERMEZ — satırlar DURUR, yalnızca bu ekranlardan ayrıştırılır.
+- **Ayrı "Etkinlik İşlemleri" yönetici bölümü (`admin_activity.routes.js`, salt-okunur, owner).** `/activity/summary` (etkinlik bazında katılım/harcama/kazanç/iade/net), `/activity/reconcile` (gün/ay/tüm toplamlar), `/activity/ledger` (filtreli tur geçmişi), `/activity/users` (en etkin oyuncular + tek bakiye). Kullanıcı tarafında `GET /api/activities/wallet` turlarını ve tek bakiyeyi döner.
+- **Veri koruması.** migration 132 yalnızca EKLER (yeni tablo + bir baseline sütunu); hiçbir mevcut tablo/satır değiştirilmez/silinmez. `activity_ledger` dağıtım rol politikasında (`deploy/oracle/db_roles.sql`) salt ekleme (SELECT/INSERT); uygulama rolü UPDATE/DELETE edemez.
+- **Gerçek PostgreSQL doğrulaması.** `activity_coins.test.js` (9 senaryo) + genişletilen `tools/pg_legacy_check.mjs` (`npm run test:pg`, CI e2e işinde zorunlu) gerçek PG'de kanıtlar: tek bakiye hareketi, ayrı defter, `wallet_transactions`'a YAZILMAMA, idempotency/tekrar callback, tx_id çakışması, yetersiz bakiye, 10–20 eşzamanlı hareket tutarlılığı (her biri tekil `balance_after`), iade, mutabakat iki-defter kapsaması, Mali Kayıtlar dışlaması ve panel görünürlüğü. **Canlı veritabanına dokunulmadı; doğrulama atılabilir test veritabanında yapıldı.**
+- Sınama: tam birim takımı **600 test geçer, YENİ başarısızlık 0** (12 DB-kapılı test DATABASE_URL'siz atlanır); e2e **66 test, 0 başarısızlık**; `test:pg` harness'inin tüm kontrolleri geçer. (Not: `reconcile.test.js`'teki `basım bütçesi` testi, test veritabanında `finance_guard` kuruluyken `DATABASE_URL` ile `node --test` koşulursa başarısız olur — bu DAVRANIŞ bu sürümden ÖNCE de aynıdır (HEAD'de birebir tekrarlanır) ve CI'da `npm test` DATABASE_URL olmadan koştuğu için CI'ı etkilemez; bu sürümün değişikliklerinden bağımsızdır.)
+- Bilerek DOKUNULMAYANLAR: mevcut oyunlar/etkinlikler (hiçbiri kapatılmadı), geçmiş `wallet_transactions`/`financial_audit_logs` satırları, uygulanmış migration dosyaları, ürün/hukuki karar gerektiren hiçbir şey kendiliğinden uygulanmadı.
+
+## v2.163.4 — Eski bahis / King Bahsi / Wild King kalıntılarının temizliği (mali kayıtlar KORUNARAK)
+
+Ayrıntılı kanıt ve bulgular: `docs/ESKI_BAHIS_TEMIZLIK_RAPORU.md`. Özet:
+
+- **"King Bahsi" / "Wild King" depoda yok** (metin, ikili dosya ve arşivlerde 0 eşleşme). Panelde görünen, VERİDEN gelir: `activity_items.title` (paket kurulunca manifest adından OTOMATİK oluşur), `game_plugins.name`,
+  `wallet_transactions.description`, `financial_audit_logs.metadata`. Bu sürümün kodu `"<ad> bahsi"` biçiminde açıklama ÜRETMEZ; ekran görüntüsündeki "Wild King bahsi" satırlarının yazarı bu depodaki kod değildir.
+- **Kritik bulgu: silme mali geçmişi de siliyordu.** `activity_orders` ve `activity_rounds` `activity_items`'a ON DELETE CASCADE ile bağlıydı; panelden etkinlik ya da oyun paketi silmek o etkinliğin TÜM mali geçmişini
+  kalıcı olarak silerdi. Migration 131: bağ RESTRICT; silme yolları (`DELETE /activities/:id`, `removePackage`) artık mali kaydı olan etkinliği SİLMEZ, ARŞİVLER (`archived_at`; kapalı ve yönetici listesinde gizli).
+- **Eski adlı kayıtlar kapatılır, silinmez:** migration 131 eski terimli etkinlik kartlarını kapatıp arşivler, eski adlı oyun paketlerini kapatır. Defter, denetim, sipariş ve tur tablolarına HİÇ dokunmaz (guard testi kanıtlar).
+- **Çalışma zamanı engeli:** eski adlı paket çalıştırılmaz ve kurulamaz; eski adlı etkinlik Coin hareketi yapamaz, oluşturulamaz/yeniden adlandırılamaz; oyun cüzdanı (`CoinWallet`) eski bir adla ya da kimlikle gelen Coin hareketini
+  `GAME_RETIRED` ile reddeder (paket kaydı ne olursa olsun; `wallet_retired.test.js`).
+- **Gösterim temizliği (veri değişmez):** kullanıcı cüzdan geçmişi, yönetici cüzdan hareketleri ve denetim kaydı yanıtlarında eski terim tarafsız etikete/maskeye çevrilir; yönetici yanıtında özgün değer
+  `descriptionRaw` / `metadataRaw` alanında durur. Panel sözlüğüne `activity_spend/win/bet` etiketleri eklendi. Yeni kayıtların açıklamasına sağlayıcı/paket metni eski terim içeriyorsa girmez (ham metin
+  `activity_orders.reason` ve denetim kaydında KALIR).
+- **Kalıcı koruma:** `legacy_cleanup_guard.test.js` kodda/ekranda eski terim yeniden belirirse, bahis/tur/crash adlı API ucu eklenirse, migration mali tabloya dokunursa ya da denetim betiği değiştirici deyim içerirse CI'ı kırar.
+- **Denetim betiği:** `tools/sql/eski_bahis_denetimi.sql` YALNIZCA OKUR; eski adın canlı veritabanında hangi tabloda kaç satırda durduğunu, Kedi Çarkı dışı etkinlikleri ve migration sonrası doğrulamayı verir.
+- Bilerek DOKUNULMAYANLAR: uygulanmış migration dosyaları (082/090/091), `activity_rounds` verisi ve sütun adı, geçmiş defter/denetim satırları, `.bet` alan adı filtresi, bayilik sözleşmesi ve topluluk kuralı metinleri.
+- Küçük: iki yorum satırı ve üretilmiş API belgesinde "Coin bahsi yoktur" → "Coin hareketi yoktur"; `messages.en.json`'a iki yeni hata mesajının İngilizcesi eklendi.
+- Sınama: `legacy_terms.test.js`, `activity_archive.test.js`, `legacy_cleanup_guard.test.js`, `wallet_retired.test.js`. Tam birim takımı 600 test geçer, YENİ başarısızlık 0.
+- **Gerçek PostgreSQL doğrulaması (yeni):** 128 migration'ın tamamı (082/090/091/131 dahil) gerçek PostgreSQL 16'da sırayla uygulandı; migration 131 yeniden çalıştırılabilir (idempotent); `activity_orders/activity_rounds → activity_items` bağı RESTRICT; mali kaydı olan etkinliğin ham DELETE'i FK ile reddedilir ve `removeOrArchiveActivities` onu arşivler (sipariş satırı KORUNUR), boş etkinlik silinir; `finance_guard` `admin_adjustment` defter mint'ini `finance_actor` olmadan 42501 ile engeller; oyun cüzdanı 10 eşzamanlı `debit`te tutarlı (bakiye = defter toplamı), tekrar gönderimde tek hareket yazar (idempotent), eski adlı oyuna `GAME_RETIRED` döner. Bu kontroller `backend/tools/pg_legacy_check.mjs` (`npm run test:pg`) ile tekrarlanabilir ve CI'ın e2e işinde (postgres:18) her koşuda zorunludur. **Canlı veritabanına dokunulmadı; doğrulama atılabilir bir test veritabanında yapıldı.**
+
 ## v2.163.3 — Finansal yazmalar için ayrı, sınırlı yetkili bağlantı (finance_guard tam kapanış)
 
 - Güvenlik: Coin/Fasulye/bayi mint, bayi/talep onayı, Coin paketleri, maaş tabloları ve ekonomi ayarları artık yalnızca

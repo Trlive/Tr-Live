@@ -1,11 +1,12 @@
 import 'dart:async';
 import '../l10n/l10n.dart';
-import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
+import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
 import 'api.dart';
 import 'call_guard.dart';
 import 'effect_prefs.dart';
+import 'music_level.dart';
 import 'room_audio.dart';
 
 /// Odadaki ortak müziği her cihazda yerel olarak, sunucu konumuna senkron çalar.
@@ -26,19 +27,21 @@ class MusicService {
   Timer? _resync;
   int _gen = 0; // her yeni durum/odadan çıkış sayacı artırır; eski (geç gelen) işlemler sonucu ezmesin
 
-  /// Çaların hangi ses yoluyla kurulduğu. Oda açılıp ses görüşme yoluna alınınca (RoomAudio) çalar
-  /// yeniden kurulur: just_audio, ses aygıtı ayarlarını çaları yaratırken okur, sonradan değiştirmez.
-  bool? _playerVoicePath;
+  static const _mediaAttributes = AndroidAudioAttributes(
+    contentType: AndroidAudioContentType.music,
+    usage: AndroidAudioUsage.media,
+  );
 
+  /// Müzik HER ZAMAN medya yolundan (usage media / contentType music, stereo; Bluetooth'ta A2DP) çalar; oda açıkken de.
+  /// Konuşma ve hediye sesleri görüşme yolunda kalır. Çalar oturumun (görüşme yolu) özniteliklerini izlemez; öznitelik
+  /// yüklemeden önce eşzamanlı yazılır (just_audio setAndroidAudioAttributes ilk satırda saklar), ilk şarkı da medya
+  /// yolundan açılır.
   AudioPlayer get _p {
-    final want = RoomAudio.voicePath.value;
-    if (_player != null && _playerVoicePath != want) {
-      final old = _player;
-      _player = null;
-      old?.dispose().catchError((_) {});
-    }
-    _playerVoicePath = want;
-    return _player ??= AudioPlayer();
+    final existing = _player;
+    if (existing != null) return existing;
+    final pl = AudioPlayer(androidApplyAudioAttributes: false);
+    unawaited(pl.setAndroidAudioAttributes(_mediaAttributes).catchError((_) {}));
+    return _player = pl;
   }
 
   /// DJ telefonunda şarkı sunucudan indirilmez, telefondaki dosyadan çalar (sunucu kimliği → dosya yolu).
@@ -115,32 +118,19 @@ class MusicService {
   bool isController(String? userId) => userId != null && state.value?['controlledBy']?.toString() == userId && mapOf(state.value?['track']) != null;
 
   /// Çalınacak ses düzeyi: kullanıcı kıstıysa ya da telefon araması sürüyorsa 0; değilse oda düzeyi × kendi düzeyi.
-  double get _vol => muted.value || EffectPrefs.roomMuted.value || CallGuard.instance.inCall.value || RoomAudio.systemSilent.value ? 0 : volume.value * roomVolume * trackGain * (RoomAudio.speaking.value ? RoomAudio.musicDuck : 1.0);
+  double get _vol => MusicLevel.level(
+        silenced: muted.value || EffectPrefs.roomMuted.value || CallGuard.instance.inCall.value || RoomAudio.systemSilent.value,
+        user: volume.value,
+        room: roomVolume,
+        gain: trackGain,
+      );
 
   /// Parçanın ses yüksekliği eşitleme kazancı (sunucu ölçer: music_tracks.gain_db, yalnızca kısar). Ölçülmemiş
   /// parça (yeni yüklenmiş, telefondaki önizleme, dış adres) ortalama bir düzeyde (-4 dB) çalar: ölçülen parçaların
   /// çoğu (günümüz kayıtları) bu düzeyin altına iner, kısık kayıtlar ise bu düzeyin üstünde kalmaz.
   double get trackGain {
-    final g = (mapOf(state.value?['track'])?['gainDb'] as num?)?.toDouble();
-    if (_trackId == null || g == null) return 0.63;
-    return math.pow(10, g.clamp(-20.0, 0.0) / 20).toDouble();
-  }
-
-  /// Konuşma başlayınca / bitince müzik düzeyi birden değil ~300 ms'de yumuşakça değişir.
-  Timer? _ramp;
-  void _rampVolume() {
-    final p = _player;
-    if (p == null) return;
-    _ramp?.cancel();
-    final from = p.volume;
-    final to = _vol;
-    var i = 0;
-    _ramp = Timer.periodic(const Duration(milliseconds: 50), (t) {
-      i++;
-      final v = i >= 6 ? to : from + (to - from) * i / 6;
-      p.setVolume(v).catchError((_) {});
-      if (i >= 6) t.cancel();
-    });
+    final g = mapOf(state.value?['track'])?['gainDb'] as num?;
+    return MusicLevel.trackGain(g, measured: _trackId != null);
   }
 
   Timer? _volSend;
@@ -177,11 +167,8 @@ class MusicService {
     if (!_callHooked) {
       _callHooked = true;
       CallGuard.instance.inCall.addListener(() => _player?.setVolume(_vol).catchError((_) {}));
-      // Ses yolu değişince (oda açıldı / kapandı) çalan şarkı yeni yoldan devam eder.
-      RoomAudio.voicePath.addListener(_rebindPlayer);
       EffectPrefs.roomMuted.addListener(() => _player?.setVolume(_vol).catchError((_) {}));
       RoomAudio.systemSilent.addListener(() => _player?.setVolume(_vol).catchError((_) {}));
-      RoomAudio.speaking.addListener(_rampVolume);
     }
     await refresh();
     _resync?.cancel();
@@ -286,36 +273,5 @@ class MusicService {
     try {
       await _player?.stop();
     } catch (_) {/* yoksay */}
-  }
-
-  /// Ses yolu değişti: çalar yeni ses aygıtı ayarıyla yeniden kurulur, şarkı kaldığı yerden sürer.
-  void _rebindPlayer() {
-    if (_player == null || _playerVoicePath == RoomAudio.voicePath.value) return;
-    final playing = _player!.playing;
-    final pos = _player!.position;
-    final st = state.value;
-    if (!playing || st == null) {
-      final old = _player;
-      _player = null;
-      _playerVoicePath = RoomAudio.voicePath.value;
-      old?.dispose().catchError((_) {});
-      return;
-    }
-    // _p alıcısı eski çaları bırakıp yenisini kurar; sonra aynı konumdan devam edilir.
-    final url = _trackId == null ? _previewPath : null;
-    unawaited(() async {
-      try {
-        final player = _p; // yeni çalar
-        if (url != null) {
-          await player.setFilePath(url);
-        } else {
-          await refresh(); // sunucu durumundan yeniden kurulur (konum sunucudan gelir)
-          return;
-        }
-        await player.seek(pos);
-        await player.setVolume(_vol);
-        unawaited(player.play().catchError((_) {}));
-      } catch (_) {/* yeni yolda açılamadı: sonraki durum güncellemesinde düzelir */}
-    }());
   }
 }

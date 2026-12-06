@@ -10,7 +10,7 @@ import { clientIp, userLimit } from '../../middleware/security/firewall.js';
 import { fail, bigAmount, text } from '../../shared/errors/http.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { notifyUser } from '../notifications/notify.service.js';
-import { hasAccepted } from '../contracts/contracts.service.js';
+import { ensureAutoAccept } from '../contracts/contracts.service.js';
 import { dealerSell, cancelScheduled } from './dealers.service.js';
 import { parseBearer, keyMatches, ipAllowed, CLIENT_ORDER_RE } from './dealer_api.rules.js';
 import { renderDealerApiDocs } from './dealer_api_docs.js';
@@ -41,7 +41,9 @@ router.use('/v1', async (req, res, next) => {
     if (!k.api_enabled) return err(res, 403, 'api_disabled', 'Bu bayi için API erişimi kapalı (yönetimle görüşün).');
     const ip = clientIp(req);
     if (!ipAllowed(k.ip_allow, ip)) return err(res, 403, 'ip_not_allowed', `Bu IP adresine (${ip}) izin verilmemiş.`);
-    if (k.owner_user_id && !(await hasAccepted(k.owner_user_id, 'dealer'))) return err(res, 403, 'contract_required', 'Bayilik sözleşmesi onaylanmamış (Bayi Paneli).');
+    // Bayilik sözleşmesi, bayi hesabı API kullanıldığında OTOMATİK kabul sayılır (bloke etmez; kullanıcı kararı). Kayıt
+    // en-az-bir-kez tutulur; başarısız olursa API erişimi yine kesilmez.
+    if (k.owner_user_id) ensureAutoAccept(k.owner_user_id, 'dealer', { via: 'auto_dealer', ip }).catch(() => {});
     req.apiKey = k;
     req.user = { id: `apikey:${k.id}` }; // hız sınırı anahtar başına
     query(`UPDATE dealer_api_keys SET last_used_at = NOW(), last_ip = $2 WHERE id = $1`, [k.id, ip]).catch(() => {});

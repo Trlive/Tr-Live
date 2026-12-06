@@ -101,6 +101,28 @@ extension _RoomEvents on _RoomScreenState {
       return;
     }
     if (type == 'room_game_state' || type == 'room_tek_state') return; // oyun balonu / penceresi kendisi dinler (RoomTekDock)
+    // Game Center: masa durumu Game Center penceresince dinlenir; sonuç ve davet odada kısa bildirimle gösterilir.
+    if (type == 'gc_session') return;
+    if (type == 'gc_result') {
+      final gs = mapOf(e['session']);
+      if (gs == null || '${gs['roomId']}' != widget.roomId || !mounted || RoomDock.minimized.value) return;
+      final g = GcSession.fromJson(gs);
+      final win = g.payouts.isNotEmpty ? g.payouts.first : null;
+      final first = g.players.where((p) => p.rank == 1).firstOrNull;
+      final who = win?.name ?? first?.name;
+      if (who == null || who.isEmpty) return;
+      toast(context, win != null && win.amount != '0'
+          ? tx('{g}: kazanan {u} (+{c} Coin)', {'g': g.gameTitle, 'u': who, 'c': gcCoins(win.amount)})
+          : tx('{g}: kazanan {u}', {'g': g.gameTitle, 'u': who}));
+      return;
+    }
+    if (type == 'gc_invite') {
+      final gs = mapOf(e['session']);
+      if (gs == null || '${gs['roomId']}' != widget.roomId || !mounted) return;
+      final from = mapOf(e['from'])?['displayName'] ?? '';
+      toast(context, tx('{u} seni {g} masasına davet etti: İnteraktif Özellikler → Game Center', {'u': from, 'g': GcSession.fromJson(gs).gameTitle}));
+      return;
+    }
     // Sesli oda içi PK: durum (başladı / skor / bitti) ve 2 sn'de bir süre-skor güncellemesi.
     if (type == 'room_pk_state') {
       final pk = mapOf(e['pk']);
@@ -183,6 +205,10 @@ extension _RoomEvents on _RoomScreenState {
           _scores[x['userId'].toString()] = x['coins'].toString();
         }
         _softRefresh();
+        break;
+      case 'room_rocket':
+      case 'room_rocket_boom':
+        _rocketKey.currentState?.onEvent(e);
         break;
       case 'room_chat_cleared':
         _applyChatClear(e['clearedAt']);

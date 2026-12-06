@@ -133,6 +133,8 @@ extension _RoomLivekit on _RoomScreenState {
       // bağlantısı kullanılır ve bu sesler yankı gidericinin referansına girer.
       await RoomAudio.enter();
       final saver = EffectPrefs.powerSave.value;
+      // 1080p üst katman: yalnızca güçlü cihaz (tier 2) + canlı + kullanıcı onayı (varsayılan kapalı).
+      final hd = _isLive && !saver && FxLoad.tier == 2 && EffectPrefs.hdVideo;
       room = lk.Room(roomOptions: lk.RoomOptions(
         adaptiveStream: true,
         dynacast: true,
@@ -146,16 +148,19 @@ extension _RoomLivekit on _RoomScreenState {
         // kendiliğinden açar; burada elle verilirse o sürümde tersine döner.
         defaultAudioPublishOptions: lk.AudioPublishOptions(encoding: lk.AudioEncoding(maxBitrate: saver ? 32000 : 64000), dtx: true),
         // Kamera 540p (varsayılan 720p): güzellik filtresi her kareyi telefonda işlediği için 720p orta sınıf telefonda
-        // kare düşürür; 540p'de görüntü akıcı kalır. Canlı yayında güçlü telefonda (FxLoad.tier 2) 720p (Mico gibi). Şarj modunda 360p.
+        // kare düşürür; 540p'de görüntü akıcı kalır. Canlı yayında güçlü telefonda (FxLoad.tier 2) 720p (Mico gibi),
+        // HD açıksa 1080p. Şarj modunda 360p. (Katman seçimi: _RoomScreenState._camParams.)
         defaultCameraCaptureOptions: lk.CameraCaptureOptions(
-          params: saver
-              ? lk.VideoParametersPresets.h360_169
-              : (_isLive && FxLoad.tier == 2 ? lk.VideoParametersPresets.h720_169 : lk.VideoParametersPresets.h540_169),
+          params: _RoomScreenState._camParams(saver: saver, live: _isLive, hd: hd),
         ),
         // Canlı (tek yayıncı, tam ekran) yayında aynı çözünürlükte daha yüksek bit hızı: hareketli görüntüde bulanıklık
         // ve kareleşme azalır. İzleyicinin interneti zayıfsa sunucu düşük katmanı gönderir (simulcast + dynacast).
+        // HD (1080p) açıkken 3000 kbps @30 fps (preset önerisi); 720p'de 2000, 540p'de 1300 kbps @25 fps.
         defaultVideoPublishOptions: _isLive && !saver
-            ? lk.VideoPublishOptions(videoEncoding: lk.VideoEncoding(maxBitrate: (FxLoad.tier == 2 ? 2000 : 1300) * 1000, maxFramerate: 25))
+            ? lk.VideoPublishOptions(
+                videoEncoding: hd
+                    ? lk.VideoEncoding(maxBitrate: 3000 * 1000, maxFramerate: 30)
+                    : lk.VideoEncoding(maxBitrate: (FxLoad.tier == 2 ? 2000 : 1300) * 1000, maxFramerate: 25))
             : lk.VideoPublishOptions(),
       ));
       final created = room;
@@ -175,7 +180,12 @@ extension _RoomLivekit on _RoomScreenState {
           e.track.mediaStreamTrack.enabled = false;
         } catch (_) {/* iz o anda kapanmış */}
       });
-      // Konuşma varken oda müziği ve hediye sesleri kısılır (RoomAudio.speaking).
+      // Yapay zekâ gürültü azaltma etkinken yeni mikrofon izi (koltuğa yeniden oturma) profilin NS ayarıyla
+      // başlayabilir: WebRTC NS hemen yeniden kapatılır (iki NS üst üste binmesin). Bayrak kapalıyken etkisiz.
+      listener.on<lk.LocalTrackPublishedEvent>((e) {
+        if (gen == _lkGen && e.publication.source == lk.TrackSource.microphone) unawaited(Denoiser.trackRecreated());
+      });
+      // Konuşma varken hediye/araç efekt sesleri kısılır (RoomAudio.speaking). Oda müziği kısılmaz.
       listener.on<lk.ActiveSpeakersChangedEvent>((e) {
         if (gen == _lkGen) RoomAudio.setSpeaking(e.speakers.isNotEmpty);
       });
@@ -200,6 +210,7 @@ extension _RoomLivekit on _RoomScreenState {
         return;
       }
       _lk = created;
+      _mediaStats.attach(created); // ses/video kalite ölçümü (yalnızca okuma; yayını etkilemez)
       _lkRetries = 0;
       _lkPrevState = created.connectionState;
       _lkCanPublish = created.localParticipant?.permissions.canPublish;
@@ -208,7 +219,10 @@ extension _RoomLivekit on _RoomScreenState {
       // Yapay zekâ gürültü azaltma: ses altyapısı artık hazır (bkz. Denoiser). Bu ekran için bir kez.
       if (!_denoiseStarted) {
         _denoiseStarted = true;
-        unawaited(Denoiser.roomStarted());
+        unawaited(Denoiser.roomStarted(
+          applyProcessing: _applyAiProcessing,
+          profileAllows: _RoomScreenState.audioProfile != AudioProfile.light,
+        ));
       }
     } catch (e) {
       final failed = room;
@@ -270,7 +284,12 @@ extension _RoomLivekit on _RoomScreenState {
     for (var attempt = 0; attempt < 3; attempt++) {
       if (!identical(room, _lk)) return; // bağlantı bu arada yenilendi: yeni bağlantı kendi eşitlemesini yapar
       try {
-        await room.localParticipant?.setMicrophoneEnabled(_onSeat && _micOn && !_seatMuted && !CallGuard.instance.inCall.value);
+        await room.localParticipant?.setMicrophoneEnabled(
+          _onSeat && _micOn && !_seatMuted && !CallGuard.instance.inCall.value,
+          // Yalnız yapay zekâ gürültü azaltma WebRTC NS'nin yerini aldıysa güncel (NS kapalı) ayar verilir;
+          // aksi hâlde null = odanın varsayılanı (önceki davranışla birebir aynı).
+          audioCaptureOptions: Denoiser.webRtcNsReplaced ? _RoomScreenState._audioOptions : null,
+        );
         if (_isVideo) {
           await room.localParticipant?.setCameraEnabled(_onSeat && _camOn && !_videoPaused);
           // Kayıtlı güzellik ayarları yayındaki kameraya uygulanır (kamera her açıldığında yeni takip gelir).
@@ -354,6 +373,7 @@ extension _RoomLivekit on _RoomScreenState {
 
   /// Ses sunucusu olay dinleyicisini bırakır (oda her kapandığında / yeniden kurulduğunda).
   void _disposeLkListener() {
+    _mediaStats.detach(); // oda dinleyicisiyle birlikte kalite ölçüm dinleyicileri de bırakılır
     final l = _lkListener;
     _lkListener = null;
     // dispose() bu SDK sürümünde Future döndürüyor olabilir; her iki durumda da derlenmesi için try/catch.
@@ -365,22 +385,56 @@ extension _RoomLivekit on _RoomScreenState {
   static Future<void> _loadNoisePref() async {
     if (_RoomScreenState._noiseLoaded) return;
     _RoomScreenState._noiseLoaded = true;
-    try {
-      _RoomScreenState.noiseCancel = (await SharedPreferences.getInstance()).getBool('noise_cancel') ?? true;
-    } catch (_) {}
+    // Merkezî yükleme + eski ikili ayardan geçiş (açık→Dengeli, kapalı→Hafif).
+    _RoomScreenState.audioProfile = await AudioProfiles.load();
   }
 
-  Future<void> _setNoiseCancel(bool v) async {
-    _RoomScreenState.noiseCancel = v;
-    try {
-      await (await SharedPreferences.getInstance()).setBool('noise_cancel', v);
-    } catch (_) {}
+  /// Ses profilini uygular, kaydeder ve mikrofon izini yeni ayarla yeniden başlatır.
+  Future<void> _setAudioProfile(AudioProfile p) async {
+    _RoomScreenState.audioProfile = p;
+    await AudioProfiles.save(p);
     // Mikrofon izi yeni ayarla yeniden başlatılır (ses kısa bir an kesilir).
     final track = _lk?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.microphone)?.track;
     if (track is lk.LocalAudioTrack) {
       try {
         await track.restartTrack(_RoomScreenState._audioOptions);
         if (track.muted) await track.disable(); // kapalı mikrofon yeniden başlatınca açılmasın
+      } catch (_) {/* sonraki açılışta yeni ayar geçerli olur */}
+    }
+    // Yapay zekâ gürültü azaltma: Hafif profilde kapalı; diğerlerinde yeni ize geçerli işleme yeniden uygulanır.
+    unawaited(Denoiser.profileChanged(profileAllows: p != AudioProfile.light).then((_) => Denoiser.trackRecreated()));
+  }
+
+  /// Yapay zekâ gürültü azaltma (Denoiser) için WebRTC işleme ayarını yayındaki mikrofon izine uygular:
+  /// [aiActive] = true → yalnız WebRTC gürültü bastırma kapanır (AEC/AGC/süzgeç profildeki gibi kalır);
+  /// false → profilin normal ayarı. İz yeniden başlatılmaz (ses kesilmez). Yayında mikrofon yoksa yapılacak bir şey
+  /// yoktur: bir sonraki iz [_RoomScreenState._audioOptions] ile doğru ayarla başlar.
+  Future<bool> _applyAiProcessing(bool aiActive) async {
+    final track = _lk?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.microphone)?.track;
+    if (track is! lk.LocalAudioTrack) return true;
+    try {
+      final o = AudioProfiles.capture(_RoomScreenState.audioProfile, aiDenoise: aiActive);
+      // Deneysel API (livekit_client 2.14.0): çalışma anında işleme ayarı, yakalama yeniden başlatılmadan.
+      await track.setAudioProcessingOptions(o.processing); // ignore: experimental_member_use
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// HD (1080p) tercihini kaydeder; yayındaki kamera varsa yeni çözünürlükle yeniden başlatır
+  /// (görüntü kısa bir an kesilir). Yayında kamera yoksa bir sonraki açılışta geçerli olur.
+  Future<void> _setHdVideo(bool v) async {
+    await EffectPrefs.setHdVideo(v);
+    if (!_isVideo) return;
+    final track = _lk?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.camera)?.track;
+    if (track is lk.LocalVideoTrack) {
+      final saver = EffectPrefs.powerSave.value;
+      final hd = _isLive && !saver && FxLoad.tier == 2 && v;
+      final params = _RoomScreenState._camParams(saver: saver, live: _isLive, hd: hd);
+      try {
+        await track.restartTrack(lk.CameraCaptureOptions(params: params));
+        unawaited(Beauty.attach(track)); // yeniden başlayan kameraya güzellik takibi yeniden bağlanır
       } catch (_) {/* sonraki açılışta yeni ayar geçerli olur */}
     }
   }

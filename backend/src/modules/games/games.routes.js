@@ -6,7 +6,7 @@ import { fail, uuid } from '../../shared/errors/http.js';
 import * as ludo from './ludo.rules.js';
 import * as tek from './tek.rules.js';
 import { getConfig } from '../system/app_config.service.js';
-import { gameView, broadcastGame, openGameOfRoom, mutateGame, startGame, GAME_TYPES, engineOf, assertGameType, entryFee, chargeEntry, refundAndRemove, pushSilver } from './games.service.js';
+import { gameView, broadcastGame, openGameOfRoom, mutateGame, startGame, GAME_TYPES, engineOf, assertGameType, entryFee, chargeEntry, refundAndRemove, pushSilver, assertCancellable, notifyCancelled } from './games.service.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -46,7 +46,7 @@ router.get('/games/:id', userLimit('game_view', 240, 60e3), async (req, res) => 
   res.json({ game: await gameView(id, query, req.user.id), canManage: MANAGERS.includes(m.role) });
 });
 
-// Oyun kurma: oda sahibi / yardımcı sahip / moderatör. Ücretsizdir, Coin bahsi yoktur.
+// Oyun kurma: oda sahibi / yardımcı sahip / moderatör. Ücretsizdir, Coin hareketi yoktur.
 router.post('/rooms/:roomId/games', userLimit('game_create', 10, 60e3), async (req, res) => {
   const roomId = uuid(req.params.roomId, 'Oda');
   const m = await assertMember(roomId, req.user.id);
@@ -127,6 +127,7 @@ router.post('/games/:id/cancel', async (req, res) => {
   const m = await assertMember(g.room_id, req.user.id);
   if (g.created_by !== req.user.id && !['owner', 'cohost'].includes(m.role)) throw fail('Bu işlem için yetkiniz yok.', 403);
   if (!['waiting', 'playing'].includes(g.status)) throw fail('Oyun zaten bitti.', 409);
+  await assertCancellable(id);
   const refunds = await tx(async (c) => {
     const cur = (await c.query(`SELECT status FROM room_games WHERE id = $1 FOR UPDATE`, [id])).rows[0];
     // Başlamamış oyunda girişler iade edilir; oynanmakta olan oyunda giriş yanar.
@@ -135,7 +136,9 @@ router.post('/games/:id/cancel', async (req, res) => {
     return back;
   });
   pushSilver(refunds);
-  res.json({ game: await broadcastGame(id) });
+  const view = await broadcastGame(id);
+  await notifyCancelled([id]);
+  res.json({ game: view });
 });
 
 router.post('/games/:id/roll', userLimit('game_move', 120, 60e3), async (req, res) => {

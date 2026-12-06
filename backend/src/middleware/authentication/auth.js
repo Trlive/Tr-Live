@@ -3,7 +3,7 @@ import { hashInPool, compareInPool } from '../../infrastructure/crypto/password_
 import { query } from '../../infrastructure/database/database.js';
 import { jwtSecret } from '../../config.js';
 import { fail } from '../../shared/errors/http.js';
-import { banExpired, banMessage } from '../../modules/agencies/staff.rules.js';
+import { banExpired, banMessage } from '../../shared/rules/staff.rules.js';
 import { touchSession } from '../../modules/users/sessions.service.js';
 import { passwordRules } from './password_policy.js';
 import { isOwnerId, staffMfaRequired, privilegedMfaOk, mfaRequiredError, auditDenied } from './privilege.js';

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_PAY_LEVELS as L, evaluateSimplePay, wholeDollarCents } from '../src/modules/games/paytable.rules.js';
+import { DEFAULT_PAY_LEVELS as L, evaluateSimplePay, wholeDollarCents } from '../src/modules/payroll/paytable.rules.js';
 
 const H = 3600;
 const S = { allowBalanceMethod: true, requireGameHours: false, penaltyBps: 5000, instantSalaryBps: 5000 };

@@ -1,0 +1,155 @@
+{
+  "events": {
+    "schemaVersion": 2,
+    "screenId": "events",
+    "root": {
+      "type": "column",
+      "padding": 12,
+      "gap": 8,
+      "children": [
+        {
+          "type": "notice",
+          "icon": "event",
+          "tone": "gold",
+          "text": "Haftalık etkinlik duyuruları burada görünür. Bu alan yalnız panelden yayınlanınca açılır."
+        },
+        {
+          "type": "listItem",
+          "title": "Sıralamalar",
+          "subtitle": "Haftanın öne çıkanları",
+          "icon": "trophy",
+          "tone": "gold",
+          "action": {
+            "type": "openScreen",
+            "screen": "leaderboards"
+          }
+        }
+      ]
+    }
+  },
+  "family": {
+    "schemaVersion": 2,
+    "screenId": "family",
+    "root": {
+      "type": "column",
+      "padding": 12,
+      "gap": 8,
+      "children": [
+        {
+          "type": "notice",
+          "icon": "group",
+          "tone": "primary",
+          "text": "Aile duyurusu ve kurallar bu alana panelden eklenir."
+        },
+        {
+          "type": "listItem",
+          "title": "Aile konularında yardım",
+          "icon": "help",
+          "tone": "primary",
+          "action": {
+            "type": "openScreen",
+            "screen": "support",
+            "arg": "Aile"
+          }
+        }
+      ]
+    }
+  },
+  "settings": {
+    "schemaVersion": 2,
+    "screenId": "settings",
+    "root": {
+      "type": "column",
+      "padding": 12,
+      "gap": 8,
+      "children": [
+        {
+          "type": "listItem",
+          "title": "Yardım merkezi",
+          "subtitle": "Sık sorulanlar ve destek konuları",
+          "icon": "help",
+          "tone": "primary",
+          "action": {
+            "type": "openScreen",
+            "screen": "help"
+          }
+        },
+        {
+          "type": "listItem",
+          "title": "Çevrimiçi müşteri hizmetleri",
+          "icon": "chat",
+          "tone": "gold",
+          "action": {
+            "type": "openScreen",
+            "screen": "support"
+          }
+        }
+      ]
+    }
+  },
+  "profile_sections": {
+    "schemaVersion": 2,
+    "screenId": "profile_sections",
+    "root": {
+      "type": "column",
+      "padding": 12,
+      "gap": 2,
+      "children": [
+        {
+          "type": "listItem",
+          "title": "Etkinlikler",
+          "subtitle": "Haftalık etkinlikler ve ödüller",
+          "icon": "event",
+          "tone": "gold",
+          "action": {
+            "type": "openScreen",
+            "screen": "events"
+          }
+        },
+        {
+          "type": "listItem",
+          "title": "Sıralamalar",
+          "subtitle": "Haftanın öne çıkanları",
+          "icon": "trophy",
+          "tone": "gold",
+          "action": {
+            "type": "openScreen",
+            "screen": "leaderboards"
+          }
+        }
+      ]
+    }
+  },
+  "agency": {
+    "schemaVersion": 2,
+    "screenId": "agency",
+    "root": {
+      "type": "column",
+      "padding": 12,
+      "gap": 8,
+      "children": [
+        {
+          "type": "notice",
+          "icon": "info",
+          "tone": "primary",
+          "text": "Maaş, elmas ve ödeme kuralları hakkında sorunuz varsa Yardım merkezine bakın.",
+          "action": {
+            "type": "openScreen",
+            "screen": "help"
+          }
+        },
+        {
+          "type": "listItem",
+          "title": "ACM ve yayıncı desteği",
+          "icon": "mic",
+          "tone": "gold",
+          "action": {
+            "type": "openScreen",
+            "screen": "support",
+            "arg": "ACM ve Yayıncı"
+          }
+        }
+      ]
+    }
+  }
+}

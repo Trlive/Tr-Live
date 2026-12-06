@@ -10,7 +10,9 @@ import '../services/session.dart';
 import '../services/socket_service.dart';
 import 'anim_asset.dart';
 import 'common.dart';
+import 'app_theme.dart';
 import 'fig.dart';
+import 'room_rocket.dart';
 import 'global_gift_strip.dart';
 import 'wip_items.dart';
 
@@ -114,7 +116,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
   void _onEvent(Map<String, dynamic> e) {
     // Her efekt türü "Efekt ve Ses" ayarlarından ayrı ayrı kapatılabilir (EffectPrefs).
     final type = e['type'];
-    if (type == 'lucky_bag_global' || type == 'lucky_gift_win' || type == 'global_gift_ribbon') {
+    if (type == 'lucky_bag_global' || type == 'lucky_gift_win' || type == 'global_gift_ribbon' || type == 'rocket_boom_global') {
       if (!EffectPrefs.globalNotice) return;
       // Süper şanslı çanta duyurusu: ilk atıldığında geçer, 30 saniye sonra bir kez daha geçer.
       if (type == 'lucky_bag_global' && e['repeat'] != true) {
@@ -472,9 +474,41 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     );
   }
 
+  /// Roket patladı: oda sahibi ve patlatanın adıyla tüm açık odalara düşen şerit.
+  Widget _buildRocketRibbon(Map<String, dynamic> e) {
+    final lv = (e['level'] as num?)?.toInt() ?? 1;
+    final text = tx('{who} adlı kullanıcının odasında {by} tarafından Roket Patlatıldı! Eğlenceyi kaçırma', {'who': e['ownerName'] ?? '', 'by': e['exploderName'] ?? ''});
+    return IgnorePointer(
+      child: Material(
+        color: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: [Pal.bg.withValues(alpha: 0), Pal.surface, Pal.surfaceHi, Pal.surface, Pal.bg.withValues(alpha: 0)]),
+            border: const Border.symmetric(horizontal: BorderSide(color: Pal.gold, width: 1)),
+          ),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            RocketIcon(size: 26, color: rocketColor(lv), flame: false),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w900, color: Pal.text, fontSize: 13, shadows: [Shadow(color: Colors.black54, blurRadius: 3)]),
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+
   Widget _buildRibbon(Map<String, dynamic> e) {
     if (e['type'] == 'lucky_bag_global') return _buildBagRibbon(e);
     if (e['type'] == 'lucky_gift_win') return _buildLuckyRibbon(e);
+    if (e['type'] == 'rocket_boom_global') return _buildRocketRibbon(e);
     if (e['type'] == 'lucky_bag_claimed') return _buildBagClaimRibbon(e);
     if (e['type'] == 'global_gift_ribbon') return GlobalGiftStrip(e: e);
     final gift = mapOf(e['gift']) ?? {};

@@ -1,0 +1,430 @@
+/// TR Live yapay zekâ gürültü azaltma (RNNoise 0.2) — Android.
+///
+/// Motor, LiveKit'in kullandığı flutter_webrtc örneğinin mikrofon "işleme sonrası" kancasına takılır
+/// (`AudioProcessingController.capturePostProcessing`). İkinci bir mikrofon yakalama, ikinci bir WebRTC oturumu ya da
+/// ikinci bir yankı giderici YOKTUR.
+///
+/// [AiNoiseController] güvenli geçişi yönetir:
+///  1. Motor kancaya **geçirgen** takılır (ses değişmez), WebRTC gürültü bastırması (NS) açık kalır.
+///  2. Kancanın gerçekten çağrıldığı ve biçimin desteklendiği sayaçlarla doğrulanınca WebRTC NS kapatılır, RNNoise
+///     açılır. İki NS aynı anda çalışmaz.
+///  3. Her saniye denetlenir; süre bütçesi aşımı, biçim dışı çerçeve, işlenmeyen çerçeve, motorun kaybolması veya
+///     herhangi bir hata görülürse RNNoise kapatılır ve WebRTC NS geri açılır. Mikrofon hiçbir adımda kesilmez.
+library;
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+
+/// RNNoise (BSD-3-Clause) ikili dağıtım koşulu: telif bildirimi ve lisans metni uygulamanın lisans ekranında yer alır.
+/// Uygulama açılışında bir kez çağrılır (motor kullanılmasa da kütüphane APK içindedir).
+void registerTrliveVoiceLicenses() {
+  if (_licenseRegistered) return;
+  _licenseRegistered = true;
+  LicenseRegistry.addLicense(() async* {
+    yield const LicenseEntryWithLineBreaks(<String>['RNNoise (trlive_voice)'], rnnoiseLicenseText);
+  });
+}
+
+bool _licenseRegistered = false;
+
+/// native/rnnoise/COPYING (RNNoise 0.2) metninin birebir kopyası.
+const String rnnoiseLicenseText = r'''
+Copyright (c) 2007-2017, 2024 Jean-Marc Valin
+Copyright (c) 2023 Amazon
+Copyright (c) 2017, Mozilla
+Copyright (c) 2005-2017, Xiph.Org Foundation
+Copyright (c) 2003-2004, Mark Borgerding
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions
+are met:
+
+- Redistributions of source code must retain the above copyright
+notice, this list of conditions and the following disclaimer.
+
+- Redistributions in binary form must reproduce the above copyright
+notice, this list of conditions and the following disclaimer in the
+documentation and/or other materials provided with the distribution.
+
+- Neither the name of the Xiph.Org Foundation nor the names of its
+contributors may be used to endorse or promote products derived from
+this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+``AS IS'' AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+A PARTICULAR PURPOSE ARE DISCLAIMED.  IN NO EVENT SHALL THE FOUNDATION
+OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT
+LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE,
+DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
+THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
+OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.''';
+
+/// Yerel motorun anlık sayaçları.
+@immutable
+class VoiceEngineStats {
+  const VoiceEngineStats({
+    required this.running,
+    this.model,
+    this.sampleRate = 0,
+    this.channels = 0,
+    this.framesIn = 0,
+    this.framesProcessed = 0,
+    this.framesBypassed = 0,
+    this.framesBadFormat = 0,
+    this.nonFiniteFixed = 0,
+    this.overruns = 0,
+    this.avgUs = 0,
+    this.maxUs = 0,
+    this.vad = 0,
+    this.enabled = false,
+    this.active = false,
+    this.autoDisabled = false,
+  });
+
+  final bool running;
+  final String? model;
+  final int sampleRate;
+  final int channels;
+  final int framesIn;
+  final int framesProcessed;
+  final int framesBypassed;
+  final int framesBadFormat;
+  final int nonFiniteFixed;
+  final int overruns;
+  final double avgUs;
+  final int maxUs;
+  final double vad;
+  final bool enabled;
+  final bool active;
+  final bool autoDisabled;
+
+  static const VoiceEngineStats none = VoiceEngineStats(running: false);
+
+  factory VoiceEngineStats.fromMap(Map<dynamic, dynamic>? m) {
+    if (m == null) return none;
+    int i(String k) => (m[k] as num?)?.toInt() ?? 0;
+    double d(String k) => (m[k] as num?)?.toDouble() ?? 0;
+    bool b(String k) => m[k] == true;
+    return VoiceEngineStats(
+      running: b('running'),
+      model: m['model'] as String?,
+      sampleRate: i('sampleRate'),
+      channels: i('channels'),
+      framesIn: i('framesIn'),
+      framesProcessed: i('framesProcessed'),
+      framesBypassed: i('framesBypassed'),
+      framesBadFormat: i('framesBadFormat'),
+      nonFiniteFixed: i('nonFiniteFixed'),
+      overruns: i('overruns'),
+      avgUs: d('avgUs'),
+      maxUs: i('maxUs'),
+      vad: d('vad'),
+      enabled: b('enabled'),
+      active: b('active'),
+      autoDisabled: b('autoDisabled'),
+    );
+  }
+
+  @override
+  String toString() => 'VoiceEngineStats(running: $running, model: $model, in: $framesIn, processed: $framesProcessed, '
+      'bypassed: $framesBypassed, badFormat: $framesBadFormat, overruns: $overruns, avgUs: ${avgUs.toStringAsFixed(1)}, '
+      'maxUs: $maxUs, active: $active, autoDisabled: $autoDisabled)';
+}
+
+/// Başlatma sonucu: [ok] değilse [reason] (library, controller, model_asset, model_sha256, model_invalid,
+/// model_selftest_N, exception: ...).
+@immutable
+class VoiceStartResult {
+  const VoiceStartResult(this.ok, [this.reason]);
+  final bool ok;
+  final String? reason;
+}
+
+/// Yerel köprü soyutlaması (testlerde sahte uygulama verilir).
+abstract class VoiceEnginePlatform {
+  Future<bool> isAvailable();
+  Future<VoiceStartResult> start({required String model, int budgetUs = 0, int overrunLimit = 20, bool enabled = true});
+  Future<bool> setEnabled(bool enabled);
+  Future<void> stop();
+  Future<VoiceEngineStats> stats();
+}
+
+/// "trlive/voice" kanalı üzerinden Android uygulaması.
+class MethodChannelVoiceEngine implements VoiceEnginePlatform {
+  MethodChannelVoiceEngine([MethodChannel? channel]) : _ch = channel ?? const MethodChannel('trlive/voice');
+  final MethodChannel _ch;
+
+  @override
+  Future<bool> isAvailable() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('available');
+    return m?['library'] == true && m?['controller'] == true;
+  }
+
+  @override
+  Future<VoiceStartResult> start({required String model, int budgetUs = 0, int overrunLimit = 20, bool enabled = true}) async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>(
+      'start',
+      {'model': model, 'budgetUs': budgetUs, 'limit': overrunLimit, 'enabled': enabled},
+    );
+    return VoiceStartResult(m?['ok'] == true, m?['reason'] as String?);
+  }
+
+  @override
+  Future<bool> setEnabled(bool enabled) async {
+    final r = await _ch.invokeMethod<dynamic>('setEnabled', {'enabled': enabled});
+    return r == true;
+  }
+
+  @override
+  Future<void> stop() => _ch.invokeMethod<dynamic>('stop');
+
+  @override
+  Future<VoiceEngineStats> stats() async =>
+      VoiceEngineStats.fromMap(await _ch.invokeMethod<Map<dynamic, dynamic>>('stats'));
+}
+
+/// Denetleyici durumu.
+enum AiNoiseState {
+  /// Kapalı: WebRTC NS mevcut ayarıyla çalışır.
+  off,
+
+  /// Motor yükleniyor (WebRTC NS açık).
+  starting,
+
+  /// Motor kancada geçirgen; mikrofon sesinin kancadan geçtiği doğrulanıyor (WebRTC NS açık).
+  verifying,
+
+  /// RNNoise etkin, WebRTC NS kapalı.
+  active,
+
+  /// Bir sorun nedeniyle RNNoise bırakıldı; WebRTC NS geri açıldı. [AiNoiseController.lastReason] nedenini verir.
+  fallback,
+}
+
+/// WebRTC işleme ayarını uygulayan geri çağırma. `aiActive=true`: WebRTC NS KAPALI (RNNoise devralır);
+/// `false`: profilin normal NS ayarı. Başarıysa true döner. Yankı giderme (AEC) ve otomatik kazanç (AGC) bu geri
+/// çağırmada DEĞİŞMEMELİDİR (profil ayarı korunur).
+typedef ApplyWebRtcProcessing = Future<bool> Function(bool aiActive);
+
+/// RNNoise ↔ WebRTC NS geçişini ve otomatik geri dönüşü yöneten durum makinesi. Tüm işlemler sıralıdır (yarış yok).
+class AiNoiseController {
+  AiNoiseController({
+    required VoiceEnginePlatform platform,
+    required ApplyWebRtcProcessing applyProcessing,
+    this.model = 'default',
+    this.budgetUs = 7000,
+    this.overrunLimit = 20,
+    this.pollInterval = const Duration(seconds: 1),
+    this.minFramesToVerify = 30,
+    this.callTimeout = const Duration(seconds: 4),
+    this.autoPoll = true,
+  })  : _p = platform,
+        _apply = applyProcessing;
+
+  final VoiceEnginePlatform _p;
+  final ApplyWebRtcProcessing _apply;
+
+  /// 'default' (5,5 MB, daha iyi) veya 'little' (2,8 MB, ~%40 daha hızlı; zayıf cihazlar).
+  final String model;
+
+  /// Çerçeve başına süre bütçesi (µs). 10 ms'lik çerçevenin %70'i: aşım sıklaşırsa yerel motor kendini kapatır.
+  final int budgetUs;
+
+  /// Son 100 çerçevede izin verilen bütçe aşımı.
+  final int overrunLimit;
+  final Duration pollInterval;
+
+  /// Geçişten önce kancadan geçmesi gereken çerçeve sayısı (30 = 0,3 s ses).
+  final int minFramesToVerify;
+  final Duration callTimeout;
+
+  /// false: zamanlayıcı kurulmaz, [tick] elle çağrılır (testler).
+  final bool autoPoll;
+
+  final ValueNotifier<AiNoiseState> state = ValueNotifier(AiNoiseState.off);
+  String? lastReason;
+  VoiceEngineStats lastStats = VoiceEngineStats.none;
+
+  /// WebRTC NS şu an RNNoise lehine kapalı mı? Mikrofon izi yeniden oluşturulurken (profil değişimi, koltuğa
+  /// yeniden oturma) yakalama ayarı buna göre seçilmelidir; aksi hâlde yeni iz NS'yi yeniden açar.
+  bool get webRtcNsReplaced => _nsReplaced;
+
+  bool _nsReplaced = false;
+  bool _wanted = false;
+  Timer? _timer;
+  Future<void> _queue = Future<void>.value();
+  VoiceEngineStats? _prev;
+
+  /// İşlemleri sıraya koyar: enable/disable/tick asla iç içe çalışmaz.
+  Future<void> _serial(Future<void> Function() job) {
+    final next = _queue.then((_) => job()).catchError((Object e) => _failSafe('exception: $e'));
+    _queue = next;
+    return next;
+  }
+
+  Future<T> _t<T>(Future<T> f) => f.timeout(callTimeout);
+
+  /// RNNoise'u iste. WebRTC NS ancak kanca doğrulanınca kapatılır.
+  Future<void> enable() {
+    _wanted = true;
+    return _serial(() async {
+      if (!_wanted) return;
+      if (state.value != AiNoiseState.off && state.value != AiNoiseState.fallback) return;
+      lastReason = null;
+      _prev = null;
+      state.value = AiNoiseState.starting;
+      VoiceStartResult r;
+      try {
+        r = await _t(_p.start(model: model, budgetUs: budgetUs, overrunLimit: overrunLimit, enabled: false));
+      } catch (e) {
+        r = VoiceStartResult(false, 'exception: $e');
+      }
+      if (!r.ok) {
+        await _toFallback(r.reason ?? 'start');
+        return;
+      }
+      state.value = AiNoiseState.verifying;
+      _startTimer();
+    });
+  }
+
+  /// RNNoise'u bırak, WebRTC NS'yi profil ayarına döndür.
+  Future<void> disable() {
+    _wanted = false;
+    return _serial(() async {
+      _stopTimer();
+      await _release();
+      lastReason = null;
+      state.value = AiNoiseState.off;
+    });
+  }
+
+  /// Mikrofon izi yeniden oluşturuldu (yeni iz profilin ayarıyla başlar): mevcut duruma uygun işleme yeniden uygulanır.
+  Future<void> reassert() => _serial(() async {
+        final ok = await _safeApply(_nsReplaced);
+        if (!ok && _nsReplaced) await _toFallback('apply_failed');
+      });
+
+  /// Bir denetim adımı (zamanlayıcıdan veya testten).
+  Future<void> tick() => _serial(_check);
+
+  Future<void> _check() async {
+    final st = state.value;
+    if (st != AiNoiseState.verifying && st != AiNoiseState.active) return;
+    VoiceEngineStats s;
+    try {
+      s = await _t(_p.stats());
+    } catch (e) {
+      await _toFallback('stats: $e');
+      return;
+    }
+    lastStats = s;
+    final prev = _prev;
+    _prev = s;
+    if (!s.running) {
+      await _toFallback('engine_lost');
+      return;
+    }
+    if (prev == null) return; // ilk örnek: karşılaştırma bir sonraki adımda
+    final dIn = s.framesIn - prev.framesIn;
+    final dProc = s.framesProcessed - prev.framesProcessed;
+    final dBad = s.framesBadFormat - prev.framesBadFormat;
+    if (dBad > 0) {
+      await _toFallback('format');
+      return;
+    }
+    if (st == AiNoiseState.verifying) {
+      // Mikrofon kapalıysa (koltukta değil / sessize alınmış) kancaya çerçeve gelmez: NS açık bekler.
+      if (s.framesIn < minFramesToVerify || dIn <= 0) return;
+      // Önce WebRTC NS kapatılır, sonra RNNoise açılır: iki NS üst üste binmez; arada en fazla birkaç ms NS'siz kalır.
+      // Uygulama yarıda kalmış olabilir: bayrak önce kalkar ki hata durumunda NS kesin olarak geri açılsın.
+      _nsReplaced = true;
+      if (!await _safeApply(true)) {
+        await _toFallback('apply_failed');
+        return;
+      }
+      bool on;
+      try {
+        on = await _t(_p.setEnabled(true));
+      } catch (_) {
+        on = false;
+      }
+      if (!on) {
+        await _toFallback('enable_failed');
+        return;
+      }
+      state.value = AiNoiseState.active;
+      return;
+    }
+    // active
+    if (s.autoDisabled) {
+      await _toFallback('deadline');
+      return;
+    }
+    if (dIn >= 20 && dProc < (dIn * 0.9)) {
+      await _toFallback('stall');
+      return;
+    }
+  }
+
+  Future<bool> _safeApply(bool aiActive) async {
+    try {
+      return await _t(_apply(aiActive));
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// RNNoise'u bırakır: önce motor geçirgen olur (yumuşak geçiş), sonra WebRTC NS geri açılır, sonra kancadan çıkar.
+  Future<void> _release() async {
+    try {
+      await _t(_p.setEnabled(false));
+    } catch (_) {}
+    if (_nsReplaced) {
+      // NS geri açılamazsa bir kez daha denenir; yine olmazsa bayrak indirilir ki sonraki iz NS açık başlasın.
+      if (!await _safeApply(false)) await _safeApply(false);
+      _nsReplaced = false;
+    }
+    try {
+      await _t(_p.stop());
+    } catch (_) {}
+  }
+
+  Future<void> _toFallback(String reason) async {
+    _stopTimer();
+    lastReason = reason;
+    await _release();
+    state.value = AiNoiseState.fallback;
+    debugPrint('trlive_voice: RNNoise bırakıldı, WebRTC NS geri açıldı (neden: $reason)');
+  }
+
+  Future<void> _failSafe(String reason) async {
+    try {
+      await _toFallback(reason);
+    } catch (_) {
+      _nsReplaced = false;
+      state.value = AiNoiseState.fallback;
+    }
+  }
+
+  void _startTimer() {
+    _stopTimer();
+    if (!autoPoll) return;
+    _timer = Timer.periodic(pollInterval, (_) => tick());
+  }
+
+  void _stopTimer() {
+    _timer?.cancel();
+    _timer = null;
+  }
+
+  Future<void> dispose() async {
+    await disable();
+    state.dispose();
+  }
+}

@@ -28,6 +28,18 @@ class EffectPrefs {
     } catch (_) {}
   }
 
+  /// Canlı yayında yüksek çözünürlük (1080p) tercihi — yalnızca güçlü cihazda (FxLoad.tier 2) ve
+  /// canlı modda etkilidir; varsayılan KAPALI (hiçbir cihazı kendiliğinden etkilemez). Açıkken
+  /// yayıncının kamerası 1080p@30 yayınlar; zayıf izleyiciye SFU simulcast ile düşük katman gider.
+  static bool hdVideo = false;
+
+  static Future<void> setHdVideo(bool on) async {
+    hdVideo = on;
+    try {
+      await (await SharedPreferences.getInstance()).setBool('hd_video', on);
+    } catch (_) {}
+  }
+
   /// Ayar değişince artar: o an oynayan görsel / ses hemen durur (sonrakini beklemeden).
   static final ValueNotifier<int> version = ValueNotifier<int>(0);
 
@@ -48,6 +60,7 @@ class EffectPrefs {
       entranceFx = p.getBool('fx_entrance') ?? true;
       giftSound = p.getBool('fx_gift_sound') ?? true;
       powerSave.value = p.getBool('power_save') ?? false;
+      hdVideo = p.getBool('hd_video') ?? false;
     } catch (_) {/* varsayılanlar (hepsi açık) */}
   }
 

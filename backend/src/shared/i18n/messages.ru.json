@@ -1,4 +1,5 @@
 {
+"Para çekmek için önce telefon numaranı doğrulamalısın (Ayarlar → Hesap güvenliği).": "Подтвердите номер телефона перед выводом средств (Настройки → Безопасность аккаунта).",
 "\"{0}\" ailesine başvurun kabul edildi.": "Ваша заявка в семью «{0}» принята.",
 "\"{0}\" ajans öneriniz onaylanmadı.": "Ваше предложение агентства «{0}» не одобрено.",
 "\"{0}\" ajansı açıldı. Davet Merkezi'nde takip edebilirsiniz.": "Агентство «{0}» открыто. Следите за ним в Центре приглашений.",
@@ -760,6 +761,7 @@
 "Ödeme henüz tamamlanmadı; tamamlanınca Coin otomatik yüklenir.": "Платёж ещё не завершён; монеты будут зачислены автоматически после завершения.",
 "Ödeme yöntemi bulunamadı.": "Способ оплаты не найден.",
 "Ödenen tutar sipariş tutarıyla aynı değil.": "Оплаченная сумма не совпадает с суммой заказа.",
+"Ödeme para birimi sipariş para birimiyle aynı değil.": "Валюта платежа не совпадает с валютой заказа.",
 "Ödül bulunamadı.": "Награда не найдена.",
 "Önce SMTP ayarlarını kaydedin.": "Сначала сохраните настройки SMTP.",
 "Önce ailenin sahipliği devredilmeli veya aile dağıtılmalı.": "Сначала нужно передать владение семьёй или распустить её.",

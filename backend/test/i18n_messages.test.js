@@ -1,8 +1,21 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { globSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { translateMessage, SERVER_LANGS } from '../src/shared/i18n/translate.js';
+
+/** `dir` altındaki tüm .js dosyaları, kökten göreli 'src/a/b.js' biçiminde ('src/**\/*.js' karşılığı).
+ *  fs.globSync yalnızca Node 22+'da var; engines ">=20" olduğundan Node 20 uyumlu yürüyücü kullanılır. */
+function jsFiles(root, dir) {
+  const out = [];
+  for (const e of readdirSync(path.join(root, dir), { withFileTypes: true })) {
+    const rel = `${dir}/${e.name}`;
+    if (e.isDirectory()) out.push(...jsFiles(root, rel));
+    else if (e.isFile() && e.name.endsWith('.js')) out.push(rel);
+  }
+  return out;
+}
 
 test('sunucu mesajı çevirisi: düz, şablonlu, Türkçe ve bilinmeyen', () => {
   assert.equal(translateMessage('Oda bulunamadı.', 'en'), 'Room not found.');
@@ -23,7 +36,7 @@ test('her fail() mesajının İngilizcesi var (yeni mesaj eklenince sözlüğe d
   const en = JSON.parse(readFileSync(new URL('../src/shared/i18n/messages.en.json', import.meta.url), 'utf8'));
   const TR = /[çğıöşüÇĞİÖŞÜ]|\b(ve|bir|için|yok|bu|daha|olmalı|geçersiz|bulunamadı|gerekli|yapılamaz|edilemez)\b/;
   const missing = [];
-  for (const f of globSync('src/**/*.js', { cwd: new URL('..', import.meta.url).pathname })) {
+  for (const f of jsFiles(fileURLToPath(new URL('..', import.meta.url)), 'src')) {
     if (f.includes('/tests/') || f.includes('/migrations/')) continue;
     const s = readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
     for (const m of s.matchAll(/\bfail\(\s*(['`])((?:(?!\1)[^\\]|\\.)*)\1/g)) {

@@ -1,4 +1,5 @@
 {
+"Para çekmek için önce telefon numaranı doğrulamalısın (Ayarlar → Hesap güvenliği).": "Verifikasi nomor teleponmu sebelum menarik dana (Pengaturan → Keamanan akun).",
 "\"{0}\" ailesine başvurun kabul edildi.": "Lamaranmu ke keluarga \"{0}\" diterima.",
 "\"{0}\" ajans öneriniz onaylanmadı.": "Usulan agensi \"{0}\" milikmu tidak disetujui.",
 "\"{0}\" ajansı açıldı. Davet Merkezi'nde takip edebilirsiniz.": "Agensi \"{0}\" telah dibuka. Kamu bisa memantaunya di Pusat Undangan.",
@@ -760,6 +761,7 @@
 "Ödeme henüz tamamlanmadı; tamamlanınca Coin otomatik yüklenir.": "Pembayaran belum selesai; Koin akan ditambahkan otomatis setelah selesai.",
 "Ödeme yöntemi bulunamadı.": "Metode pembayaran tidak ditemukan.",
 "Ödenen tutar sipariş tutarıyla aynı değil.": "Jumlah yang dibayar tidak sesuai dengan jumlah pesanan.",
+"Ödeme para birimi sipariş para birimiyle aynı değil.": "Mata uang pembayaran tidak sesuai dengan mata uang pesanan.",
 "Ödül bulunamadı.": "Hadiah tidak ditemukan.",
 "Önce SMTP ayarlarını kaydedin.": "Simpan pengaturan SMTP terlebih dahulu.",
 "Önce ailenin sahipliği devredilmeli veya aile dağıtılmalı.": "Kepemilikan keluarga harus dialihkan atau keluarga dibubarkan terlebih dahulu.",

@@ -3,12 +3,12 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
 import { userLimit } from '../../middleware/security/firewall.js';
 import { fail, uuid } from '../../shared/errors/http.js';
-import { activeWip, BASE_FEATURES, wipVehicleGifts } from './wip.service.js';
+import { activeWip, BASE_FEATURES, wipVehicleGifts } from '../system/wip.service.js';
 import { idempotent } from '../../middleware/validation/idempotency.js';
 import { ghostNow, refreshGhost } from '../rooms/ghost.service.js';
 
 import { addLeaderSpend } from '../families/family.service.js';
-import { announceUserChange } from '../users/users.service.js';
+import { announceUserChange } from './users.service.js';
 
 export const router = Router();
 router.use(requireAuth);

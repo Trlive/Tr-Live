@@ -5,7 +5,8 @@ import { app } from './app.js';
 import http from 'node:http';
 import { config } from './config.js';
 import { refreshCappedLevels } from './modules/users/users.service.js';
-import { closeDb } from './infrastructure/database/database.js';
+import { closeDb, query } from './infrastructure/database/database.js';
+import { startInternal } from './infrastructure/internal_auth/index.js';
 import { authenticateToken } from './middleware/authentication/auth.js';
 import { attachRealtime, hub } from './infrastructure/websocket/realtime.js';
 import { isRoomMember, startRoomSweeper } from './modules/rooms/rooms.service.js';
@@ -17,7 +18,7 @@ import { startScoreboardTicker } from './modules/rooms/scoreboard.service.js';
 import { startReconcileTicker } from './modules/wallet/reconcile.service.js';
 import { playMaintenance } from './modules/payments/play_billing.service.js';
 import { nonOverlapping } from './infrastructure/queue/ticker.js';
-import { runAlertChecks } from './modules/system/alerts.service.js';
+import { runAlertChecks } from './modules/notifications/alerts.service.js';
 import { startWeeklyEventsTicker } from './modules/events/weekly_events.service.js';
 import { startNotificationJanitor } from './modules/notifications/notify.service.js';
 import { startDealerDeliveryTicker } from './modules/dealers/dealers.routes.js';
@@ -39,10 +40,12 @@ import { startSkinSweeper } from './modules/rooms/mic_skins.service.js';
 import { startThemeSweeper, seedThemeImages } from './modules/rooms/room_themes.service.js';
 import { startPkTicker } from './modules/rooms/pk.service.js';
 import { startGameTicker } from './modules/games/games.service.js';
+import { startGameCenterTicker } from './modules/game_center/sessions.service.js';
 import { closeStaleMicSessions } from './modules/rooms/mic.service.js';
 import { seedAssetPacks } from './modules/assets/asset_packs.service.js';
 import { loadBans, startFirewallJanitor, wsClientIp, isBanned, noteViolation } from './middleware/security/firewall.js';
 import { startOffloadTicker } from './modules/media/offload.service.js';
+import { backfillHashes } from './modules/assets/manifest.service.js';
 
 const server = http.createServer(app);
 // Boşta bağlantı 125 sn açık kalır: önündeki Caddy (2 dk) ve telefonlar aynı bağlantıyı yeniden kullanır, her istekte
@@ -62,6 +65,8 @@ attachRealtime(server, {
   // Gizli kullanıcı, "durumumu gizle" ve hayalet (SWIP) kullanıcılar çevrimiçi görünmez.
   isPresenceVisible: async (u) => u.show_presence !== false && !u.is_hidden && !(await isGhost(u.id)),
 });
+// İç API (iki sunucu): FINANCE_MODE=local (varsayılan) iken hiçbir şey açmaz. remote modda ayar eksikse süreç durur.
+const internalApi = startInternal({ query }).catch((e) => { console.error('İç API başlatılamadı:', e.message); process.exit(1); });
 const plugins = startPlugins().catch((e) => { console.error('Oyun paketleri başlatılamadı:', e.message); return null; });
 const sweeper = startRoomSweeper();
 const musicTicker = startMusicTicker();
@@ -74,8 +79,9 @@ const pkTicker = startPkTicker();
 const scoreboardTicker = startScoreboardTicker();
 const reconcileTicker = startReconcileTicker(); // günlük bakiye ↔ defter mutabakatı
 const dealerDeliveryTicker = startDealerDeliveryTicker();
-const offloadTicker = startOffloadTicker(); // medyayı veritabanından R2'ye taşır (R2 kapalıysa iş yapmaz)
+const offloadTicker = startOffloadTicker({ backfillHashes }); // medyayı veritabanından R2'ye taşır (R2 kapalıysa iş yapmaz)
 const gameTicker = startGameTicker();
+const gameCenterTicker = startGameCenterTicker(); // süresi dolan / sahipsiz Game Center oturumları (iade kuralıyla)
 const eventsTicker = startWeeklyEventsTicker();
 const notifyJanitor = startNotificationJanitor();
 const relationTicker = startRelationRefundTicker();
@@ -125,6 +131,7 @@ async function shutdown(signal) {
   if (closing) return;
   closing = true;
   console.log(`${signal} alındı, kapatılıyor...`);
+  await (await internalApi)?.stop().catch(() => {});
   (await plugins)?.stop().catch(() => {}); // oyun paketleri durumlarını son kez kaydeder
   clearInterval(sweeper);
   clearInterval(musicTicker);
@@ -141,6 +148,7 @@ async function shutdown(signal) {
   clearInterval(paymentTicker);
   clearInterval(offloadTicker);
   clearInterval(gameTicker);
+  clearInterval(gameCenterTicker);
   clearInterval(eventsTicker);
   clearInterval(notifyJanitor);
   clearInterval(relationTicker);

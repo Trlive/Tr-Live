@@ -1,7 +1,7 @@
 // Ajans sistemi v2: dönem ölçümleri (toplu sorgular). Gün sınırları Türkiye saatine göredir (UTC+3).
 import { salaryGiftSql, scaleSelfDays, segmentOf } from './salary_rules.js';
 import { query } from '../../infrastructure/database/database.js';
-import { payLevelFromRow, DEFAULT_AGENCY_GRADES, evaluatePay, evaluateSimplePay, evaluateVideoPay, agencyPrim } from '../games/paytable.rules.js';
+import { payLevelFromRow, DEFAULT_AGENCY_GRADES, evaluatePay, evaluateSimplePay, evaluateVideoPay, agencyPrim } from '../payroll/paytable.rules.js';
 import { consumedDiamondsByUser } from '../wallet/advance_ledger.service.js';
 import { validateWeights, DEFAULT_WEIGHTS } from '../wallet/salary_weights.rules.js';
 

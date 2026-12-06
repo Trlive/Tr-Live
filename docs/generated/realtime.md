@@ -12,60 +12,63 @@ Bağlantı: `wss://SUNUCU/ws?token=JWT`. Mesajlar JSON, her mesajda `type` alan�
 - `typing`
 - `room_subscribe`
 
-## Sunucudan istemciye (53 tür)
+## Sunucudan istemciye (56 tür)
 
 | Tür | Kime | Gönderen dosya |
 |---|---|---|
-| `agency_assistant_invite` | kişiye | routes/agency_center.js |
-| `agency_created` | kişiye | routes/admin.js |
-| `agency_invite` | kişiye | routes/agencies.js |
-| `agency_update` | kişiye | routes/agencies.js, routes/agency_center.js, services/agency_ops.js |
-| `chat_restricted` | kişiye | routes/admin.js, services/moderation.js |
-| `connected` | bağlantıya | realtime.js |
-| `cp_request` | kişiye | routes/cp.js |
-| `cp_update` | kişiye | routes/cp.js |
-| `dm` | kişiye | routes/messages.js |
-| `dm_read` | kişiye | routes/messages.js |
-| `error` | bağlantıya | realtime.js |
-| `event_reward` | kişiye | services/weekly_events.js |
-| `family_chat` | kişiye | routes/families.js |
-| `family_request` | kişiye | routes/families.js |
-| `friend_update` | kişiye | routes/friends.js, routes/store.js |
-| `inbox_update` | herkese | routes/admin.js |
-| `lucky_bag_claimed` | odaya | routes/luckybag.js |
-| `lucky_bag_ended` | odaya | routes/luckybag.js |
-| `lucky_bag_global` | herkese | routes/luckybag.js |
-| `lucky_bag_new` | odaya | routes/luckybag.js |
-| `lucky_gift_win` | herkese | routes/gifts.js |
-| `mic_invite` | kişiye | routes/rooms.js, services/micqueue.js |
-| `mic_request_declined` | kişiye | routes/rooms.js |
-| `notify` | kişiye | services/notify.js |
-| `pk_invite` | kişiye | routes/pk.js |
-| `pk_state` | odaya | routes/gifts.js |
-| `pong` | bağlantıya | realtime.js |
-| `presence` | izleyenlere | realtime.js |
-| `presence_state` | bağlantıya | realtime.js |
-| `push` | herkese | routes/admin.js |
-| `room_chat_cleared` | odaya | routes/chat.js |
-| `room_chat_muted` | kişiye | routes/chat.js |
-| `room_closed` | odaya | services/rooms.js |
-| `room_kicked` | kişiye | routes/admin_panel.js |
-| `room_member_joined` | odaya | routes/rooms.js, services/ghost.js |
-| `room_member_left` | odaya | routes/rooms.js, services/ghost.js, services/rooms.js |
-| `room_member_updated` | odaya | services/users.js |
-| `room_message` | odaya | routes/chat.js |
-| `room_message_deleted` | odaya | routes/admin_panel.js, routes/chat.js |
-| `room_mic_emoji` | odaya | routes/rooms.js |
-| `room_mic_queue` | odaya | services/micqueue.js |
-| `room_music_state` | odaya | services/music.js |
-| `room_pk_state` | odaya | services/room_pk.js |
-| `room_pk_tick` | odaya | services/room_pk.js |
-| `room_role_changed` | odaya | routes/rooms.js |
-| `room_scoreboard` | odaya | routes/gifts.js, routes/rooms.js |
-| `room_seat_changed` | odaya | routes/rooms.js |
-| `room_seats_locked` | odaya | routes/rooms.js |
-| `room_seats_muted` | odaya | routes/rooms.js |
-| `room_settings` | odaya | routes/rooms.js |
-| `room_subscribed` | bağlantıya | realtime.js |
-| `support_message` | kişiye | routes/admin.js |
-| `typing` | kişiye | realtime.js |
+| `agency_assistant_invite` | kişiye | modules/agencies/agency_center.routes.js |
+| `agency_created` | kişiye | modules/admin/admin_agencies.routes.js |
+| `agency_invite` | kişiye | modules/agencies/agencies.routes.js |
+| `agency_update` | kişiye | modules/agencies/agencies.routes.js, modules/agencies/agency_center.routes.js, modules/agencies/agency_ops.service.js |
+| `chat_restricted` | kişiye | modules/admin/admin_security.routes.js, modules/moderation/moderation.service.js |
+| `connected` | bağlantıya | infrastructure/websocket/realtime.js |
+| `cp_request` | kişiye | modules/relations/cp.routes.js |
+| `cp_update` | kişiye | modules/relations/cp.routes.js |
+| `dealer_balance` | kişiye | modules/dealers/dealers.routes.js, modules/payments/payments.service.js |
+| `dm` | kişiye | modules/messaging/messages.routes.js |
+| `dm_read` | kişiye | modules/messaging/messages.routes.js |
+| `error` | bağlantıya | infrastructure/websocket/realtime.js |
+| `event_reward` | kişiye | modules/events/weekly_events.service.js |
+| `family_chat` | kişiye | modules/families/families.routes.js |
+| `family_request` | kişiye | modules/families/families.routes.js |
+| `friend_update` | kişiye | modules/messaging/friends.routes.js, modules/store/store.routes.js |
+| `inbox_update` | herkese | modules/admin/admin_security.routes.js |
+| `lucky_bag_claimed` | odaya | modules/gifts/luckybag.routes.js |
+| `lucky_bag_ended` | odaya | modules/gifts/luckybag.routes.js |
+| `lucky_bag_global` | herkese | modules/gifts/luckybag.routes.js |
+| `lucky_bag_new` | odaya | modules/gifts/luckybag.routes.js |
+| `lucky_gift_win` | herkese | modules/gifts/gifts.routes.js |
+| `mic_invite` | kişiye | modules/rooms/micqueue.service.js, modules/rooms/rooms_moderation.routes.js |
+| `mic_request_declined` | kişiye | modules/rooms/rooms_mic.routes.js |
+| `notify` | kişiye | modules/notifications/notify.service.js |
+| `pk_invite` | kişiye | modules/rooms/pk.routes.js |
+| `pk_state` | odaya | modules/gifts/gifts.routes.js |
+| `pong` | bağlantıya | infrastructure/websocket/realtime.js |
+| `presence` | izleyenlere | infrastructure/websocket/realtime.js |
+| `presence_state` | bağlantıya | infrastructure/websocket/realtime.js |
+| `push` | herkese | modules/admin/admin_security.routes.js |
+| `room_chat_cleared` | odaya | modules/messaging/chat.routes.js |
+| `room_chat_muted` | kişiye | modules/messaging/chat.routes.js |
+| `room_closed` | odaya | modules/rooms/rooms.service.js |
+| `room_kicked` | kişiye | modules/admin/admin_panel.routes.js |
+| `room_member_joined` | odaya | modules/rooms/ghost.service.js, modules/rooms/rooms.routes.js, modules/rooms/rooms_mic.routes.js |
+| `room_member_left` | odaya | modules/rooms/ghost.service.js, modules/rooms/rooms.routes.js, modules/rooms/rooms.service.js, modules/rooms/rooms.shared.js |
+| `room_member_updated` | odaya | modules/users/users.service.js |
+| `room_message` | odaya | modules/messaging/chat.routes.js |
+| `room_message_deleted` | odaya | modules/admin/admin_panel.routes.js, modules/messaging/chat.routes.js |
+| `room_mic_emoji` | odaya | modules/rooms/rooms_mic.routes.js |
+| `room_mic_queue` | odaya | modules/rooms/micqueue.service.js |
+| `room_music_state` | odaya | modules/music/music.service.js |
+| `room_pk_state` | odaya | modules/rooms/room_pk.service.js |
+| `room_pk_tick` | odaya | modules/rooms/room_pk.service.js |
+| `room_role_changed` | odaya | modules/rooms/rooms.routes.js, modules/rooms/rooms_moderation.routes.js |
+| `room_scoreboard` | odaya | modules/gifts/gifts.routes.js, modules/rooms/rooms_scoreboard.routes.js, modules/rooms/scoreboard.service.js |
+| `room_seat_changed` | odaya | modules/rooms/rooms.routes.js, modules/rooms/rooms.shared.js, modules/rooms/rooms_mic.routes.js |
+| `room_seats_locked` | odaya | modules/rooms/rooms_moderation.routes.js |
+| `room_seats_muted` | odaya | modules/rooms/rooms_moderation.routes.js |
+| `room_settings` | odaya | modules/rooms/rooms.routes.js |
+| `room_subscribed` | bağlantıya | infrastructure/websocket/realtime.js |
+| `scoreboard_session` | odaya | modules/rooms/scoreboard.service.js |
+| `support_message` | kişiye | modules/admin/admin_support.routes.js |
+| `typing` | kişiye | infrastructure/websocket/realtime.js |
+| `wallet` | kişiye | modules/dealers/dealer_api.routes.js, modules/dealers/dealers.routes.js, modules/games/activities.routes.js, modules/games/activity_coins.service.js, modules/games/games.service.js, modules/payments/payments.service.js, modules/payments/play_billing.service.js |

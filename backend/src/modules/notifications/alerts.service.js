@@ -16,7 +16,7 @@
 import { poolStats, query } from '../../infrastructure/database/database.js';
 import { errorWindow, snapshot } from '../../infrastructure/observability/metrics.js';
 import { log } from '../../infrastructure/observability/log.js';
-import { notifyUser } from '../notifications/notify.service.js';
+import { notifyUser } from './notify.service.js';
 
 const num = (key, fallback) => Number(process.env[key] ?? fallback);
 

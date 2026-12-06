@@ -8,8 +8,9 @@ import { cleanPublic } from '../../middleware/security/safe_text.js';
 import { Router } from 'express';
 import { query } from '../../infrastructure/database/database.js';
 import { hashPassword, checkPassword, signToken, passwordRules, liftBan, requireAuth, optionalAuth } from '../../middleware/authentication/auth.js';
-import { openSession, refreshSession, revokeByRefresh, revokeSession, cleanDevice } from '../users/sessions.service.js';
-import { banExpired, banMessage } from '../agencies/staff.rules.js';
+import { openSession, refreshSession, revokeByRefresh, revokeSession } from '../users/sessions.service.js';
+import { cleanDevice } from '../../shared/rules/device.rules.js';
+import { banExpired, banMessage } from '../../shared/rules/staff.rules.js';
 import { fail, text } from '../../shared/errors/http.js';
 import { selfUser as baseSelfUser } from '../../shared/utils/views.js';
 import { isOwnerId } from '../../middleware/authentication/privilege.js';
@@ -19,6 +20,7 @@ import { ipLimit, loginGuard, clientIp } from '../../middleware/security/firewal
 import { promoteBootstrapAdmins } from '../system/bootstrap.service.js';
 import { getConfig, phoneVerifyOn } from '../system/app_config.service.js';
 import { verifyPhoneToken } from '../notifications/firebase_verify.service.js';
+import { ensureAutoAccept } from '../contracts/contracts.service.js';
 
 export const router = Router();
 export const USERNAME_RE = /^[a-z0-9_.]{3,30}$/;
@@ -64,6 +66,8 @@ router.post('/register', ipLimit('register', 5, 3600e3), async (req, res) => {
     );
     const row = r.rows[0];
     if (await promoteBootstrapAdmins(row.username)) row.system_role = 'admin';
+    // Genel kullanım koşulları kayıtla birlikte kabul edilir ("okudum, kabul ediyorum"). Yayımlanmış bir metin yoksa sessiz geçer.
+    ensureAutoAccept(row.id, 'general', { via: 'register', ip: clientIp(req) }).catch(() => {});
     res.status(201).json({ ...(await tokensFor(row, req)), user: await selfUser(row) });
   } catch (error) {
     if (error.code === '23505') throw fail('Kullanıcı adı zaten kullanılıyor.', 409);
@@ -110,6 +114,7 @@ router.post('/register-phone', ipLimit('register', 5, 3600e3), async (req, res) 
   const passwordHash = await hashPassword(password);
   let row = await createAccount({ displayName, passwordHash, phone, prefix: 't' });
   if (verified) row = (await query(`UPDATE users SET phone_verified_at = NOW() WHERE id = $1 RETURNING *`, [row.id])).rows[0];
+  ensureAutoAccept(row.id, 'general', { via: 'register', ip: clientIp(req) }).catch(() => {});
   res.status(201).json({ ...(await tokensFor(row, req)), user: await selfUser(row) });
 });
 

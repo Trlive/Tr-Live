@@ -1,5 +1,5 @@
 import { query, tx } from '../../infrastructure/database/database.js';
-import { auditStaff } from '../admin/admin.shared.js';
+import { auditStaff } from './staff_audit.service.js';
 import { revokeAllSessions } from './sessions.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { closeRoom, leaveRoom } from '../rooms/rooms.service.js';

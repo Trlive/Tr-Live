@@ -1,0 +1,27 @@
+name: trlive_voice
+description: TR Live yapay zekâ gürültü azaltma (RNNoise 0.2) — flutter_webrtc/LiveKit mikrofon kancası, güvenli geri dönüşle.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Kanca (AudioProcessingController.capturePostProcessing) bu sürümün iç Java API'sidir; LiveKit 2.14.0 da 1.6.3'ü
+  # sabitler. Farklı bir sürüme geçişte kaynak yeniden doğrulanmadan kullanılmasın diye aralık dar tutulur.
+  flutter_webrtc: '>=1.6.3 <1.7.0'
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.trlive.trlive_voice
+        pluginClass: TrliveVoicePlugin

@@ -1,5 +1,5 @@
 // TEK: oda içi renk-sayı eşleştirme kart oyunu (2–9 oyuncu). Saf motor: veritabanı / ağ bilmez, durum (state) alır ve yeni
-// durum döndürür (ludo.js ile aynı düzen). Ücretsizdir, Coin bahsi yoktur.
+// durum döndürür (ludo.js ile aynı düzen). Ücretsizdir, Coin hareketi yoktur.
 //
 // Kurallar:
 //  * 108 kart: 76 sayı (her renkte bir 0, ikişer 1–9), 24 aksiyon (her renkte ikişer Atla / Yön değiştir / +2),

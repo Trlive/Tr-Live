@@ -69,8 +69,8 @@ export default function SduiEditor() {
           <div className="text-white/70">
             Kapalıyken uygulama kendi <b>yerleşik</b> düzenini çizer — bugünkü görünüm. Bir sorun
             çıkarsa önce <b>kapatın</b>; etki bir sonraki uygulama açılışında biter, yeni sürüm
-            beklenmez. Uygulama ayrıca <code>sdui_home</code> bayrağına bağlıdır: bayrak kapalıysa
-            bu ekrandaki hiçbir ayar devreye girmez.
+            beklenmez. Uygulama ayrıca <code>sdui_home</code> bayrağına bağlıdır (varsayılan açık, acil
+            kapatma düğmesi): Özellik Bayrakları'ndan kapatılırsa bu ekrandaki hiçbir ayar devreye girmez.
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <label className="flex items-center gap-2">

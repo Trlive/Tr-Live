@@ -12,6 +12,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import crypto0 from 'node:crypto';
+import { bucketOf } from '../src/modules/system/feature_flags.service.js';
 
 const run = promisify(execFile);
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -32,6 +33,7 @@ const env = {
   UPLOAD_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'trlive-up-')),
   PAYTR_MERCHANT_ID: '100', PAYTR_MERCHANT_KEY: 'e2e-paytr-key', PAYTR_MERCHANT_SALT: 'e2e-paytr-salt', PAYTR_TEST_MODE: '1',
   USDT_TRC20_ADDRESS: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE', PUBLIC_BASE_URL: `http://127.0.0.1:${PORT}`,
+  GC_E2E_PROVIDER_KEY: 'e2e-game-center-provider-secret',
   PANEL_LINK_ADMIN: 'https://e2e.example/AdminGate0123456789abcdefABCDEF', PANEL_LINK_DEALER: 'https://e2e.example/DealerGate0123456789abcdefAB',
 };
 
@@ -51,6 +53,17 @@ async function ownerMintUser(userId, amount, reason = 'e2e owner özel') {
     await c.query(`UPDATE users SET coins = $1, updated_at = now() WHERE id = $2`, [after.toString(), userId]);
     await c.query(`INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, description) VALUES($1,'owner_adjust',$2,$3)`, [userId, String(amount), reason]);
     await c.query('COMMIT');
+  } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
+}
+// Owner işaretiyle (sunucu paneli gibi) tek SQL yazımı: mali korumalı tabloları test sonunda eski hâline getirmek için.
+async function ownerSql(q, p = []) {
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    await c.query(`SELECT set_config('trlive.finance_actor', (SELECT user_id::text FROM finance_owners LIMIT 1), true)`);
+    const r = await c.query(q, p);
+    await c.query('COMMIT');
+    return r;
   } catch (e) { await c.query('ROLLBACK'); throw e; } finally { c.release(); }
 }
 const giveWip = (u, level) => sql(
@@ -356,6 +369,38 @@ test('hediye: tekli, KENDİNE hediye, eşit dağıtım, bakiye/muhasebe doğrulu
   assert.ok(ge.rows[0].n >= 0);
   const wip = await api('GET', '/api/gifts/global/recent', { token: U.a.token });
   ok(wip);
+});
+
+test('roket: hediyeler odanın roketine yakıt olur (kendine hediye sayılmaz), ayar uçları yalnız yönetici', { skip, timeout: 60000 }, async () => {
+  const before = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
+  ok(before, 'roket görünümü');
+  assert.equal(before.body.rocket.levels.length, 5);
+  assert.equal(before.body.rocket.enabled, true);
+  assert.ok(before.body.rules.length >= 5);
+  const f0 = BigInt(before.body.rocket.fuel);
+  const toB = await api('POST', `/api/rooms/${roomId}/gifts/send`, { token: U.a.token, body: { giftId: rose.id, quantity: 3, distribution: 'single', recipientId: U.b.id } });
+  ok(toB, 'B\'ye hediye');
+  const afterB = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
+  // Önceki testteki art arda hediyeler (combo) BUFF'ı başlatmış olabilir: o durumda yakıt 2 kat eklenir.
+  const mult = afterB.body.rocket.buffUntil ? 2n : 1n;
+  assert.equal(BigInt(afterB.body.rocket.fuel) - f0, 30n * mult, 'başkasına gönderilen yakıt olur');
+  assert.ok(BigInt(afterB.body.rocket.myFuel) >= 30n * mult);
+  const toSelf = await api('POST', `/api/rooms/${roomId}/gifts/send`, { token: U.a.token, body: { giftId: rose.id, quantity: 2, distribution: 'single', recipientId: U.a.id } });
+  ok(toSelf, 'kendine hediye');
+  const afterSelf = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
+  assert.equal(afterSelf.body.rocket.fuel, afterB.body.rocket.fuel, 'kendine hediye yakıt eklemez');
+  status(await api('GET', `/api/rooms/00000000-0000-4000-8000-000000000000/rocket`, { token: U.a.token }), 404);
+  status(await api('GET', `/api/rooms/${roomId}/rocket`), 401);
+  status(await api('GET', '/api/admin/rocket/config', { token: U.a.token }), 403, 'yönetici değil');
+  status(await api('PUT', '/api/admin/rocket/config', { token: U.a.token, body: { levels: [] } }), 403);
+  const cfg = await api('GET', '/api/admin/rocket/config', { token: U.d.token });
+  ok(cfg, 'ayarlar');
+  assert.equal(cfg.body.levels[0].target, '1000000');
+  status(await api('PUT', '/api/admin/rocket/config', { token: U.d.token, body: { levels: [{ level: 1, target: '0' }] } }), 400, 'hedef 0 olamaz');
+  status(await api('PUT', '/api/admin/rocket/config', { token: U.d.token, body: { levels: [{ level: 1, target: '1000000', pool: [{ storeItemId: '00000000-0000-4000-8000-000000000000', days: 1 }] }] } }), 404, 'olmayan eşya');
+  status(await api('PUT', '/api/admin/rocket/config', { token: U.d.token, body: { levels: [{ level: 1, target: '1000000', pool: [{ storeItemId: '00000000-0000-4000-8000-000000000000', days: 999 }] }] } }), 400, 'gün sınırı');
+  const put = await api('PUT', '/api/admin/rocket/config', { token: U.d.token, body: { levels: [{ level: 1, target: '1000000', mvp: [], pool: [] }] } });
+  ok(put, 'ayar kaydı');
 });
 
 test('hediye: çoklu alıcı (her birine tam adet), Tüm Koltuk / Tüm Oda, sekmeler', { skip, timeout: 60000 }, async () => {
@@ -701,19 +746,18 @@ test('ajans/yayıncı: başvuru, kod, onay, katılma, hedef/maaş, komisyon kade
   assert.equal(hs.salaryCents, '1000'); assert.equal(hs.penaltyApplied, false); assert.equal(hs.method, 2);
   assert.equal(as.commissionCents, '300'); assert.equal(as.ownerCents, '300');
 
-  // KYC onayı olmadan yayıncı maaşı ödenemez
-  status(await api('POST', `/api/admin/statements/host/${hs.id}/pay`, { token: U.d.token }), 409, 'KYC yok');
+  // K2: maaş yatırmanın tek kapısı SÖZLEŞME. Bu testte yayıncı sözleşmesi yayımlanmadığından kapı açıktır;
+  // telefon/KYC maaşı bloke ETMEZ (sahibin kararı). Dönem kapanınca maaş da ajans primi de cüzdana yatar.
+  assert.equal(hs.status, 'paid', 'maaş dönem kapanınca yatar (telefon/KYC kapı değil)');
+  assert.equal(as.status, 'paid', 'ajans primi dönem kapanınca cüzdana yatar');
+  assert.equal((await api('GET', '/api/usd/me', { token: U.f.token })).body.balanceCents, '1000', 'yayıncı maaşı cüzdana yattı');
+  assert.equal((await api('GET', '/api/usd/me', { token: U.e.token })).body.balanceCents, '300', 'ajans primi cüzdana yattı');
+  // KYC sütunu (aracı şirket için) duruyor ama maaş kapısı DEĞİL: onay akışı çalışır, ödemeyi etkilemez.
   ok(await api('POST', '/api/me/kyc/request', { token: U.f.token }));
   status(await api('POST', '/api/me/kyc/request', { token: U.f.token }), 409);
   ok(await api('POST', `/api/admin/users/${U.f.id}/kyc`, { token: U.d.token, body: { status: 'approved' } }));
-  // Dolar cüzdanı: KYC'siz yayıncının maaşı dönem kapanışında yatmadı; ajans primi yattı.
-  assert.equal((await api('GET', '/api/usd/me', { token: U.f.token })).body.balanceCents, '0');
-  assert.equal(hs.status, 'pending');
-  assert.equal(as.status, 'paid', 'ajans primi dönem kapanınca cüzdana yatar');
-  assert.equal((await api('GET', '/api/usd/me', { token: U.e.token })).body.balanceCents, '300');
-  ok(await api('POST', `/api/admin/statements/host/${hs.id}/pay`, { token: U.d.token }));
-  assert.equal((await api('GET', '/api/usd/me', { token: U.f.token })).body.balanceCents, '1000', 'KYC onayından sonra ödenince maaş cüzdana yatar');
-  status(await api('POST', `/api/admin/statements/host/${hs.id}/pay`, { token: U.d.token }), 409, 'iki kez ödenemez');
+  // Ödenen özet ikinci kez ödenemez (çift ödeme koruması).
+  status(await api('POST', `/api/admin/statements/host/${hs.id}/pay`, { token: U.d.token }), 409, 'maaş zaten cüzdanda');
   status(await api('POST', `/api/admin/statements/agency/${as.id}/pay`, { token: U.d.token }), 409, 'ajans primi zaten cüzdanda');
   assert.equal((await api('GET', '/api/usd/me', { token: U.e.token })).body.balanceCents, '300', 'ikinci kez yatmaz');
   const stm = await api('GET', '/api/broadcaster/statements', { token: U.f.token });
@@ -1170,6 +1214,10 @@ test('roller: yardımcı admin (dar yetki, süreli ban) ve oda moderatörü', { 
   status(await api('GET', '/api/admin/staff', { token: sup.token }), 403);
   status(await api('GET', '/api/admin/reports', { token: sup.token }), 403);
   status(await api('POST', `/api/admin/users/${U.d.id}/ban`, { token: sup.token, body: {} }), 403, 'yöneticiyi banlayamaz');
+  // K3: ayrı mount edilen admin-only yönlendiriciler supportMayCall allowlist'inden GEÇMEZ; requireSuperAdmin ile reddedilir.
+  // "Menü gizleme = API erişimi değil" kanıtı: yardımcı admin bu uçlara arayüzden bağımsız olarak giremez.
+  status(await api('GET', '/api/admin/usd', { token: sup.token }), 403, 'yardımcı admin dolar yönetimine giremez');
+  status(await api('GET', '/api/admin/contracts/templates', { token: sup.token }), 403, 'yardımcı admin sözleşme yönetimine giremez');
   // süreli ban: giriş reddedilir, süre dolunca otomatik açılır
   ok(await api('POST', `/api/admin/users/${v.id}/ban`, { token: sup.token, body: { hours: 2, reason: 'spam' } }));
   const lg = await api('POST', '/api/auth/login', { body: { username: v.username, password: 'sifre123' } });
@@ -2063,7 +2111,10 @@ test('dolar cüzdanı: bakiye, admin\'e gönderim (öde / reddet / vazgeç), bay
   ok(me);
   assert.equal(me.body.balanceCents, '0');
   assert.deepEqual(me.body.settings, { enabled: true, withdrawMinCents: '1000', dealerMinCents: '1000', coinsPerUsd: '4000', exchangeCoinsPerUsd: '4000', sendCoinsPerUsd: '4000', exchangeMinCents: '100' });
-  status(await api('POST', '/api/usd/withdrawals', { token: h.token, body: { amountCents: 1000, method: 'IBAN', account: 'TR00 1111' } }), 409, 'bakiye yok');
+  // K2: para çekmek için telefon doğrulanmış olmalı (maaşın/Fasulyenin YATMASI için değil, yalnızca para ÇIKIŞI için).
+  status(await api('POST', '/api/usd/withdrawals', { token: h.token, body: { amountCents: 1000, method: 'IBAN', account: 'TR00 1111' } }), 403, 'telefon doğrulanmadan çekim yok');
+  await sql(`UPDATE users SET phone = '+905550000001', phone_verified_at = NOW() WHERE id = $1`, [h.id]);
+  status(await api('POST', '/api/usd/withdrawals', { token: h.token, body: { amountCents: 1000, method: 'IBAN', account: 'TR00 1111' } }), 409, 'telefon doğrulandı ama bakiye yok');
   // Yönetim uçları yalnızca tam yetkili admin'e açıktır
   status(await api('GET', '/api/admin/usd', { token: h.token }), 403, 'kullanıcı yönetim ucuna giremez');
   status(await api('POST', '/api/admin/usd/adjust', { token: h.token, body: { userId: h.id, amountCents: 100000, note: 'x' } }), 403, 'kullanıcı kendine dolar yazamaz');
@@ -2398,6 +2449,48 @@ test('SDUI v2: taslak/yayın ayrımı, kademeli açılış, sürüm eşiği ve g
   status(await api('PUT', `/api/admin/sdui2/screens/${S}/draft`, { token: U.a.token, body: { layout } }), 403, 'kullanıcı taslak kaydedemez');
 });
 
+test('SDUI yuva ekranları (137): test panelinde yayınlanabilir, kullanıcı görür, geri alınınca yerleşik ekran döner', { skip, timeout: 60000 }, async () => {
+  const SLOTS = ['events', 'family', 'settings', 'profile_sections', 'agency'];
+  const V = { 'x-app-version': '2.163.7' };
+  const saved = (await sql(`SELECT screen_id, draft, published, revision, rollout, min_app, published_at, published_by, note
+                              FROM sdui_screens WHERE screen_id = ANY($1)`, [SLOTS])).rows;
+  try {
+    for (const S of SLOTS) {
+      // Bugün: yayın yok → uygulama yerleşik ekranı çizer (yuva görünmez).
+      const before = await api('GET', `/api/sdui/v2/${S}`, { token: U.a.token, headers: V });
+      ok(before, `${S} ekran ucu`);
+      assert.equal(before.body.root, null, `${S}: yayın yokken yerleşik ekran`);
+      // Panel taslağı migration 137'den geldi.
+      const adm = await api('GET', `/api/admin/sdui2/screens/${S}`, { token: U.d.token });
+      ok(adm, `${S} panel görünümü`);
+      const draft = adm.body.screen?.draft ?? adm.body.draft;
+      assert.equal(draft?.screenId, S, `${S}: taslak migration 137'den`);
+      // Test panelinde yayın (%100, en düşük sürüm 2.163.7): sunucu doğrulayıcısından geçer.
+      ok(await api('POST', `/api/admin/sdui2/screens/${S}/publish`, { token: U.d.token, body: { rollout: 100, minApp: '2.163.7', note: 'e2e yuva' } }), `${S} yayın`);
+      const fresh = await api('GET', `/api/admin/sdui2/screens/${S}`, { token: U.d.token });
+      assert.equal(fresh.body.dirty, false, `${S}: yayından hemen sonra "yayınlanmamış değişiklik" görünmemeli`);
+      const pub = await api('GET', `/api/sdui/v2/${S}`, { token: U.a.token, headers: V });
+      ok(pub);
+      assert.ok(pub.body.root?.children?.length > 0, `${S}: yayından sonra içerik geliyor`);
+      assert.deepEqual(JSON.stringify(pub.body.root).includes('"openScreen"'), true, `${S}: eylemler korunur`);
+      // Eski uygulama (en düşük sürümün altı) yayını ALMAZ, yerleşik ekranında kalır.
+      const old = await api('GET', `/api/sdui/v2/${S}`, { token: U.a.token, headers: { 'x-app-version': '2.150.0' } });
+      assert.equal(old.body.root, null, `${S}: eski sürüm yerleşik ekranda`);
+      // Geri alma (panelde tek adım: oran 0) → herkes yerleşik ekrana döner.
+      ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: 0 } }), `${S} geri al`);
+      const off = await api('GET', `/api/sdui/v2/${S}`, { token: U.a.token, headers: V });
+      assert.equal(off.body.root, null, `${S}: geri alınınca yerleşik ekran`);
+    }
+  } finally {
+    // Test veritabanını yayın öncesine döndür (migration provası yayınsız yuva bekler).
+    for (const r of saved) {
+      await sql(`UPDATE sdui_screens SET draft = $2, published = $3, revision = $4, rollout = $5, min_app = $6, published_at = $7,
+                        published_by = $8, note = $9 WHERE screen_id = $1`,
+        [r.screen_id, r.draft, r.published, r.revision, r.rollout, r.min_app, r.published_at, r.published_by, r.note]);
+    }
+  }
+});
+
 test('ana bayi / alt bayi: aktarım Coin yaratmaz, yetki ve iki kat kuralı', { skip, timeout: 60000 }, async () => {
   // İki bayi: biri ana, biri alt. Sahipleri ayrı kullanıcılar, çünkü /api/dealer/* uçları
   // "bu kullanıcının bayisi" üzerinden çalışıyor.
@@ -2542,9 +2635,10 @@ test('maaş aktarımı BİR KERE çalışır: ikinci çağrı kimseye iki kez pa
   status(await api('GET', '/api/admin/salary-transfers', { token: host.token }), 403, 'kullanıcı kayıtları göremez');
 });
 
-test('telefonu doğrulanmamış yayıncının maaşı KAYBOLMAZ, bekler', { skip, timeout: 60000 }, async () => {
+test('telefonu doğrulanmamış yayıncının maaşı ödenir (telefon maaş kapısı değil, K2)', { skip, timeout: 60000 }, async () => {
   const host = await register('salarynophone');
-  // Telefon YOK: ödeme kapısı kapalı.
+  // Telefon YOK. K2: telefon doğrulaması maaş kapısı DEĞİL (yalnızca nakit/USD çıkışında gerekir).
+  // Tek kapı sözleşmedir; yayıncı sözleşmesi bu noktada yayımlanmadığından kapı açıktır → maaş ödenir, kaybolmaz.
   await sql(`UPDATE users SET phone = NULL, phone_verified_at = NULL WHERE id = $1`, [host.id]);
 
   const pk = `e2ep${Date.now() % 100000}`;
@@ -2556,13 +2650,13 @@ test('telefonu doğrulanmamış yayıncının maaşı KAYBOLMAZ, bekler', { skip
 
   const out = await api('POST', `/api/admin/salary-transfers/${pk}`, { token: U.d.token });
   ok(out);
-  assert.equal(out.body.paidCount, 0, 'ödenmedi');
-  assert.equal(out.body.skippedCount, 1, 'atlandı olarak sayıldı');
+  assert.equal(out.body.paidCount, 1, 'telefon olmadan da ödendi (telefon maaş kapısı değil)');
+  assert.equal(out.body.skippedCount, 0, 'atlanmadı');
 
   const st = await sql(`SELECT status, salary_cents::text AS c FROM host_statements WHERE period_id = $1`, [per.rows[0].id]);
-  assert.equal(st.rows[0].status, 'pending', 'özet BEKLEMEDE kalmalı — maaş silinmedi');
+  assert.equal(st.rows[0].status, 'paid', 'özet ödendi');
   assert.equal(st.rows[0].c, '5000', 'tutar korundu');
-  assert.equal((await sql(`SELECT usd_cents::text AS c FROM users WHERE id = $1`, [host.id])).rows[0].c, '0');
+  assert.equal((await sql(`SELECT usd_cents::text AS c FROM users WHERE id = $1`, [host.id])).rows[0].c, '5000', 'maaş cüzdana yattı');
 });
 
 test('ay sonu: kota elması maaşa, kalan elmas 5:1 Coin\'e; kota dolmazsa maaş yok, hepsi Coin; otomatik kapanış; teşhis; bozdurma', { skip, timeout: 90000 }, async () => {
@@ -2581,12 +2675,13 @@ test('ay sonu: kota elması maaşa, kalan elmas 5:1 Coin\'e; kota dolmazsa maaş
   const lv = (diamonds, s, a) => ({ diamonds, days: null, hours: 1, gameHours: 0, salary1Cents: s, salary2Cents: s, agencyCents: a });
   ok(await api('PUT', '/api/admin/pay-levels', { token: U.d.token, body: { levels: [lv('200000', '1500', '300'), lv('400000', '3000', '600')] } }));
 
-  // Teşhis: telefon doğrulanmamış yayıncıya sebebi söylenir (eskiden ekranda "kimlik doğrulama" yazıyordu, gerçek şart telefon).
+  // Teşhis: K2 — telefon doğrulaması maaş kapısı DEĞİL, bu yüzden salaryStatus sebeplerinde telefon YER ALMAZ.
+  // hA henüz kota elmasını doldurmadığından tek sebep kotadır. (Telefon yalnızca çekimde gerekir.)
   await sql(`UPDATE users SET phone = NULL, phone_verified_at = NULL WHERE id = $1`, [hA.id]);
   const diag = await api('GET', '/api/broadcaster/me', { token: hA.token });
   ok(diag);
   const codes = diag.body.broadcaster.salaryStatus.reasons.map((r) => r.code);
-  assert.ok(codes.includes('phone_missing'), `telefon sebebi: ${codes}`);
+  assert.ok(!codes.includes('phone_missing'), `telefon artık maaş sebebi değil: ${codes}`);
   assert.ok(codes.includes('quota'), `kota sebebi: ${codes}`);
   const adiag = await api('GET', `/api/admin/payouts/salary-status/${hA.id}`, { token: U.d.token });
   ok(adiag);
@@ -2625,7 +2720,7 @@ test('ay sonu: kota elması maaşa, kalan elmas 5:1 Coin\'e; kota dolmazsa maaş
   // Otomatik kapanış (yönetici tuşu yok): dönem bitişinden 10 dk sonra sunucu kendisi kapatır. Burada servis doğrudan çağrılır.
   process.env.DATABASE_URL = DB; process.env.DATABASE_SSL = 'false'; process.env.JWT_SECRET = env.JWT_SECRET; process.env.NODE_ENV = 'test';
   const { runAutoClose } = await import('../src/modules/wallet/period_autoclose.service.js');
-  const { parsePeriodKey } = await import('../src/modules/games/settlement.service.js');
+  const { parsePeriodKey } = await import('../src/modules/payroll/settlement.service.js');
   const end = parsePeriodKey(pk).end;
   assert.equal((await runAutoClose({ now: new Date(end.getTime() + 60e3) })).skipped, 'bekleme', 'bitişten hemen sonra beklenir');
   const out = await runAutoClose({ now: new Date(end.getTime() + 11 * 60e3) });
@@ -3024,15 +3119,13 @@ test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokun
   await assert.rejects(sql(`DELETE FROM contract_templates WHERE id = $1`, [pub.body.template.id]), /değiştirilemez/);
   assert.match((await api('GET', '/api/admin/contracts/templates', { token: U.d.token })).body.drafts.dealer, /COIN DEALER AGREEMENT/, 'taslaklar sunucuda');
 
-  // İşlemle birlikte kabul: ajans sahibi kendini yayıncı ekler. contract: true yoksa 428 ve HİÇBİR şey yazılmaz.
-  const noConsent = await api('POST', `/api/agencies/${ag}/self-join`, { token: owner.token, body: {} });
-  status(noConsent, 428);
-  assert.equal(noConsent.body.code, 'contract_required');
-  assert.equal(noConsent.body.kind, 'broadcaster');
-  assert.equal((await sql(`SELECT COUNT(*)::int AS n FROM broadcasters WHERE user_id = $1`, [owner.id])).rows[0].n, 0, '428te yayıncılık başlamaz');
-  ok(await api('POST', `/api/agencies/${ag}/self-join`, { token: owner.token, body: { contract: true, device: { platform: 'android' } } }));
+  // K1: işlemle birlikte OTOMATİK kabul — ajans sahibi kendini yayıncı ekler. Bloke eden 428 YOK: işlem başarılı olur ve
+  // sözleşme AYNI işlemde (via='self_join') otomatik kaydedilir. Kullanıcı metni yalnızca isterse görür.
+  const join = await api('POST', `/api/agencies/${ag}/self-join`, { token: owner.token, body: { device: { platform: 'android' } } });
+  ok(join, 'onay ekranı olmadan yayıncı olundu (otomatik kabul)');
+  assert.equal((await sql(`SELECT COUNT(*)::int AS n FROM broadcasters WHERE user_id = $1 AND status = 'approved'`, [owner.id])).rows[0].n, 1, 'yayıncılık aynı işlemde başladı');
   const viaJoin = (await sql(`SELECT method, via, version, kind FROM contract_acceptances WHERE user_id = $1`, [owner.id])).rows;
-  assert.deepEqual(viaJoin, [{ method: 'clickwrap', via: 'self_join', version: '1.0', kind: 'broadcaster' }], 'yayıncılıkla aynı işlemde kayıt');
+  assert.deepEqual(viaJoin, [{ method: 'clickwrap', via: 'self_join', version: '1.0', kind: 'broadcaster' }], 'yayıncılıkla aynı işlemde otomatik kayıt');
 
   // Onaylamamış yayıncı "bekleyenler"de ve maaş kapısı kapalı; panelden tek dokunuşla kabul edince açılır.
   const payable = async () => (await sql(
@@ -3067,17 +3160,19 @@ test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokun
   assert.equal(list.body.acceptances[0]?.contractNo, acc.body.contractNo);
   assert.equal(list.body.acceptances[0]?.via, 'panel');
 
-  // Bayi paneli kapısı: sözleşme yayımlanınca ilk açılışta 428, tek dokunuşla kabul edince açık.
+  // K1: bayi paneli kapısı da bloke etmez. Sözleşme yayımlandıktan sonra ilk açılış BAŞARILI olur ve sözleşme otomatik
+  // kaydedilir (via='auto_dealer'); kullanıcı metni yalnızca isterse görür.
   ok(await api('POST', '/api/admin/contracts/templates', { token: U.d.token, body: { kind: 'dealer', version: '1.0', body: body.replace('Yayıncı', 'Bayilik') } }));
-  const gated = await api('GET', '/api/dealer/me', { token: dealerOwner.token });
-  status(gated, 428);
-  assert.equal(gated.body.code, 'contract_required');
-  assert.equal(gated.body.kind, 'dealer');
+  const dealerFirst = await api('GET', '/api/dealer/me', { token: dealerOwner.token });
+  ok(dealerFirst, 'bayi paneli ilk açılışta açık (otomatik kabul)');
+  const dealerAcc = (await sql(`SELECT method, via, kind FROM contract_acceptances WHERE user_id = $1 AND kind = 'dealer'`, [dealerOwner.id])).rows;
+  assert.deepEqual(dealerAcc, [{ method: 'clickwrap', via: 'auto_dealer', kind: 'dealer' }], 'ilk açılışta otomatik bayi sözleşmesi kaydı');
+  assert.equal((await api('GET', '/api/contracts', { token: dealerOwner.token })).body.contracts.find((c) => c.kind === 'dealer').upToDate, true, 'kayıt sonrası güncel');
+  // Metni isteyen görebilir; tekrar açmak yeni kayıt oluşturmaz (idempotent).
   const dv = await api('GET', '/api/contracts/dealer', { token: dealerOwner.token });
   assert.match(dv.body.text, /Dealer level: Main Dealer/);
-  status(await api('POST', '/api/contracts/dealer/accept', { token: dealerOwner.token, body: { sha256: dv.body.sha256 } }), 201);
-  ok(await api('GET', '/api/dealer/me', { token: dealerOwner.token }), 'kabulden sonra bayi paneli açık');
-  assert.equal((await api('GET', '/api/contracts', { token: dealerOwner.token })).body.contracts.find((c) => c.kind === 'dealer').upToDate, true);
+  ok(await api('GET', '/api/dealer/me', { token: dealerOwner.token }));
+  assert.equal((await sql(`SELECT COUNT(*)::int AS n FROM contract_acceptances WHERE user_id = $1 AND kind = 'dealer'`, [dealerOwner.id])).rows[0].n, 1, 'tek kayıt (idempotent)');
   assert.notEqual((await api('GET', '/api/dealer/me', { token: host.token })).status, 428, 'kapı yalnızca tarafı etkiler');
 });
 
@@ -3154,6 +3249,84 @@ test('Paket 1: Coin, Fasulye, bayi stoğu ve ekonomi ayarları yalnızca işletm
   ok(off, '2FA kapatma');
   assert.ok((await sql(`SELECT 1 FROM financial_audit_logs WHERE user_id = $1 AND action = 'mfa_disabled'`, [adm.id])).rowCount === 1);
   status(await api('GET', '/api/admin/app-config', { token: adm.token }), 403, '2FA kapanınca yönetici işlemleri kapanır');
+});
+
+// Denetim (2.163.7): haftalık etkinlik Coin ödülü, kazanana otomatik yazılan YENİ Coin'dir (Coin üretimi). Owner olmayan
+// yönetici bunu 100.000.000'a kadar ayarlayabiliyordu; checkinCoins gibi yalnız owner'a bağlandı. WIP/eşya ödülü serbest.
+test('Haftalık etkinlik Coin ödülü yalnızca işletme sahibinde (WIP/eşya ödülü yöneticide serbest)', { skip, timeout: 60000 }, async () => {
+  const adm = await register('evadm');
+  await sql(`UPDATE users SET system_role = 'admin' WHERE id = $1`, [adm.id]);
+  await elevate(adm);
+  const orig = (await sql(`SELECT rewards, rules FROM weekly_event_config WHERE kind = 'queen'`)).rows[0];
+  const wipOnly = { 1: [{ type: 'wip', level: 2, days: 5 }], 2: [], 3: [] };
+  const withCoins = { 1: [{ type: 'wip', level: 2, days: 5 }, { type: 'coins', amount: 5000 }], 2: [], 3: [] };
+  try {
+    ok(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: wipOnly } }), 'yönetici WIP ödülünü değiştirebilir');
+    status(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: withCoins } }), 403, 'yönetici Coin ödülü ekleyemez');
+    const after = (await sql(`SELECT rewards FROM weekly_event_config WHERE kind = 'queen'`)).rows[0].rewards;
+    assert.deepEqual(after['1'].filter((r) => r.type === 'coins'), [], 'reddedilen Coin ödülü yazılmadı');
+    assert.equal((await sql(`SELECT 1 FROM financial_audit_logs WHERE admin_id = $1 AND action = 'owner_event_coins_denied'`, [adm.id])).rowCount, 1, 'red denetim kaydında');
+    // Owner (2FA'lı) Coin ödülü koyabilir; yönetici sonra Coin'e dokunmadan diğer alanları değiştirebilir, Coin'i değiştiremez.
+    ok(await api('PUT', '/api/admin/weekly-events/queen', { token: U.d.token, body: { rewards: withCoins } }), 'owner Coin ödülü koyabilir');
+    // Migration 135: uygulama katmanı atlanıp doğrudan SQL ile (işaretsiz) yazılsa da veritabanı reddeder.
+    await assert.rejects(() => sql(`UPDATE weekly_event_config SET rewards = $1 WHERE kind = 'queen'`, [JSON.stringify(wipOnly)]),
+      (e) => e.code === '42501' && /event_prize_guard/.test(e.message), 'DB koruması işaretsiz Coin ödülü değişikliğini reddeder');
+    ok(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: withCoins, rules: 'Denetim kuralı' } }), 'Coin ödülü aynen gönderilirse yönetici reddedilmez');
+    ok(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { enabled: true } }), 'ödüle dokunmayan değişiklik serbest');
+    status(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: { ...withCoins, 1: [{ type: 'coins', amount: 50000000 }] } } }), 403, 'yönetici Coin ödülünü artıramaz');
+    status(await api('PUT', '/api/admin/weekly-events/queen', { token: adm.token, body: { rewards: wipOnly } }), 403, 'yönetici Coin ödülünü kaldıramaz da (owner kararı)');
+  } finally {
+    await ownerSql(`UPDATE weekly_event_config SET rewards = $1, rules = $2 WHERE kind = 'queen'`, [JSON.stringify(orig.rewards), orig.rules]);
+  }
+});
+
+// Denetim (2.163.7): basım bütçesi listesi 2.163.1'den beri SQL söz dizimi hatası veriyordu (WHERE, JOIN'den önce).
+test('Basım bütçeleri listesi açılır; owner gizli türleri listede yok', { skip, timeout: 30000 }, async () => {
+  const r = await api('GET', '/api/admin/finance/budgets', { token: U.d.token });
+  ok(r, 'bütçe listesi');
+  assert.ok(Array.isArray(r.body.budgets) && r.body.budgets.length > 0, 'bütçe kartları geldi');
+  assert.deepEqual(r.body.budgets.filter((b) => b.key.startsWith('owner_')), [], 'owner_ türleri gizli');
+});
+
+test('bayrak temizliği (migration 140): kullanılmayan/kaldırılan bayraklar yok, sdui_home ve game_center operasyon düğmesi olarak açık', { skip, timeout: 30000 }, async () => {
+  const keys = (await sql(`SELECT key FROM feature_flags`)).rows.map((r) => r.key);
+  for (const gone of ['webview_games', 'game_sdk_v2', 'asset_bundles', 'music_media_path']) assert.ok(!keys.includes(gone), `${gone} silinmiş olmalı`);
+  const on = (await sql(`SELECT key FROM feature_flags WHERE key IN ('sdui_home', 'game_center') AND enabled AND rollout_percent = 100 ORDER BY key`)).rows.map((r) => r.key);
+  assert.deepEqual(on, ['game_center', 'sdui_home']);
+  const cfg = await api('GET', '/api/app/config', { token: U.a.token });
+  for (const gone of ['webview_games', 'game_sdk_v2', 'asset_bundles', 'music_media_path']) assert.equal(cfg.body.flags?.[gone], undefined, `${gone} uygulamaya gitmez`);
+  assert.equal(cfg.body.flags?.sdui_home, true);
+  assert.equal(cfg.body.flags?.game_center, true);
+  const audit = (await sql(`SELECT key FROM feature_flag_audit WHERE action = 'delete' AND admin_id IS NULL AND key = 'music_media_path'`)).rowCount;
+  assert.ok(audit >= 1, 'silme denetim kaydına yazıldı');
+});
+
+test('hibrit modül kapısı: bayrak yokken açık, panelden kapatılır (503), izinli kullanıcıya açılır, geri alınır', { skip, timeout: 30000 }, async () => {
+  const K = 'module_leaderboards';
+  const path = '/api/leaderboards?type=senders&period=weekly';
+  await sql(`DELETE FROM feature_flags WHERE key = $1`, [K]);
+  ok(await api('GET', path, { token: U.a.token }), 'bayrak yokken modül AÇIK (geriye uyum)');
+  try {
+    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { enabled: false, rolloutPercent: 0, description: 'e2e' } }), 'kapat');
+    const off = await api('GET', path, { token: U.a.token });
+    assert.equal(off.status, 503);
+    assert.equal(off.body.code, 'module_disabled');
+    // Kademeli: yalnız izinli kullanıcıya açık, diğerine kapalı.
+    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { allowUserIds: [U.b.id] } }), 'izinli liste');
+    ok(await api('GET', path, { token: U.b.token }), 'izinli kullanıcı geçer');
+    assert.equal((await api('GET', path, { token: U.a.token })).status, 503, 'diğer kullanıcı kapalı');
+    // Kapı yalnız kendi modülünü etkiler; çekirdek uçlar etkilenmez.
+    ok(await api('GET', '/api/me', { token: U.a.token }), 'çekirdek uç etkilenmez');
+    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { enabled: true, rolloutPercent: 100, allowUserIds: [] } }), 'aç');
+    ok(await api('GET', path, { token: U.a.token }), 'yeniden açıldı');
+    // Geri alma: bayrak satırı silinince (önbellek 10 sn) varsayılan AÇIK davranışa döner.
+    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { enabled: false, rolloutPercent: 0 } }), 'yeniden kapat');
+    assert.equal((await api('GET', path, { token: U.a.token })).status, 503);
+  } finally {
+    await sql(`DELETE FROM feature_flags WHERE key = $1`, [K]);
+  }
+  await new Promise((r) => setTimeout(r, 10500)); // bayrak önbelleği (10 sn) dolsun
+  ok(await api('GET', path, { token: U.a.token }), 'bayrak silinince modül açık');
 });
 
 // Konu 1 (geri dönüş güvenliği): mali işlem koruması VERİTABANINDA. Eski sürüm (2.160.0) owner işaretini bilmez; o sürüme
@@ -3339,5 +3512,225 @@ test('trlive_app: finansal defterler yalnızca eklenebilir, tutar sütunları de
     assert.deepEqual(me, { rolsuper: false, rolcreaterole: false, rolcreatedb: false, rolbypassrls: false });
   } finally {
     await app.end();
+  }
+});
+
+test('settings ilk yayın provası: %1 seçimi kesin, aşamalar kimseyi düşürmez, acil kapat ve sürüme dön çalışır', { skip, timeout: 60000 }, async () => {
+  const S = 'settings';
+  const V = { 'x-app-version': '2.163.7' };
+  // Yalnız oturumu geçerli (önceki testlerde banlanmamış / askıya alınmamış) hesaplar.
+  const users = [];
+  for (const n of ['a', 'b', 'c', 'f', 'g', 'h']) if (U[n] && (await api('GET', '/api/me', { token: U[n].token })).status === 200) users.push(U[n]);
+  assert.ok(users.length >= 3, `en az 3 etkin hesap: ${users.length}`);
+  const view = async (u, headers = V) => (await api('GET', `/api/sdui/v2/${S}`, { token: u?.token, headers })).body?.root ?? null;
+  const pubRow = async () => (await api('GET', `/api/admin/sdui2/screens/${S}`, { token: U.d.token })).body;
+  const startDraft = (await pubRow()).draft;
+  const saved = (await sql(`SELECT draft, published, revision, rollout, min_app, published_at, published_by, note, draft_updated_at, draft_updated_by
+                              FROM sdui_screens WHERE screen_id = $1`, [S])).rows[0];
+  try {
+  assert.equal(await view(users[0]), null, 'yayın öncesi yerleşik ekran');
+
+  // v1: 137 taslağı, %1, en düşük 2.163.7
+  const p1 = await api('POST', `/api/admin/sdui2/screens/${S}/publish`, { token: U.d.token, body: { rollout: 1, minApp: '2.163.7' } });
+  ok(p1, 'v1 yayın %1');
+  for (const u of users) {
+    const b = bucketOf(u.id, `sdui:${S}`);
+    assert.equal((await view(u)) !== null, b < 1, `%1: kova ${b} → ${b < 1 ? 'görür' : 'görmez'}`);
+  }
+  // Kesin seçim: kova b olan kullanıcı oran b iken görmez, b+1 iken görür.
+  const b = bucketOf(users[0].id, `sdui:${S}`);
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: Math.max(b, 1) } }));
+  if (b >= 1) assert.equal(await view(users[0]), null, `oran ${b}: kova ${b} görmemeli`);
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: b + 1 } }));
+  assert.ok(await view(users[0]), `oran ${b + 1}: kova ${b} görmeli`);
+  // Aşamalar: 1 → 10 → 50 → 100; bir aşamada gören, sonrakinde de görür (kimse düşmez).
+  let seen = new Set();
+  for (const r of [1, 10, 50, 100]) {
+    ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: r } }));
+    const now = new Set();
+    for (const u of users) if (await view(u)) now.add(u.id);
+    for (const id of seen) assert.ok(now.has(id), `%${r}: önceki aşamada gören düşmemeli`);
+    seen = now;
+  }
+  assert.equal(seen.size, users.length, '%100: herkes görür');
+  assert.equal(await view(users[0], { 'x-app-version': '2.163.6' }), null, 'eski sürüm (2.163.6) %100 iken de görmez');
+  // Giriş yapmamış kullanıcı: sunucu SDUI'yi oturumsuz vermez (401) → uygulama yerleşik ekranı çizer. %100'de bile.
+  const anon = await api('GET', `/api/sdui/v2/${S}`, { headers: V });
+  assert.ok(anon.status === 401 || anon.body?.root == null, `oturumsuz istek SDUI almamalı → HTTP ${anon.status}`);
+
+  // v2: farklı içerik
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: 100 } }));
+  const v1Title = (await view(users[0])).children[0].title;
+  ok(await api('PUT', `/api/admin/sdui2/screens/${S}/draft`, { token: U.d.token, body: { layout: { root: { type: 'column', children: [{ type: 'listItem', title: 'PROVA v2', action: { type: 'openScreen', screen: 'help' } }] } } } }));
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/publish`, { token: U.d.token, body: { rollout: 100, minApp: '2.163.7' } }));
+  assert.equal((await view(users[0])).children[0].title, 'PROVA v2');
+
+  // Sürüme dön: v1
+  const hist = (await api('GET', `/api/admin/sdui2/screens/${S}/history`, { token: U.d.token })).body.versions;
+  const v1 = hist.find((v) => v.revision === p1.body.revision);
+  assert.ok(v1, 'v1 geçmişte');
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollback`, { token: U.d.token, body: { versionId: v1.id } }), 'sürüme dön');
+  // DİKKAT: sürüme dön, o sürümün YAYIN ORANINI da geri getirir (v1 %1 ile yayınlanmıştı).
+  assert.equal((await pubRow()).rollout, 1, 'sürüme dön v1 oranını (%1) geri getirir');
+  for (const u of users) {
+    const r = await view(u);
+    if (bucketOf(u.id, `sdui:${S}`) < 1) assert.equal(r.children[0].title, v1Title); else assert.equal(r, null, 'kovası dışındaki yerleşik ekranda');
+  }
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: 100 } }));
+  assert.equal((await view(users[0])).children[0].title, v1Title, 'sürüme dön v1 içeriğini getirmeli');
+  assert.equal((await pubRow()).dirty, false);
+
+  // Acil kapat: herkesten kalkar, kayıt yöneticiyle tutulur.
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: 0 } }), 'acil kapat');
+  for (const u of users) assert.equal(await view(u), null, 'acil kapat sonrası herkes yerleşik ekranda');
+  assert.ok(JSON.stringify(startDraft).includes('Yardım merkezi'), 'başlangıç taslağı 137 içeriği');
+  } finally {
+    // Test veritabanını yayın öncesine döndür (migration provası yayınsız, elle düzenlenmemiş yuva bekler).
+    await sql(`UPDATE sdui_screens SET draft = $2, published = $3, revision = $4, rollout = $5, min_app = $6, published_at = $7,
+                      published_by = $8, note = $9, draft_updated_at = $10, draft_updated_by = $11 WHERE screen_id = $1`,
+      [S, saved.draft, saved.published, saved.revision, saved.rollout, saved.min_app, saved.published_at, saved.published_by, saved.note,
+        saved.draft_updated_at, saved.draft_updated_by]);
+  }
+});
+
+test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin girişi, tek kullanımlık açılış, imzalı sağlayıcı sonucu, raporlar', { skip, timeout: 90000 }, async () => {
+  const K = 'game_center';
+  const GAME_ORIGIN = 'https://games.e2e.example';
+  // Migration 139 ile Game Center varsayılan AÇIK gelir: bayrak açmadan herkes kataloğu görür; Ludo ve TEK yayında, ücretsiz.
+  const def = await api('GET', '/api/game-center/catalog', { token: U.b.token });
+  ok(def, 'varsayılan açık: bayrak işlemi yapmadan katalog gelir');
+  for (const slug of ['ludo', 'tek']) {
+    const c = def.body.games.find((x) => x.slug === slug);
+    assert.ok(c, `${slug} katalogda`);
+    assert.equal(c.economy, 'free', `${slug} ücretsiz masa`);
+    assert.equal(c.entryUrl, undefined);
+  }
+  status(await api('GET', '/api/game-center/catalog'), 401, 'girişsiz');
+  const adm = await register('gcadm');
+  await sql(`UPDATE users SET system_role = 'admin' WHERE id = $1`, [adm.id]);
+  await elevate(adm);
+  status(await api('GET', '/api/admin/game-center/games', { token: U.b.token }), 403, 'normal kullanıcı panel ucunu açamaz');
+
+  const g = await api('POST', '/api/admin/game-center/games', { token: adm.token, body: {
+    slug: `e2e-fee-${tag}`, providerId: 'trlive_html5', engine: 'html5', title: 'E2E Ücretli', categoryId: 'casual',
+    playModes: ['solo'], minPlayers: 1, maxPlayers: 1, economy: 'fee', mechanic: 'skill', entryOptions: [50],
+    entryUrl: `${GAME_ORIGIN}/fee/index.html`, allowedOrigins: [GAME_ORIGIN] } });
+  status(g, 201, 'yönetici taslak oluşturur');
+  const gid = g.body.game.id;
+  assert.deepEqual(g.body.game.publishErrors, []);
+  status(await api('POST', `/api/admin/game-center/games/${gid}/publish`, { token: adm.token }), 403, 'yayın yalnız owner');
+  status(await api('POST', `/api/admin/game-center/games/${gid}/status`, { token: adm.token, body: { status: 'published' } }), 400, 'durum ucuyla yayın yok');
+  const pub = await api('POST', `/api/admin/game-center/games/${gid}/publish`, { token: U.d.token });
+  ok(pub, 'owner yayını');
+  assert.equal(pub.body.version, 1);
+
+  const flagBefore = (await sql(`SELECT enabled, rollout_percent, allow_user_ids FROM feature_flags WHERE key = $1`, [K])).rows[0];
+  try {
+    // Acil kapatma: bayrak kapatılır, yalnız izinli listedekiler kalır; diğerleri 404 alır.
+    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { enabled: false, rolloutPercent: 0, allowUserIds: [U.b.id, U.e.id] } }), 'acil kapatma + izinli liste');
+    await sleep(10500); // bayrak önbelleği (10 sn)
+    status(await api('GET', '/api/game-center/catalog', { token: U.c.token }), 404, 'kapatılınca listede olmayana kapalı');
+    const cat = await api('GET', '/api/game-center/catalog', { token: U.b.token });
+    ok(cat);
+    const card = cat.body.games.find((x) => x.id === gid);
+    assert.ok(card, 'yayınlanan oyun katalogda');
+    assert.equal(card.entryUrl, undefined, 'katalogda açılış adresi yok');
+    const etagRes = await fetch(`${BASE}/api/game-center/catalog`, { headers: { Authorization: `Bearer ${U.b.token}` } });
+    const etag = etagRes.headers.get('etag');
+    await etagRes.text();
+    assert.ok(etag);
+    const again = await fetch(`${BASE}/api/game-center/catalog`, { headers: { Authorization: `Bearer ${U.b.token}`, 'If-None-Match': etag } });
+    await again.text();
+    assert.equal(again.status, 304, 'değişmeyen katalog 304');
+
+    const c0 = await coins(U.b);
+    status(await api('POST', '/api/game-center/sessions', { token: U.b.token, body: { gameId: gid, mode: 'solo', entry: '7' } }), 400, 'listede olmayan tutar');
+    const s = await api('POST', '/api/game-center/sessions', { token: U.b.token, body: { gameId: gid, mode: 'solo', entry: '50' } });
+    status(s, 201);
+    assert.equal(await coins(U.b), c0 - 50n, 'giriş Coin düştü');
+    const sid = s.body.session.id;
+    status(await api('POST', `/api/game-center/sessions/${sid}/launch`, { token: U.e.token }), 403, 'oyuncu olmayan açamaz');
+    const l = await api('POST', `/api/game-center/sessions/${sid}/launch`, { token: U.b.token });
+    ok(l);
+    assert.ok(l.body.launch.url.startsWith(`${GAME_ORIGIN}/fee/index.html#c=`), 'kod parçada (#), sorguda değil');
+    assert.ok(!l.body.launch.url.includes(U.b.id), 'adreste kullanıcı kimliği yok');
+    assert.deepEqual(l.body.launch.allowedOrigins, [GAME_ORIGIN]);
+    const code = decodeURIComponent(l.body.launch.url.split('#c=')[1]);
+    const ex = await fetch(`${BASE}/api/game-center/play/exchange`, { method: 'POST', headers: { 'Content-Type': 'application/json', Origin: GAME_ORIGIN }, body: JSON.stringify({ code }) });
+    assert.equal(ex.status, 200);
+    assert.equal(ex.headers.get('access-control-allow-origin'), GAME_ORIGIN, 'oyun kökenine CORS açık');
+    assert.equal(ex.headers.get('access-control-allow-credentials'), null, 'çerez taşınmaz');
+    const exBody = await ex.json();
+    status(await api('POST', '/api/game-center/play/exchange', { body: { code } }), 401, 'kod ikinci kez kullanılamaz');
+    const gameTok = exBody.token;
+    status(await api('GET', '/api/game-center/play/me', { token: U.b.token }), 401, 'uygulama bileti oyun bileti değildir');
+    const me = await api('GET', '/api/game-center/play/me', { token: gameTok });
+    ok(me);
+    assert.ok(me.body.me.pid);
+    assert.ok(!JSON.stringify(me.body).includes(U.b.id), 'oyun sayfasına kullanıcı kimliği gitmez');
+    ok(await api('POST', '/api/game-center/play/event', { token: gameTok, body: { type: 'perf', data: { loadMs: 420 } } }));
+    status(await api('POST', '/api/game-center/play/event', { token: gameTok, body: { type: 'payout', data: {} } }), 400, 'bilinmeyen olay');
+    ok(await api('POST', '/api/game-center/play/end', { token: gameTok }));
+    const hist = await api('GET', '/api/game-center/history', { token: U.b.token });
+    ok(hist);
+    const h = hist.body.items.find((x) => x.sessionId === sid);
+    assert.equal(h.status, 'finished'); assert.equal(h.net, '-50');
+
+    // Harici sağlayıcı + havuz: owner uygunluk kaydı olmadan yayın yok; imzalı sonuçla dağıtım.
+    ok(await api('PUT', '/api/admin/game-center/providers', { token: adm.token, body: { id: 'e2e_ext', name: 'E2E Sağlayıcı', kind: 'external', secretEnv: 'GC_E2E_PROVIDER_KEY' } }));
+    status(await api('PUT', '/api/admin/game-center/providers', { token: adm.token, body: { id: 'trlive_html5', name: 'x', kind: 'external' } }), 409, 'yerleşik sağlayıcı korunur');
+    const provs = await api('GET', '/api/admin/game-center/providers', { token: adm.token });
+    const ep = provs.body.providers.find((p) => p.id === 'e2e_ext');
+    assert.equal(ep.secretSet, true); assert.equal(JSON.stringify(provs.body).includes('e2e-game-center-provider-secret'), false, 'anahtar panelde görünmez');
+    const pg2 = await api('POST', '/api/admin/game-center/games', { token: adm.token, body: {
+      slug: `e2e-pool-${tag}`, providerId: 'e2e_ext', engine: 'remote', title: 'E2E Havuz', categoryId: 'skill',
+      playModes: ['lobby'], minPlayers: 2, maxPlayers: 2, economy: 'pool', mechanic: 'skill', entryOptions: [100], houseFeeBps: 1000,
+      resultSource: 'provider_signed', entryUrl: `${GAME_ORIGIN}/pool/`, allowedOrigins: [GAME_ORIGIN] } });
+    status(pg2, 201);
+    const pid2 = pg2.body.game.id;
+    status(await api('POST', `/api/admin/game-center/games/${pid2}/publish`, { token: U.d.token }), 409, 'uygunluk kaydı olmadan havuz yayınlanmaz');
+    status(await api('PUT', `/api/admin/game-center/games/${pid2}/compliance`, { token: adm.token, body: { approved: true, legalRef: 'x', storeNote: 'y' } }), 403, 'uygunluk kaydı yalnız owner');
+    ok(await api('PUT', `/api/admin/game-center/games/${pid2}/compliance`, { token: U.d.token, body: { approved: true, legalRef: 'E2E hukuk görüşü', storeNote: 'Beceri oyunu; şans yok' } }));
+    ok(await api('POST', `/api/admin/game-center/games/${pid2}/publish`, { token: U.d.token }));
+    const b0 = await coins(U.b); const e0 = await coins(U.e);
+    const m1 = await api('POST', '/api/game-center/match', { token: U.b.token, body: { gameId: pid2, entry: '100' } });
+    const m2 = await api('POST', '/api/game-center/match', { token: U.e.token, body: { gameId: pid2, entry: '100' } });
+    ok(m1); ok(m2);
+    assert.equal(m1.body.session.id, m2.body.session.id);
+    assert.equal(m2.body.session.status, 'playing');
+    const psid = m2.body.session.id;
+    const pids = (await sql(`SELECT user_id, pid FROM gc_session_players WHERE session_id = $1`, [psid])).rows;
+    const pidOf = (u) => pids.find((r) => r.user_id === u.id).pid;
+    const ranking = [pidOf(U.e), pidOf(U.b)];
+    const ts = Math.floor(Date.now() / 1000);
+    const sign = crypto0.createHmac('sha256', 'e2e-game-center-provider-secret').update(`${psid}|ev1|${ts}|${ranking.join(',')}`).digest('hex');
+    status(await api('POST', '/api/game-center/providers/e2e_ext/result', { body: { sessionId: psid, eventId: 'ev1', ts, ranking, sign: '0'.repeat(64) } }), 401, 'imza yanlış');
+    status(await api('POST', '/api/game-center/providers/e2e_ext/result', { body: { sessionId: psid, eventId: 'ev1', ts: ts - 3600, ranking, sign } }), 401, 'eski zaman');
+    const res1 = await api('POST', '/api/game-center/providers/e2e_ext/result', { body: { sessionId: psid, eventId: 'ev1', ts, ranking, sign } });
+    ok(res1); assert.equal(res1.body.outcome, 'settled');
+    const res2 = await api('POST', '/api/game-center/providers/e2e_ext/result', { body: { sessionId: psid, eventId: 'ev1', ts, ranking, sign } });
+    ok(res2); assert.equal(res2.body.duplicate, true, 'aynı olay ikinci kez işlenmez');
+    assert.equal(await coins(U.e), e0 - 100n + 180n, 'birinci havuzun %90\'ını alır');
+    assert.equal(await coins(U.b), b0 - 100n);
+
+    // Panel: rapor, mutabakat, defter, güvenlik kayıtları.
+    const rep = await api('GET', '/api/admin/game-center/reports?days=1', { token: adm.token });
+    ok(rep);
+    const pr = rep.body.games.find((x) => x.gameId === pid2);
+    assert.equal(pr.coinsIn, '200'); assert.equal(pr.payouts, '180'); assert.equal(pr.platformFee, '20');
+    const rec = await api('GET', '/api/admin/game-center/reconcile?days=1', { token: adm.token });
+    ok(rec); assert.deepEqual(rec.body.mismatches.filter((m) => [sid, psid].includes(m.id)), []);
+    const led = await api('GET', `/api/admin/game-center/ledger?sessionId=${psid}`, { token: adm.token });
+    ok(led); assert.equal(led.body.items.length, 3);
+    const sec = await api('GET', '/api/admin/game-center/events?source=security', { token: adm.token });
+    ok(sec); assert.ok(sec.body.items.some((x) => x.type === 'provider.bad_signature'));
+    status(await api('POST', `/api/admin/game-center/sessions/${psid}/cancel`, { token: adm.token }), 403, 'oturum iptali yalnız owner');
+    // Oyun tek başına kapatılır: katalogdan düşer, diğer oyun etkilenmez.
+    ok(await api('POST', `/api/admin/game-center/games/${pid2}/status`, { token: adm.token, body: { status: 'disabled' } }));
+    const cat2 = await api('GET', '/api/game-center/catalog', { token: U.b.token });
+    assert.ok(!cat2.body.games.some((x) => x.id === pid2)); assert.ok(cat2.body.games.some((x) => x.id === gid));
+  } finally {
+    await sql(`UPDATE feature_flags SET enabled = $2, rollout_percent = $3, allow_user_ids = $4 WHERE key = $1`,
+      [K, flagBefore.enabled, flagBefore.rollout_percent, flagBefore.allow_user_ids]);
   }
 });

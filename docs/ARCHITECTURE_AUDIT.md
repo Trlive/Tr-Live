@@ -600,7 +600,7 @@ SLO tanımı yok.
 2. **Metrik** (`infrastructure/observability/metrics.js` + `middleware/observability/timing.js`):
    uç bazında p50/p95/p99, 4xx/5xx, en yavaş SQL. Ölçüm anahtarı gerçek yol değil ROTA DESENİ
    (kardinalite patlaması olmasın). Panel: **Yönetim → Ölçümler**.
-3. **Alarm** (`modules/system/alerts.service.js`, tablo `alerts`): API hata oranı, havuz
+3. **Alarm** (`modules/notifications/alerts.service.js`, tablo `alerts`): API hata oranı, havuz
    doluluğu, p95 gecikme, mutabakat farkı, mutabakatın hiç çalışmaması, ödenmemiş hak ediş.
    Beş dakikada bir değerlendirilir; açılır ve düzelince kendi kapanır. Bildirim yalnızca
    AÇILIRKEN gider (alarm yorgunluğu). Aynı kural açıkken ikinci satır açılmaz.

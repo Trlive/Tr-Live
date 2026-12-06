@@ -1,0 +1,3 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- İzin eklemez: mikrofon izni uygulamanın kendi manifestinde ve LiveKit/flutter_webrtc akışındadır. -->
+</manifest>

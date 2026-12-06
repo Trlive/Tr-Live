@@ -84,20 +84,52 @@ for (const [n, t] of real) {
 writeFileSync(join(out, 'database.md'), db);
 
 // ---------------------------------------------------------------- API
-const server = read(join(src, 'server.js'));
-const importOf = new Map([...server.matchAll(/import \{ router as (\w+)[^}]*\} from '\.\/routes\/([a-z_]+)\.js'/g)].map((m) => [m[1], m[2]]));
-const mounts = server.split('\n').map((l) => /^app\.use\('([^']+)',.*?(\w+Router)\);/.exec(l.trim())).filter(Boolean).map((m) => ({ prefix: m[1], file: importOf.get(m[2]) })).filter((x) => x.file);
-let api = `# API uçları\n\n${stamp}\nKimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yönetici + yardımcı admin (destek) · **⏱** hız sınırı adı\n\n`;
-let total = 0;
-const sections = [];
-for (const { prefix, file } of mounts) {
-  const code = read(join(src, 'routes', `${file}.js`));
-  const globalAuth = /router\.use\(requireAuth\)/.test(code);
-  const staffAll = /router\.use\(requireStaff\)/.test(code) || file === 'admin';
-  const rows = [];
-  for (const m of code.matchAll(/router\.(get|post|put|patch|delete)\(\s*'([^']+)'([^\n]*)/g)) {
-    const [, method, path, tail] = m;
-    const auth = /requireSuperAdmin/.test(tail) ? '👑' : (staffAll ? '🛠' : (globalAuth || /requireAuth/.test(tail) ? '🔒' : (/optionalAuth/.test(tail) ? '(isteğe bağlı)' : 'açık')));
+// Modüler düzen: app.js router'ları bir ön eke bağlar (app.use('/api/x', xRouter)); bazı dosyalar (ör. admin)
+// kendi içinde alt router'ları aynı ön eke ekler (router.use(subRouter)). Bu çözümleyici ön ekleri bu iki
+// kaynaktan ZİNCİRLEYEREK her ucun TAM adresini çıkarır. Böylece dosya taşınsa da adresler doğru üretilir.
+const SKIP_DIRS = new Set(['migrations', 'tests', 'node_modules', 'samples']);
+const jsFiles = [];
+const walkJs = (d) => {
+  for (const n of readdirSync(d, { withFileTypes: true })) {
+    const p = join(d, n.name);
+    if (n.isDirectory()) { if (!SKIP_DIRS.has(n.name)) walkJs(p); }
+    else if (n.name.endsWith('.js') && !n.name.endsWith('.test.js')) jsFiles.push(p);
+  }
+};
+walkJs(src);
+const relOf = (p) => p.slice(src.length + 1);
+
+// Her dosya için: import haritası (yerel ad → {file, orig}), router değişkenleri, uçlar (holder'a göre), alt-use'lar.
+const importsOf = new Map();       // relFile → Map(localName → {file, orig})
+const routesByHolder = new Map();  // `${relFile}::${holder}` → [{method, path, auth, limits, note}]
+const subUses = new Map();         // `${relFile}::${parentHolder}` → [{local, path}]
+const fileOfHolders = new Map();   // relFile → Set(holder)
+
+for (const p of jsFiles) {
+  const rel = relOf(p);
+  const code = read(p);
+  const imap = new Map();
+  for (const m of code.matchAll(/import\s*\{([^}]*)\}\s*from\s*'(\.[^']+?)\.js'/g)) {
+    const specAbs = join(dirname(p), `${m[2]}.js`);
+    const specRel = relOf(specAbs);
+    for (const piece of m[1].split(',')) {
+      const t = piece.trim();
+      const mm = /^(\w+)(?:\s+as\s+(\w+))?$/.exec(t);
+      if (mm) imap.set(mm[2] || mm[1], { file: specRel, orig: mm[1] });
+    }
+  }
+  importsOf.set(rel, imap);
+  // Dosya genelinde kimlik ara katmanı (router.use(requireAuth[, requireStaff])).
+  const globalAuth = /\brouter\.use\(\s*requireAuth\b/.test(code);
+  const staffAll = /\brouter\.use\(\s*(?:requireAuth\s*,\s*)?requireStaff\b/.test(code);
+  const holders = new Set();
+  for (const m of code.matchAll(/\b(\w+)\.(get|post|put|patch|delete|all)\(\s*'([^']*)'([^\n]*)/g)) {
+    const [, holder, method, path, tail] = m;
+    if (!/router$/i.test(holder)) continue;
+    const auth = /requireSuperAdmin/.test(tail) ? '👑'
+      : (staffAll ? '🛠'
+        : ((globalAuth || /requireAuth/.test(tail)) ? '🔒'
+          : (/optionalAuth/.test(tail) ? '(isteğe bağlı)' : 'açık')));
     const limits = [...tail.matchAll(/(?:userLimit|ipLimit)\('([a-z_0-9]+)'/g)].map((x) => x[1]);
     // Uçtan hemen önceki yorum satırı açıklama olarak alınır.
     const before = code.slice(0, m.index).split('\n');
@@ -107,12 +139,78 @@ for (const { prefix, file } of mounts) {
       if (l.startsWith('//')) { note = l.replace(/^\/\/\s*/, ''); break; }
       if (l && !l.startsWith('*') && !l.startsWith('/**')) break;
     }
-    rows.push(`| ${method.toUpperCase()} | \`${(prefix + (path === '/' ? '' : path)).replace(/\/\//g, '/')}\` | ${auth} | ${limits.join(', ')} | ${note.replace(/\|/g, '/')} |`);
+    const key = `${rel}::${holder}`;
+    if (!routesByHolder.has(key)) routesByHolder.set(key, []);
+    routesByHolder.get(key).push({ method: method.toUpperCase(), path, auth, limits, note });
+    holders.add(holder);
   }
-  total += rows.length;
-  sections.push(`## ${file}.js  (\`${prefix}\`)\n\n| Yöntem | Yol | Kimlik | ⏱ | Not |\n|---|---|---|---|---|\n${rows.join('\n')}\n`);
+  // Alt router bağlamaları: parentRouter.use([ '/x', ] subRouter)
+  for (const m of code.matchAll(/\b(\w+)\.use\(\s*(?:'([^']*)'\s*,\s*)?([A-Za-z_$][\w$]*)\s*\)/g)) {
+    const [, parent, subPath, sub] = m;
+    if (!/router$/i.test(parent) || !/router$/i.test(sub)) continue;
+    const key = `${rel}::${parent}`;
+    if (!subUses.has(key)) subUses.set(key, []);
+    subUses.get(key).push({ local: sub, path: subPath || '' });
+  }
+  fileOfHolders.set(rel, holders);
 }
-api += `**Toplam ${total} uç.**\n\n${sections.join('\n')}`;
+
+// app.js bağlamaları: app.use('/prefix', router1[, router2...]) → (hedef dosya::export) → ön ek.
+const appCode = read(join(src, 'app.js'));
+const appImports = importsOf.get('app.js') || new Map();
+const prefixOf = new Map(); // `${relFile}::${exportVar}` → ön ek
+for (const m of appCode.matchAll(/app\.use\(\s*'([^']+)'\s*,([^;]+)\)/g)) {
+  const prefix = m[1];
+  for (const am of m[2].matchAll(/\b([A-Za-z_$][\w$]*)\b/g)) {
+    if (!/router$/i.test(am[1])) continue;
+    const imp = appImports.get(am[1]);
+    if (!imp) continue;
+    const key = `${imp.file}::${imp.orig}`;
+    if (!prefixOf.has(key)) prefixOf.set(key, prefix);
+  }
+}
+// Zincirleme: bir dosyada parentRouter.use(subRouter) ise, alt router ebeveynin ön ekini (varsa + alt yol) devralır.
+let changed = true;
+while (changed) {
+  changed = false;
+  for (const [key, subs] of subUses) {
+    const parentPrefix = prefixOf.get(key);
+    if (parentPrefix == null) continue;
+    const pfile = key.slice(0, key.indexOf('::'));
+    for (const s of subs) {
+      const imp = (importsOf.get(pfile) || new Map()).get(s.local);
+      if (!imp) continue;
+      const childKey = `${imp.file}::${imp.orig}`;
+      const childPrefix = (parentPrefix + s.path).replace(/\/+$/, '') || parentPrefix;
+      if (!prefixOf.has(childKey)) { prefixOf.set(childKey, childPrefix); changed = true; }
+    }
+  }
+}
+
+// Üret: dosyaya göre grupla; her ucun tam adresi ön ek + yol.
+let total = 0;
+let unresolved = 0;
+const sections = [];
+const byFile = new Map(); // relFile → rows[]
+for (const [key, routes] of [...routesByHolder.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  const sep = key.indexOf('::');
+  const rel = key.slice(0, sep);
+  const holder = key.slice(sep + 2);
+  const prefix = prefixOf.get(key);
+  if (prefix == null) unresolved += routes.length;
+  if (!byFile.has(rel)) byFile.set(rel, []);
+  for (const r of routes) {
+    const full = prefix == null ? `(?) ${r.path}` : `${prefix}${r.path === '/' ? '' : r.path}`.replace(/\/\//g, '/');
+    byFile.get(rel).push(`| ${r.method} | \`${full}\` | ${r.auth} | ${r.limits.join(', ')} | ${r.note.replace(/\|/g, '/')} | \`${holder}\` |`);
+    total += 1;
+  }
+}
+let api = `# API uçları\n\n${stamp}\nKimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yönetici + yardımcı admin (destek) · **⏱** hız sınırı adı. (?) = ön eki çözülemeyen (dinamik bağlanan) router.\n\n`;
+api += `**Toplam ${total} uç** (${byFile.size} dosya).\n\n`;
+for (const [rel, rows] of [...byFile.entries()].sort(([a], [b]) => a.localeCompare(b))) {
+  sections.push(`## ${rel}\n\n| Yöntem | Yol | Kimlik | ⏱ | Not | Router |\n|---|---|---|---|---|---|\n${rows.join('\n')}\n`);
+}
+api += sections.join('\n');
 writeFileSync(join(out, 'api.md'), api);
 
 // ---------------------------------------------------------------- Gerçek zamanlı olaylar
@@ -134,14 +232,16 @@ for (const p of files) {
     e.how.add('bağlantıya'); e.where.add(rel); events.set(m[1], e);
   }
   // Çevrimiçi durumu: realtime.js içinde izleyen bağlantılara giden olay nesneleri.
-  if (rel === 'realtime.js') {
+  if (rel.endsWith('realtime.js')) {
     for (const m of code.matchAll(/const payload = \{ type: '([a-z_]+)'/g)) {
       const e = events.get(m[1]) ?? { how: new Set(), where: new Set() };
       e.how.add('izleyenlere'); e.where.add(rel); events.set(m[1], e);
     }
   }
 }
-const realtime = read(join(src, 'realtime.js'));
+// realtime.js modüler düzende src/infrastructure/websocket/ altında; yolu dinamik bul (taşınırsa kırılmasın).
+const realtimePath = files.find((p) => p.endsWith('realtime.js'));
+const realtime = realtimePath ? read(realtimePath) : '';
 const inbound = [...new Set([...realtime.matchAll(/data\.type === '([a-z_]+)'/g)].map((m) => m[1]))];
 let ev = `# Gerçek zamanlı olaylar (WebSocket \`/ws\`)\n\n${stamp}\nBağlantı: \`wss://SUNUCU/ws?token=JWT\`. Mesajlar JSON, her mesajda \`type\` alanı var.\n\n`;
 ev += `## İstemciden sunucuya\n\n${inbound.map((t) => `- \`${t}\``).join('\n')}\n\n`;

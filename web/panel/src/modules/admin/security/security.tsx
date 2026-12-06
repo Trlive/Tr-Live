@@ -208,7 +208,7 @@ function Blocks() {
           >
             <Lock size={15} /> Engelle
           </button>
-          <p className="text-xs text-gray-500">Mobil operatörlerde aynı IP'yi binlerce kişi paylaşabilir; süresiz engeli dikkatli kullanın.</p>
+          <p className="text-xs text-gray-500">Mobil operatörlerde aynı IP&apos;yi binlerce kişi paylaşabilir; süresiz engeli dikkatli kullanın.</p>
         </div>
       </Card>
     </div>

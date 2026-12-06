@@ -88,6 +88,10 @@ sınır, günlük toplam üst sınır, her çağrıda B'deki sipariş numarası 
 A'da da aynalı limitler: `POST /internal/coins/credit` çağrı başına ve günlük üst sınır.
 
 ### 2.5 Bağımsız onay (B yönetimi)
+
+> **Güncelleme (6 Aralık 2026, kullanıcı kararı):** iki kişi onayı **uygulanmayacak**. B'deki tüm finans onayları
+> yalnız owner tarafından, her işlemde doğrulama koduyla yapılır. Bu bölümdeki dört göz tasarımı yürürlükte değildir.
+> Güncel kurallar: `docs/KARAR_SON_NETLESTIRME.md` bölüm 2.
 - B'nin kendi yönetim arayüzü: yalnızca Bastion / Cloudflare Access üzerinden. A'nın yönetim panelinden **erişilemez**.
 - B yöneticileri ayrı hesaplar + TOTP. A'daki admin rolü B'de geçerli değildir.
 - Dört göz: eşik üstü nakit çıkışı, elle stok düzeltmesi, iade ve limit değişikliği iki farklı B yöneticisi ister.

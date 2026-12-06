@@ -15,6 +15,8 @@ import { fail } from '../../shared/errors/http.js';
 import { getConfig } from '../system/app_config.service.js';
 
 export const KINDS = Object.freeze({
+  // Genel kullanım koşulları: her kullanıcı taraftır; kayıtta "okudum, kabul ediyorum" ile onaylanır (bloke eden ekran YOK).
+  general: { prefix: 'GEN', title: 'TR LIVE Terms of Service', seq: 'contract_no_general', party: 'User' },
   broadcaster: { prefix: 'YAY', title: 'TR LIVE Host Agreement', seq: 'contract_no_broadcaster', party: 'Host' },
   agency: { prefix: 'AJS', title: 'TR LIVE Agency Owner and Host Management Agreement', seq: 'contract_no_agency', party: 'Agency Owner' },
   dealer: { prefix: 'BAY', title: 'TR LIVE Coin Dealer Agreement', seq: 'contract_no_dealer', party: 'Dealer' },
@@ -24,6 +26,8 @@ export const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex')
 
 /** Kullanıcının bu türdeki ilişkisi (yoksa null): sözleşmenin taraf bilgisine ve "gerekli mi" sorusuna temel. */
 export async function relationOf(userId, kind, run = query) {
+  // Genel koşullar: her kullanıcı taraftır (kayıttan itibaren). Ekstra taraf bilgisi yok.
+  if (kind === 'general') return { label: 'User', extra: [] };
   if (kind === 'broadcaster') {
     const r = (await run(`SELECT b.status, a.name AS agency_name, a.agency_code FROM broadcasters b LEFT JOIN agencies a ON a.id = b.agency_id
                           WHERE b.user_id = $1 AND b.status IN ('pending','approved')`, [userId])).rows[0];
@@ -142,17 +146,30 @@ export async function recordAcceptance(user, kind, { shownSha = null, via = 'pan
 }
 
 /**
- * İşlemle birlikte kabul (yayıncı olurken): sözleşme yayımlanmamışsa ya da zaten kabul edilmişse bir şey yapmaz. Edilmemişse ve
- * uygulama contract: true göndermişse aynı işlemde kaydeder; göndermemişse 428 contract_required fırlatır (eski uygulama sürümü).
+ * İşlemle birlikte OTOMATİK kabul (kullanıcı kararı): yayıncı/ajans/bayi olma işlemini yapmak sözleşmeyi otomatik kabul
+ * saydırır — bloke eden ekran ya da peş peşe sözleşme YOKTUR, kullanıcı metni yalnızca isterse görür. Sözleşme yayımlanmamışsa
+ * ya da zaten kabul edilmişse bir şey yapmaz. 428 contract_required ARTIK fırlatılmaz. Kayıt yine değiştirilemez olarak tutulur.
  */
-export async function acceptWithAction(c, user, kind, { consent, via, ip, device }) {
+export async function acceptWithAction(c, user, kind, { via, ip, device }) {
   const run = (t, p) => c.query(t, p);
   if (!(await currentTemplate(kind, run))) return null;
   if ((await run(`SELECT 1 FROM contract_acceptances WHERE user_id = $1 AND kind = $2 LIMIT 1`, [user.id, kind])).rowCount) return null;
-  if (consent !== true) {
-    throw Object.assign(fail(`${KINDS[kind].title} kabul edilmeden devam edilemez.`, 428), { contractKind: kind });
-  }
   return recordAcceptance(user, kind, { via, ip, device }, c);
+}
+
+/**
+ * Kapı/otomatik kabul yardımcı: kullanıcı bu türün tarafıysa ve sözleşme yayımlanmışsa, henüz onaylamamışsa OTOMATİK kaydeder
+ * (bloke etmez). Taraf değilse ya da sözleşme yoksa bir şey yapmaz. Panel/API kapılarından çağrılır; kendi işlemini açar.
+ * Taraf bilgisi için kullanıcının güncel satırı okunur (req.user eksik alan taşıyabilir).
+ */
+export async function ensureAutoAccept(userId, kind, { via, ip = null, device = {} } = {}) {
+  if (!isKind(kind)) return null;
+  if (!(await currentTemplate(kind))) return null;
+  if (!(await relationOf(userId, kind))) return null;
+  if ((await query(`SELECT 1 FROM contract_acceptances WHERE user_id = $1 AND kind = $2 LIMIT 1`, [userId, kind])).rowCount) return null;
+  const u = (await query(`SELECT id, username, display_name, public_id, phone FROM users WHERE id = $1`, [userId])).rows[0];
+  if (!u) return null;
+  return recordAcceptance(u, kind, { via: via ?? `auto_${kind}`, ip, device }, null);
 }
 
 /** Yeni sürüm yayımlar (yalnızca süper yönetici). Yayımlanan metin değiştirilemez. */

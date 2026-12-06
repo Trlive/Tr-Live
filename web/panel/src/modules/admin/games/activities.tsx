@@ -250,7 +250,7 @@ function GameUpload({ item, onDone }: { item: Item; onDone: () => void }) {
       </div>
       <div className="mt-2"><ActionMsg msg={msg} /></div>
       <details className="mt-2 text-xs text-gray-400">
-        <summary className="cursor-pointer text-[#d7b56d]">Oyun sayfası SDK'sı ve Coin kuralı</summary>
+        <summary className="cursor-pointer text-[#d7b56d]">Oyun sayfası SDK&apos;sı ve Coin kuralı</summary>
         <div className="mt-2 space-y-2">
           <pre className="overflow-x-auto rounded bg-black/40 p-2 text-[11px] leading-relaxed text-gray-300">{`// SDK sayfaya otomatik eklenir: window.TRGame
 const me = await TRGame.me();   // { uid, name, avatar, balance }  — salt okunur`}</pre>
@@ -260,7 +260,7 @@ const me = await TRGame.me();   // { uid, name, avatar, balance }  — salt okun
             göndererek kasayı boşaltabilirdi.
             <br />
             Coin ile oynanan oyunun sonucu <b>sunucuda</b> üretilmelidir:
-            <b> Etkinlik ve duyuru → Oyun Paketleri</b> (motor sunucuda çalışır) ya da imzalı sağlayıcı API'si
+            <b> Etkinlik ve duyuru → Oyun Paketleri</b> (motor sunucuda çalışır) ya da imzalı sağlayıcı API&apos;si
             (oyun kendi sunucusunda çalışır, istekleri yukarıdaki imza anahtarıyla imzalar).
           </p>
         </div>

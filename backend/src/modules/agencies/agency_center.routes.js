@@ -7,14 +7,14 @@ import { requireAuth } from '../../middleware/authentication/auth.js';
 import { fail, uuid, text } from '../../shared/errors/http.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { cleanPublic } from '../../middleware/security/safe_text.js';
-import { periodBounds, previousPeriod } from '../games/settlement.service.js';
+import { periodBounds, previousPeriod } from '../payroll/settlement.service.js';
 import { loadConfig, agencyStatementJson, assistantStatementJson, referralStatementJson } from '../wallet/payouts.service.js';
 import {
   estimateHosts, agencyGiftRows, agencyPrimSummary, agencyRanking, dayIndex, dayKey, totalBefore, gradesJson,
 } from './agency_metrics.service.js';
 import { agencyAccess, requireOwner, expireAssistantInvites, ASSISTANT_INVITE_DAYS } from './agency_ops.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
-import { payLevelJson, gradeFor, agencyPrim, BADGE_NAMES } from '../games/paytable.rules.js';
+import { payLevelJson, gradeFor, agencyPrim, BADGE_NAMES } from '../payroll/paytable.rules.js';
 import { memberJson, TRANSFER_SELECT, transferJson, sendBroadcasterInvite } from './agencies.routes.js';
 
 export const router = Router();

@@ -1,4 +1,5 @@
 {
+"Para çekmek için önce telefon numaranı doğrulamalısın (Ayarlar → Hesap güvenliği).": "Verifique seu número de telefone antes de sacar (Configurações → Segurança da conta).",
 "\"{0}\" ailesine başvurun kabul edildi.": "Sua candidatura à família \"{0}\" foi aceita.",
 "\"{0}\" ajans öneriniz onaylanmadı.": "Sua proposta de agência \"{0}\" não foi aprovada.",
 "\"{0}\" ajansı açıldı. Davet Merkezi'nde takip edebilirsiniz.": "A agência \"{0}\" foi aberta. Você pode acompanhá-la na Central de Convites.",
@@ -760,6 +761,7 @@
 "Ödeme henüz tamamlanmadı; tamamlanınca Coin otomatik yüklenir.": "O pagamento ainda não foi concluído; as Moedas serão adicionadas automaticamente quando concluir.",
 "Ödeme yöntemi bulunamadı.": "Método de pagamento não encontrado.",
 "Ödenen tutar sipariş tutarıyla aynı değil.": "O valor pago não corresponde ao valor do pedido.",
+"Ödeme para birimi sipariş para birimiyle aynı değil.": "A moeda do pagamento não corresponde à moeda do pedido.",
 "Ödül bulunamadı.": "Recompensa não encontrada.",
 "Önce SMTP ayarlarını kaydedin.": "Salve primeiro as configurações de SMTP.",
 "Önce ailenin sahipliği devredilmeli veya aile dağıtılmalı.": "A posse da família deve ser transferida ou a família dissolvida primeiro.",

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { supportMayCall, banEnd, banExpired, banMessage, mayActOnUser } from '../src/modules/agencies/staff.rules.js';
+import { supportMayCall, banEnd, banExpired, banMessage, mayActOnUser } from '../src/shared/rules/staff.rules.js';
 import { canManage } from '../src/modules/rooms/permissions.js';
 
 test('yardımcı admin yalnızca dar yetkilere erişir', () => {
@@ -78,7 +78,7 @@ test('boş koltuk hesabı (0. koltuk sahibin, kilitliler sayılmaz)', () => {
 });
 
 test('oda komutları: yönetim ve yardımcı admin dokunulmazlığı', async () => {
-  const { roomStaffShield } = await import('../src/modules/agencies/staff.rules.js');
+  const { roomStaffShield } = await import('../src/shared/rules/staff.rules.js');
   assert.ok(roomStaffShield('user', 'admin'));
   assert.ok(roomStaffShield('admin', 'admin'));
   assert.ok(roomStaffShield('support', 'support'));
