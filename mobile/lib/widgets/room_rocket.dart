@@ -4,87 +4,210 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/api.dart';
 import '../services/error_log.dart';
-import 'app_theme.dart';
 import 'common.dart';
+import 'room_sheets.dart' show fmtCompact;
 
-/// Seviye renkleri: uygulama paletinden (siyah-altın), sade. LV1 yeşil → LV5 altın.
-const List<Color> kRocketColors = [Pal.green, Pal.amber, Pal.orange, Pal.red, Pal.gold];
-Color rocketColor(int level) => kRocketColors[(level - 1).clamp(0, 4).toInt()];
-
-/// Basit roket çizimi (gövde, pencere, kanatlar, alev). Görsel dosyası gerekmez.
-class RocketIcon extends StatelessWidget {
-  final double size;
-  final Color color;
-  final bool flame;
-  const RocketIcon({super.key, this.size = 32, this.color = Pal.gold, this.flame = true});
-
-  @override
-  Widget build(BuildContext context) => SizedBox(width: size, height: size, child: CustomPaint(painter: _RocketPainter(color, flame)));
+/// Seviye teması: roket görselinin renkleriyle uyumlu vurgu ve diyalog zemini. LV1 zümrüt → LV5 altın.
+class RocketTheme {
+  final Color accent;
+  final Color glow;
+  final List<Color> panel;
+  final List<Color> bar;
+  const RocketTheme(this.accent, this.glow, this.panel, this.bar);
 }
 
-class _RocketPainter extends CustomPainter {
-  final Color color;
-  final bool flame;
-  const _RocketPainter(this.color, this.flame);
+const List<RocketTheme> kRocketThemes = [
+  RocketTheme(Color(0xFF2EE58A), Color(0xFF0FA968), [Color(0xFF0E3B2C), Color(0xFF07150F)], [Color(0xFF7CFFB2), Color(0xFF16C172)]),
+  RocketTheme(Color(0xFF4FC3FF), Color(0xFF1E6FFF), [Color(0xFF0E2A5C), Color(0xFF060E22)], [Color(0xFF8BE3FF), Color(0xFF2B7BFF)]),
+  RocketTheme(Color(0xFFD86BFF), Color(0xFF9C27E0), [Color(0xFF4A1170), Color(0xFF16061F)], [Color(0xFFF7A6FF), Color(0xFFA13BE8)]),
+  RocketTheme(Color(0xFFFF6B4A), Color(0xFFE5243B), [Color(0xFF5E1212), Color(0xFF1C0606)], [Color(0xFFFFC36B), Color(0xFFFF3D3D)]),
+  RocketTheme(Color(0xFFFFD54F), Color(0xFFF2A818), [Color(0xFF5A3D08), Color(0xFF1A1103)], [Color(0xFFFFF2B0), Color(0xFFF2A818)]),
+];
+
+RocketTheme rocketTheme(int level) => kRocketThemes[(level - 1).clamp(0, kRocketThemes.length - 1).toInt()];
+
+/// Geriye uyum: seviyenin vurgu rengi.
+Color rocketColor(int level) => rocketTheme(level).accent;
+
+/// Alev renkleri (seviye): iç çekirdek → dış.
+const List<List<Color>> _kFlame = [
+  [Color(0xFFFFF6C8), Color(0xFFFFC23D), Color(0xFFFF7A00)],
+  [Color(0xFFE6FCFF), Color(0xFF7FD8FF), Color(0xFF1E7BFF)],
+  [Color(0xFFFFE6FF), Color(0xFFE08BFF), Color(0xFF9B2CFF)],
+  [Color(0xFFFFF1C2), Color(0xFFFF9A3D), Color(0xFFFF2D00)],
+  [Color(0xFFFFFFFF), Color(0xFFFFE27A), Color(0xFFFFA000)],
+];
+
+/// Motor çıkışının görsel yüksekliğine oranı (görselden ölçüldü): alev tam buradan başlar.
+const List<double> _kNozzle = [0.834, 0.764, 0.707, 0.787, 0.73];
+
+/// Seviyenin roket görseli (şeffaf zemin) + animasyonlu alev ve hafif süzülme.
+/// [size] yüksekliktir; genişlik görsel oranındadır. [dim]: kilitli seviye (gri, alevsiz, hareketsiz).
+class RocketArt extends StatefulWidget {
+  final int level;
+  final double size;
+  final bool dim;
+  final bool glow;
+  final bool animate;
+  const RocketArt({super.key, required this.level, this.size = 64, this.dim = false, this.glow = false, this.animate = true});
+
+  static String asset(int level) => 'assets/images/rocket_lv${level.clamp(1, 5)}.webp';
+  static const double aspect = 360 / 403;
 
   @override
-  void paint(Canvas canvas, Size s) {
-    final w = s.width;
-    final h = s.height;
-    final cx = w / 2;
-    // Alev
-    if (flame) {
-      final f = Path()
-        ..moveTo(cx - w * 0.12, h * 0.78)
-        ..quadraticBezierTo(cx, h * 1.08, cx + w * 0.12, h * 0.78)
-        ..close();
-      canvas.drawPath(f, Paint()..color = Pal.orange);
-    }
-    // Kanatlar
-    final fin = Paint()..color = color.withValues(alpha: 0.75);
-    canvas.drawPath(
-      Path()
-        ..moveTo(cx - w * 0.16, h * 0.55)
-        ..lineTo(cx - w * 0.36, h * 0.82)
-        ..lineTo(cx - w * 0.14, h * 0.76)
-        ..close(),
-      fin,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(cx + w * 0.16, h * 0.55)
-        ..lineTo(cx + w * 0.36, h * 0.82)
-        ..lineTo(cx + w * 0.14, h * 0.76)
-        ..close(),
-      fin,
-    );
-    // Gövde
-    final body = Path()
-      ..moveTo(cx, h * 0.04)
-      ..cubicTo(cx + w * 0.30, h * 0.22, cx + w * 0.22, h * 0.62, cx + w * 0.15, h * 0.8)
-      ..lineTo(cx - w * 0.15, h * 0.8)
-      ..cubicTo(cx - w * 0.22, h * 0.62, cx - w * 0.30, h * 0.22, cx, h * 0.04)
-      ..close();
-    canvas.drawPath(body, Paint()..color = color);
-    canvas.drawPath(body, Paint()..color = Pal.onBright.withValues(alpha: 0.35)..style = PaintingStyle.stroke..strokeWidth = math.max(1, w * 0.04));
-    // Pencere
-    canvas.drawCircle(Offset(cx, h * 0.34), w * 0.09, Paint()..color = Pal.bg);
-    canvas.drawCircle(Offset(cx, h * 0.34), w * 0.09, Paint()..color = Pal.text.withValues(alpha: 0.5)..style = PaintingStyle.stroke..strokeWidth = math.max(1, w * 0.03));
+  State<RocketArt> createState() => _RocketArtState();
+}
+
+class _RocketArtState extends State<RocketArt> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
+
+  bool get _moving => widget.animate && !widget.dim;
+
+  @override
+  void initState() {
+    super.initState();
+    if (_moving) _c.repeat();
   }
 
   @override
-  bool shouldRepaint(_RocketPainter old) => old.color != color || old.flame != flame;
+  void didUpdateWidget(RocketArt old) {
+    super.didUpdateWidget(old);
+    if (_moving && !_c.isAnimating) _c.repeat();
+    if (!_moving && _c.isAnimating) _c.stop();
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final h = widget.size;
+    final w = h * RocketArt.aspect;
+    final lv = widget.level.clamp(1, 5).toInt();
+    final t = rocketTheme(lv);
+    Widget img = Image.asset(RocketArt.asset(lv), width: w, height: h, fit: BoxFit.contain, filterQuality: FilterQuality.medium);
+    if (widget.dim) {
+      img = ColorFiltered(
+        colorFilter: const ColorFilter.matrix([0.3, 0.4, 0.1, 0, 0, 0.3, 0.4, 0.1, 0, 0, 0.3, 0.4, 0.1, 0, 0, 0, 0, 0, 0.55, 0]),
+        child: img,
+      );
+    }
+    return RepaintBoundary(
+      child: SizedBox(
+        width: w,
+        height: h * 1.2,
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, child) {
+            final v = _moving ? _c.value : 0.0;
+            final bob = _moving ? math.sin(v * 2 * math.pi) * h * 0.025 : 0.0;
+            return Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+              if (widget.glow && !widget.dim)
+                Positioned(
+                  top: -h * 0.08,
+                  child: IgnorePointer(
+                    child: Container(
+                      width: h * 1.25,
+                      height: h * 1.25,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: RadialGradient(colors: [t.glow.withValues(alpha: 0.5), t.glow.withValues(alpha: 0.16), t.glow.withValues(alpha: 0)], stops: const [0, 0.45, 1]),
+                      ),
+                    ),
+                  ),
+                ),
+              if (_moving)
+                Positioned.fill(
+                  top: bob,
+                  child: CustomPaint(painter: _FlamePainter(v, _kFlame[lv - 1], h, _kNozzle[lv - 1] - 0.025)),
+                ),
+              Positioned(top: bob, child: child!),
+            ]);
+          },
+          child: img,
+        ),
+      ),
+    );
+  }
+}
+
+/// Titreşen alev: memeden aşağı damla biçimi, beyaz çekirdekten dış renge, bulanık ışıma.
+class _FlamePainter extends CustomPainter {
+  final double t;
+  final List<Color> c;
+  final double h;
+  final double nozzle;
+  const _FlamePainter(this.t, this.c, this.h, this.nozzle);
+
+  @override
+  void paint(Canvas canvas, Size s) {
+    final cx = s.width / 2;
+    final top = h * nozzle;
+    final flick = 0.82 + 0.1 * math.sin(t * 2 * math.pi * 3) + 0.08 * math.sin(t * 2 * math.pi * 7 + 1.3);
+    final len = h * 0.36 * flick;
+    final wid = h * 0.075 * (0.92 + 0.08 * math.sin(t * 2 * math.pi * 5));
+    Path drop(double l, double wd) => Path()
+      ..moveTo(cx - wd, top)
+      ..cubicTo(cx - wd * 1.15, top + l * 0.3, cx - wd * 0.35, top + l * 0.7, cx, top + l)
+      ..cubicTo(cx + wd * 0.35, top + l * 0.7, cx + wd * 1.15, top + l * 0.3, cx + wd, top)
+      ..close();
+    final rect = Rect.fromLTWH(cx - wid, top, wid * 2, len);
+    // Dış ışıma
+    canvas.drawPath(drop(len * 1.15, wid * 1.35), Paint()
+      ..color = c[2].withValues(alpha: 0.55)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, h * 0.04));
+    // Gövde
+    canvas.drawPath(drop(len, wid), Paint()
+      ..shader = LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [c[0], c[1], c[2], c[2].withValues(alpha: 0)], stops: const [0, 0.3, 0.65, 1]).createShader(rect));
+    // Çekirdek
+    canvas.drawPath(drop(len * 0.5, wid * 0.45), Paint()..color = c[0].withValues(alpha: 0.9)..maskFilter = MaskFilter.blur(BlurStyle.normal, h * 0.01));
+  }
+
+  @override
+  bool shouldRepaint(_FlamePainter o) => o.t != t;
 }
 
 BigInt _big(dynamic v) => BigInt.tryParse('${v ?? 0}') ?? BigInt.zero;
 
-double _ratio(dynamic fuel, dynamic target) {
+double rocketRatio(dynamic fuel, dynamic target) {
   final t = _big(target);
   if (t <= BigInt.zero) return 0;
   return (_big(fuel).toDouble() / t.toDouble()).clamp(0.0, 1.0).toDouble();
 }
 
-/// Odanın sağ altında duran küçük roket: simge + ilerleme çubuğu. Dokununca [showRocketSheet] açılır.
+/// Degrade dolgulu, yuvarlak ilerleme çubuğu.
+class RocketBar extends StatelessWidget {
+  final double value;
+  final List<Color> colors;
+  final double height;
+  const RocketBar({super.key, required this.value, required this.colors, this.height = 10});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: height,
+      decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(height)),
+      child: Align(
+        alignment: Alignment.centerLeft,
+        child: FractionallySizedBox(
+          widthFactor: value <= 0 ? 0 : value.clamp(0.03, 1.0).toDouble(),
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(colors: colors),
+              borderRadius: BorderRadius.circular(height),
+              boxShadow: [BoxShadow(color: colors.last.withValues(alpha: 0.6), blurRadius: 6)],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Odanın sağ altında duran roket: seviye görseli, "Lv" rozeti, ilerleme ve sayı. Dokununca [showRocketSheet] açılır.
 /// Soket olayları oda ekranından [onEvent] ile verilir (`room_rocket`, `room_rocket_boom`).
 class RoomRocketDock extends StatefulWidget {
   final String roomId;
@@ -129,9 +252,11 @@ class RoomRocketDockState extends State<RoomRocketDock> {
     final until = (r['buffUntil'] as num?)?.toInt();
     if (until != null) {
       final ms = until - DateTime.now().millisecondsSinceEpoch;
-      if (ms > 0) _buffTimer = Timer(Duration(milliseconds: ms + 200), () {
-        if (mounted) setState(() {});
-      });
+      if (ms > 0) {
+        _buffTimer = Timer(Duration(milliseconds: ms + 200), () {
+          if (mounted) setState(() {});
+        });
+      }
     }
   }
 
@@ -155,49 +280,80 @@ class RoomRocketDockState extends State<RoomRocketDock> {
   Widget build(BuildContext context) {
     final r = _r;
     if (r == null || r['enabled'] == false) return const SizedBox.shrink();
+    return RocketDockView(rocket: r, boom: _boom, onTap: () => showRocketSheet(context, widget.roomId));
+  }
+}
+
+/// Köşe roketinin görünümü (veri dışarıdan): görsel + Lv rozeti + ilerleme + "0 / 1M".
+class RocketDockView extends StatelessWidget {
+  final Map<String, dynamic> rocket;
+  final String? boom;
+  final VoidCallback? onTap;
+  const RocketDockView({super.key, required this.rocket, this.boom, this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = rocket;
     final level = (r['level'] as num?)?.toInt() ?? 1;
     final done = r['done'] == true;
-    final pct = done ? 1.0 : _ratio(r['fuel'], r['target']);
+    final pct = done ? 1.0 : rocketRatio(r['fuel'], r['target']);
     final until = (r['buffUntil'] as num?)?.toInt() ?? 0;
     final buff = until > DateTime.now().millisecondsSinceEpoch;
-    final color = rocketColor(level);
+    final t = rocketTheme(level);
     return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-      if (_boom != null)
+      if (boom != null)
         Container(
           margin: const EdgeInsets.only(bottom: 6),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-          constraints: const BoxConstraints(maxWidth: 220),
-          decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(Rad.md), border: Border.all(color: Pal.gold)),
-          child: Text(_boom!, style: const TextStyle(color: Pal.text, fontSize: 12, fontWeight: FontWeight.w800)),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+          constraints: const BoxConstraints(maxWidth: 230),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(colors: t.panel),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: t.accent, width: 1.2),
+            boxShadow: [BoxShadow(color: t.glow.withValues(alpha: 0.5), blurRadius: 12)],
+          ),
+          child: Text(boom!, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w800)),
         ),
       GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: () => showRocketSheet(context, widget.roomId),
-        child: Container(
-          width: 52,
-          padding: const EdgeInsets.fromLTRB(6, 6, 6, 5),
-          decoration: BoxDecoration(
-            color: Pal.surface.withValues(alpha: 0.92),
-            borderRadius: BorderRadius.circular(Rad.md),
-            border: Border.all(color: buff ? Pal.orange : Pal.outline, width: buff ? 2 : 1),
-          ),
+        onTap: onTap,
+        child: SizedBox(
+          width: 74,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Stack(clipBehavior: Clip.none, children: [
-              RocketIcon(size: 30, color: color),
+            Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+              RocketArt(level: level, size: 66, glow: true),
+              Positioned(
+                top: -2,
+                right: -4,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: [t.accent, t.glow]),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 1),
+                  ),
+                  child: Text(done ? 'MAX' : 'Lv$level', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, height: 1.3)),
+                ),
+              ),
               if (buff)
-                const Positioned(
-                  right: -8,
-                  top: -4,
-                  child: Text('x2', style: TextStyle(color: Pal.orange, fontSize: 10, fontWeight: FontWeight.w900)),
+                Positioned(
+                  bottom: 2,
+                  left: -4,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                    decoration: BoxDecoration(color: const Color(0xFFFF6A00), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white, width: 1)),
+                    child: const Text('x2', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, height: 1.2)),
+                  ),
                 ),
             ]),
+            const SizedBox(height: 4),
+            RocketBar(value: pct, colors: t.bar, height: 5),
             const SizedBox(height: 3),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(3),
-              child: LinearProgressIndicator(value: pct, minHeight: 4, backgroundColor: Pal.bg, valueColor: AlwaysStoppedAnimation<Color>(color)),
+            Text(
+              done ? tx('Tamamlandı') : '${fmtCompact(r['fuel'])} / ${fmtCompact(r['target'])}',
+              maxLines: 1,
+              style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800, shadows: [Shadow(color: Colors.black, blurRadius: 3)]),
             ),
-            const SizedBox(height: 2),
-            Text(done ? 'MAX' : '${(pct * 100).floor()}%', style: const TextStyle(color: Pal.textDim, fontSize: 9, fontWeight: FontWeight.w800)),
           ]),
         ),
       ),
@@ -206,44 +362,30 @@ class RoomRocketDockState extends State<RoomRocketDock> {
 }
 
 Future<void> showRocketSheet(BuildContext context, String roomId) {
-  return showModalBottomSheet<void>(
+  return showDialog<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Pal.surface,
-    shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(Rad.lg))),
-    builder: (_) => _RocketSheet(roomId: roomId),
+    barrierColor: Colors.black.withValues(alpha: 0.6),
+    builder: (_) => _RocketDialog(roomId: roomId),
   );
 }
 
-class _RocketSheet extends StatefulWidget {
+class _RocketDialog extends StatefulWidget {
   final String roomId;
-  const _RocketSheet({required this.roomId});
+  const _RocketDialog({required this.roomId});
 
   @override
-  State<_RocketSheet> createState() => _RocketSheetState();
+  State<_RocketDialog> createState() => _RocketDialogState();
 }
 
-class _RocketSheetState extends State<_RocketSheet> {
+class _RocketDialogState extends State<_RocketDialog> {
   Map<String, dynamic>? _r;
   List<String> _rules = const [];
   String? _error;
-  int? _sel;
-  Timer? _tick;
 
   @override
   void initState() {
     super.initState();
     _load();
-    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
-      final until = (_r?['buffUntil'] as num?)?.toInt() ?? 0;
-      if (mounted && until > 0) setState(() {});
-    });
-  }
-
-  @override
-  void dispose() {
-    _tick?.cancel();
-    super.dispose();
   }
 
   Future<void> _load() async {
@@ -261,150 +403,302 @@ class _RocketSheetState extends State<_RocketSheet> {
     }
   }
 
-  void _showRules() {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(tx('Kurallar')),
-        content: SingleChildScrollView(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            for (var i = 0; i < _rules.length; i++)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Text('${i + 1}. ${tx(_rules[i])}', style: const TextStyle(color: Pal.text, fontSize: 13, height: 1.35)),
-              ),
-          ]),
+  @override
+  Widget build(BuildContext context) {
+    final r = _r;
+    if (r == null) {
+      return Dialog(
+        backgroundColor: const Color(0xFF16061F),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: _error == null
+              ? const SizedBox(height: 80, child: Center(child: CircularProgressIndicator()))
+              : Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(_error!, style: const TextStyle(color: Colors.white70)),
+                  TextButton(onPressed: _load, child: Text(tx('Tekrar dene'))),
+                ]),
         ),
-        actions: [TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tx('Tamam')))],
-      ),
-    );
+      );
+    }
+    return RocketPanel(rocket: r, rules: _rules, onClose: () => Navigator.pop(context));
+  }
+}
+
+/// Roket diyaloğu (veri dışarıdan): seviye seçici, büyük görsel, ilerleme, BUFF, ilk 3, ödüller, açıklama, Tamam.
+class RocketPanel extends StatefulWidget {
+  final Map<String, dynamic> rocket;
+  final List<String> rules;
+  final VoidCallback onClose;
+  const RocketPanel({super.key, required this.rocket, this.rules = const [], required this.onClose});
+
+  @override
+  State<RocketPanel> createState() => _RocketPanelState();
+}
+
+class _RocketPanelState extends State<RocketPanel> {
+  int? _sel;
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _tick = Timer.periodic(const Duration(seconds: 1), (_) {
+      final until = (widget.rocket['buffUntil'] as num?)?.toInt() ?? 0;
+      if (mounted && until > DateTime.now().millisecondsSinceEpoch) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    super.dispose();
   }
 
   String _left(int ms) {
     final s = (ms / 1000).ceil().clamp(0, 359999).toInt();
-    final m = s ~/ 60;
-    return '${m.toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
+    return '${(s ~/ 60).toString().padLeft(2, '0')}:${(s % 60).toString().padLeft(2, '0')}';
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final r = _r;
-    final maxH = MediaQuery.sizeOf(context).height * 0.88;
-    return SafeArea(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxHeight: maxH),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 0),
-            child: Row(children: [
-              IconButton(icon: const Icon(Icons.help_outline, color: Pal.textDim), tooltip: tx('Kurallar'), onPressed: _rules.isEmpty ? null : _showRules),
-              Expanded(child: Center(child: Text(tx('Roket Patlaması'), style: const TextStyle(color: Pal.text, fontSize: 17, fontWeight: FontWeight.w900)))),
-              IconButton(icon: const Icon(Icons.close, color: Pal.textDim), onPressed: () => Navigator.pop(context)),
-            ]),
-          ),
-          Flexible(child: _body(r)),
-        ]),
+  void _showRules() {
+    final t = rocketTheme(_sel ?? 1);
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => Dialog(
+        backgroundColor: t.panel.last,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24), side: BorderSide(color: t.accent.withValues(alpha: 0.6))),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Center(child: Text(tx('Kurallar'), style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900))),
+            const SizedBox(height: 12),
+            Flexible(
+              child: SingleChildScrollView(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  for (var i = 0; i < widget.rules.length; i++)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Text('${i + 1}. ${tx(widget.rules[i])}', style: const TextStyle(color: Colors.white70, fontSize: 13, height: 1.4)),
+                    ),
+                ]),
+              ),
+            ),
+            Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () => Navigator.pop(ctx), child: Text(tx('Tamam'), style: TextStyle(color: t.accent)))),
+          ]),
+        ),
       ),
     );
   }
 
-  Widget _body(Map<String, dynamic>? r) {
-    if (_error != null) {
-      return Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(_error!, style: const TextStyle(color: Pal.textDim)),
-          TextButton(onPressed: _load, child: Text(tx('Tekrar dene'))),
-        ]),
-      );
-    }
-    if (r == null) return const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()));
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.rocket;
     final levels = listOf(r['levels']);
     final cur = (r['level'] as num?)?.toInt() ?? 1;
     final sel = _sel ?? cur;
-    final lv = levels.firstWhere((x) => x['level'] == sel, orElse: () => levels.first);
+    final lv = levels.isEmpty ? <String, dynamic>{'level': cur, 'state': 'active', 'fuel': r['fuel'], 'target': r['target']} : levels.firstWhere((x) => x['level'] == sel, orElse: () => levels.first);
     final state = '${lv['state']}';
-    final color = rocketColor(sel);
-    final pct = _ratio(lv['fuel'], lv['target']);
+    final t = rocketTheme(sel);
+    final pct = state == 'done' ? 1.0 : rocketRatio(lv['fuel'], lv['target']);
     final until = (r['buffUntil'] as num?)?.toInt() ?? 0;
     final buffMs = until - DateTime.now().millisecondsSinceEpoch;
     final top = listOf(r['top']);
     final rewards = mapOf(lv['rewards']) ?? const {};
     final mvp = listOf(rewards['mvp']);
     final pool = listOf(rewards['pool']);
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: Row(children: [
-            for (final l in levels)
-              Padding(
-                padding: const EdgeInsets.only(right: 8),
-                child: ChoiceChip(
-                  label: Text('LV${l['level']}'),
-                  selected: l['level'] == sel,
-                  selectedColor: rocketColor((l['level'] as num).toInt()),
-                  labelStyle: TextStyle(color: l['level'] == sel ? Pal.onBright : Pal.textDim, fontWeight: FontWeight.w900),
-                  backgroundColor: Pal.bg,
-                  side: const BorderSide(color: Pal.outline),
-                  onSelected: (_) => setState(() => _sel = (l['level'] as num).toInt()),
-                ),
-              ),
-          ]),
-        ),
-        const SizedBox(height: 16),
-        Center(child: Opacity(opacity: state == 'locked' ? 0.45 : 1, child: RocketIcon(size: 110, color: color, flame: state == 'active'))),
-        const SizedBox(height: 10),
-        Text(
-          state == 'done' ? tx('Bu seviyenin roketi patladı') : state == 'locked' ? tx('Önceki seviye patlayınca açılır') : tx('Roketi patlatmak için hediyeler gönderin'),
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700),
-        ),
-        const SizedBox(height: 10),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(6),
-          child: LinearProgressIndicator(value: pct, minHeight: 10, backgroundColor: Pal.bg, valueColor: AlwaysStoppedAnimation<Color>(color)),
-        ),
-        const SizedBox(height: 6),
-        Text('${fmtNumber(lv['fuel'])}/${fmtNumber(lv['target'])}', textAlign: TextAlign.center, style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w800)),
-        if (buffMs > 0) ...[
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 6),
-            decoration: BoxDecoration(color: Pal.orange.withValues(alpha: 0.16), borderRadius: BorderRadius.circular(Rad.sm), border: Border.all(color: Pal.orange)),
-            child: Text('${tx('BUFF aktif: yakıt 2 kat')} · ${_left(buffMs)}', textAlign: TextAlign.center, style: const TextStyle(color: Pal.orange, fontWeight: FontWeight.w900, fontSize: 12)),
+    final total = levels.isEmpty ? 5 : levels.length;
+    final maxH = MediaQuery.sizeOf(context).height * 0.86;
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: maxH, maxWidth: 380),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 250),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: t.panel),
+            borderRadius: BorderRadius.circular(28),
+            border: Border.all(color: t.accent.withValues(alpha: 0.7), width: 1.5),
+            boxShadow: [BoxShadow(color: t.glow.withValues(alpha: 0.35), blurRadius: 30)],
           ),
-        ],
-        if (state == 'active') ...[
-          const SizedBox(height: 12),
-          Text('${tx('Senin katkın')}: ${fmtNumber(r['myFuel'])}', style: const TextStyle(color: Pal.textDim, fontSize: 12)),
-          if (top.isNotEmpty) ...[
-            const SizedBox(height: 6),
-            for (final t in top)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Row(children: [
-                  Text('${t['rank']}.', style: const TextStyle(color: Pal.gold, fontWeight: FontWeight.w900)),
-                  const SizedBox(width: 8),
-                  UserAvatar(user: mapOf(t['user']), radius: 12),
-                  const SizedBox(width: 8),
-                  Expanded(child: Text('${mapOf(t['user'])?['displayName'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.text, fontSize: 13))),
-                  Text(fmtNumber(t['fuel']), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 20),
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                _roundIcon(Icons.question_mark_rounded, widget.rules.isEmpty ? null : _showRules, tx('Kurallar')),
+                const Spacer(),
+                _roundIcon(Icons.close_rounded, widget.onClose, tx('Kapat')),
+              ]),
+              // Seviye seçici: küçük roket görselleri.
+              Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                for (final l in levels) _levelThumb(l, sel),
+              ]),
+              const SizedBox(height: 6),
+              Center(
+                child: Stack(alignment: Alignment.center, children: [
+                  RocketArt(level: sel, size: 150, dim: state == 'locked', glow: true),
+                  if (state == 'locked') const Icon(Icons.lock_rounded, color: Colors.white, size: 44),
+                  if (state == 'done')
+                    Positioned(
+                      bottom: 10,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                        decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(14), border: Border.all(color: t.accent)),
+                        child: Text(tx('Patladı'), style: TextStyle(color: t.accent, fontWeight: FontWeight.w900, fontSize: 12)),
+                      ),
+                    ),
                 ]),
               ),
-          ],
+              const SizedBox(height: 6),
+              Text('${tx('Oda Roketi')} · Lv.$sel/$total', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w900)),
+              const SizedBox(height: 14),
+              RocketBar(value: pct, colors: t.bar, height: 12),
+              const SizedBox(height: 8),
+              Text('${fmtNumber(lv['fuel'])} / ${fmtNumber(lv['target'])}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+              if (state == 'active' && buffMs > 0) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(vertical: 7, horizontal: 10),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(colors: [Color(0xFFFF8A00), Color(0xFFFF3D00)]),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                    const Icon(Icons.local_fire_department_rounded, color: Colors.white, size: 18),
+                    const SizedBox(width: 6),
+                    Text('${tx('BUFF aktif: yakıt 2 kat')} · ${_left(buffMs)}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 12.5)),
+                  ]),
+                ),
+              ],
+              const SizedBox(height: 12),
+              _rewardsRow(mvp, pool, t),
+              const SizedBox(height: 12),
+              Text(
+                state == 'locked'
+                    ? tx('Önceki seviye patlayınca açılır.')
+                    : tx('Bu odada gönderilen her hediye roketi doldurur. Roket patlayınca katkı verenlere ödüller dağıtılır.'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, fontSize: 13.5, height: 1.4),
+              ),
+              if (state == 'active' && top.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Row(mainAxisAlignment: MainAxisAlignment.center, children: [for (final x in top.take(3)) _topUser(x)]),
+              ],
+              if (state == 'active') ...[
+                const SizedBox(height: 8),
+                Text('${tx('Senin katkın')}: ${fmtNumber(r['myFuel'])}', textAlign: TextAlign.center, style: TextStyle(color: t.accent, fontSize: 12.5, fontWeight: FontWeight.w800)),
+              ],
+              const SizedBox(height: 16),
+              GestureDetector(
+                onTap: widget.onClose,
+                child: Container(
+                  height: 50,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(colors: [t.bar.first, t.glow]),
+                    borderRadius: BorderRadius.circular(25),
+                    boxShadow: [BoxShadow(color: t.glow.withValues(alpha: 0.5), blurRadius: 14, offset: const Offset(0, 4))],
+                  ),
+                  child: Text(tx('Tamam'), style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900, shadows: [Shadow(color: Colors.black38, blurRadius: 3)])),
+                ),
+              ),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _roundIcon(IconData icon, VoidCallback? onTap, String tip) => Tooltip(
+        message: tip,
+        child: InkResponse(
+          onTap: onTap,
+          radius: 22,
+          child: Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: onTap == null ? 0.04 : 0.1), shape: BoxShape.circle),
+            child: Icon(icon, color: Colors.white.withValues(alpha: onTap == null ? 0.3 : 0.85), size: 20),
+          ),
+        ),
+      );
+
+  Widget _levelThumb(Map<String, dynamic> l, int sel) {
+    final n = (l['level'] as num?)?.toInt() ?? 1;
+    final on = n == sel;
+    final st = '${l['state']}';
+    final t = rocketTheme(n);
+    return GestureDetector(
+      onTap: () => setState(() => _sel = n),
+      child: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 4),
+        padding: const EdgeInsets.all(2),
+        decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: on ? t.accent : Colors.transparent, width: 2)),
+        child: Stack(alignment: Alignment.center, children: [
+          RocketArt(level: n, size: on ? 42 : 36, dim: st == 'locked', animate: false),
+          if (st == 'done')
+            Positioned(right: 0, bottom: 0, child: Icon(Icons.check_circle_rounded, color: t.accent, size: 14)),
+          Positioned(
+            bottom: -1,
+            child: Text('$n', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, shadows: [Shadow(color: Colors.black, blurRadius: 3)])),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _rewardsRow(List<Map<String, dynamic>> mvp, List<Map<String, dynamic>> pool, RocketTheme t) {
+    if (mvp.isEmpty && pool.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
+        decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.06), borderRadius: BorderRadius.circular(14)),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          Icon(Icons.card_giftcard_rounded, color: t.accent, size: 18),
+          const SizedBox(width: 8),
+          Flexible(child: Text(tx('Ödüller yakında eklenecek'), style: const TextStyle(color: Colors.white70, fontSize: 13, fontWeight: FontWeight.w700))),
+        ]),
+      );
+    }
+    return SizedBox(
+      height: 92,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        children: [
+          for (final it in mvp) _RewardTile(item: it, mvp: true, theme: t),
+          for (final it in pool) _RewardTile(item: it, mvp: false, theme: t),
         ],
-        const SizedBox(height: 14),
-        Text(tx('Ödüller'), style: const TextStyle(color: Pal.gold, fontWeight: FontWeight.w900)),
+      ),
+    );
+  }
+
+  Widget _topUser(Map<String, dynamic> x) {
+    final rank = (x['rank'] as num?)?.toInt() ?? 0;
+    const medal = [Color(0xFFFFD54F), Color(0xFFCFD8DC), Color(0xFFE0A06A)];
+    final c = medal[(rank - 1).clamp(0, 2).toInt()];
+    final u = mapOf(x['user']);
+    return Container(
+      width: 84,
+      margin: const EdgeInsets.symmetric(horizontal: 4),
+      child: Column(children: [
+        Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
+          Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: c, width: 2)),
+            child: UserAvatar(user: u, radius: rank == 1 ? 22 : 19),
+          ),
+          Positioned(
+            bottom: -6,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(8)),
+              child: Text('$rank', style: const TextStyle(color: Color(0xFF2A1A00), fontSize: 10, fontWeight: FontWeight.w900)),
+            ),
+          ),
+        ]),
         const SizedBox(height: 8),
-        if (mvp.isEmpty && pool.isEmpty)
-          Text(tx('Bu seviye için ödül tanımlanmadı.'), style: const TextStyle(color: Pal.textDim, fontSize: 12))
-        else
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final it in mvp) _RewardTile(item: it, mvp: true),
-            for (final it in pool) _RewardTile(item: it, mvp: false),
-          ]),
+        Text('${u?['displayName'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+        Text(fmtCompact(x['fuel']), style: const TextStyle(color: Colors.white60, fontSize: 10.5)),
       ]),
     );
   }
@@ -413,27 +707,32 @@ class _RocketSheetState extends State<_RocketSheet> {
 class _RewardTile extends StatelessWidget {
   final Map<String, dynamic> item;
   final bool mvp;
-  const _RewardTile({required this.item, required this.mvp});
+  final RocketTheme theme;
+  const _RewardTile({required this.item, required this.mvp, required this.theme});
 
   @override
   Widget build(BuildContext context) {
     final url = Api.absoluteUrl(item['imageUrl'] as String?);
     return Container(
-      width: 78,
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(color: Pal.bg, borderRadius: BorderRadius.circular(Rad.sm), border: Border.all(color: mvp ? Pal.gold : Pal.outline)),
+      width: 76,
+      margin: const EdgeInsets.only(right: 8),
+      padding: const EdgeInsets.fromLTRB(4, 6, 4, 4),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: mvp ? const Color(0xFFFFD54F) : Colors.white.withValues(alpha: 0.14)),
+      ),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        if (mvp) const Text('MVP', style: TextStyle(color: Pal.gold, fontSize: 10, fontWeight: FontWeight.w900)),
         SizedBox(
-          width: 44,
-          height: 44,
+          width: 42,
+          height: 42,
           child: url == null
-              ? const Icon(Icons.card_giftcard, color: Pal.textDim)
-              : Image.network(url, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.card_giftcard, color: Pal.textDim)),
+              ? Icon(Icons.card_giftcard_rounded, color: theme.accent)
+              : Image.network(url, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Icon(Icons.card_giftcard_rounded, color: theme.accent)),
         ),
-        const SizedBox(height: 4),
-        Text('${item['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.text, fontSize: 10)),
-        Text(tx('{n} gün', {'n': item['days']}), style: const TextStyle(color: Pal.textDim, fontSize: 10)),
+        const SizedBox(height: 3),
+        Text('${item['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+        Text(mvp ? 'MVP · ${tx('{n} gün', {'n': item['days']})}' : tx('{n} gün', {'n': item['days']}), style: TextStyle(color: mvp ? const Color(0xFFFFD54F) : Colors.white60, fontSize: 9.5)),
       ]),
     );
   }

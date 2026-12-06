@@ -1,3 +1,13 @@
+## v2.166.0 — Oda roketi: yeni görseller, animasyon; kendine hediye de yakıt
+
+- **Roket görselleri yenilendi**: her seviyenin (LV1–LV5) kendi rengi ve arka planı kaldırılmış (şeffaf) roket görseli var. Roket hafifçe
+  süzülür, altında titreyen alev ve parıltı çizilir. Sağ alttaki köşe görünümü, roket diyaloğu (seviye küçük resimleri, ilerleme çubuğu,
+  BUFF, ödüller, ilk 3, katkın) ve küresel "Roket Patlatıldı" şeridi bu görsellerle yeniden tasarlandı.
+- **Kendine gönderilen hediye artık yakıt sayılır** (önceden sayılmıyordu; "kendime hediye attım, roket etkilenmedi" bildirimi).
+  Panel → Etkinlikler → Oda roketi → "Kendine gönderilen hediye de yakıt sayılsın" ile kapatılabilir (`room_rocket_self_fuel`, varsayılan açık,
+  yalnız süper yönetici, denetim kaydı). Kurallar metni ayara göre değişir. Coin/Elmas/Fasulye/WIP kuralları değişmedi; migration yok.
+- Geliştirici: `mobile/test/visual/` ekran görüntüsü düzeneği (yalnız `--dart-define=SHOTS=...` ile çalışır, CI'da atlanır).
+
 ## v2.165.2 — King/Kedi: sunucu tarafı oyun olarak Game Center'a bağlanma
 
 - **Geri alındı (2.165.1):** Game Center içindeki "Etkinlik oyunları" listesi. Bu liste, kimliği ve 2 saatlik bileti adres satırına

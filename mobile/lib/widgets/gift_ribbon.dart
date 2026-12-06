@@ -10,7 +10,6 @@ import '../services/session.dart';
 import '../services/socket_service.dart';
 import 'anim_asset.dart';
 import 'common.dart';
-import 'app_theme.dart';
 import 'fig.dart';
 import 'room_rocket.dart';
 import 'global_gift_strip.dart';
@@ -474,31 +473,45 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     );
   }
 
-  /// Roket patladı: oda sahibi ve patlatanın adıyla tüm açık odalara düşen şerit.
+  /// Roket patladı: oda sahibi ve patlatanın adıyla tüm açık odalara düşen şerit (seviye renginde, roket görselli).
   Widget _buildRocketRibbon(Map<String, dynamic> e) {
     final lv = (e['level'] as num?)?.toInt() ?? 1;
-    final text = tx('{who} adlı kullanıcının odasında {by} tarafından Roket Patlatıldı! Eğlenceyi kaçırma', {'who': e['ownerName'] ?? '', 'by': e['exploderName'] ?? ''});
+    final t = rocketTheme(lv);
+    final names = {'who': '${e['ownerName'] ?? ''}', 'by': '${e['exploderName'] ?? ''}'};
+    // Şablon çevrilir, adlar vurgulu yazılır.
+    final tpl = tx('{who} adlı kullanıcının odasında {by} tarafından Roket Patlatıldı! Eğlenceyi kaçırma');
+    final spans = <InlineSpan>[];
+    final re = RegExp(r'\{(who|by)\}');
+    var i = 0;
+    for (final m in re.allMatches(tpl)) {
+      if (m.start > i) spans.add(TextSpan(text: tpl.substring(i, m.start)));
+      spans.add(TextSpan(text: names[m.group(1)], style: TextStyle(color: t.bar.first, fontWeight: FontWeight.w900)));
+      i = m.end;
+    }
+    if (i < tpl.length) spans.add(TextSpan(text: tpl.substring(i)));
     return IgnorePointer(
       child: Material(
         color: Colors.transparent,
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(colors: [Pal.bg.withValues(alpha: 0), Pal.surface, Pal.surfaceHi, Pal.surface, Pal.bg.withValues(alpha: 0)]),
-            border: const Border.symmetric(horizontal: BorderSide(color: Pal.gold, width: 1)),
-          ),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            RocketIcon(size: 26, color: rocketColor(lv), flame: false),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                text,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
+            Container(
+              margin: const EdgeInsets.only(left: 22),
+              padding: const EdgeInsets.fromLTRB(42, 9, 14, 9),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(colors: [t.panel.first, t.glow.withValues(alpha: 0.85), t.panel.first]),
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(color: t.accent, width: 1.2),
+                boxShadow: [BoxShadow(color: t.glow.withValues(alpha: 0.45), blurRadius: 14)],
+              ),
+              child: Text.rich(
+                TextSpan(children: spans),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontWeight: FontWeight.w900, color: Pal.text, fontSize: 13, shadows: [Shadow(color: Colors.black54, blurRadius: 3)]),
+                style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 13, height: 1.25, shadows: [Shadow(color: Colors.black54, blurRadius: 3)]),
               ),
             ),
+            RocketArt(level: lv, size: 58, glow: true),
           ]),
         ),
       ),

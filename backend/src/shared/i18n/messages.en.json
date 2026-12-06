@@ -1,4 +1,5 @@
 {
+"selfFuel true/false olmalı.": "selfFuel must be true or false.",
 "Para çekmek için önce telefon numaranı doğrulamalısın (Ayarlar → Hesap güvenliği).": "Verify your phone number before withdrawing (Settings → Account security).",
 "\"{0}\" ailesine başvurun kabul edildi.": "Your application to the \"{0}\" family was accepted.",
 "\"{0}\" ajans öneriniz onaylanmadı.": "Your \"{0}\" agency proposal was not approved.",

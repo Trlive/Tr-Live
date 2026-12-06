@@ -643,6 +643,7 @@
     "PUT /providers",
     "PUT /rocket/config",
     "PUT /rocket/enabled",
+    "PUT /rocket/self-fuel",
     "PUT /sdui/:screen",
     "PUT /sdui2/screens/:screenId/draft",
     "PUT /settings",
@@ -652,7 +653,7 @@
     "USE /:id/panel",
     "USE /v1  ×2"
   ],
-  "total": 645,
+  "total": 646,
   "files": {
     "modules/admin/admin.routes.js": 1,
     "modules/admin/admin_activity.routes.js": 4,
@@ -703,7 +704,7 @@
     "modules/rooms/livekit_webhook.routes.js": 1,
     "modules/rooms/mic_skins.routes.js": 3,
     "modules/rooms/pk.routes.js": 10,
-    "modules/rooms/rocket.routes.js": 5,
+    "modules/rooms/rocket.routes.js": 6,
     "modules/rooms/room_activities.routes.js": 1,
     "modules/rooms/room_game_page.routes.js": 1,
     "modules/rooms/room_themes.routes.js": 13,

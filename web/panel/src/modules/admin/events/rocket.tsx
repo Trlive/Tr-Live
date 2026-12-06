@@ -9,7 +9,7 @@ import { ActionMsg, Field, btnGhost, btnSmall, isFullAdmin, selectCls, useAction
 
 type Item = { id: string; name: string; imageUrl: string | null; category: string; days: number; storeItemId: string };
 type Level = { level: number; target: string; defaultTarget: string; rewards: { mvp: Item[]; pool: Item[] } };
-type Config = { enabled: boolean; levels: Level[]; rules: string[] };
+type Config = { enabled: boolean; selfFuel?: boolean; levels: Level[]; rules: string[] };
 type StoreItem = { id: string; category: string; name: string; isActive: boolean };
 type Draft = { target: string; mvp: { storeItemId: string; name: string; days: number }[]; pool: { storeItemId: string; name: string; days: number }[] };
 type Explosion = { id: string; roomName: string | null; level: number; totalFuel: string; createdAt: string; mvpName: string | null; exploderName: string | null; grantCount: number; grants: { userId: string; rank: number; name: string; days: number }[] };
@@ -50,6 +50,11 @@ export default function RocketAdmin() {
       await api("/api/admin/rocket/enabled", { method: "PUT", body: { enabled } });
       reload();
     });
+  const toggleSelf = (selfFuel: boolean) =>
+    run(selfFuel ? "Kendine hediye artık yakıt sayılıyor." : "Kendine hediye artık yakıt sayılmıyor.", async () => {
+      await api("/api/admin/rocket/self-fuel", { method: "PUT", body: { selfFuel } });
+      reload();
+    });
   return (
     <div className="space-y-4">
       <Card
@@ -62,6 +67,10 @@ export default function RocketAdmin() {
           </label>
         }
       >
+        <label className="mb-3 flex items-center gap-2 text-sm text-gray-300">
+          <input type="checkbox" className="h-4 w-4 accent-[#d7b56d]" checked={data.selfFuel !== false} disabled={busy || !admin} onChange={(x) => toggleSelf(x.target.checked)} />
+          Kendine gönderilen hediye de yakıt sayılsın
+        </label>
         {!admin && <p className="mb-3 text-xs text-amber-300">Bu bölümü yalnızca yönetici değiştirebilir.</p>}
         <ul className="list-disc space-y-1 pl-5 text-xs text-gray-400">
           {data.rules.map((r) => (

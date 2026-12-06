@@ -15,7 +15,7 @@ import { scoreboardOf } from '../rooms/scoreboard.service.js';
 import { loadPublicRows } from '../users/users.service.js';
 import { idempotent } from '../../middleware/validation/idempotency.js';
 import { COMBO_WINDOW_MS, LUCKY_COMBO_WINDOW_MS, nextCombo } from './combo.rules.js';
-import { addRocketFuel, announceRocket } from '../rooms/rocket.service.js';
+import { addRocketFuel, announceRocket, selfFuelOn } from '../rooms/rocket.service.js';
 import { createGiftCoalescer, createKeyedThrottle } from './gift_burst.rules.js';
 
 // Hediye yağmuru koruması: aynı serinin art arda olayları odaya birleştirilerek gider; skor tablosu ve PK puanı
@@ -410,6 +410,7 @@ router.post('/rooms/:roomId/gifts/send', userLimit('gift', 180, 60e3), idempoten
     }
     return {
       fuelValue: totalValue - selfValue,
+      selfValue,
       gift, quantity, totalCoins, balance, transactions, qualifying, allocation, pkIds: [...pkIds], roomPkId, lucky: luckyResult,
       roomTotal: roomTotal === null ? null : String(roomTotal),
       // Duyuru: hem çarpan yüksek hem tek isabetin değeri global hediye eşiğinin üstünde olmalı (10 Coin'lik çanla toplu
@@ -457,8 +458,9 @@ router.post('/rooms/:roomId/gifts/send', userLimit('gift', 180, 60e3), idempoten
 
   // Roket Patlaması: hediyenin değeri odanın roketine yakıt olur (hata hediye işlemini bozmaz; işlem kimliğiyle bir kez sayılır).
   try {
-    if (result.fuelValue > 0n && result.transactions[0]?.id) {
-      const out = await addRocketFuel({ roomId, txId: result.transactions[0].id, senderId, amount: result.fuelValue, combo });
+    const fuel = result.fuelValue + ((result.selfValue ?? 0n) > 0n && (await selfFuelOn()) ? result.selfValue : 0n);
+    if (fuel > 0n && result.transactions[0]?.id) {
+      const out = await addRocketFuel({ roomId, txId: result.transactions[0].id, senderId, amount: fuel, combo });
       await announceRocket(roomId, senderId, out);
     }
   } catch (e) {

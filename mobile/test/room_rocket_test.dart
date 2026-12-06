@@ -1,26 +1,55 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:tr_live/widgets/app_theme.dart';
 import 'package:tr_live/widgets/room_rocket.dart';
 
 void main() {
-  test('seviye renkleri uygulama paletinden; sınır dışı seviye güvenli', () {
-    expect(rocketColor(1), Pal.green);
-    expect(rocketColor(5), Pal.gold);
-    expect(rocketColor(0), Pal.green);
-    expect(rocketColor(9), Pal.gold);
-    expect(kRocketColors.length, 5);
+  test('seviye teması: 5 seviye, sınır dışı seviye güvenli', () {
+    expect(kRocketThemes.length, 5);
+    expect(rocketTheme(0).accent, rocketTheme(1).accent);
+    expect(rocketTheme(9).accent, rocketTheme(5).accent);
+    expect(rocketColor(3), rocketTheme(3).accent);
   });
 
-  testWidgets('roket simgesi çizilir (alevli ve alevsiz)', (tester) async {
-    await tester.pumpWidget(const MaterialApp(
-      home: Column(children: [RocketIcon(size: 30), RocketIcon(size: 110, color: Pal.orange, flame: false)]),
+  test('her seviyenin şeffaf roket görseli pakette', () {
+    for (var i = 1; i <= 5; i++) {
+      expect(File(RocketArt.asset(i)).existsSync(), isTrue, reason: 'rocket_lv$i.webp');
+    }
+    expect(RocketArt.asset(0), RocketArt.asset(1));
+    expect(RocketArt.asset(9), RocketArt.asset(5));
+  });
+
+  testWidgets('roket görseli (animasyonlu ve kilitli), köşe görünümü ve diyalog çizilir', (tester) async {
+    final r = {
+      'enabled': true,
+      'level': 2,
+      'fuel': '500',
+      'target': '1500000',
+      'myFuel': '0',
+      'levels': [
+        for (var i = 1; i <= 5; i++) {'level': i, 'state': i < 2 ? 'done' : (i == 2 ? 'active' : 'locked'), 'fuel': '0', 'target': '1000000', 'rewards': {}},
+      ],
+      'top': const [],
+    };
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: SingleChildScrollView(
+          child: Column(children: [
+            const RocketArt(level: 1, size: 60),
+            const RocketArt(level: 5, size: 60, dim: true),
+            RocketDockView(rocket: r),
+            SizedBox(height: 900, child: RocketPanel(rocket: r, onClose: () {})),
+          ]),
+        ),
+      ),
     ));
-    expect(find.byType(RocketIcon), findsNWidgets(2));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(RocketArt), findsWidgets);
+    expect(find.text('Lv2'), findsOneWidget);
+    expect(find.textContaining('Lv.2/5'), findsOneWidget);
   });
 
-  test('kaynak: ödül ekranında Coin/rozet vaadi yok; roket odanın sağ altında, olaylar bağlı', () {
+  test('kaynak: Coin/rozet vaadi yok; roket odanın sağ altında, olaylar ve küresel şerit bağlı', () {
     final src = File('lib/widgets/room_rocket.dart').readAsStringSync();
     expect(src.contains('Rozet'), isFalse, reason: 'rozet bu sürümde yok');
     expect(src.contains('Coin'), isFalse, reason: 'ödüller yalnız mağaza eşyası');
@@ -30,6 +59,7 @@ void main() {
     final ev = File('lib/screens/room/room_events.dart').readAsStringSync();
     expect(ev.contains("case 'room_rocket_boom'"), isTrue);
     final ribbon = File('lib/widgets/gift_ribbon.dart').readAsStringSync();
-    expect(ribbon.contains("rocket_boom_global"), isTrue);
+    expect(ribbon.contains('rocket_boom_global'), isTrue);
+    expect(ribbon.contains('RocketArt('), isTrue);
   });
 }

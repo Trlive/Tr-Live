@@ -371,7 +371,7 @@ test('hediye: tekli, KENDİNE hediye, eşit dağıtım, bakiye/muhasebe doğrulu
   ok(wip);
 });
 
-test('roket: hediyeler odanın roketine yakıt olur (kendine hediye sayılmaz), ayar uçları yalnız yönetici', { skip, timeout: 60000 }, async () => {
+test('roket: hediyeler odanın roketine yakıt olur (kendine hediye varsayılan sayılır, panelden kapatılır), ayar uçları yalnız yönetici', { skip, timeout: 60000 }, async () => {
   const before = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
   ok(before, 'roket görünümü');
   assert.equal(before.body.rocket.levels.length, 5);
@@ -388,7 +388,18 @@ test('roket: hediyeler odanın roketine yakıt olur (kendine hediye sayılmaz), 
   const toSelf = await api('POST', `/api/rooms/${roomId}/gifts/send`, { token: U.a.token, body: { giftId: rose.id, quantity: 2, distribution: 'single', recipientId: U.a.id } });
   ok(toSelf, 'kendine hediye');
   const afterSelf = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
-  assert.equal(afterSelf.body.rocket.fuel, afterB.body.rocket.fuel, 'kendine hediye yakıt eklemez');
+  const mult2 = afterSelf.body.rocket.buffUntil ? 2n : 1n;
+  assert.equal(BigInt(afterSelf.body.rocket.fuel) - BigInt(afterB.body.rocket.fuel), 20n * mult2, 'kendine hediye de yakıt olur (varsayılan)');
+  assert.match(afterSelf.body.rules[0], /kendine gönderilenler dahil/);
+  status(await api('PUT', '/api/admin/rocket/self-fuel', { token: U.a.token, body: { selfFuel: false } }), 403, 'ayar yalnız yönetici');
+  const off = await api('PUT', '/api/admin/rocket/self-fuel', { token: U.d.token, body: { selfFuel: false } });
+  ok(off); assert.equal(off.body.selfFuel, false);
+  const toSelf2 = await api('POST', `/api/rooms/${roomId}/gifts/send`, { token: U.a.token, body: { giftId: rose.id, quantity: 2, distribution: 'single', recipientId: U.a.id } });
+  ok(toSelf2);
+  const afterOff = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
+  assert.equal(afterOff.body.rocket.fuel, afterSelf.body.rocket.fuel, 'kapalıyken kendine hediye yakıt eklemez');
+  assert.match(afterOff.body.rules[0], /Kendine gönderilen hediye yakıt sayılmaz/);
+  ok(await api('PUT', '/api/admin/rocket/self-fuel', { token: U.d.token, body: { selfFuel: true } }));
   status(await api('GET', `/api/rooms/00000000-0000-4000-8000-000000000000/rocket`, { token: U.a.token }), 404);
   status(await api('GET', `/api/rooms/${roomId}/rocket`), 401);
   status(await api('GET', '/api/admin/rocket/config', { token: U.a.token }), 403, 'yönetici değil');

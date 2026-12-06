@@ -76,8 +76,14 @@ export function pickRewards(contribs, target, mvpItems, poolItems, rng = Math.ra
   return out;
 }
 
+const RULE_SELF_ON = 'Odaya gönderilen hediyelerin değeri (kendine gönderilenler dahil) roketin yakıtını doldurur.';
+const RULE_SELF_OFF = 'Odaya gönderilen hediyelerin değeri roketin yakıtını doldurur. Kendine gönderilen hediye yakıt sayılmaz.';
+
+/** Kurallar metni; ilk madde kendine hediye ayarına göre değişir. */
+export const rocketRules = (selfFuel = true) => [selfFuel ? RULE_SELF_ON : RULE_SELF_OFF, ...rocketRulesText.slice(1)];
+
 export const rocketRulesText = [
-  'Odaya gönderilen hediyelerin değeri roketin yakıtını doldurur. Kendine gönderilen hediye yakıt sayılmaz.',
+  RULE_SELF_OFF,
   'Yakıt hedefe ulaşınca roket patlar; taşan yakıt bir sonraki seviyeye geçer. Her seviyenin ayrı hedefi ve ödülü vardır.',
   'Roketi patlatan, odanın sahibinin adıyla birlikte uygulamadaki tüm odalara duyurulur.',
   'En çok yakıt veren MVP olur ve MVP ödüllerini alır. İlk 3 kişi ödülü kesin alır; diğer katkı verenler ödül havuzundan rastgele kazanabilir.',
