@@ -18,13 +18,36 @@ Bu APK **yalnız deneme içindir**. Mağazaya gönderilmez ve normal uygulamanı
 
 ## 2. APK'yı indirme
 
-1. GitHub'da depoyu açın: **Actions → "RNNoise test APK (gerçek telefon)"**.
-2. En üstteki yeşil (✓) çalışmaya girin. Sayfanın altındaki **Artifacts** bölümünden `TR-Live-RNNoise-Test-…`
-   dosyasını indirin. İndirilen ZIP'in içinde şunlar vardır:
-   - `TR-Live-RNNoise-Test-<sürüm>-<commit>.apk`: kurulacak dosya
-   - `….apk.sha256`: dosyanın parmak izi
-   - `BILGI.txt`: sürüm, commit, boyut, SHA-256, sunucu adresi
-3. Artifact **14 gün** saklanır. Süresi dolarsa aynı sayfada **Run workflow** ile yeniden üretilir.
+**Şu anki test APK'sı (5 Aralık 2026 derlemesi):**
+
+| | |
+|---|---|
+| Doğrudan indirme (ZIP) | https://github.com/Trlive/Tr-Live/actions/runs/47561535660/artifacts/15951130650 |
+| Derleme sayfası | https://github.com/Trlive/Tr-Live/actions/runs/47561535660 → sayfanın altındaki **Artifacts** |
+| Son indirme günü | **19 Aralık 2026** (sonra silinir; aynı sayfada **Run workflow** ile yeniden üretilir) |
+| Dosya | `TR-Live-RNNoise-Test-2.163.7-90d09e9.apk` (107.698.308 bayt) |
+| APK SHA-256 | `254ad0ffde22272fb53067da01188a540ff18d1c82099565e63b1af023ee0137` |
+| ZIP SHA-256 (GitHub kaydı) | `1e650dcc985fe45175df517012f6aa2e9a686d24fac5fb490f4b638c6bb353f7` |
+| Paket / sürüm | `com.trlive.tr_live.rnnoisetest` · **2.163.7 (kod 144)** · en düşük Android 7.0 (API 24), hedef API 36 |
+| Commit | `90d09e98b38bb35f6d895c3b1233767d9b4bb558` |
+
+Depo herkese açık olsa da GitHub, artifact indirmek için **GitHub hesabıyla giriş** ister (ücretsiz hesap yeter).
+
+İndirilen ZIP'in içinde şunlar vardır:
+- `TR-Live-RNNoise-Test-2.163.7-90d09e9.apk`: kurulacak dosya
+- `….apk.sha256`: dosyanın parmak izi
+- `BILGI.txt`: sürüm, commit, boyut, SHA-256, sunucu adresi
+
+**Parmak izini kendiniz denetlemek isterseniz** (isteğe bağlı):
+- Bilgisayarda: `sha256sum TR-Live-RNNoise-Test-2.163.7-90d09e9.apk` (Windows: `certutil -hashfile <dosya> SHA256`).
+  Çıkan değer yukarıdakiyle aynı olmalı.
+
+**Doğrulama kaydı (6 Aralık 2026):** ZIP bu çalışmada GitHub'dan ayrıca indirildi. Şunlar bağımsız olarak hesaplandı:
+- ZIP özeti GitHub kaydıyla aynı.
+- APK SHA-256 yukarıdaki değerle ve ZIP içindeki `.sha256` dosyasıyla aynı.
+- APK'nın kendi manifestinde paket `com.trlive.tr_live.rnnoisetest`, sürüm `2.163.7`, kod `144`.
+- `libtrlive_voice.so` arm64-v8a, armeabi-v7a ve x86_64 için var.
+- İki RNNoise modeli depodaki `MODEL_SHA256SUMS` ile birebir aynı.
 
 ## 3. Telefona kurulum
 
@@ -72,7 +95,8 @@ Her senaryonun sonunu not edin: **İYİ / KABUL EDİLİR / KÖTÜ** ve bir cüml
 
 **Müzik ses yolu denemesi (isteğe bağlı):** panelde **Özellik bayrakları → `music_media_path`** bayrağını
 **açın**, oranı **0** bırakın ve yalnız kendi kullanıcı kimliğinizi **izinli kullanıcılar** listesine ekleyin.
-Bu ayar başkalarını etkilemez. Uygulamayı arka plana alıp öne getirin; en geç 1 dakika içinde geçerli olur. Ardından
+Bu ayar başkalarını etkilemez. Sunucu bu bayrağı **yalnız listedeki kullanıcılara** açar: oran 0'dan büyük ya da 5'ten
+fazla kullanıcı girilirse panel kaydetmez. Biri satırı elle %100 yapsa bile listede olmayanın ses yolu değişmez. Uygulamayı arka plana alıp öne getirin; en geç 1 dakika içinde geçerli olur. Ardından
 6, 7 ve 8'i tekrar edin. Bayrak açıkken müzik stereo medya yolundan çalar. Yankı olup olmadığına (7) ve
 Bluetooth'ta müziğin susup susmadığına (8) özellikle bakın. Deneme bitince bayrağı kapatın.
 
