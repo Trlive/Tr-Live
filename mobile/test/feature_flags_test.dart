@@ -6,9 +6,9 @@ void main() {
 
   test('bilinmeyen bayrak kapalı; sunucu yanıtı uygulanır', () {
     expect(Flags.on('sdui_home'), isFalse);
-    Flags.applyConfig({'flags': {'sdui_home': true, 'asset_bundles': false}});
+    Flags.applyConfig({'flags': {'sdui_home': true, 'game_center': false}});
     expect(Flags.on('sdui_home'), isTrue);
-    expect(Flags.on('asset_bundles'), isFalse);
+    expect(Flags.on('game_center'), isFalse);
     expect(Flags.on('yok'), isFalse);
   });
 

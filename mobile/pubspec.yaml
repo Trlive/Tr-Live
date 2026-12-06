@@ -1,7 +1,7 @@
 name: tr_live
 description: TR Live - canlı sesli/görüntülü odalar, aile, WIP, ajans/yayıncı, hediyeler ve yönetim
 publish_to: none
-version: 2.164.2+147
+version: 2.164.3+148
 environment:
   sdk: '>=3.8.0 <4.0.0'
   flutter: '>=3.32.0'
@@ -42,7 +42,7 @@ dependencies:
   #
   # Yerine: kendi depomuzdaki yerel eklenti (RNNoise 0.2, BSD-3; kaynak/model kaydı yerel/trlive_voice/MODEL_PROVENANCE.md).
   # LiveKit'in kullandığı flutter_webrtc örneğinin mikrofon işleme-sonrası kancasına takılır; ikinci bir WebRTC yoktur.
-  # Varsayılan AÇIK (2.164.1); `--dart-define=TRLIVE_RNNOISE=false` ile derlemede kapatılır (services/denoiser.dart).
+  # Android'de her derlemede açık; kullanıcı oda ayarlarından kapatabilir, cihazda yetişemezse kendiliğinden bırakılır (services/denoiser.dart).
   trlive_voice:
     path: yerel/trlive_voice
   cupertino_icons: ^1.0.8

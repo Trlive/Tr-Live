@@ -20,17 +20,13 @@ import 'fx_load.dart';
 /// - Kütüphane/model yüklenemezse, biçim desteklenmezse, cihaz gerçek zamanda yetişemezse ya da herhangi bir hata
 ///   olursa RNNoise bırakılır ve WebRTC NS geri açılır; mikrofon kesilmez.
 ///
-/// ## Özellik bayrağı
-/// Varsayılan olarak AÇIKTIR (2.164.1): Android'de, "Hafif" dışındaki ses profillerinde kendiliğinden çalışır; kullanıcı
-/// oda ayarlarından kapatabilir. Derlemede `--dart-define=TRLIVE_RNNOISE=false` verilirse tamamen kapanır ve davranış
-/// eskisiyle birebir aynı olur (ayar anahtarı görünmez, NS profil ayarındadır).
-/// Cihazda yetişemezse ya da hata olursa kendiliğinden bırakılır (yukarıdaki "Güvenli geçiş").
+/// ## Varsayılan
+/// Android'de her derlemede açıktır (derleme bayrağı yok; ayrı test APK'sı yok). "Hafif" ses profilinde ve kullanıcı oda
+/// ayarlarından kapatınca çalışmaz. Cihazda yetişemezse ya da hata olursa kendiliğinden bırakılır (yukarıdaki
+/// "Güvenli geçiş"). Android dışında hiçbir yolu değiştirmez.
 class Denoiser {
   Denoiser._();
   static const _key = 'ai_denoise';
-
-  /// Derleme zamanı özellik bayrağı (varsayılan açık; `TRLIVE_RNNOISE=false` ile kapatılır).
-  static const bool featureFlag = bool.fromEnvironment('TRLIVE_RNNOISE', defaultValue: true);
 
   static bool enabled = true;
   static bool _loaded = false;
@@ -40,8 +36,8 @@ class Denoiser {
   static AiNoiseController? _ctl;
   static int _deadlineStrikes = 0; // bu oturumda cihazın gerçek zamanda yetişemediği deneme sayısı
 
-  /// Yalnız Android ve özellik bayrağı açık derlemede.
-  static bool get supported => featureFlag && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+  /// Yalnız Android.
+  static bool get supported => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
   /// WebRTC NS şu an RNNoise lehine kapalı mı? Mikrofon izi yeniden oluşturulurken yakalama ayarı buna göre seçilir.
   static bool get webRtcNsReplaced => _ctl?.webRtcNsReplaced ?? false;
@@ -50,7 +46,7 @@ class Denoiser {
   static AiNoiseState get state => _ctl?.state.value ?? AiNoiseState.off;
   static String? get lastReason => _ctl?.lastReason;
 
-  /// Lisans kaydı (kütüphane APK içinde olduğu için bayraktan bağımsız).
+  /// Lisans kaydı (kütüphane APK içinde).
   static void registerLicenses() => registerTrliveVoiceLicenses();
 
   static Future<void> load() async {

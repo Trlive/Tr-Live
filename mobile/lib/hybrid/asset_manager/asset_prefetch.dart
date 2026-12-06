@@ -1,13 +1,13 @@
 import 'dart:async';
 import '../../services/api.dart';
 import '../../services/media_cache.dart';
-import '../feature_flags/feature_flags.dart';
 import 'asset_manifest.dart';
 
 /// Varlıkların önceden indirilmesini listeye göre yürütür.
 ///
-/// Eski yol (`MediaCache.warmGifts`) yerinde duruyor ve bayrak kapalıyken **aynen** çalışıyor.
-/// Bu, bayrak kuralının gereği: kapatılacak bir şey kalmazsa bayrağın anlamı kalmaz.
+/// Sunucudaki varlık listesi (`/api/assets/manifest`) kullanılır. Liste alınamazsa, boşsa ya da inen dosyaların
+/// neredeyse hepsi başarısız olursa eski yola (`MediaCache.warmGifts`) ya da önceki listeye dönülür; bayrak yoktur,
+/// geri dönüş kodun kendisindedir.
 class AssetPrefetch {
   AssetPrefetch._();
 
@@ -21,12 +21,6 @@ class AssetPrefetch {
   /// indirmeyle harcamak, en iyi ihtimalle rahatsız edicidir. O dosyalar gerektiğinde iner.
   static Future<void> run({bool force = false}) async {
     if (_done && !force) return;
-
-    // Bayrak kapalı: eski davranış, bit düzeyinde aynı.
-    if (!Flags.on('asset_bundles')) {
-      await MediaCache.warmGifts(force: force);
-      return;
-    }
 
     if (!await MediaCache.unmetered()) return;
     await AssetManifest.refresh();

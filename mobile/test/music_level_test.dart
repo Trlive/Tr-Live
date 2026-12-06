@@ -75,8 +75,10 @@ void main() {
     });
   });
 
-  test('ses yolu: bayrak kapalı → oturumu izler (bugünkü davranış); açık → sabit medya yolu', () {
-    expect(MusicLevel.output(mediaFlag: false), MusicOutput.followSession);
-    expect(MusicLevel.output(mediaFlag: true), MusicOutput.media);
+  test('müzik her zaman medya yolundan çalar (bayrak yok): öznitelik medya, oturumu izleme kapalı', () {
+    final src = File('lib/services/music_service.dart').readAsStringSync();
+    expect(src, contains('AndroidAudioUsage.media'));
+    expect(src, contains('androidApplyAudioAttributes: false'));
+    expect(src, isNot(contains('music_media_path')));
   });
 }
