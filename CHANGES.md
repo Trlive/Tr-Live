@@ -1,3 +1,12 @@
+## v2.165.1 — Etkinlik oyunları Game Center'da
+
+- **Game Center'da "Etkinlik oyunları" bölümü**: yönetimin bağladığı WebView oyunları (King, Kedi gibi oyun paketleri) artık Game Center
+  ekranında da listelenir. Liste mevcut `/api/activities` uçundan gelir (etkinlik erişimi olmayana boş döner); açılış mevcut
+  `openActivity` / `/api/activities/:id/launch` yoluyla yapılır. **Coin hareketi eskisi gibi tek yerden**: sağlayıcı API → `activity_coins` →
+  tek `users.coins` + ayrı `activity_ledger`. Yeni cüzdan, yeni defter, yeni migration YOK.
+- Değişmeyenler: Game Center'ın kendi Coin girişi/iadesi/havuzu zaten `activity_coins.applyOn` üzerindendir (`coin_adapter.js`); eski adlı
+  (`bahis`/`King Bahsi`/`Wild King`) kayıtların reddi olduğu gibi kaldı.
+
 ## v2.165.0 — Oda içi Roket Patlaması
 
 - **Yeni**: odanın sağ altında küçük roket (simge + ilerleme); dokununca LV1–LV5 sekmeleri, ilerleme, ilk 3, ödüller ve kurallar.

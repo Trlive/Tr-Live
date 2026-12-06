@@ -1463,4 +1463,5 @@ const kEn = <String, String>{
   'BUFF: odada art arda hediye (combo) başlatılınca 5 dakika boyunca yakıt 2 kat eklenir. BUFF sürerken yeniden tetiklenmez.': 'BUFF: when a gift combo starts in the room, fuel is doubled for 5 minutes. It cannot be retriggered while active.',
   'Turlar 12 saattir ve her gün 01:00 ile 13:00\'te (GMT+0) sıfırlanır. Tur bitince patlamamış roketin yakıtı silinir.': 'Rounds last 12 hours and reset every day at 01:00 and 13:00 (GMT+0). When a round ends, the fuel of an unexploded rocket is cleared.',
   'Yalnızca bu odaya gönderilen hediyeler bu odanın roketini doldurur. Hileli işlemlerde ödüller geri alınır.': 'Only gifts sent to this room fill this room\'s rocket. Rewards are taken back for fraudulent transactions.',
+  'Etkinlik oyunları': 'Event games',
 };

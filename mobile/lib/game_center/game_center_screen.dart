@@ -2,10 +2,12 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/api.dart';
+import '../services/error_log.dart';
 import '../services/session.dart';
 import '../services/socket_service.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/external_webview.dart';
 import '../widgets/net_image.dart';
 import 'gc_api.dart';
 import 'gc_launcher.dart';
@@ -23,15 +25,25 @@ class GameCenterScreen extends StatefulWidget {
 class _GameCenterScreenState extends State<GameCenterScreen> {
   String _cat = '';
   Future<({List<GcCategory> categories, List<GcGame> games, List<String> recent})>? _f;
+  Future<List<Map<String, dynamic>>>? _acts;
 
   @override
   void initState() {
     super.initState();
     _f = GcApi.catalog();
+    _acts = _loadActivities();
   }
 
+  Future<List<Map<String, dynamic>>> _loadActivities() => GcApi.activities().catchError((Object e) {
+        ErrorLog.add('Game Center · etkinlik oyunları', e);
+        return <Map<String, dynamic>>[];
+      });
+
   Future<void> _reload() async {
-    setState(() => _f = GcApi.catalog(force: true));
+    setState(() {
+      _f = GcApi.catalog(force: true);
+      _acts = _loadActivities();
+    });
     await _f;
   }
 
@@ -63,7 +75,7 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
         final d = snap.data;
         if (d == null) return const Center(child: CircularProgressIndicator());
         final games = d.games.where((g) => g.startableOutsideRoom || g.canRoom).toList();
-        if (games.isEmpty) return ListView(children: [EmptyState(icon: Icons.sports_esports, text: tx('Şu an oyun yok.'))]);
+        if (games.isEmpty) return ListView(padding: const EdgeInsets.all(12), children: [_activities(), EmptyState(icon: Icons.sports_esports, text: tx('Şu an oyun yok.'))]);
         final shown = _cat.isEmpty ? games : games.where((g) => g.category == _cat).toList();
         final recent = [for (final id in d.recent) ...games.where((g) => g.id == id)];
         return ListView(padding: const EdgeInsets.all(12), children: [
@@ -83,6 +95,7 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
               child: ListView(scrollDirection: Axis.horizontal, children: [for (final g in recent) _mini(g)]),
             ),
           ],
+          _activities(),
           const SizedBox(height: 12),
           GridView.count(
             crossAxisCount: 2,
@@ -95,6 +108,48 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
           ),
         ]);
       },
+    );
+  }
+
+  /// Yönetimin bağladığı WebView oyunları (Etkinlikler): kendi hesabı ve Coin işlemi mevcut etkinlik servisindedir.
+  Widget _activities() => FutureBuilder<List<Map<String, dynamic>>>(
+        future: _acts,
+        builder: (context, snap) {
+          final items = snap.data ?? const <Map<String, dynamic>>[];
+          if (items.isEmpty) return const SizedBox.shrink();
+          return Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(tx('Etkinlik oyunları'), style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700)),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 92,
+                child: ListView(scrollDirection: Axis.horizontal, children: [for (final a in items) _activityTile(a)]),
+              ),
+            ]),
+          );
+        },
+      );
+
+  Widget _activityTile(Map<String, dynamic> a) {
+    final icon = '${a['icon'] ?? ''}';
+    final url = Api.absoluteUrl(icon);
+    final Widget face = icon.startsWith('https://') || icon.startsWith('/')
+        ? (url == null ? const Icon(Icons.sports_esports, color: Pal.gold) : NetImg(url, width: 56, height: 56, fit: BoxFit.cover))
+        : Center(child: Text(icon.isEmpty ? '🎮' : icon, style: const TextStyle(fontSize: 28)));
+    return GestureDetector(
+      onTap: () async {
+        await openActivity(context, '${a['id']}');
+        _refreshMe();
+      },
+      child: SizedBox(
+        width: 72,
+        child: Column(children: [
+          ClipRRect(borderRadius: BorderRadius.circular(14), child: Container(width: 56, height: 56, color: Pal.surface, child: face)),
+          const SizedBox(height: 4),
+          Text('${a['title'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.textDim, fontSize: 11)),
+        ]),
+      ),
     );
   }
 
