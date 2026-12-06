@@ -33,7 +33,7 @@ const env = {
   UPLOAD_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'trlive-up-')),
   PAYTR_MERCHANT_ID: '100', PAYTR_MERCHANT_KEY: 'e2e-paytr-key', PAYTR_MERCHANT_SALT: 'e2e-paytr-salt', PAYTR_TEST_MODE: '1',
   USDT_TRC20_ADDRESS: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE', PUBLIC_BASE_URL: `http://127.0.0.1:${PORT}`,
-  GC_E2E_PROVIDER_KEY: 'e2e-game-center-provider-secret',
+  GC_E2E_PROVIDER_KEY: 'e2e-game-center-provider-secret-key',
   PANEL_LINK_ADMIN: 'https://e2e.example/AdminGate0123456789abcdefABCDEF', PANEL_LINK_DEALER: 'https://e2e.example/DealerGate0123456789abcdefAB',
 };
 
@@ -3681,7 +3681,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
     status(await api('PUT', '/api/admin/game-center/providers', { token: adm.token, body: { id: 'trlive_html5', name: 'x', kind: 'external' } }), 409, 'yerleşik sağlayıcı korunur');
     const provs = await api('GET', '/api/admin/game-center/providers', { token: adm.token });
     const ep = provs.body.providers.find((p) => p.id === 'e2e_ext');
-    assert.equal(ep.secretSet, true); assert.equal(JSON.stringify(provs.body).includes('e2e-game-center-provider-secret'), false, 'anahtar panelde görünmez');
+    assert.equal(ep.secretSet, true); assert.equal(JSON.stringify(provs.body).includes('e2e-game-center-provider-secret-key'), false, 'anahtar panelde görünmez');
     const pg2 = await api('POST', '/api/admin/game-center/games', { token: adm.token, body: {
       slug: `e2e-pool-${tag}`, providerId: 'e2e_ext', engine: 'remote', title: 'E2E Havuz', categoryId: 'skill',
       playModes: ['lobby'], minPlayers: 2, maxPlayers: 2, economy: 'pool', mechanic: 'skill', entryOptions: [100], houseFeeBps: 1000,
@@ -3703,7 +3703,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
     const pidOf = (u) => pids.find((r) => r.user_id === u.id).pid;
     const ranking = [pidOf(U.e), pidOf(U.b)];
     const ts = Math.floor(Date.now() / 1000);
-    const sign = crypto0.createHmac('sha256', 'e2e-game-center-provider-secret').update(`${psid}|ev1|${ts}|${ranking.join(',')}`).digest('hex');
+    const sign = crypto0.createHmac('sha256', 'e2e-game-center-provider-secret-key').update(`${psid}|ev1|${ts}|${ranking.join(',')}`).digest('hex');
     status(await api('POST', '/api/game-center/providers/e2e_ext/result', { body: { sessionId: psid, eventId: 'ev1', ts, ranking, sign: '0'.repeat(64) } }), 401, 'imza yanlış');
     status(await api('POST', '/api/game-center/providers/e2e_ext/result', { body: { sessionId: psid, eventId: 'ev1', ts: ts - 3600, ranking, sign } }), 401, 'eski zaman');
     const res1 = await api('POST', '/api/game-center/providers/e2e_ext/result', { body: { sessionId: psid, eventId: 'ev1', ts, ranking, sign } });
@@ -3729,7 +3729,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
     // oyuncuyu TR Live'a doğrulatır, motorun sıralamasını imzalı bildirir. Coin'i yalnız TR Live hareket ettirir.
     {
       const { createProviderClient } = await import('../game_host/provider_kit.js');
-      const kit = createProviderClient({ api: BASE, providerId: 'e2e_ext', secret: 'e2e-game-center-provider-secret' });
+      const kit = createProviderClient({ api: BASE, providerId: 'e2e_ext', secret: 'e2e-game-center-provider-secret-key' });
       const b1 = await coins(U.b); const e1 = await coins(U.e);
       const k1 = await api('POST', '/api/game-center/match', { token: U.b.token, body: { gameId: pid2, entry: '100' } });
       const k2 = await api('POST', '/api/game-center/match', { token: U.e.token, body: { gameId: pid2, entry: '100' } });
