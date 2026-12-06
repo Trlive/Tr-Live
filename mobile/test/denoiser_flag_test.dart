@@ -1,13 +1,21 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tr_live/services/denoiser.dart';
 
-/// Özellik bayrağı (TRLIVE_RNNOISE) kapalı derlemede RNNoise hiçbir yolu değiştirmemeli.
+/// RNNoise varsayılan AÇIK (2.164.1). Android dışında hiçbir yolu değiştirmemeli; Android'de desteklenir.
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
-  test('bayrak kapalı: desteklenmez, WebRTC NS değiştirilmez, işleme çağrılmaz', () async {
-    expect(Denoiser.featureFlag, isFalse);
+
+  test('varsayılan derlemede özellik açık; Android desteklenir', () {
+    expect(Denoiser.featureFlag, isTrue);
+    expect(Denoiser.supported, isTrue); // flutter_test varsayılan platformu Android
+  });
+
+  test('Android dışında: desteklenmez, WebRTC NS değiştirilmez, işleme çağrılmaz', () async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     expect(Denoiser.supported, isFalse);
     var calls = 0;
     await Denoiser.roomStarted(applyProcessing: (_) async {

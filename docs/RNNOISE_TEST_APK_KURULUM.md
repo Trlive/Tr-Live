@@ -8,7 +8,7 @@ Bu APK **yalnız deneme içindir**. Mağazaya gönderilmez ve normal uygulamanı
 |---|---|---|
 | Ana ekrandaki ad | TR Live | **TR Live RNNoise Test** |
 | Paket adı | `com.trlive.tr_live` | `com.trlive.tr_live.rnnoisetest` |
-| Yapay zekâ gürültü azaltma (RNNoise) | kapalı | **açık** (Dengeli ve Güçlü profilde) |
+| Yapay zekâ gürültü azaltma (RNNoise) | **açık** (2.164.2'den itibaren; Android, Hafif dışı profiller) | **açık** (Dengeli ve Güçlü profilde) |
 | Oda müziği konuşma sırasında kısılır mı? | 2.163.7'de evet (-6 dB) | **hayır** (yeni karar: müziği yalnız siz ayarlarsınız) |
 
 - İki uygulama yan yana kurulur. Test APK'sı normal uygulamayı silmez, üzerine yazmaz, verisine dokunmaz.

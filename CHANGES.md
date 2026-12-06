@@ -1,3 +1,16 @@
+## v2.164.2 — Oda sesi: yapay zekâ gürültü azaltma (RNNoise) varsayılan AÇIK
+
+- `TRLIVE_RNNOISE` derleme bayrağının varsayılanı `true` oldu (`mobile/lib/services/denoiser.dart`): normal APK/AAB
+  derlemesinde Android'de RNNoise kendiliğinden çalışır; "Hafif" ses profilinde ve kullanıcı oda ayarlarından
+  kapatınca çalışmaz. Derlemede `--dart-define=TRLIVE_RNNOISE=false` ile tamamen kapatılabilir.
+- Mevcut güvenlik önlemleri aynen duruyor: kütüphane/model yüklenemezse, cihaz gerçek zamanda yetişemezse ya da hata
+  olursa RNNoise bırakılır ve WebRTC gürültü bastırması geri açılır; mikrofon kesilmez. Yalnız mikrofonu işler, müziğe
+  dokunmaz.
+- **Fiziksel cihazda (Omix O1 dâhil) denenmedi.** Ses kalitesi ve pil/CPU etkisi gerçek telefonda doğrulanmadı.
+- `music_media_path` (oda müziğini medya yolundan çalma) bayrağına dokunulmadı: kodda yalnız izinli test kullanıcılarına
+  açılabilir.
+- Migration yok; yalnız uygulama (yeni APK) değişir. Sunucu tarafı v2.164.1 ile aynı.
+
 ## v2.164.1 — Game Center varsayılan AÇIK: bayrak işlemi gerekmez, Ludo ve TEK yayında
 
 - **Migration 139**: `game_center` bayrağı açık ve %100 olur (denetim kaydıyla); Ludo ve TEK yayınlanmış sürüm 1 ile

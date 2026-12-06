@@ -21,14 +21,16 @@ import 'fx_load.dart';
 ///   olursa RNNoise bırakılır ve WebRTC NS geri açılır; mikrofon kesilmez.
 ///
 /// ## Özellik bayrağı
-/// Varsayılan olarak KAPALIDIR: yalnız `--dart-define=TRLIVE_RNNOISE=true` ile derlenen sürümde etkinleşir.
-/// Bayrak kapalıyken davranış öncekiyle birebir aynıdır (ayar anahtarı görünmez, NS profil ayarındadır).
+/// Varsayılan olarak AÇIKTIR (2.164.1): Android'de, "Hafif" dışındaki ses profillerinde kendiliğinden çalışır; kullanıcı
+/// oda ayarlarından kapatabilir. Derlemede `--dart-define=TRLIVE_RNNOISE=false` verilirse tamamen kapanır ve davranış
+/// eskisiyle birebir aynı olur (ayar anahtarı görünmez, NS profil ayarındadır).
+/// Cihazda yetişemezse ya da hata olursa kendiliğinden bırakılır (yukarıdaki "Güvenli geçiş").
 class Denoiser {
   Denoiser._();
   static const _key = 'ai_denoise';
 
-  /// Derleme zamanı özellik bayrağı (varsayılan kapalı).
-  static const bool featureFlag = bool.fromEnvironment('TRLIVE_RNNOISE', defaultValue: false);
+  /// Derleme zamanı özellik bayrağı (varsayılan açık; `TRLIVE_RNNOISE=false` ile kapatılır).
+  static const bool featureFlag = bool.fromEnvironment('TRLIVE_RNNOISE', defaultValue: true);
 
   static bool enabled = true;
   static bool _loaded = false;
