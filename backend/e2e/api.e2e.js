@@ -381,8 +381,10 @@ test('roket: hediyeler odanın roketine yakıt olur (kendine hediye sayılmaz), 
   const toB = await api('POST', `/api/rooms/${roomId}/gifts/send`, { token: U.a.token, body: { giftId: rose.id, quantity: 3, distribution: 'single', recipientId: U.b.id } });
   ok(toB, 'B\'ye hediye');
   const afterB = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
-  assert.equal(BigInt(afterB.body.rocket.fuel) - f0, 30n, 'başkasına gönderilen yakıt olur');
-  assert.ok(BigInt(afterB.body.rocket.myFuel) >= 30n);
+  // Önceki testteki art arda hediyeler (combo) BUFF'ı başlatmış olabilir: o durumda yakıt 2 kat eklenir.
+  const mult = afterB.body.rocket.buffUntil ? 2n : 1n;
+  assert.equal(BigInt(afterB.body.rocket.fuel) - f0, 30n * mult, 'başkasına gönderilen yakıt olur');
+  assert.ok(BigInt(afterB.body.rocket.myFuel) >= 30n * mult);
   const toSelf = await api('POST', `/api/rooms/${roomId}/gifts/send`, { token: U.a.token, body: { giftId: rose.id, quantity: 2, distribution: 'single', recipientId: U.a.id } });
   ok(toSelf, 'kendine hediye');
   const afterSelf = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
