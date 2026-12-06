@@ -87,6 +87,21 @@ async function stopLive(id) {
 /** Paketin kimliği, adı ya da etkinlik başlığı eski bir terim içeriyor mu? (Ürün kararı: eski terimli paket kurulmaz ve çalışmaz.) */
 const isLegacyPlugin = (row, manifest) => [row?.id, row?.name, manifest?.name, manifest?.activity?.title, manifest?.activity?.subtitle].some(hasLegacyTerm);
 
+/**
+ * Paketin sunucu kodu bu süreçte çalıştırılabilir mi (Game Center güvenlik kuralı: güvenilmeyen sunucu kodu ana API
+ * içinde ÇALIŞMAZ). Node modülü olarak içe aktarılan kod `fs`, `net`, `process.env` ve veritabanı modülüne doğrudan
+ * erişebildiği için dar veritabanı yardımcısı (`scopedDb`) bir yalıtım değildir. Bu yüzden yalnız yöneticinin adım adım
+ * doğrulamayla "güvenilir" işaretlediği (bizim yazdığımız) paketin sunucu kodu çalışır; diğerlerinin yalnız istemci
+ * dosyaları (/g/<id>/) sunulur.
+ */
+export function serverCodePolicy(row, manifest) {
+  if (!row?.enabled || !manifest?.server) return { run: false, reason: null };
+  if (row.trusted !== true) {
+    return { run: false, reason: 'Güvenilmeyen paketin sunucu kodu ana süreçte çalıştırılmaz; yalnız istemci dosyaları sunulur.' };
+  }
+  return { run: true, reason: null };
+}
+
 async function startOne(id) {
   await stopLive(id);
   const row = (await query(`SELECT * FROM game_plugins WHERE id = $1`, [id])).rows[0];
@@ -102,7 +117,14 @@ async function startOne(id) {
     log.warn('plugin_legacy_blocked', { id });
     return p;
   }
-  if (!row.enabled || !manifest.server) return p;
+  const policy = serverCodePolicy(row, manifest);
+  if (!policy.run) {
+    if (policy.reason) {
+      p.error = policy.reason;
+      log.warn('plugin_untrusted_server_blocked', { id });
+    }
+    return p;
+  }
   try {
     const dir = path.join(ROOT, `${id}-${Date.now()}`);
     for (const f of files) {
@@ -119,7 +141,7 @@ async function startOne(id) {
     // Paketin sahip olduğu tablolar: kurulum SQL'inden çıkarılıp kayda yazılmıştı.
     // Çalışma anındaki izin listesi budur; paket sonradan listeye tablo EKLEYEMEZ.
     const owned = Array.isArray(row.tables) ? row.tables : [];
-    const trusted = row.trusted === true;
+    const trusted = true; // serverCodePolicy: buraya yalnız güvenilir paket gelir
 
     /** Dar veritabanı erişimi: yalnızca paketin kendi tabloları. */
     const scopedDb = (sql, params = []) => {
