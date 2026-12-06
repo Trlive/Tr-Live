@@ -1,3 +1,11 @@
+## v2.169.1 — Wild King adı yeniden serbest; Game Center etkinlik açılışı Etkinlikler ile aynı
+
+- Ürün kararı (sahip): **Wild King** etkinliği geri geliyor. "Wild King" adı artık engelli değil (panelden etkinlik olarak eklenebilir,
+  sağlayıcı Coin API'si çalışır). Bahis terimleri (bahis, bet, "King Bahsi" …) engelli kalır.
+- Game Center'dan etkinlik açılış adresi Etkinlikler ekranıyla birebir aynı doldurulur (oyun sayfası kimliği adresten okur).
+- Veri değişikliği yok (migration yok). Eski arşivlenmiş kayıt ve kapatılmış paket yerinde durur: geri getirmek için panelde
+  etkinliği yeniden ekleyin / oyun zip'ini yükleyin; paket kapalıysa açın. Oyun dosyaları depoda değildir.
+
 ## v2.169.0 — Game Center: Etkinlikler oyunları için giriş kapısı (Kedi Çarkı vb.)
 
 - Mevcut **Etkinlikler** oyunları (Kedi Çarkı gibi) Game Center listesinde de görünür; dokununca odada alttan pencere (%70),
