@@ -1,3 +1,14 @@
+## v2.164.1 — Game Center varsayılan AÇIK: bayrak işlemi gerekmez, Ludo ve TEK yayında
+
+- **Migration 139**: `game_center` bayrağı açık ve %100 olur (denetim kaydıyla); Ludo ve TEK yayınlanmış sürüm 1 ile
+  kataloga eklenir. Bayrağı owner/admin daha önce elle değiştirdiyse (açtı, kısıtladı, izinli liste verdi) DOKUNULMAZ.
+  Idempotent. Geri alma: `tools/sql/geri_al_139_game_center_default_on.sql` (Ludo/TEK oturum kaydı varsa reddeder).
+- Bayrak **acil kapatma düğmesi** olarak kalır: kapatınca uygulama girişleri gizlenir, uçlar 404 döner.
+- Yalnız **ücretsiz** masa: Ludo/TEK'te şans payı var; ücretli/havuzlu masa owner uygunluk kaydı olmadan açılmaz
+  (kural değişmedi). Coin hareketi yoktur.
+- Örnek HTML5 oyun (Refleks) bilerek yayınlanmadı: ayrı alan adı ve oyun sunucusu gerekir.
+- Prova (`migration_rehearsal_138.mjs`) 138+139 için güncellendi; e2e varsayılan açık davranışını doğrular.
+
 ## v2.164.0 — Game Center (Coin tabanlı oyun merkezi), bayrak arkasında, varsayılan KAPALI
 
 Ayrıntılı teslim raporu: `docs/GAME_CENTER_TESLIM.md` (mimari: `docs/GAME_CENTER_FAZ1.md`). Özet:

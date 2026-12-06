@@ -3566,8 +3566,15 @@ test('settings ilk yayın provası: %1 seçimi kesin, aşamalar kimseyi düşür
 test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin girişi, tek kullanımlık açılış, imzalı sağlayıcı sonucu, raporlar', { skip, timeout: 90000 }, async () => {
   const K = 'game_center';
   const GAME_ORIGIN = 'https://games.e2e.example';
-  // Bayrak migration 138 ile KAPALI gelir: uçlar herkese 404.
-  status(await api('GET', '/api/game-center/catalog', { token: U.b.token }), 404, 'bayrak kapalıyken yok');
+  // Migration 139 ile Game Center varsayılan AÇIK gelir: bayrak açmadan herkes kataloğu görür; Ludo ve TEK yayında, ücretsiz.
+  const def = await api('GET', '/api/game-center/catalog', { token: U.b.token });
+  ok(def, 'varsayılan açık: bayrak işlemi yapmadan katalog gelir');
+  for (const slug of ['ludo', 'tek']) {
+    const c = def.body.games.find((x) => x.slug === slug);
+    assert.ok(c, `${slug} katalogda`);
+    assert.equal(c.economy, 'free', `${slug} ücretsiz masa`);
+    assert.equal(c.entryUrl, undefined);
+  }
   status(await api('GET', '/api/game-center/catalog'), 401, 'girişsiz');
   const adm = await register('gcadm');
   await sql(`UPDATE users SET system_role = 'admin' WHERE id = $1`, [adm.id]);
@@ -3589,9 +3596,10 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
 
   const flagBefore = (await sql(`SELECT enabled, rollout_percent, allow_user_ids FROM feature_flags WHERE key = $1`, [K])).rows[0];
   try {
-    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { allowUserIds: [U.b.id, U.e.id] } }), 'test kullanıcıları');
+    // Acil kapatma: bayrak kapatılır, yalnız izinli listedekiler kalır; diğerleri 404 alır.
+    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { enabled: false, rolloutPercent: 0, allowUserIds: [U.b.id, U.e.id] } }), 'acil kapatma + izinli liste');
     await sleep(10500); // bayrak önbelleği (10 sn)
-    status(await api('GET', '/api/game-center/catalog', { token: U.c.token }), 404, 'listede olmayana kapalı');
+    status(await api('GET', '/api/game-center/catalog', { token: U.c.token }), 404, 'kapatılınca listede olmayana kapalı');
     const cat = await api('GET', '/api/game-center/catalog', { token: U.b.token });
     ok(cat);
     const card = cat.body.games.find((x) => x.id === gid);

@@ -21,8 +21,14 @@ cihaz gerektiren maddeler "yapılmadı" olarak ayrıca listelenmiştir.
 | Migration 138 + geri alma + prova | Yalnız test veritabanlarında uygulandı |
 | Fiziksel cihaz, LiveKit ile birlikte oyun, gerçek sağlayıcı | **Yapılmadı** (bkz. §8) |
 
-Her şey **`game_center` bayrağının arkasında** ve bayrak migration ile **kapalı, %0** eklenir. Bayrak kapalıyken
-uygulama ve sunucu davranışı değişmez (uçlar 404, uygulamada giriş görünmez).
+**v2.164.1 güncellemesi — varsayılan AÇIK:** migration 139 ile `game_center` bayrağı **açık, %100** gelir ve Ludo ile
+TEK katalogda **yayınlanmış, ücretsiz masa** olarak hazırdır; bayrak işlemi ya da test kullanıcısı listesi gerekmez.
+Bayrak **acil kapatma düğmesi** olarak durur (kapatılınca uygulamada giriş görünmez, sunucu uçları 404). Bayrağı
+owner/admin önceden elle değiştirdiyse migration ona dokunmaz. Örnek oyun Refleks yayınlanmadı (ayrı alan adı gerekir).
+Ücretli/havuzlu masa owner uygunluk kaydı olmadan açılmaz; bu kural değişmedi.
+
+(138 tek başına bayrağı kapalı, %0 ekler; 139 onu açar. Geri alma sırası: önce
+`tools/sql/geri_al_139_game_center_default_on.sql`, sonra `geri_al_138_game_center.sql`.)
 
 ---
 
@@ -73,7 +79,7 @@ Geri alma: her commit tek başına `git revert` edilebilir. Uygulama/panel commi
   CI `trlive_test`) uygulandı.
 - Eklenen tablolar: `gc_providers`, `gc_categories`, `gc_games`, `gc_game_versions`, `gc_sessions`, `gc_session_players`,
   `gc_launch_tickets`, `gc_events`, `gc_favorites`. Tohum: yerleşik sağlayıcılar ve kategoriler. Hiçbir oyun yayınlanmaz.
-- `feature_flags`'e `game_center` **kapalı, %0, izinli liste boş** eklenir.
+- `feature_flags`'e `game_center` **kapalı, %0, izinli liste boş** eklenir (138); **139** bunu açık/%100 yapar (denetim kaydıyla), `ludo` ve `tek` oyunlarını yayınlar (sürüm 1, `free`, sonuç `engine`) ve elle değiştirilmiş bayrağa dokunmaz.
 - **Mevcut tablolara sütun eklenmez, mevcut satır değişmez.** Coin gerçeği bu tablolarda değil, mevcut `activity_ledger`'dadır.
 - Geri alma: `tools/sql/geri_al_138_game_center.sql`. Açık oturum (waiting / playing / settling) varken **reddeder**
   (bekleyen iadelerin kaydı kaybolmasın). Önce panelden owner iptali (iade ile) ya da bayrağı kapatıp sürenin dolması beklenir.
@@ -192,7 +198,7 @@ Canlıya uygulama için OWNER onayı gerekir (bkz. §9).
 
 ## 7. Mevcut oyunlara etki
 - Ludo/TEK kuralları, pencereleri ve mevcut uçları değişmedi; kancalar kurulmazsa davranış birebir aynı.
-- Bayrak kapalıyken uygulamada yeni giriş görünmez, sunucu uçları 404.
+- Varsayılan açık (139): Ludo/TEK kuralları ve mevcut uçları aynı; oda sahibi masayı Game Center'dan da açabilir. Bayrak kapatılırsa uygulamada yeni giriş görünmez, sunucu uçları 404.
 - Coin/Diamond/Fasulye/WIP iş kuralları değişmedi.
 
 ---
@@ -216,14 +222,14 @@ Canlıya uygulama için OWNER onayı gerekir (bkz. §9).
 ---
 
 ## 9. Sonraki adımlar (OWNER onayı gerektirenler işaretli)
-1. **[OWNER]** Canlı veritabanına migration 138 (önce yedek; geri alma betiği hazır, açık oturum yokken çalışır).
+1. **[OWNER]** Canlı veritabanına migration 138 + 139 (zip yüklenince sunucu açılışta kendiliğinden uygular; önce yedek; geri alma betiği hazır, açık oturum yokken çalışır).
 2. **[OWNER]** Oyun sunucusu için alt alan adı + sunucu (ör. `games.<alan>`); `GAME_API_ORIGIN` ayarı; panelde oyunun
    `entry_url` ve izinli kökeni bu alan adına göre girilir.
 3. **[OWNER]** Üretime dağıtım ve ana dala birleştirme.
 4. Fiziksel cihaz test planı: Android (düşük/orta cihaz) ve iOS'ta başlatıcı, izin reddi, zayıf ağ, arka plan/ön plan,
    oda sesi sürekliliği; sonuçlar ayrı raporla.
-5. **[OWNER]** `game_center` bayrağını yalnız test kullanıcılarına açma (izinli liste) → ücretsiz oyunla deneme →
-   ücretli (havuzsuz) → en son havuzlu (hukuki görüşten sonra).
+5. Bayrak varsayılan açık ve oyunlar ücretsiz. Ücretli masa (`fee`) ve havuz için **[OWNER]** uygunluk kaydı + hukuki görüş
+   gerekir. Sorun çıkarsa paneldeki `game_center` bayrağını kapatmak yeterlidir.
 6. **[OWNER]** İçerik: Domino/Carrom/Jackaroo için kendi HTML5 geliştirme ya da sağlayıcı seçimi (ücretli ise onay).
 7. Yük testi ve izleme panosu (açılış süresi, FPS, hata oranı zaten `gc_events`'e yazılıyor).
 

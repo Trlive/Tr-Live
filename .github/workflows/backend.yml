@@ -99,8 +99,8 @@ jobs:
       - run: node tools/migration_rehearsal.mjs
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test?sslmode=disable
-      # Migration 138 (Game Center) provası: açık oturumda geri alma reddi, geri al → uygula → geri al → yeniden uygula;
-      # para/kimlik/oda oyunu tabloları bayt bayt aynı, game_center bayrağı kapalı (tools/migration_rehearsal_138.mjs).
+      # Migration 138+139 (Game Center, varsayılan açık + Ludo/TEK) provası: açık oturumda geri alma reddi, geri al → uygula → geri al → yeniden uygula;
+      # para/kimlik/oda oyunu tabloları bayt bayt aynı, game_center bayrağı açık, 2 oyun yayında (tools/migration_rehearsal_138.mjs).
       - run: node tools/migration_rehearsal_138.mjs
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test?sslmode=disable

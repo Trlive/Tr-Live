@@ -1,10 +1,11 @@
 #!/usr/bin/env node
-// Migration 138 (Game Center) provası: geri al → uygula → geri al → yeniden uygula, her adımda TÜM tabloların özetiyle.
+// Migration 138 (Game Center) + 139 (varsayılan açık, Ludo/TEK) provası: geri al → uygula → geri al → yeniden uygula,
+// her adımda TÜM tabloların özetiyle.
 //
 // Kanıtlanan:
-//   1) Uygulama yalnız yeni gc_* tablolarını, feature_flags ('game_center' KAPALI, %0) ve schema_migrations'ı değiştirir.
+//   1) Uygulama yalnız gc_* tablolarını, feature_flags ('game_center' AÇIK, %100), feature_flag_audit ve schema_migrations'ı değiştirir.
 //      Kullanıcı, bakiye, Coin, Diamond, Fasulye, WIP ve mali defter tabloları bayt bayt aynı kalır.
-//   2) tools/sql/geri_al_138_game_center.sql veritabanını uygulama öncesine birebir döndürür.
+//   2) tools/sql/geri_al_139_*.sql + geri_al_138_*.sql veritabanını uygulama öncesine birebir döndürür.
 //   3) Açık oturum varken geri alma REDDEDİLİR (iade kaydı kaybolmasın) ve hiçbir şey değişmez.
 //   4) Yeniden uygulama aynı sonucu verir.
 //
@@ -25,7 +26,7 @@ if (!/(test|e2e|prova|rehearsal)/i.test(dbName)) {
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const GC_TABLES = ['gc_providers', 'gc_categories', 'gc_games', 'gc_game_versions', 'gc_sessions', 'gc_session_players',
   'gc_launch_tickets', 'gc_events', 'gc_favorites'];
-const EXPECTED_CHANGED = new Set(['feature_flags', 'schema_migrations', ...GC_TABLES]);
+const EXPECTED_CHANGED = new Set(['feature_flags', 'feature_flag_audit', 'schema_migrations', ...GC_TABLES]);
 const MUST_NOT_CHANGE = ['users', 'wallet_transactions', 'gift_transactions', 'usd_transactions', 'usd_withdrawals',
   'dealer_accounts', 'dealer_transactions', 'payment_orders', 'user_wip', 'financial_audit_logs', 'activity_ledger',
   'game_wallets', 'game_ledger', 'agency_commissions', 'host_statements', 'room_games', 'room_game_players'];
@@ -44,12 +45,16 @@ async function snapshot() {
   const objects = {
     gcTables: (await q(`SELECT count(*)::int c FROM pg_tables WHERE schemaname = 'public' AND tablename = ANY($1)`, [GC_TABLES])).rows[0].c,
     flag: (await q(`SELECT enabled, rollout_percent, COALESCE(array_length(allow_user_ids, 1), 0) AS allow FROM feature_flags WHERE key = 'game_center'`)).rows[0] ?? null,
-    version: (await q(`SELECT count(*)::int c FROM schema_migrations WHERE version = '138'`)).rows[0].c,
+    version: (await q(`SELECT count(*)::int c FROM schema_migrations WHERE version IN ('138', '139')`)).rows[0].c,
   };
   return { sums, objects };
 }
 
-const rollback = () => q(readFileSync(`${root}tools/sql/geri_al_138_game_center.sql`, 'utf8'));
+const rollback138 = () => q(readFileSync(`${root}tools/sql/geri_al_138_game_center.sql`, 'utf8'));
+const rollback = async () => {
+  await q(readFileSync(`${root}tools/sql/geri_al_139_game_center_default_on.sql`, 'utf8'));
+  await rollback138();
+};
 const migrate = () => execFileSync(process.execPath, ['src/infrastructure/database/migration_runner.js'],
   { cwd: `${root}backend`, env: { ...process.env, DATABASE_URL: url }, stdio: ['ignore', 'pipe', 'inherit'] }).toString().trim();
 const diff = (a, b) => [...new Set([...Object.keys(a.sums), ...Object.keys(b.sums)])].filter((k) => a.sums[k] !== b.sums[k]).sort();
@@ -59,8 +64,8 @@ const check = (ok, msg) => { console.log(`${ok ? 'GEÇTİ' : 'KALDI'}  ${msg}`);
 
 console.log(`Veritabanı: ${dbName}`);
 let start = await snapshot();
-if (start.objects.version === 0) {
-  console.log('138 uygulanmamış: önce uygulanıyor.');
+if (start.objects.version < 2) {
+  console.log('138/139 uygulanmamış: önce uygulanıyor.');
   migrate();
   start = await snapshot();
 }
@@ -83,7 +88,7 @@ if (game) {
   if (sid) {
     const before = await snapshot();
     let refused = false;
-    try { await rollback(); } catch (e) { refused = /Açık Game Center oturumu/.test(e.message); await q('ROLLBACK').catch(() => {}); }
+    try { await rollback138(); } catch (e) { refused = /Açık Game Center oturumu/.test(e.message); await q('ROLLBACK').catch(() => {}); }
     check(refused, 'açık oturum varken geri alma reddedildi');
     check(diff(before, await snapshot()).length === 0, 'reddedilen geri alma hiçbir şeyi değiştirmedi');
     await q(`DELETE FROM gc_sessions WHERE id = $1`, [sid]);
@@ -100,7 +105,7 @@ start = await snapshot();
 // 1) Geri al.
 await rollback();
 const s0 = await snapshot();
-check(s0.objects.gcTables === 0 && s0.objects.version === 0, 'geri alma sonrası gc_* tabloları ve 138 kaydı yok');
+check(s0.objects.gcTables === 0 && s0.objects.version === 0, 'geri alma sonrası gc_* tabloları ve 138/139 kayıtları yok');
 check(s0.objects.flag === null || start.objects.flag?.enabled === true || start.objects.flag?.allow > 0,
   'kapalı varsayılan game_center bayrağı kaldırıldı (açılmış bayrağa dokunulmaz)');
 const byRollback = diff(start, s0).filter((t) => !EXPECTED_CHANGED.has(t));
@@ -114,9 +119,15 @@ console.log(`      uygulamanın değiştirdiği tablolar: ${JSON.stringify(chang
 check(changed.every((t) => EXPECTED_CHANGED.has(t)), 'uygulama yalnız gc_*, feature_flags ve schema_migrations tablolarını değiştirdi');
 for (const t of MUST_NOT_CHANGE) if (s0.sums[t] !== undefined) check(s0.sums[t] === s1.sums[t], `${t} değişmedi (${s1.sums[t].split(':')[0]} satır)`);
 check(s1.objects.gcTables === GC_TABLES.length, `${GC_TABLES.length} gc_* tablosu oluşturuldu`);
-for (const t of ['gc_games', 'gc_sessions', 'gc_session_players', 'gc_launch_tickets', 'gc_events']) check(s1.sums[t]?.startsWith('0:'), `${t} boş (oyun yayınlanmadı)`);
+for (const t of ['gc_sessions', 'gc_session_players', 'gc_launch_tickets']) check(s1.sums[t]?.startsWith('0:'), `${t} boş (oturum yok)`);
+const games = (await q(`SELECT slug, status, published_version, economy, result_source FROM gc_games ORDER BY slug`)).rows;
+check(JSON.stringify(games.map((g) => g.slug)) === '["ludo","tek"]', `yalnız Ludo ve TEK katalogda: ${JSON.stringify(games.map((g) => g.slug))}`);
+check(games.every((g) => g.status === 'published' && g.published_version === 1 && g.economy === 'free' && g.result_source === 'engine'),
+  'ikisi de yayınlanmış, ücretsiz masa, sonuç oyun motorundan');
+check((await q(`SELECT count(*)::int c FROM gc_game_versions`)).rows[0].c === 2, '2 yayın sürümü anlık görüntüsü var');
 const f = s1.objects.flag;
-check(f && f.enabled === false && f.rollout_percent === 0 && f.allow === 0, 'game_center bayrağı kapalı, %0, izinli liste boş');
+check(f && f.enabled === true && f.rollout_percent === 100 && f.allow === 0, 'game_center bayrağı AÇIK, %100');
+check((await q(`SELECT count(*)::int c FROM feature_flag_audit WHERE key = 'game_center' AND admin_id IS NULL`)).rows[0].c === 1, 'bayrak değişikliği denetim kaydına yazıldı');
 
 // 3) Yeniden geri al → uygulama öncesiyle BİREBİR aynı.
 await rollback();
