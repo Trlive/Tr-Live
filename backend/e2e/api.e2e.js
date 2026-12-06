@@ -3850,8 +3850,13 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
         ok(l);
         const u = new URL(l.body.url);
         assert.equal(u.origin, GAME_ORIGIN);
-        for (const k of ['uid', 'publicId', 'name', 'avatar']) assert.equal(u.searchParams.get(k), '', `${k} adreste boş`);
-        assert.ok(!l.body.url.includes(U.b.id), 'adreste kullanıcı kimliği yok');
+        // Etkinlikler ekranıyla birebir aynı: oyun sayfası kimliği ve adı adresten okur (boş verilince Kedi Çarkı açılmıyordu).
+        assert.equal(u.searchParams.get('uid'), U.b.id, 'uid Etkinlikler ile aynı');
+        assert.ok(u.searchParams.get('name'), 'ad dolu');
+        const same = await api('POST', `/api/activities/${act}/launch`, { token: U.b.token, body: { roomId: '11111111-2222-3333-4444-555555555555' } });
+        ok(same);
+        const su = new URL(same.body.url);
+        for (const k of ['uid', 'publicId', 'name', 'avatar', 'room']) assert.equal(u.searchParams.get(k), su.searchParams.get(k), `${k} Etkinlikler ile aynı`);
         assert.ok(u.searchParams.get('t')?.length > 20, 'yalnız etkinliğe özel bilet');
         status(await api('POST', `/api/game-center/activities/${old}/launch`, { token: U.b.token, body: {} }), 404, 'eski adlı etkinlik açılmaz');
         status(await api('GET', '/api/game-center/activities'), 401, 'girişsiz');
