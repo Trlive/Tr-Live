@@ -3823,6 +3823,9 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
       // Oyuncu oyunu kapatır: ziyaret biter, Coin hareketi olmaz.
       ok(await api('POST', `/api/game-center/sessions/${B.sid}/leave`, { token: U.b.token }));
       assert.equal(await coins(U.b), b1 - 500n + 270n);
+      // Test temizliği: açık oturum kalmaz (geri alma provası açık Game Center oturumunu reddeder).
+      ok(await api('POST', `/api/game-center/sessions/${E.sid}/leave`, { token: U.e.token }));
+      assert.equal(await coins(U.e), e1 - 500n + 630n);
       const rec2 = await api('GET', '/api/admin/game-center/reconcile?days=1', { token: adm.token });
       ok(rec2); assert.deepEqual(rec2.body.mismatches.filter((m) => [B.sid, E.sid].includes(m.id)), [], 'masasız tur defteri oturum kayıtlarıyla birebir');
     }
