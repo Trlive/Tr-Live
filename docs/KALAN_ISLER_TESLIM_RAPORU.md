@@ -33,6 +33,8 @@ yapılmadı.
 
 ## Sizden beklenen işlemler
 
+> Tüm kararlar tek dosyada, tablolar hâlinde: **`docs/KARAR_DOSYASI.md`**.
+
 ### A. Onay gerektirenler (onayınız gelmeden yapılmayacak)
 
 1. **Canlı dağıtım ve canlı migration 134–137: ikisi birlikte.** İmaj açılırken migration'lar kendiliğinden çalışır;

@@ -98,5 +98,7 @@ bağlanan yerel sunucu ve yerel API'ye derlenmiş gerçek panel** demektir. Canl
    - "Önizle (2.163.7 gözüyle)";
    - Yüzde **1**, en düşük sürüm **2.163.7**, "Yayınla".
 3. Bir gün hata/şikâyet yoksa yüzdeyi 10 → 50 → 100'e çıkarın.
-4. Sorun çıkarsa **"Acil kapat"** (%0) seçin: kullanıcı en geç 60 sn içinde yerleşik ekrana döner.
+4. Sorun çıkarsa **"Acil kapat"** (%0) seçin. Sunucu değişikliği en geç 30 sn içinde yansıtır (önbellek süresi).
+   Telefon, kullanıcı o ekranı **bir sonraki açışında** (internet varsa) yerleşik ekrana döner ve kayıtlı kopyayı
+   siler. Açık duran ekran anında değişmez; internetsiz kullanıcı bağlanana kadar kayıtlı kopyayı görür.
    Yeni APK gerekmez.
