@@ -3,6 +3,8 @@ import '../data/world_countries.dart';
 import '../hybrid/sdui/resolver/sdui_action.dart';
 import '../hybrid/sdui/renderer/sdui_sections.dart';
 import '../hybrid/sdui/engine/sdui_engine.dart';
+import '../hybrid/feature_flags/feature_flags.dart';
+import '../game_center/game_center_screen.dart';
 import '../l10n/l10n.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -708,6 +710,13 @@ class RoomsTabState extends State<RoomsTab> {
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const LeaderboardScreen())),
                 child: const Padding(padding: EdgeInsets.all(6), child: CrownIcon(size: 24)),
               ),
+            ),
+            // Game Center girişi: yalnız 'game_center' bayrağı bu kullanıcı için açıksa görünür.
+            ValueListenableBuilder<int>(
+              valueListenable: Flags.revision,
+              builder: (ctx, rev, child) => Flags.on('game_center')
+                  ? icon(Icons.sports_esports, tx('Game Center'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GameCenterScreen())))
+                  : const SizedBox.shrink(),
             ),
             icon(_searching ? Icons.close : Icons.search, tx('Oda ara'), toggleSearch),
             Tooltip(

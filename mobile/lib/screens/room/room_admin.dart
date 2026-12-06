@@ -361,6 +361,12 @@ extension _RoomAdmin on _RoomScreenState {
                     // TEK kart oyunu: odanın üstünde açılan oyun penceresi (herkes açabilir; oyunu oda yetkilisi kurar).
                     if (_cardGameOn) tile(const TekLogo(size: 56), 'TEK', () => run(() => _tekDockKey.currentState?.openPanel(type: 'tek')), colors: const [Color(0xFF2A2010), Color(0xFF0B0906)], framed: false),
                     if (_activitiesOn) tile(const Icon(Icons.celebration, size: 30, color: Colors.white), tx('Etkinlikler'), () => run(_openRoomActivities), colors: const [Color(0xFF14506B), Color(0xFF0A1F2B)]),
+                    // Game Center (bayrak arkasında): odanın oyun masası. Ludo/TEK başlayınca mevcut oyun penceresi açılır.
+                    if (Flags.on('game_center'))
+                      tile(const Icon(Icons.sports_esports, size: 30, color: Colors.white), tx('Game Center'),
+                          () => run(() => showRoomGameCenter(context, roomId: widget.roomId, canManage: _canSeatManage,
+                              onOpenDock: (t) => _tekDockKey.currentState?.openPanel(type: t))),
+                          colors: const [Color(0xFF0E4D64), Color(0xFF07131A)]),
                   ]),
                   const SizedBox(height: 16),
                   Text(tx('Temel Araçlar'), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white)),
