@@ -1,3 +1,19 @@
+## v2.164.0 — Game Center (Coin tabanlı oyun merkezi), bayrak arkasında, varsayılan KAPALI
+
+Ayrıntılı teslim raporu: `docs/GAME_CENTER_TESLIM.md` (mimari: `docs/GAME_CENTER_FAZ1.md`). Özet:
+
+- **Migration 138**: yeni `gc_*` tabloları; `game_center` bayrağı kapalı ve %0 eklenir. Mevcut tablolara dokunulmaz.
+  Geri alma: `tools/sql/geri_al_138_game_center.sql` (açık oturum varken reddeder).
+- **Sunucu**: katalog, oturum, eşleşme, tek başlatıcı, imzalı sağlayıcı sonucu, panel uçları, mutabakat. Bütün Coin
+  hareketleri mevcut yetkili servis (`activity_coins`) üzerinden, oturuma bağlı tekil işlem kimlikleriyle.
+- **Ludo/TEK**: motor kancalarıyla bağlandı; kurallar ve oyun penceresi değişmedi.
+- **Panel**: Game Center yönetimi. Yayın, uygunluk, sürüm geri alma ve oturum iptali yalnız owner (+ MFA).
+- **Uygulama**: Game Center ekranları, tek ortak WebView başlatıcı (izinli kökenler, kamera/mikrofon reddi, nonce'lu
+  köprü), ana sayfa ve oda girişleri (yalnız bayrak açıksa görünür).
+- **Oyun sunucusu** (`backend/game_host`): ayrı kökenden statik oyun dosyaları, ortak SDK, örnek oyun (Refleks).
+- Sınama: backend birim 684 geçti / 0 kaldı; gerçek PG 10/10; e2e 71 geçti / 0 kaldı; Flutter analyze temiz, test 135
+  geçti; migration 138 provası geçti. Fiziksel cihaz testi YAPILMADI.
+
 ## v2.163.5 — Yalla modeli ETKİNLİK ekonomisi: tek Coin + ayrı etkinlik defteri (oyunlar KAPATILMADAN)
 
 Ayrıntılı kanıt ve bulgular: `docs/ETKINLIK_EKONOMISI_2_163_5.md`. Özet:
