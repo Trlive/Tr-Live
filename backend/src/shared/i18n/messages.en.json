@@ -929,5 +929,7 @@
 "Hedef geçersiz.": "Target is invalid.",
 "Ödül listesi geçersiz.": "Reward list is invalid.",
 "Gün 1-365 olmalı.": "Days must be 1-365.",
-"Eşya bulunamadı.": "Item not found."
+"Eşya bulunamadı.": "Item not found.",
+"Coin ödülü 1-100000 olmalı.": "Coin reward must be 1-100000.",
+"WIP seviyesi 5-10 olmalı.": "WIP level must be 5-10."
 }

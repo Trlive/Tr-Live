@@ -713,6 +713,11 @@ class _RewardTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = Api.absoluteUrl(item['imageUrl'] as String?);
+    final kind = item['kind'];
+    final isCoin = kind == 'coin';
+    final isWip = kind == 'wip';
+    final days = tx('{n} gün', {'n': item['days']});
+    final fallback = Icon(isCoin ? Icons.monetization_on_rounded : (isWip ? Icons.workspace_premium_rounded : Icons.card_giftcard_rounded), color: isCoin ? const Color(0xFFFFD54F) : theme.accent);
     return Container(
       width: 76,
       margin: const EdgeInsets.only(right: 8),
@@ -726,13 +731,11 @@ class _RewardTile extends StatelessWidget {
         SizedBox(
           width: 42,
           height: 42,
-          child: url == null
-              ? Icon(Icons.card_giftcard_rounded, color: theme.accent)
-              : Image.network(url, fit: BoxFit.contain, errorBuilder: (_, __, ___) => Icon(Icons.card_giftcard_rounded, color: theme.accent)),
+          child: url == null ? fallback : Image.network(url, fit: BoxFit.contain, errorBuilder: (_, __, ___) => fallback),
         ),
         const SizedBox(height: 3),
-        Text('${item['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
-        Text(mvp ? 'MVP · ${tx('{n} gün', {'n': item['days']})}' : tx('{n} gün', {'n': item['days']}), style: TextStyle(color: mvp ? const Color(0xFFFFD54F) : Colors.white60, fontSize: 9.5)),
+        Text(isCoin ? 'X${item['coins']}' : '${item['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+        Text(isCoin ? (mvp ? 'MVP' : 'Coin') : (mvp ? 'MVP · $days' : days), style: TextStyle(color: mvp ? const Color(0xFFFFD54F) : Colors.white60, fontSize: 9.5)),
       ]),
     );
   }

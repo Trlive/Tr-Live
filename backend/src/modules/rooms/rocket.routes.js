@@ -4,6 +4,7 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
 import { fail, uuid } from '../../shared/errors/http.js';
 import { auditStaff } from '../users/staff_audit.service.js';
+import { auditDenied, OWNER_ONLY_MESSAGE } from '../../middleware/authentication/privilege.js';
 import { LEVELS, rocketRules } from './rocket.rules.js';
 import { rocketView, levelTargets, rewardsByLevel, rocketOn, selfFuelOn, DEFAULT_TARGETS } from './rocket.service.js';
 import { upsertFlag } from '../system/feature_flags.service.js';
@@ -30,7 +31,11 @@ adminRouter.get('/rocket/config', requireSuperAdmin, async (_req, res) => {
   });
 });
 
-/** Gövde: { levels: [{ level, target, mvp: [{ storeItemId, days }], pool: [{ storeItemId, days }] }] } — gönderilen seviyeler ezilir. */
+/**
+ * Gövde: { levels: [{ level, target, mvp: [Ödül], pool: [Ödül] }] } — gönderilen seviyeler ezilir.
+ * Ödül: { storeItemId, days } (eşya) ya da { kind: 'coin', coins } (küçük Coin ödülü) ya da { kind: 'wip', wipLevel: 5-10, days } (VIP günü). Coin ödülü yeni Coin üretimidir:
+ * yalnız işletme sahibi (owner) ekler/değiştirir; owner olmayan yönetici mevcut Coin ödüllerini aynen gönderdiği sürece reddedilmez.
+ */
 adminRouter.put('/rocket/config', requireSuperAdmin, async (req, res) => {
   const list = Array.isArray(req.body?.levels) ? req.body.levels : null;
   if (!list || !list.length || list.length > 5) throw fail('levels geçersiz.');
@@ -48,15 +53,41 @@ adminRouter.put('/rocket/config', requireSuperAdmin, async (req, res) => {
       const arr = l[slot] ?? [];
       if (!Array.isArray(arr) || arr.length > 12) throw fail('Ödül listesi geçersiz.');
       arr.forEach((x, i) => {
+        if (x?.kind === 'coin') {
+          const coins = Number(x?.coins);
+          if (!Number.isInteger(coins) || coins < 1 || coins > 100000) throw fail('Coin ödülü 1-100000 olmalı.');
+          rows.push({ slot, kind: 'coin', coins, sort: i });
+          return;
+        }
+        if (x?.kind === 'wip') {
+          const wipLevel = Number(x?.wipLevel); const wd = Number(x?.days);
+          if (!Number.isInteger(wipLevel) || wipLevel < 5 || wipLevel > 10) throw fail('WIP seviyesi 5-10 olmalı.');
+          if (!Number.isInteger(wd) || wd < 1 || wd > 365) throw fail('Gün 1-365 olmalı.');
+          rows.push({ slot, kind: 'wip', wipLevel, days: wd, sort: i });
+          return;
+        }
         const days = Number(x?.days);
         if (!Number.isInteger(days) || days < 1 || days > 365) throw fail('Gün 1-365 olmalı.');
-        rows.push({ slot, storeItemId: uuid(x?.storeItemId, 'Eşya'), days, sort: i });
+        rows.push({ slot, kind: 'item', storeItemId: uuid(x?.storeItemId, 'Eşya'), days, sort: i });
       });
     }
     parsed.push({ level, target, rows });
   }
+  // Coin ödülü değişiyor mu? (seviye + bölüm + miktar çoklu kümesi karşılaştırılır)
+  const coinSig = (rewards) => JSON.stringify(LEVELS.flatMap((l) => ['mvp', 'pool'].flatMap((slot) => (rewards[l]?.[slot] ?? [])
+    .filter((r) => r.kind === 'coin').map((r) => `${l}|${slot}|${r.coins}`))).sort());
+  const curRewards = await rewardsByLevel();
+  const nextRewards = Object.fromEntries(LEVELS.map((l) => {
+    const p = parsed.find((x) => x.level === l);
+    if (!p) return [l, curRewards[l]];
+    return [l, { mvp: p.rows.filter((r) => r.slot === 'mvp'), pool: p.rows.filter((r) => r.slot === 'pool') }];
+  }));
+  if (coinSig(curRewards) !== coinSig(nextRewards) && !req.user.is_owner) {
+    await auditDenied(req, 'owner_rocket_coins_denied', {});
+    throw fail(OWNER_ONLY_MESSAGE, 403);
+  }
   await tx(async (c) => {
-    const ids = [...new Set(parsed.flatMap((p) => p.rows.map((r) => r.storeItemId)))];
+    const ids = [...new Set(parsed.flatMap((p) => p.rows.filter((r) => r.kind === 'item').map((r) => r.storeItemId)))];
     if (ids.length) {
       const found = (await c.query(`SELECT id FROM store_items WHERE id = ANY($1::uuid[])`, [ids])).rowCount;
       if (found !== ids.length) throw fail('Eşya bulunamadı.', 404);
@@ -69,8 +100,8 @@ adminRouter.put('/rocket/config', requireSuperAdmin, async (req, res) => {
       await c.query(`DELETE FROM rocket_rewards WHERE level = $1`, [p.level]);
       for (const r of p.rows) {
         await c.query(
-          `INSERT INTO rocket_rewards(level, slot, store_item_id, days, sort_order) VALUES($1,$2,$3,$4,$5)`,
-          [p.level, r.slot, r.storeItemId, r.days, r.sort],
+          `INSERT INTO rocket_rewards(level, slot, kind, store_item_id, days, coins, wip_level, sort_order) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+          [p.level, r.slot, r.kind, r.storeItemId ?? null, r.days ?? null, r.coins ?? null, r.wipLevel ?? null, r.sort],
         );
       }
     }

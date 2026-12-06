@@ -1,3 +1,12 @@
+## v2.170.0 — Roket ödülleri: Coin, WIP 5–10 ve eşya günleri ayarlanır (MVP ayrı, havuz ayrı)
+
+- Roket ödülü artık üç türdür: **mağaza eşyası** (çerçeve, ses baloncuğu, arka plan…; gün sayısı satır başına ayarlanır),
+  **WIP 5–10** (seviyeye göre gün) ve **küçük Coin**. Her seviyede MVP ödülü ile havuz ayrı listelerdir.
+- WIP: kampanya ödülüyle aynı yardımcı — daha yüksek etkin WIP düşürülmez, aynı seviye ise süre uzar.
+- Coin: haftalık etkinlik ödülüyle aynı yol (yeni Coin, `wallet_transactions` `event_reward`). Coin ödülünü **yalnız işletme sahibi** ekler/değiştirir (403 + denetim kaydı); WIP ve eşya ödülünü yönetici ayarlar.
+- Panel (Etkinlikler → Oda roketi): ödül eklerken tür seçilir (eşya / WIP / Coin). Uygulama: Coin kutucuğu "X<miktar>", eşya/WIP "N gün".
+- **Migration 142** (geri alma: `tools/sql/geri_al_142_rocket_coin_rewards.sql`). Mevcut eşya ödül satırları aynen kalır.
+
 ## v2.169.2 — Etkinlik oyunu: izinsiz kimseye görünmez; sunucuda paketi olmayan/kapalı oyun gösterilmez
 
 - Etkinliğin bağlantısı bir oyun paketine (`/g/<id>/`) çıkıyor ama paket sunucuda yok, kapalı, hatalı ya da güvenilir değilse
