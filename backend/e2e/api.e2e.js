@@ -12,6 +12,7 @@ import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import pg from 'pg';
 import crypto0 from 'node:crypto';
+import { bucketOf } from '../src/modules/system/feature_flags.service.js';
 
 const run = promisify(execFile);
 const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -3481,4 +3482,72 @@ test('trlive_app: finansal defterler yalnızca eklenebilir, tutar sütunları de
   } finally {
     await app.end();
   }
+});
+
+test('settings ilk yayın provası: %1 seçimi kesin, aşamalar kimseyi düşürmez, acil kapat ve sürüme dön çalışır', { skip, timeout: 60000 }, async () => {
+  const S = 'settings';
+  const V = { 'x-app-version': '2.163.7' };
+  // Yalnız oturumu geçerli (önceki testlerde banlanmamış / askıya alınmamış) hesaplar.
+  const users = [];
+  for (const n of ['a', 'b', 'c', 'f', 'g', 'h']) if (U[n] && (await api('GET', '/api/me', { token: U[n].token })).status === 200) users.push(U[n]);
+  assert.ok(users.length >= 3, `en az 3 etkin hesap: ${users.length}`);
+  const view = async (u, headers = V) => (await api('GET', `/api/sdui/v2/${S}`, { token: u?.token, headers })).body?.root ?? null;
+  const pubRow = async () => (await api('GET', `/api/admin/sdui2/screens/${S}`, { token: U.d.token })).body;
+  const startDraft = (await pubRow()).draft;
+  assert.equal(await view(users[0]), null, 'yayın öncesi yerleşik ekran');
+
+  // v1: 137 taslağı, %1, en düşük 2.163.7
+  const p1 = await api('POST', `/api/admin/sdui2/screens/${S}/publish`, { token: U.d.token, body: { rollout: 1, minApp: '2.163.7' } });
+  ok(p1, 'v1 yayın %1');
+  for (const u of users) {
+    const b = bucketOf(u.id, `sdui:${S}`);
+    assert.equal((await view(u)) !== null, b < 1, `%1: kova ${b} → ${b < 1 ? 'görür' : 'görmez'}`);
+  }
+  // Kesin seçim: kova b olan kullanıcı oran b iken görmez, b+1 iken görür.
+  const b = bucketOf(users[0].id, `sdui:${S}`);
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: Math.max(b, 1) } }));
+  if (b >= 1) assert.equal(await view(users[0]), null, `oran ${b}: kova ${b} görmemeli`);
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: b + 1 } }));
+  assert.ok(await view(users[0]), `oran ${b + 1}: kova ${b} görmeli`);
+  // Aşamalar: 1 → 10 → 50 → 100; bir aşamada gören, sonrakinde de görür (kimse düşmez).
+  let seen = new Set();
+  for (const r of [1, 10, 50, 100]) {
+    ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: r } }));
+    const now = new Set();
+    for (const u of users) if (await view(u)) now.add(u.id);
+    for (const id of seen) assert.ok(now.has(id), `%${r}: önceki aşamada gören düşmemeli`);
+    seen = now;
+  }
+  assert.equal(seen.size, users.length, '%100: herkes görür');
+  assert.equal(await view(users[0], { 'x-app-version': '2.163.6' }), null, 'eski sürüm (2.163.6) %100 iken de görmez');
+  // Giriş yapmamış kullanıcı: sunucu SDUI'yi oturumsuz vermez (401) → uygulama yerleşik ekranı çizer. %100'de bile.
+  const anon = await api('GET', `/api/sdui/v2/${S}`, { headers: V });
+  assert.ok(anon.status === 401 || anon.body?.root == null, `oturumsuz istek SDUI almamalı → HTTP ${anon.status}`);
+
+  // v2: farklı içerik
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: 100 } }));
+  const v1Title = (await view(users[0])).children[0].title;
+  ok(await api('PUT', `/api/admin/sdui2/screens/${S}/draft`, { token: U.d.token, body: { layout: { root: { type: 'column', children: [{ type: 'listItem', title: 'PROVA v2', action: { type: 'openScreen', screen: 'help' } }] } } } }));
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/publish`, { token: U.d.token, body: { rollout: 100, minApp: '2.163.7' } }));
+  assert.equal((await view(users[0])).children[0].title, 'PROVA v2');
+
+  // Sürüme dön: v1
+  const hist = (await api('GET', `/api/admin/sdui2/screens/${S}/history`, { token: U.d.token })).body.versions;
+  const v1 = hist.find((v) => v.revision === p1.body.revision);
+  assert.ok(v1, 'v1 geçmişte');
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollback`, { token: U.d.token, body: { versionId: v1.id } }), 'sürüme dön');
+  // DİKKAT: sürüme dön, o sürümün YAYIN ORANINI da geri getirir (v1 %1 ile yayınlanmıştı).
+  assert.equal((await pubRow()).rollout, 1, 'sürüme dön v1 oranını (%1) geri getirir');
+  for (const u of users) {
+    const r = await view(u);
+    if (bucketOf(u.id, `sdui:${S}`) < 1) assert.equal(r.children[0].title, v1Title); else assert.equal(r, null, 'kovası dışındaki yerleşik ekranda');
+  }
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: 100 } }));
+  assert.equal((await view(users[0])).children[0].title, v1Title, 'sürüme dön v1 içeriğini getirmeli');
+  assert.equal((await pubRow()).dirty, false);
+
+  // Acil kapat: herkesten kalkar, kayıt yöneticiyle tutulur.
+  ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: 0 } }), 'acil kapat');
+  for (const u of users) assert.equal(await view(u), null, 'acil kapat sonrası herkes yerleşik ekranda');
+  assert.ok(JSON.stringify(startDraft).includes('Yardım merkezi'), 'başlangıç taslağı 137 içeriği');
 });
