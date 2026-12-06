@@ -16,6 +16,51 @@ export const GAME_TYPES = {
 };
 export const engineOf = (g) => (GAME_TYPES[g.game_type] ?? GAME_TYPES.ludo).engine;
 
+// ---- Yaşam döngüsü kancaları (Game Center) ----
+// Game Center, Ludo/TEK motorunu YENİDEN YAZMADAN kullanır: oyun bittiğinde, iptal edildiğinde ya da oyuncu odadan
+// çıktığında haber alır. Kanca hataları oyunun kendisini asla bozmaz (yakalanıp günlüğe yazılır). Kanca kaydı yoksa
+// davranış bugünküyle birebir aynıdır.
+const hooks = { finished: [], cancelled: [], userLeft: [], guardCancel: [] };
+export function onGameEvent(kind, fn) {
+  if (!hooks[kind]) throw new Error(`Bilinmeyen oyun olayı: ${kind}`);
+  hooks[kind].push(fn);
+  return () => { hooks[kind] = hooks[kind].filter((f) => f !== fn); };
+}
+async function emit(kind, ...args) {
+  for (const fn of hooks[kind]) {
+    try { await fn(...args); } catch (e) { console.error(`Oyun kancası (${kind}) hatası:`, e.message); }
+  }
+}
+/** Elle iptalden önce sorulur: bir kanca hata fırlatırsa iptal yapılmaz (ör. Coin'li Game Center masası). */
+export async function assertCancellable(gameId) {
+  for (const fn of hooks.guardCancel) await fn(gameId);
+}
+
+/**
+ * Game Center masası başlarken: odada OYNANMAKTA olan bir Ludo/TEK oyunu oluşturur. Bekleme listesi ve Gümüş girişi
+ * yoktur (oyuncular ve Coin girişi Game Center'da yönetildi). Çağıranın transaction'ı içinde çalışır; COMMIT sonrası
+ * çağıran broadcastGame(id) yapar.
+ */
+export async function createLinkedGame(c, { roomId, type, hostId, userIds, options = {} }) {
+  const def = GAME_TYPES[type];
+  if (!def) throw fail('Bu oyun motoru desteklenmiyor.', 400);
+  const ids = [...new Set(userIds)];
+  if (ids.length < def.min || ids.length > def.max) throw fail(`Bu oyun ${def.min}–${def.max} oyuncuyla oynanır.`, 409);
+  const room = (await c.query(`SELECT id FROM rooms WHERE id = $1 AND is_active = TRUE FOR UPDATE`, [roomId])).rows[0];
+  if (!room) throw fail('Oda kapalı.', 409);
+  const open = await openGameOfRoom(roomId, (t, p) => c.query(t, p));
+  if (open) throw fail('Odada zaten açık bir oyun var.', 409);
+  const st = type === 'tek' ? tek.newGame(ids) : ludo.newGame(ids, Date.now(), ludo.MODES.includes(options.mode) ? { mode: options.mode } : {});
+  const g = (await c.query(
+    `INSERT INTO room_games(room_id, created_by, game_type, state, status, started_at) VALUES($1,$2,$3,$4,'playing',NOW()) RETURNING id`,
+    [roomId, hostId, type, JSON.stringify(st)],
+  )).rows[0];
+  for (let i = 0; i < ids.length; i++) {
+    await c.query(`INSERT INTO room_game_players(game_id, user_id, seat) VALUES($1,$2,$3)`, [g.id, ids[i], i]);
+  }
+  return g.id;
+}
+
 // TEK görünümü. Herkese giden kısımda eller YOKTUR (yalnızca kart sayıları); [viewerId] verilirse o kişinin kendi eli ve
 // yapabilecekleri "me" altında eklenir. Yayınlarda (broadcastGame) viewerId verilmez.
 async function tekView(g, waiting, run, viewerId) {
@@ -173,6 +218,7 @@ export async function mutateGame(gameId, fn) {
     const res = fn(g.state, g);
     const st = res.state;
     if (st.winnerSeat !== null) {
+      res.finished = true;
       const winner = st.players.find((p) => p.seat === st.winnerSeat);
       await c.query(`UPDATE room_games SET state = $2, status = 'finished', finished_at = NOW(), winner_id = $3 WHERE id = $1`, [gameId, JSON.stringify(st), winner?.userId ?? null]);
     } else {
@@ -181,6 +227,7 @@ export async function mutateGame(gameId, fn) {
     return res;
   });
   await broadcastGame(gameId);
+  if (out?.finished) await emit('finished', gameId);
   return out;
 }
 
@@ -203,6 +250,7 @@ export async function startGame(gameId, requesterId) {
 
 // Oyuncu odadan çıkınca: bekleyen oyunda listeden silinir, oynanan oyunda oyundan elenir.
 export async function forfeitUserInRoom(userId, roomId) {
+  await emit('userLeft', userId, roomId);
   const g = await openGameOfRoom(roomId);
   if (!g) return;
   if (g.status === 'waiting') {
@@ -232,7 +280,11 @@ export async function cancelRoomGame(roomId) {
   });
   pushSilver(refunds);
   for (const id of ids) await broadcastGame(id);
+  if (ids.length) await emit('cancelled', ids);
 }
+
+/** Elle iptal ucundan sonra çağrılır (games.routes.js). */
+export const notifyCancelled = (ids) => emit('cancelled', ids);
 
 // Süresi dolan sıralar için otomatik oyun (AFK koruması).
 export function startGameTicker() {
