@@ -903,5 +903,11 @@
 "Coin girişli Game Center oyunu elle iptal edilemez; oyuncular oyundan çıkabilir.": "A Game Center game with a Coin entry cannot be cancelled manually; players can leave the game.",
 "Oturum zaten kapalı.": "Session is already closed.",
 "Bu oyun {0}–{1} oyuncuyla oynanır.": "This game is played with {0}–{1} players.",
-"Oda kapalı.": "The room is closed."
+"Oda kapalı.": "The room is closed.",
+"levels geçersiz.": "levels is invalid.",
+"Seviye geçersiz.": "Level is invalid.",
+"Hedef geçersiz.": "Target is invalid.",
+"Ödül listesi geçersiz.": "Reward list is invalid.",
+"Gün 1-365 olmalı.": "Days must be 1-365.",
+"Eşya bulunamadı.": "Item not found."
 }

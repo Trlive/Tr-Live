@@ -54,6 +54,7 @@ import { router as usdRouter, adminRouter as usdAdminRouter } from './modules/wa
 import { router as roomGamePageRouter } from './modules/rooms/room_game_page.routes.js';
 import { router as dealerTopupPageRouter } from './modules/dealers/dealer_topup_page.routes.js';
 import { getConfig, compareVersions } from './modules/system/app_config.service.js';
+import { router as rocketRouter } from './modules/rooms/rocket.routes.js';
 import { router as luckyRouter, startBagTicker } from './modules/gifts/luckybag.routes.js';
 import { firewall, bodyGuard, ipLimit, loadBans, startFirewallJanitor, wsClientIp, isBanned, noteViolation } from './middleware/security/firewall.js';
 import { timing } from './middleware/observability/timing.js';
@@ -233,6 +234,7 @@ app.use('/api', sduiRouter);
 app.use('/api', sduiV2Router);
 app.use('/api', musicRouter);
 app.use('/api', luckyRouter);
+app.use('/api', rocketRouter);
 app.use('/api', pkRouter);
 app.use('/api', gamesRouter);
 app.use('/api', safetyRouter);

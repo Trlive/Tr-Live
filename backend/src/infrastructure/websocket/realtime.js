@@ -117,7 +117,7 @@ function safeSend(ws, payload) {
 }
 
 // Yalnızca görsel olan (kaybolması durumu bozmayan) olaylar: bağlantısı çok geride kalmış istemciye gönderilmez.
-const DECORATIVE = new Set(['room_gift', 'room_scoreboard', 'room_mic_emoji', 'global_gift_ribbon', 'lucky_gift_win', 'lucky_bag_global']);
+const DECORATIVE = new Set(['room_gift', 'room_scoreboard', 'room_mic_emoji', 'global_gift_ribbon', 'lucky_gift_win', 'lucky_bag_global', 'room_rocket']);
 const BACKLOG_LIMIT = 1024 * 1024; // 1 MB: istemci bu kadar veriyi henüz alamadıysa görsel olaylar atlanır
 
 /** Aynı olayı çok kişiye gönderir: JSON bir kez üretilir (kalabalık odada kişi başına yeniden üretilmez). */

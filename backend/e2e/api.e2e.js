@@ -371,6 +371,36 @@ test('hediye: tekli, KENDİNE hediye, eşit dağıtım, bakiye/muhasebe doğrulu
   ok(wip);
 });
 
+test('roket: hediyeler odanın roketine yakıt olur (kendine hediye sayılmaz), ayar uçları yalnız yönetici', { skip, timeout: 60000 }, async () => {
+  const before = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
+  ok(before, 'roket görünümü');
+  assert.equal(before.body.rocket.levels.length, 5);
+  assert.equal(before.body.rocket.enabled, true);
+  assert.ok(before.body.rules.length >= 5);
+  const f0 = BigInt(before.body.rocket.fuel);
+  const toB = await api('POST', `/api/rooms/${roomId}/gifts/send`, { token: U.a.token, body: { giftId: rose.id, quantity: 3, distribution: 'single', recipientId: U.b.id } });
+  ok(toB, 'B\'ye hediye');
+  const afterB = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
+  assert.equal(BigInt(afterB.body.rocket.fuel) - f0, 30n, 'başkasına gönderilen yakıt olur');
+  assert.ok(BigInt(afterB.body.rocket.myFuel) >= 30n);
+  const toSelf = await api('POST', `/api/rooms/${roomId}/gifts/send`, { token: U.a.token, body: { giftId: rose.id, quantity: 2, distribution: 'single', recipientId: U.a.id } });
+  ok(toSelf, 'kendine hediye');
+  const afterSelf = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
+  assert.equal(afterSelf.body.rocket.fuel, afterB.body.rocket.fuel, 'kendine hediye yakıt eklemez');
+  status(await api('GET', `/api/rooms/00000000-0000-4000-8000-000000000000/rocket`, { token: U.a.token }), 404);
+  status(await api('GET', `/api/rooms/${roomId}/rocket`), 401);
+  status(await api('GET', '/api/admin/rocket/config', { token: U.a.token }), 403, 'yönetici değil');
+  status(await api('PUT', '/api/admin/rocket/config', { token: U.a.token, body: { levels: [] } }), 403);
+  const cfg = await api('GET', '/api/admin/rocket/config', { token: U.d.token });
+  ok(cfg, 'ayarlar');
+  assert.equal(cfg.body.levels[0].target, '1000000');
+  status(await api('PUT', '/api/admin/rocket/config', { token: U.d.token, body: { levels: [{ level: 1, target: '0' }] } }), 400, 'hedef 0 olamaz');
+  status(await api('PUT', '/api/admin/rocket/config', { token: U.d.token, body: { levels: [{ level: 1, target: '1000000', pool: [{ storeItemId: '00000000-0000-4000-8000-000000000000', days: 1 }] }] } }), 404, 'olmayan eşya');
+  status(await api('PUT', '/api/admin/rocket/config', { token: U.d.token, body: { levels: [{ level: 1, target: '1000000', pool: [{ storeItemId: '00000000-0000-4000-8000-000000000000', days: 999 }] }] } }), 400, 'gün sınırı');
+  const put = await api('PUT', '/api/admin/rocket/config', { token: U.d.token, body: { levels: [{ level: 1, target: '1000000', mvp: [], pool: [] }] } });
+  ok(put, 'ayar kaydı');
+});
+
 test('hediye: çoklu alıcı (her birine tam adet), Tüm Koltuk / Tüm Oda, sekmeler', { skip, timeout: 60000 }, async () => {
   const list = await api('GET', '/api/gifts', { token: U.a.token });
   ok(list);
