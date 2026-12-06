@@ -105,6 +105,7 @@ const adminGroups: NavGroup[] = [
       { label: "Medya Bütçesi", href: "/admin/media-budget", icon: Gauge, adminOnly: true, keys: "boyut sınır r2 cloudflare depo" },
       { label: "Duyurular", href: "/admin/announcements", icon: Megaphone, adminOnly: true, keys: "bildirim mesaj" },
       { label: "Etkinlikler", href: "/admin/events", icon: CalendarDays, adminOnly: true, keys: "kral kraliçe yarışma" },
+      { label: "Game Center", href: "/admin/game-center", icon: Gamepad2, adminOnly: true, keys: "oyun merkezi ludo tek yayın sağlayıcı lobi" },
       { label: "Oda Etkinlikleri", href: "/admin/activities", icon: PartyPopper, adminOnly: true, keys: "oyun etkinlik" },
       { label: "Oyun Paketleri", href: "/admin/plugins", icon: Gamepad2, adminOnly: true, keys: "oyun eklenti" },
     ],
