@@ -1,0 +1,226 @@
+name: Voice Engine (RNNoise)
+# trlive_voice yerel eklentisinin doğrulaması. HİÇBİR ŞEY YAYINLAMAZ (Releases'e yükleme yok, sunucuya dağıtım yok):
+#   native   : SHA-256 denetimleri, model dosyalarının kaynaktan yeniden üretimi, C testleri x86_64 + aarch64 + armv7 (qemu)
+#   plugin   : eklentinin Dart analizi ve testleri
+#   android  : uygulamanın Android APK derlemesi (bayrak kapalı debug + bayrak açık release) ve APK incelemesi
+#              (her ABI'de libtrlive_voice.so, TEK WebRTC kopyası, model SHA-256, JNI sembolleri, 16 KB hizalama)
+#   emulator : LiveKit geliştirme sunucusu + Android EMÜLATÖRÜ üzerinde uçtan uca sonda (example/). Emülatör sonucu
+#              gerçek cihaz testi YERİNE GEÇMEZ.
+on:
+  push:
+    paths:
+      - "mobile/yerel/trlive_voice/**"
+      - "mobile/lib/services/denoiser.dart"
+      - "mobile/lib/services/audio_profile.dart"
+      - "mobile/lib/screens/room/room_livekit.dart"
+      - "mobile/pubspec.yaml"
+      - ".github/workflows/voice_engine.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: voice-engine-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  PLUGIN: mobile/yerel/trlive_voice
+
+jobs:
+  native:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Araçlar (çapraz derleyiciler, qemu)
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q cmake valgrind gcc-aarch64-linux-gnu gcc-arm-linux-gnueabihf libc6-dev-arm64-cross libc6-dev-armhf-cross qemu-user
+      - name: SHA-256 (paketlenen kaynak + model)
+        working-directory: mobile/yerel/trlive_voice
+        run: |
+          (cd native/rnnoise && sha256sum -c VENDORED_SHA256SUMS)
+          (cd android/src/main/assets/trlive_voice && sha256sum -c ../../../../../MODEL_SHA256SUMS)
+      - name: Model dosyalarını kaynaktan yeniden üret ve karşılaştır
+        working-directory: mobile/yerel/trlive_voice
+        run: bash tools/make_model_blobs.sh
+      - name: C testleri — x86_64
+        working-directory: mobile/yerel/trlive_voice/native
+        run: |
+          cmake -S . -B /tmp/b-x64 -DTV_BUILD_TESTS=ON
+          cmake --build /tmp/b-x64 -j"$(nproc)"
+          ctest --test-dir /tmp/b-x64 --output-on-failure
+      - name: C testleri — valgrind (başlatılmamış bellek, geçersiz erişim, sızıntı)
+        working-directory: mobile/yerel/trlive_voice
+        # Valgrind 10-50x yavaşlatır: gerçek zaman eşiği burada bilgi olarak yazılır, üstteki ctest adımında uygulanır.
+        env:
+          TV_PERF_INFO_ONLY: "1"
+        run: |
+          valgrind --error-exitcode=9 --track-origins=yes --leak-check=full --errors-for-leak-kinds=definite \
+            /tmp/b-x64/tv_tests android/src/main/assets/trlive_voice/rnnoise02_default.bin \
+            android/src/main/assets/trlive_voice/rnnoise02_little.bin 2>&1 | grep -E "ERROR SUMMARY|lost|SONUÇ|HATA|FAIL"
+          exit "${PIPESTATUS[0]}"
+      - name: C testleri — aarch64 (NEON, qemu)
+        working-directory: mobile/yerel/trlive_voice/native
+        # qemu süresi telefon başarımı değildir: gerçek zaman eşiği bilgi olarak yazılır (x86_64 ctest adımında uygulanır).
+        env:
+          TV_PERF_INFO_ONLY: "1"
+        run: |
+          cmake -S . -B /tmp/b-a64 -DTV_BUILD_TESTS=ON -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=aarch64 \
+            -DCMAKE_C_COMPILER=aarch64-linux-gnu-gcc "-DCMAKE_CROSSCOMPILING_EMULATOR=qemu-aarch64;-L;/usr/aarch64-linux-gnu"
+          cmake --build /tmp/b-a64 -j"$(nproc)"
+          ctest --test-dir /tmp/b-a64 --output-on-failure
+      - name: C testleri — armv7 (NEON, qemu)
+        working-directory: mobile/yerel/trlive_voice/native
+        # qemu süresi telefon başarımı değildir: gerçek zaman eşiği bilgi olarak yazılır (x86_64 ctest adımında uygulanır).
+        env:
+          TV_PERF_INFO_ONLY: "1"
+        run: |
+          cmake -S . -B /tmp/b-arm -DTV_BUILD_TESTS=ON -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=arm \
+            -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc "-DCMAKE_C_FLAGS=-mfpu=neon -mfloat-abi=hard" \
+            "-DCMAKE_CROSSCOMPILING_EMULATOR=qemu-arm;-L;/usr/arm-linux-gnueabihf"
+          cmake --build /tmp/b-arm -j"$(nproc)"
+          ctest --test-dir /tmp/b-arm --output-on-failure
+
+  plugin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+      - name: Eklenti — analiz + test
+        working-directory: mobile/yerel/trlive_voice
+        run: |
+          flutter pub get
+          flutter analyze
+          flutter test
+      - name: Sonda — analiz
+        working-directory: mobile/yerel/trlive_voice/example
+        run: |
+          flutter pub get
+          flutter analyze
+      - name: Cihaz ölçüm kiti — sözdizimi + rapor üreticisi testi (sentetik girdi; cihaz ölçümü değildir)
+        working-directory: mobile/yerel/trlive_voice/tools
+        run: |
+          bash -n device_measure.sh
+          bash -n agc_study/build_apm_tool.sh
+          bash -n agc_study/fetch_data.sh
+          python3 test_device_report.py
+          # Cihaz yokken kit ölçüm yapmamalı: BLOKE + çıkış kodu 2, sonuç klasörü oluşmamalı.
+          set +e; out="$(bash device_measure.sh --out /tmp/should_not_exist 2>&1)"; rc=$?; set -e
+          echo "$out"; [ "$rc" = 2 ] && echo "$out" | grep -q "^BLOKE" && [ ! -e /tmp/should_not_exist ]
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: false
+      - name: Derleme makinesi (disk + Gradle belleği)
+        run: |
+          sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/share/swift || true
+          df -h / | tail -1; free -m
+      - name: android klasörünü üret (apk_build.yml ile aynı temel ayarlar; imza/yükleme yok)
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          flutter create . --platforms=android --project-name tr_live --org com.trlive
+          if [ -f test/widget_test.dart ] && grep -q 'MyApp' test/widget_test.dart; then rm -f test/widget_test.dart; fi
+          python3 "$GITHUB_WORKSPACE/$PLUGIN/tools/ci_android_prep.py" android
+          {
+            echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=2g -Dfile.encoding=UTF-8"
+            echo "kotlin.daemon.jvmargs=-Xmx2g"
+          } >> android/gradle.properties
+          flutter pub get
+      - name: APK — debug
+        working-directory: mobile
+        run: flutter build apk --debug 2>&1 | tail -n 40
+      - name: APK — release (arm, arm64, x64)
+        working-directory: mobile
+        run: |
+          flutter build apk --release --no-shrink \
+            --target-platform android-arm,android-arm64,android-x64 2>&1 | tail -n 40
+      - name: APK incelemesi
+        working-directory: mobile
+        run: |
+          set -euo pipefail
+          READELF="$(ls "$ANDROID_HOME"/ndk/*/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf | tail -1)"
+          for apk in build/app/outputs/flutter-apk/app-debug.apk build/app/outputs/flutter-apk/app-release.apk; do
+            python3 "$GITHUB_WORKSPACE/$PLUGIN/tools/inspect_apk.py" "$apk" "$GITHUB_WORKSPACE/$PLUGIN/MODEL_SHA256SUMS" "$READELF" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+  emulator:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: false
+      - name: KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      # Emülatör sunucuya adb reverse ile bağlanır (7880 sinyal, 7881 ICE/TCP); emülatör NAT'ı (10.0.2.2) üzerinden UDP
+      # medya yolu kurulamadığı için TCP yolu kullanılır. Sunucu yalnız bu makinede çalışır.
+      - name: LiveKit geliştirme sunucusu (yalnız bu makinede, dışarıya açık değil)
+        run: |
+          # Geri döngü (127.0.0.1) ICE adayı açık: emülatör adb reverse ile 127.0.0.1:7881'e (ICE/TCP) bağlanır.
+          # Anahtar/sır yalnız bu geçici CI sunucusu içindir (gizli değer değil).
+          CFG='{"port":7880,"bind_addresses":["0.0.0.0"],"rtc":{"tcp_port":7881,"udp_port":7882,"use_external_ip":false,"enable_loopback_candidate":true},"keys":{"probekey":"trlive-ci-probe-secret-0123456789abcdef"},"logging":{"level":"debug"}}'
+          docker run -d --name lk --network host -e LIVEKIT_CONFIG="$CFG" livekit/livekit-server:v1.13.11
+          for i in $(seq 1 30); do curl -sf http://127.0.0.1:7880 >/dev/null && break; sleep 1; done
+          curl -sf http://127.0.0.1:7880 >/dev/null && echo "LiveKit hazır"
+          TOKEN="$(python3 "$GITHUB_WORKSPACE/$PLUGIN/tools/lk_dev_token.py" probekey trlive-ci-probe-secret-0123456789abcdef probe-room probe)"
+          echo "::add-mask::$TOKEN"
+          echo "LK_TOKEN=$TOKEN" >> "$GITHUB_ENV"
+      - name: Sonda APK (x86_64, release)
+        working-directory: mobile/yerel/trlive_voice/example
+        run: |
+          set -euo pipefail
+          flutter create . --platforms=android --project-name trlive_voice_probe --org com.trlive
+          python3 "$GITHUB_WORKSPACE/$PLUGIN/tools/ci_android_prep.py" android --probe
+          flutter pub get
+          flutter build apk --release --target-platform android-x64 \
+            --dart-define=LK_URL=ws://127.0.0.1:7880 --dart-define=LK_TOKEN="$LK_TOKEN" 2>&1 | tail -n 30
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/probe_default.apk"
+          # İkinci sonda: WebRTC ses aygıtı 48 kHz'e zorlanır (kancanın 48 kHz / 480 örnek yolu) + 8 dk uzun süreli oda.
+          flutter build apk --release --target-platform android-x64 \
+            --dart-define=LK_URL=ws://127.0.0.1:7880 --dart-define=LK_TOKEN="$LK_TOKEN" \
+            --dart-define=PROBE_RATE=48000 --dart-define=PROBE_SOAK_SEC=480 2>&1 | tail -n 5
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/probe_48k_soak.apk"
+      - name: Emülatörde çalıştır (API 34, x86_64)
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
+          script: |
+            bash ${{ env.PLUGIN }}/tools/ci_run_probe.sh probe_default.apk probe.log 300
+            bash ${{ env.PLUGIN }}/tools/ci_run_probe.sh probe_48k_soak.apk probe_48k_soak.log 900
+      - name: Sonda günlüğü
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: voice-probe-log
+          path: probe*.log
+          retention-days: 7
+          if-no-files-found: ignore

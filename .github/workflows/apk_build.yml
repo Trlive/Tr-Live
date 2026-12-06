@@ -391,6 +391,83 @@ jobs:
           fi
           gh release upload son-apk TR-Live.apk --clobber
 
+      # Google Play paketi (AAB): yalnızca yükleme anahtarı tanımlıysa (KEYSTORE_PASSWORD gizli değeri +
+      # .github/signing/upload.jks.enc — "İmza anahtarı oluştur" iş akışı). Yukarıdaki test APK'sı değişmez (deneme
+      # anahtarı, CHANNEL=direct); bu paket CHANNEL=play ile derlenir: Coin Google Play ödemesiyle satılır, uygulama içinde
+      # harici ödeme yoluna bağlantı yoktur. Sürüm kodu: 2.157.0 → 2157000 (Google Play her yüklemede daha büyük ister).
+      - name: Google Play paketi (AAB, imzalı)
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ENC="$GITHUB_WORKSPACE/.github/signing/upload.jks.enc"
+          if [ -z "${KEYSTORE_PASSWORD:-}" ] || [ ! -f "$ENC" ]; then
+            echo "Yükleme anahtarı tanımlı değil; Google Play paketi derlenmedi (test APK'sı hazır)."
+            echo "- Google Play paketi: yükleme anahtarı yok (Actions → 'İmza anahtarı oluştur')." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          read -r MA MI PA <<< "$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *([0-9]+)\.([0-9]+)\.([0-9]+).*/\1 \2 \3/')"
+          BN=$((MA * 1000000 + MI * 1000 + PA))
+          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$ENC" -out android/app/upload-keystore.jks -pass env:KEYSTORE_PASSWORD
+          python3 - <<'PY'
+          import os, pathlib, sys
+          pw = os.environ["KEYSTORE_PASSWORD"].replace("\\", "\\\\")  # .properties dosyasında \ kaçış karakteridir
+          if pw[:1] in (" ", "\t"):
+              pw = "\\" + pw
+          pathlib.Path("android/key.properties").write_text(
+              f"storeFile=upload-keystore.jks\nstorePassword={pw}\nkeyAlias=upload\nkeyPassword={pw}\n")
+          for name in ("android/app/build.gradle.kts", "android/app/build.gradle"):
+              g = pathlib.Path(name)
+              if not g.exists():
+                  continue
+              s = g.read_text()
+              if g.suffix == ".kts":
+                  block = ('    signingConfigs {\n        create("release") {\n'
+                           '            val kp = java.util.Properties().apply { load(rootProject.file("key.properties").inputStream()) }\n'
+                           '            storeFile = file(kp.getProperty("storeFile"))\n'
+                           '            storePassword = kp.getProperty("storePassword")\n'
+                           '            keyAlias = kp.getProperty("keyAlias")\n'
+                           '            keyPassword = kp.getProperty("keyPassword")\n'
+                           '        }\n    }\n')
+                  old = 'signingConfig = signingConfigs.getByName("debug")'
+                  new = 'signingConfig = signingConfigs.getByName("release")'
+              else:
+                  block = ("    signingConfigs {\n        release {\n"
+                           "            def kp = new Properties()\n"
+                           "            kp.load(rootProject.file('key.properties').newDataInputStream())\n"
+                           "            storeFile file(kp['storeFile'])\n"
+                           "            storePassword kp['storePassword']\n"
+                           "            keyAlias kp['keyAlias']\n"
+                           "            keyPassword kp['keyPassword']\n"
+                           "        }\n    }\n")
+                  old = "signingConfig signingConfigs.debug"
+                  new = "signingConfig signingConfigs.release"
+              if old not in s or "    buildTypes {" not in s:
+                  sys.exit(f"HATA: {name} içinde imza satırı bulunamadı")
+              g.write_text(s.replace("    buildTypes {", block + "    buildTypes {", 1).replace(old, new))
+              print(f"{name}: yükleme anahtarıyla imzalanacak")
+              break
+          else:
+              sys.exit("HATA: android/app/build.gradle(.kts) bulunamadı")
+          PY
+          flutter build appbundle --release --no-shrink --build-number="$BN" \
+            --dart-define=API_URL="$API_URL" --dart-define=CHANNEL=play 2>&1 | tee -a build.log
+          rm -f android/app/upload-keystore.jks android/key.properties
+          AAB="$(ls build/app/outputs/bundle/release/*.aab | head -1)"
+          VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//')"
+          cp "$AAB" TR-Live-play.aab
+          NOTES="Sürüm: $VER · sürüm kodu $BN · Google Play Console → Test ve yayın'a yüklenecek paket (yükleme anahtarıyla imzalı)."
+          if gh release view play-aab >/dev/null 2>&1; then
+            gh release edit play-aab --title "Google Play paketi ($VER)" --notes "$NOTES"
+          else
+            gh release create play-aab --target "$GITHUB_SHA" --title "Google Play paketi ($VER)" --notes "$NOTES" --prerelease
+          fi
+          gh release upload play-aab TR-Live-play.aab --clobber
+          echo "- Google Play paketi: Releases → **Google Play paketi** → \`TR-Live-play.aab\` (sürüm kodu $BN)." >> "$GITHUB_STEP_SUMMARY"
+
       # APK'yı ayrıca "Actions çıktısı" olarak yüklemiyoruz.
       #
       # Actions depolama kotası doldu ("Artifact storage quota has been hit") ve her
