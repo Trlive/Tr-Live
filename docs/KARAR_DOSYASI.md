@@ -4,6 +4,11 @@
 > dağıtım, migration, SDUI yayını, finans taşıması, Oracle kaynağı ya da ücretli işlem yok. Canlı veritabanına
 > bağlanılmadı. Kararlarınız gelince bile her canlı adım için ayrıca açık onayınız istenecek.
 
+> **Güncelleme (6 Aralık 2026):** Ayrıntılar ve bu oturumdaki testler `docs/KARAR_SON_NETLESTIRME.md` belgesinde.
+> Değişenler: (1) finansta **iki kişi onayı yok, tüm onaylar yalnız owner**; (2) canlı sunucu `main` dalını
+> otomatik kurduğu için dağıtımda büyük olasılıkla **131–137** çalışır (yalnız 134–137 değil); (3) "Bu sürüme dön"
+> o sürümün yayın oranını da geri getirir; (4) giriş yapmamış kullanıcı SDUI'yi hiçbir oranda almaz.
+
 Kararlarınızı en kolay şu biçimde iletebilirsiniz: `11.1 evet`, `11.3 tek satış 3.000.000`, `B-2 seçenek 1` gibi.
 
 İçindekiler:
@@ -53,18 +58,18 @@ Ayrıntı: `docs/MIGRATION_134_137_PLANI.md`.
 ## 2. Finans iş kuralı kararları (14 karar)
 
 Bu kurallar finans uçları B sunucusuna taşınırken geçerli olacak. **Hiçbiri uygulanmadı.** "Bugün" sütunu canlıdaki
-davranıştır. Önerilerin çoğu tek kişinin yapabildiği işlemi iki kişiye bağlıyor. Bu, yetkisi çalınmış ya da yanlış
-işlem yapan tek bir hesabın para üretmesini veya para çıkarmasını engeller.
+davranıştır. Kararınız gereği tüm finans yazma işlemleri **yalnız owner**a bağlanır; üst yöneticilerin finans yetkisi kalkar. Bu, yetkisi çalınmış bir üst yönetici hesabının para üretmesini veya para çıkarmasını engeller. Bedeli: owner hesabı
+tek anahtar olur (önlemler: `docs/KARAR_SON_NETLESTIRME.md` bölüm 2.3).
 
 | # | Konu | Bugün | Önerilen yeni davranış | Güvenlik etkisi | Önerdiğim varsayılan |
 |---|---|---|---|---|---|
-| 11.1 | Yöneticinin bir bayinin stoğundan kullanıcıya Coin geçirmesi | Herhangi bir üst yönetici, owner olmadan, herhangi bir bayinin stoğundan herhangi bir kullanıcıya Coin geçirebilir | Bu işlem **kaldırılır**. Gerçekten gerekirse B yönetiminde owner + ikinci kişi onayıyla | **Yüksek kazanç.** Bugün en geniş tek kişilik Coin aktarma yolu bu. Kaldırılınca ele geçirilmiş bir yönetici hesabı bayi stoğunu boşaltamaz | **Evet, kaldırılsın** |
+| 11.1 | Yöneticinin bir bayinin stoğundan kullanıcıya Coin geçirmesi | Herhangi bir üst yönetici, owner olmadan, herhangi bir bayinin stoğundan herhangi bir kullanıcıya Coin geçirebilir | Bu işlem **kaldırılır**. Gerçekten gerekirse yalnız owner, B yönetiminde | **Yüksek kazanç.** Bugün en geniş tek kişilik Coin aktarma yolu bu. Kaldırılınca ele geçirilmiş bir yönetici hesabı bayi stoğunu boşaltamaz | **Evet, kaldırılsın** |
 | 11.2 | Bayilerin giriş yöntemi | Uygulama oturumu + sözleşme onayı | B sunucusunun kendi oturumu + bayiye **iki adımlı doğrulama (TOTP) zorunlu** | **Yüksek kazanç.** Bayinin telefonu ya da şifresi ele geçse bile doğrulama kodu olmadan satış yapılamaz. Bedeli: bayiler için yeni bir giriş adımı | **Evet.** Bayilere taşımadan en az 1 hafta önce duyuru ve kurulum rehberi |
 | 11.3 | Sabit tutar limitleri | **Yok.** Yalnız istek sayısı sınırı var (ör. saatte 60 satış) | Bayi başına tek satış en çok **5.000.000**, günlük **50.000.000** Coin. Tüm bayilerin saatlik toplamı son 30 günün saatlik ortalamasının **5 katını** geçerse satışlar otomatik dondurulur. Bir kullanıcıya bayilerden günlük en çok **100.000.000** Coin | **Yüksek kazanç.** Hata ya da hırsızlık olursa zarar bu tutarlarla sınırlı kalır. Değerler gerçek işlemlerden düşük seçilirse dürüst bayiler takılır | **Evet, önerilen değerlerle.** Siz son 90 günün en büyük gerçek satışına bakın (yalnız okuyan rapor); limit bunun yaklaşık 2 katı olsun. İlk ay gözden geçirilir |
-| 11.4 | Fasulye çekimini "ödendi" yapmak (gerçek para çıkışı) | Tek bir üst yönetici yeterli | B yönetiminde. Tek ödeme **500 $** üstündeyse **iki kişi** onaylar. Günlük toplam **2.000 $** üstüne çıkınca o günün tüm ödemeleri onaya düşer | **Yüksek kazanç.** Gerçek paranın tek kişiyle dışarı çıkması engellenir. Bedeli: büyük ödemeler ikinci kişiyi bekler | **Evet, 500 $ / 2.000 $** |
-| 11.5 | Elle havale / USDT ödemesini "geldi" diye onaylamak (Coin üretir) | Tek owner | B yönetiminde. Eşik üstünde (ör. **5.000 TL**) iki kişi | **Orta-yüksek kazanç.** Gelmemiş bir ödemeyi "geldi" sayıp Coin üretmek zorlaşır | **Evet, 5.000 TL** |
-| 11.6 | Bayi stoğu üretme, ödül stoğu, yükleme onayı | Owner + 2FA, tek kişi | B yönetiminde **iki kişi onayı** | **Yüksek kazanç.** Doğrudan Coin üretimi tek kişiye bağlı olmaktan çıkar | **Evet** |
-| 11.7 | Kademe, kampanya, paket ve ödeme yöntemi ayarları | Tek üst yönetici | B yönetiminde. **Bonus oranını artıran** değişiklik iki kişi, diğerleri tek kişi | **Orta kazanç.** Bonusu gizlice yükseltip fazla Coin dağıtma engellenir; günlük işler yavaşlamaz | **Evet** |
+| 11.4 | Fasulye çekimini "ödendi" yapmak (gerçek para çıkışı) | Tek bir üst yönetici yeterli | **Yalnız owner**, para gönderilmeden önce, her işlemde doğrulama koduyla. **500 $** üstü tutar ikinci kez yazılarak onaylanır; günlük **2.000 $** aşımında owner'a uyarı | **Orta-yüksek kazanç.** Para çıkışı üst yöneticilerden alınıp owner'a bağlanır. İki kişi onayı yok (kararınız) | **Evet, yalnız owner** |
+| 11.5 | Elle havale / USDT ödemesini "geldi" diye onaylamak (Coin üretir) | Tek owner | **Yalnız owner** (bugünkü gibi), B yönetiminde, Coin yazılmadan önce. **5.000 TL / 150 USDT** üstünde tutar ikinci kez yazılır | **Küçük kazanç** (yanlış tuşa karşı). İki kişi onayı yok (kararınız) | **Evet, yalnız owner** |
+| 11.6 | Bayi stoğu üretme, ödül stoğu, yükleme onayı | Owner + 2FA, tek kişi | **Yalnız owner** başlatır ve tamamlar, her işlemde doğrulama kodu; 11.3 limitleri owner için de geçerli | Değişmez (owner zaten tek yetkili); limitler eklenir | **Evet, yalnız owner** |
+| 11.7 | Kademe, kampanya, paket ve ödeme yöntemi ayarları | Tek üst yönetici | **Yalnız owner**, B yönetiminde | **Orta kazanç.** Bonus ve fiyat ayarı üst yöneticilerden alınır | **Evet, yalnız owner** |
 | 11.8 | 5 dakikalık zamanlanmış satış | Teslim anında kullanıcı aktif değilse Coin bayinin stoğuna geri döner | **Aynen korunur.** B bekletir, teslim anında A'ya yazar | Değişmez | **Aynen korunsun** |
 | 11.9 | Aile katkısı | Bayi satışı, web ve Play yüklemesi aile katkısı yazar (web'de yalnız paket Coin'i) | **Aynen korunur.** A, Coin'i yazarken katkıyı da yazar | Değişmez | **Aynen korunsun** |
 | 11.10 | Kullanıcı hareket dökümünde Coin'in kaynağı | Bayi satışı / web yükleme / Play yükleme olarak görünür | **Aynen korunur.** A yalnız bu üç türü kabul eder | **Küçük kazanç.** B'den gelen beklenmeyen bir tür reddedilir | **Aynen korunsun** |
@@ -76,7 +81,7 @@ işlem yapan tek bir hesabın para üretmesini veya para çıkarmasını engelle
 **Özet:** 10 karar "evet" (davranış değişir), 4 karar "aynen korunsun" (11.8, 11.9, 11.10, 11.14). Değişen kararlar
 bayi, ödeme ve yönetici akışlarını etkiler; kullanıcının hediye, oda ve sohbet deneyimi değişmez.
 
-**Kararlar için ön koşul:** 11.4, 11.5, 11.6, 11.7 ve 11.13 en az **iki B yöneticisi** gerektirir (bkz. B-4).
+**Kararınız:** iki kişi onayı yok; 11.4–11.7 ve 11.13'teki yazma işlemleri **yalnız owner**. Riskler ve önlemler: `docs/KARAR_SON_NETLESTIRME.md` bölüm 2.3.
 Ayrıntı ve uç listesi: `docs/B_SUNUCUSU_FINANS_UCLARI.md`.
 
 ---
@@ -126,17 +131,10 @@ Bugün A, ücretsiz `sslip.io` adresiyle çalışıyor.
 **Önerim: Seçenek 1.** İki alt adres: `pay.` (ödeme ve bayi) + B yönetimi için yalnız giriş yapan kişilerin
 açabildiği ayrı bir adres (Cloudflare Access, 50 kullanıcıya kadar ücretsiz). Satın almayı siz yaparsınız.
 
-### B-4 İki B yöneticisi
+### B-4 B yöneticisi: yalnız owner (kararınız)
 
-Dört göz kuralı (11.4–11.7, 11.13) iki ayrı kişi gerektirir.
-
-| Seçenek | Artı | Eksi |
-|---|---|---|
-| **1. Siz (owner) + güvendiğiniz ikinci bir kişi** (ortak, muhasebeci, yakın çalışma arkadaşı) | Gerçek dört göz. Birinizin hesabı ele geçse bile para çıkmaz | İkinci kişinin ulaşılabilir olması gerekir; büyük ödemeler onu bekler |
-| 2. Siz + iki yedek kişi (herhangi biri onaylar) | Biri tatildeyken işler durmaz | Yönetilecek hesap sayısı artar |
-| 3. Yalnız siz + **bekleme süresi** (eşik üstü işlem 24 saat bekler, bu sürede iptal edebilirsiniz) | İkinci kişi gerekmez | Dört gözden zayıf: hesabınız ele geçerse yalnız süre korur |
-
-Her yönetici için ayrı hesap ve iki adımlı doğrulama zorunlu. **Önerim: Seçenek 1.** İsimleri yalnız siz belirlersiniz.
+İki kişi onayı kaldırıldı. B'de tek finans yetkilisi **owner**dır; diğer yöneticiler B'ye erişemez. Hesap kurtarma
+planı ve tek owner modelinin riskleri: `docs/KARAR_SON_NETLESTIRME.md` bölüm 2.3 ve 3.3.
 
 ### B-5 Bakım saati
 
@@ -174,7 +172,7 @@ SDUI: ekranın düzenini uygulamayı güncellemeden panelden değiştirmek. 5 yu
 | **Kim görür (%1)** | Her kullanıcı her ekran için 0–99 arası **sabit** bir numara alır. Numara, kullanıcı kimliği ve ekran adından hesaplanır. %1'de numarası 0 olanlar görür. Aynı kişi her açılışta aynı sonucu alır: bir görüp bir görmemek olmaz |
 | **Oran artınca** | %1'de görenler %10'da da görür, yeni kişiler eklenir. Kimse geri düşmez |
 | **Farklı ekranlar** | Her ekranın grubu ayrıdır. `events`'i gören %1 ile `family`'yi gören %1 farklı kişilerdir |
-| **Giriş yapmamış kullanıcılar** | Oran %100 olana kadar **hiç** görmez, yerleşik ekranı görür |
+| **Giriş yapmamış kullanıcılar** | **Hiçbir oranda** görmez (%100 dahil); sunucu oturumsuz isteği reddeder, uygulama yerleşik ekranı gösterir (test edildi) |
 | **Sürüm koşulu** | En düşük sürüm **2.163.7** verilir. Daha eski uygulamalar yeni düzeni hiç almaz, yerleşik ekranı görür. Uygulamanın tanımadığı bir parça varsa o parça atlanır, uygulama çökmez |
 | **Bozuk düzen** | Boş ya da bozuk bir düzen telefona kaydedilmez; kullanıcı eldeki ekranı görmeye devam eder |
 | **Yanlışlıkla geniş yayın** | Panel varsayılan olarak %1 ile yayınlar. %10'un üstü için ayrıca "Emin misiniz?" sorar |
@@ -197,7 +195,7 @@ eklenebilir. Bu bir kod değişikliğidir, onayınızı bekler.)*
 | Yol | Ne yapar | Ne zaman etkili olur |
 |---|---|---|
 | **"Acil kapat"** (oran %0) | Yuvayı herkes için kapatır | Sunucu en geç **30 saniyede** yansıtır. Telefon, kullanıcı o ekranı **bir sonraki açışında** (internet varsa) yerleşik ekrana döner ve kayıtlı kopyayı siler. Ekran açıkken anında değişmez. İnternetsiz kullanıcı bağlanana kadar kayıtlı kopyayı görür |
-| **"Bu sürüme dön"** | Daha önce yayınlanmış bir sürüme döner | Aynı süreler |
+| **"Bu sürüme dön"** | Daha önce yayınlanmış bir sürüme döner. **O sürümün yayın oranını da geri getirir** (ör. %1) | Aynı süreler; dönüşten sonra oranı kontrol edin |
 | Yeni APK | Gerekmez | — |
 
 ### Önerilen yayın planı
@@ -208,7 +206,7 @@ eklenebilir. Bu bir kod değişikliğidir, onayınızı bekler.)*
 | 1 | **%1**, en düşük sürüm 2.163.7, **tek yuva** | 1 gün | Yeni hata türü yok, şikâyet yok |
 | 2 | %10 | 1 gün | Aynı |
 | 3 | %50 | 1 gün | Aynı |
-| 4 | %100 | — | Giriş yapmamış kullanıcılar da görür |
+| 4 | %100 | — | Tüm etkin kullanıcılar görür (giriş yapmamışlar hariç) |
 
 **Önerdiğim varsayılan:** Önce migration 137 canlıda olmalı. Beş yuvayı aynı anda değil, **tek tek** yayınlayın. İlk
 yuva `settings` olsun: para ya da sıralama göstermez, en düşük risklidir. Ayrıntı: `docs/SDUI_SCREEN_MAP.md`.
@@ -281,8 +279,8 @@ bash oci_on_kontrol.sh <BOLME_OCID> <A_SUNUCU_OCID>
 | # | İşlem | Bu dosyadaki bölüm | Önerim |
 |---|---|---|---|
 | 1 | Canlı dağıtım + migration 134–137 (birlikte) | 1 | Onay; yedekten hemen sonra, en az trafik saatinde |
-| 2 | 14 finans iş kuralı | 2 | 10 "evet", 4 "aynen korunsun"; 11.3 değerlerini gerçek veriyle ayarlayın |
-| 3 | B sunucusu: bölge, ücret, alan adı, yöneticiler, bakım saati, gizli bilgi | 3 | Aynı bölge, ücretsiz kota + bütçe uyarısı, kendi alan adınız, siz + 1 kişi, hafta içi 04:00, OCI Vault |
+| 2 | 14 finans iş kuralı | 2 | 10 "evet", 4 "aynen korunsun"; onaylar yalnız owner; 11.3 değerleri 90 günlük rapordan sonra |
+| 3 | B sunucusu: bölge, ücret, alan adı, bakım saati, gizli bilgi | 3 | Aynı bölge, ücretsiz kota + bütçe uyarısı, kendi alan adınız, tek yetkili owner, hafta içi 04:00, OCI Vault |
 | 4 | Üretimde SDUI yayını | 4 | Migration'dan sonra, tek yuva, %1 ile başlayarak |
 | 5 | Finans uçlarının B'ye taşınması | 2 + 3 | Kararlar ve B kurulumu bittikten sonra, önce yedek kopyasında prova |
 

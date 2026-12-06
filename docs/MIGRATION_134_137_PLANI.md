@@ -182,7 +182,7 @@ Ek kanıtlar:
 1. **Yedek:** panelden şifreli yedek alın. `pg_dump` dosyasının açılıp listelendiğini doğrulayın.
 2. **Ön kontrol (yalnız okuma, `trlive_ro` ile):**
    ```sql
-   SELECT version FROM schema_migrations WHERE version::int >= 130 ORDER BY 1;  -- 133 son olmalı
+   SELECT version FROM schema_migrations WHERE version::int >= 130 ORDER BY 1;  -- 130 ise 131–133 de çalışır (bkz. KARAR_SON_NETLESTIRME §1.0)
    SELECT key FROM feature_flags WHERE key = 'music_media_path';               -- boş olmalı
    SELECT screen_id, draft_updated_by, published IS NOT NULL FROM sdui_screens
     WHERE screen_id IN ('events','family','settings','profile_sections','agency');

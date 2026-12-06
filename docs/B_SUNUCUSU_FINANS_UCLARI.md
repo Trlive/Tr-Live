@@ -135,7 +135,7 @@ Ortak koşullar:
 | 38 | `GET /summary` | — | Özet | B yönetimi |
 | 39 | `GET /orders` | — | Liste ve filtre | B yönetimi (A paneli salt okunur görebilir) |
 | 40 | `GET /orders/:orderNo/events` | — | Sipariş olayları | B yönetimi |
-| 41 | `POST /orders/:orderNo/confirm` | **owner**, 120/saat | **Kart (PayTR) elle teyit edilemez**, yalnız havale ve USDT. Zaten ödendiyse 409. Aynı dekont/işlem no ikinci siparişte kullanılamaz (benzersiz) | B yönetimi + **dört göz** (karar 11.5) |
+| 41 | `POST /orders/:orderNo/confirm` | **owner**, 120/saat | **Kart (PayTR) elle teyit edilemez**, yalnız havale ve USDT. Zaten ödendiyse 409. Aynı dekont/işlem no ikinci siparişte kullanılamaz (benzersiz) | B yönetimi, **yalnız owner** (karar 11.5) |
 | 42 | `POST /orders/:orderNo/cancel` | — | Yalnız created / expired / failed iptal edilir. **Ödenmiş sipariş iptal edilemez**. Not ≤ 300 | B yönetimi |
 | 43 | `GET /unmatched` | — | Eşleşmeyen USDT girişleri | B yönetimi |
 | 44 | `GET /incentives` | — | Kademe ve kampanyalar | B yönetimi |
@@ -153,12 +153,12 @@ Ortak koşullar:
 | 51 | `POST /api/admin/dealers/:id/parent` | SA | Kendine bağlanamaz. Alt bayi ana bayi olamaz. Alt bayisi olan alt bayi yapılamaz (en çok iki kat) | B yönetimi |
 | 52 | `POST /api/admin/dealers/:id/update` | SA | Ad, durum ve benzeri | B yönetimi |
 | 53 | `GET /api/admin/dealers/:id/transactions` | SA | Tarih süzgeci | B yönetimi |
-| 54 | `POST /api/admin/dealers/:id/coins` | SA + **owner**, idem | **Bayi stoğu üretir** (Coin üretimi). İsteğe bağlı bedel = maliyet | B yönetimi + dört göz (karar 11.6) |
+| 54 | `POST /api/admin/dealers/:id/coins` | SA + **owner**, idem | **Bayi stoğu üretir** (Coin üretimi). İsteğe bağlı bedel = maliyet | B yönetimi, yalnız owner (karar 11.6) |
 | 55 | `GET /api/admin/dealer-promos` | SA + owner | Ödül listesi | B yönetimi |
-| 56 | `POST /api/admin/dealer-promos` | SA + owner, idem | Tüm bayiler bulunmalı. **Durdurulmuş bayiye ödül verilmez**. Maliyet 0 | B yönetimi + dört göz |
+| 56 | `POST /api/admin/dealer-promos` | SA + owner, idem | Tüm bayiler bulunmalı. **Durdurulmuş bayiye ödül verilmez**. Maliyet 0 | B yönetimi, yalnız owner |
 | 57 | `POST /api/admin/dealers/:id/sell` | **yalnız SA** | Yönetici, bir bayinin stoğundan kullanıcıya satış yapar | **Karar 11.1** |
 | 58 | `GET /api/admin/topup-requests` | SA | Durum: pending / approved / rejected | B yönetimi |
-| 59 | `POST /api/admin/topup-requests/:id/review` | SA; **onay için owner** | Onayda stok artar, ret bakiyeye dokunmaz | B yönetimi + dört göz |
+| 59 | `POST /api/admin/topup-requests/:id/review` | SA; **onay için owner** | Onayda stok artar, ret bakiyeye dokunmaz | B yönetimi, yalnız owner |
 | 60–65 | `/api/admin/dealer-shop`: `GET /`, `PUT` ve `DELETE /packages/:code`, `POST /methods`, `PATCH` ve `DELETE /methods/:id` | SA | Stok paketleri ve ödeme yöntemleri (bağlantı şablonu) | B yönetimi |
 
 ## 9. G9: Fasulye (dolar) cüzdanı (`usd.routes.js`, `usd_wallet.service.js`)
@@ -193,18 +193,21 @@ işlemler bölünür.
 
 ## 11. Onayınızı bekleyen iş kuralı kararları
 
+> **Güncelleme (6 Aralık 2026):** iki kişi onayı (dört göz) **kaldırıldı**; tüm finans onayları yalnız owner. Güncel
+> tablo: `docs/KARAR_DOSYASI.md` bölüm 2 ve `docs/KARAR_SON_NETLESTIRME.md` bölüm 2.
+
 Bunlar bugünkü davranıştan **farklı** olacak ya da bugün kodda **olmayan** kurallardır. Hiçbiri uygulanmadı. Her
 birinde bir öneri var; "evet", "hayır" ya da başka bir değer yazmanız yeterli.
 
 | # | Konu | Bugün | Öneri |
 |---|---|---|---|
-| 11.1 | Yöneticinin bayi stoğundan satışı (`POST /api/admin/dealers/:id/sell`, uç 57) | Yalnız SA ister, owner gerekmez. Bir yönetici herhangi bir bayinin stoğundan herhangi bir kullanıcıya Coin geçirebilir | **Kaldırılsın.** Gerekirse B yönetiminde owner + dört göz |
+| 11.1 | Yöneticinin bayi stoğundan satışı (`POST /api/admin/dealers/:id/sell`, uç 57) | Yalnız SA ister, owner gerekmez. Bir yönetici herhangi bir bayinin stoğundan herhangi bir kullanıcıya Coin geçirebilir | **Kaldırılsın.** Gerekirse B yönetiminde yalnız owner |
 | 11.2 | Bayi oturumu | A'nın uygulama oturumu + sözleşme onayı | B'nin kendi oturumu (EdDSA) + bayiye **TOTP zorunlu** (mimari D5). Bayiler için yeni bir giriş adımı demektir |
 | 11.3 | Sabit tutar limitleri (mimari §2.4) | Kodda **yok**; yalnız istek sayısı sınırları var (ör. 60 satış/saat) ve bayi API anahtarının günlük sınırı | Bayi tek satış 5.000.000, günlük 50.000.000 Coin. Tüm bayiler saatlik toplamı 30 günlük ortalamanın 5 katını geçerse satışlar dondurulur. Kullanıcıya B kaynaklı günlük 100.000.000 Coin. **Değerleri siz belirleyin** |
 | 11.4 | Fasulye çekimini "ödendi" yapmak (uç 73) | Tek SA yeterli | B yönetiminde. 500 $ üstünde **iki kişi**, günlük toplam 2.000 $ üstünde tüm çıkışlar onaya düşer. B yöneticilerinin kim olacağı |
 | 11.5 | Elle havale/USDT teyidi (uç 41) | Tek owner | B yönetiminde. Eşik üstünde (ör. 5.000 TL) iki kişi |
-| 11.6 | Bayi stoğu üretme ve ödül (uç 54, 56, 59 onay) | Owner + 2FA, tek kişi | B yönetiminde dört göz (mimari §2.5 "elle stok düzeltmesi") |
-| 11.7 | Kademe, kampanya, paket ve ödeme yöntemi değişikliği (uç 45–48, 60–65) | SA, tek kişi | B yönetiminde. Bonus oranı artışı dört göz, diğerleri tek kişi |
+| 11.6 | Bayi stoğu üretme ve ödül (uç 54, 56, 59 onay) | Owner + 2FA, tek kişi | B yönetiminde **yalnız owner** (kararınız: iki kişi onayı yok) |
+| 11.7 | Kademe, kampanya, paket ve ödeme yöntemi değişikliği (uç 45–48, 60–65) | SA, tek kişi | B yönetiminde **yalnız owner** |
 | 11.8 | 5 dk'lık satışta teslim anı | Teslimde kullanıcı aktif değilse stoğa iade | Aynen korunsun (B bekletir, A'ya teslimde yazar) |
 | 11.9 | Aile katkısı | Bayi satışı, web ve Play yüklemesi aile katkısı yazar (web'de yalnız paket Coin'i) | Aynen korunsun; A, `credit` sırasında yazar |
 | 11.10 | Bayi→kullanıcı Coin kaynağının görünürlüğü | Kullanıcı defterinde `dealer_credit` / `web_topup` / `play_topup` | Aynen korunsun; `credit` çağrısı türü taşır, A yalnız bu üç türü kabul eder |

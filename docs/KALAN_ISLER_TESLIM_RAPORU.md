@@ -51,7 +51,7 @@ yapılmadı.
 
 4. **Oracle:** Cloud Shell'de `bash deploy/oracle/b/oci_on_kontrol.sh <BOLME_OCID> <A_INSTANCE_OCID>` çalıştırıp
    çıktıyı iletin (yalnız okur). `docs/ORACLE_KURULUM_HAZIRLIK.md` bölüm 2'deki kararları verin: bölge, ücret, alan
-   adı, iki B yöneticisi, bakım penceresi, gizli bilgi saklama yeri.
+   adı, B yöneticisi (yalnız owner), bakım penceresi, gizli bilgi saklama yeri.
 5. **RNNoise APK gerçek telefon testi** (Omix O1): belgedeki 9 senaryo. Sonuçlarınız gelmeden ses kalitesi hakkında
    hiçbir şey "doğrulandı" sayılmaz. APK **19 Aralık 2026**'ya kadar indirilebilir.
 6. *(İsteğe bağlı)* `music_media_path` denemesi: panelde bayrağı açın, oranı 0 bırakın ve yalnız kendi kimliğinizi
