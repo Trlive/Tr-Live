@@ -1,3 +1,10 @@
+## v2.169.2 — Game Center: sunucuda paketi olmayan/kapalı oyun gösterilmez
+
+- Etkinliğin bağlantısı bir oyun paketine (`/g/<id>/`) çıkıyor ama paket sunucuda yok, kapalı, hatalı ya da güvenilir değilse
+  Game Center o kartı oyunculara göstermez; açma isteği "Bu oyun şu an kapalı" (409) döner. Eskiden sayfa "Cannot GET /g/kedi/" gösteriyordu.
+- Wild King adı serbest olduğu için (2.169.1) eski-ad e2e kaydı "King Bahsi" olarak güncellendi.
+- Migration yok.
+
 ## v2.169.1 — Wild King adı yeniden serbest; Game Center etkinlik açılışı Etkinlikler ile aynı
 
 - Ürün kararı (sahip): **Wild King** etkinliği geri geliyor. "Wild King" adı artık engelli değil (panelden etkinlik olarak eklenebilir,

@@ -75,6 +75,18 @@ async function playerFromToken(id, token) {
   return t;
 }
 
+/**
+ * Etkinliğin bağlantısı bir oyun paketine (/g/<id>/) çıkıyorsa, paket sunucuda GERÇEKTEN oynanabilir mi?
+ * Paket yoksa, kapalıysa, hata verdiyse ya da istemci sayfası yoksa false (kullanıcı "Cannot GET" görmesin diye).
+ * Paket bağlantısı olmayan etkinlik (harici/zip oyun) için true döner: onu bu kontrol yönetmez.
+ */
+export function isPluginLinkPlayable(linkUrl) {
+  const m = /\/g\/([a-z][a-z0-9-]{1,30})\//.exec(String(linkUrl ?? ''));
+  if (!m) return true;
+  const p = live.get(m[1]);
+  return !!p && p.enabled !== false && !p.error && p.client.has('index.html');
+}
+
 async function stopLive(id) {
   const p = live.get(id);
   if (!p) return;

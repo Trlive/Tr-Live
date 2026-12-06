@@ -3835,7 +3835,8 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
         `INSERT INTO activity_items(title, subtitle, link_url, open_mode, app_secret) VALUES($1, 'e2e', $2, 'sheet', 'e2e-secret') RETURNING id`,
         [`Kedi Çarkı E2E ${tag}`, `${GAME_ORIGIN}/cark/?uid={uid}&publicId={publicId}&name={name}&avatar={avatar}&t={token}&room={roomId}`],
       )).rows[0].id;
-      const old = (await sql(`INSERT INTO activity_items(title, link_url) VALUES($1, $2) RETURNING id`, [`Wild King ${tag}`, `${GAME_ORIGIN}/old/?t={token}`])).rows[0].id;
+      const old = (await sql(`INSERT INTO activity_items(title, link_url) VALUES($1, $2) RETURNING id`, [`King Bahsi ${tag}`, `${GAME_ORIGIN}/old/?t={token}`])).rows[0].id;
+      const nopkg = (await sql(`INSERT INTO activity_items(title, link_url) VALUES($1, $2) RETURNING id`, [`Paketsiz ${tag}`, '{base}/g/e2e-yok-paket/?token={token}'])).rows[0].id;
       try {
         await sql(`DELETE FROM activity_access WHERE user_id = ANY($1::uuid[])`, [[U.b.id, U.e.id]]);
         assert.deepEqual((await api('GET', '/api/game-center/activities', { token: U.b.token })).body.items, [], 'etkinlik izni yoksa liste boş');
@@ -3845,6 +3846,8 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
         ok(list);
         assert.ok(list.body.items.some((x) => x.id === act), 'izinli kullanıcı etkinliği görür');
         assert.ok(!list.body.items.some((x) => x.id === old), 'eski adlı kayıt listelenmez');
+        assert.ok(!list.body.items.some((x) => x.id === nopkg), 'sunucuda paketi olmayan oyun listelenmez');
+        status(await api('POST', `/api/game-center/activities/${nopkg}/launch`, { token: U.b.token, body: {} }), 409, 'paketi olmayan oyun açılmaz (Cannot GET yerine açık mesaj)');
         assert.ok(!JSON.stringify(list.body).includes('e2e-secret'), 'imza anahtarı dönmez');
         const l = await api('POST', `/api/game-center/activities/${act}/launch`, { token: U.b.token, body: { roomId: '11111111-2222-3333-4444-555555555555' } });
         ok(l);
@@ -3862,7 +3865,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
         status(await api('GET', '/api/game-center/activities'), 401, 'girişsiz');
       } finally {
         await sql(`DELETE FROM activity_access WHERE user_id = $1`, [U.b.id]);
-        await sql(`DELETE FROM activity_items WHERE id = ANY($1::uuid[])`, [[act, old]]);
+        await sql(`DELETE FROM activity_items WHERE id = ANY($1::uuid[])`, [[act, old, nopkg]]);
       }
     }
     // Oyun tek başına kapatılır: katalogdan düşer, diğer oyun etkilenmez.
