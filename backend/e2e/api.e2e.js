@@ -3841,12 +3841,23 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
         await sql(`DELETE FROM activity_access WHERE user_id = ANY($1::uuid[])`, [[U.b.id, U.e.id]]);
         assert.deepEqual((await api('GET', '/api/game-center/activities', { token: U.b.token })).body.items, [], 'etkinlik izni yoksa liste boş');
         status(await api('POST', `/api/game-center/activities/${act}/launch`, { token: U.b.token, body: {} }), 403, 'izin yoksa açılmaz');
+        // Yetkisiz kullanıcı için oyunun VARLIĞI bile görünmez: gerçek ve olmayan kimlik aynı yanıtı alır, hiçbir liste adını taşımaz.
+        status(await api('POST', '/api/game-center/activities/11111111-2222-4333-8444-555555555555/launch', { token: U.b.token, body: {} }), 403, 'olmayan kimlik de aynı 403');
+        const hidden = await api('GET', '/api/activities', { token: U.b.token });
+        ok(hidden);
+        assert.deepEqual(hidden.body.items, [], 'izinsiz kullanıcıya Etkinlikler listesi boş');
+        assert.ok(!JSON.stringify(hidden.body).includes('Kedi'), 'izinsiz yanıtta oyun adı yok');
         await sql(`INSERT INTO activity_access(user_id) VALUES($1)`, [U.b.id]);
         const list = await api('GET', '/api/game-center/activities', { token: U.b.token });
         ok(list);
         assert.ok(list.body.items.some((x) => x.id === act), 'izinli kullanıcı etkinliği görür');
         assert.ok(!list.body.items.some((x) => x.id === old), 'eski adlı kayıt listelenmez');
         assert.ok(!list.body.items.some((x) => x.id === nopkg), 'sunucuda paketi olmayan oyun listelenmez');
+        const plain = await api('GET', '/api/activities', { token: U.b.token });
+        ok(plain);
+        assert.ok(!plain.body.items.some((x) => x.id === nopkg), 'Etkinlikler listesinde de paketsiz oyun kartı yok');
+        assert.ok(plain.body.items.some((x) => x.id === act), 'çalışan etkinlik Etkinlikler listesinde durur');
+        status(await api('POST', `/api/activities/${nopkg}/launch`, { token: U.b.token, body: {} }), 409, 'Etkinlikler uç noktası da paketsiz oyunu açmaz');
         status(await api('POST', `/api/game-center/activities/${nopkg}/launch`, { token: U.b.token, body: {} }), 409, 'paketi olmayan oyun açılmaz (Cannot GET yerine açık mesaj)');
         assert.ok(!JSON.stringify(list.body).includes('e2e-secret'), 'imza anahtarı dönmez');
         const l = await api('POST', `/api/game-center/activities/${act}/launch`, { token: U.b.token, body: { roomId: '11111111-2222-3333-4444-555555555555' } });
