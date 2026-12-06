@@ -3829,6 +3829,37 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
       const rec2 = await api('GET', '/api/admin/game-center/reconcile?days=1', { token: adm.token });
       ok(rec2); assert.deepEqual(rec2.body.mismatches.filter((m) => [B.sid, E.sid].includes(m.id)), [], 'masasız tur defteri oturum kayıtlarıyla birebir');
     }
+    // Etkinlik oyunları (Kedi Çarkı vb.) Game Center'dan açılır: yalnız giriş kapısı; adreste kişisel bilgi yok; izin sunucuda.
+    {
+      const act = (await sql(
+        `INSERT INTO activity_items(title, subtitle, link_url, open_mode, app_secret) VALUES($1, 'e2e', $2, 'sheet', 'e2e-secret') RETURNING id`,
+        [`Kedi Çarkı E2E ${tag}`, `${GAME_ORIGIN}/cark/?uid={uid}&publicId={publicId}&name={name}&avatar={avatar}&t={token}&room={roomId}`],
+      )).rows[0].id;
+      const old = (await sql(`INSERT INTO activity_items(title, link_url) VALUES($1, $2) RETURNING id`, [`Wild King ${tag}`, `${GAME_ORIGIN}/old/?t={token}`])).rows[0].id;
+      try {
+        await sql(`DELETE FROM activity_access WHERE user_id = ANY($1::uuid[])`, [[U.b.id, U.e.id]]);
+        assert.deepEqual((await api('GET', '/api/game-center/activities', { token: U.b.token })).body.items, [], 'etkinlik izni yoksa liste boş');
+        status(await api('POST', `/api/game-center/activities/${act}/launch`, { token: U.b.token, body: {} }), 403, 'izin yoksa açılmaz');
+        await sql(`INSERT INTO activity_access(user_id) VALUES($1)`, [U.b.id]);
+        const list = await api('GET', '/api/game-center/activities', { token: U.b.token });
+        ok(list);
+        assert.ok(list.body.items.some((x) => x.id === act), 'izinli kullanıcı etkinliği görür');
+        assert.ok(!list.body.items.some((x) => x.id === old), 'eski adlı kayıt listelenmez');
+        assert.ok(!JSON.stringify(list.body).includes('e2e-secret'), 'imza anahtarı dönmez');
+        const l = await api('POST', `/api/game-center/activities/${act}/launch`, { token: U.b.token, body: { roomId: '11111111-2222-3333-4444-555555555555' } });
+        ok(l);
+        const u = new URL(l.body.url);
+        assert.equal(u.origin, GAME_ORIGIN);
+        for (const k of ['uid', 'publicId', 'name', 'avatar']) assert.equal(u.searchParams.get(k), '', `${k} adreste boş`);
+        assert.ok(!l.body.url.includes(U.b.id), 'adreste kullanıcı kimliği yok');
+        assert.ok(u.searchParams.get('t')?.length > 20, 'yalnız etkinliğe özel bilet');
+        status(await api('POST', `/api/game-center/activities/${old}/launch`, { token: U.b.token, body: {} }), 404, 'eski adlı etkinlik açılmaz');
+        status(await api('GET', '/api/game-center/activities'), 401, 'girişsiz');
+      } finally {
+        await sql(`DELETE FROM activity_access WHERE user_id = $1`, [U.b.id]);
+        await sql(`DELETE FROM activity_items WHERE id = ANY($1::uuid[])`, [[act, old]]);
+      }
+    }
     // Oyun tek başına kapatılır: katalogdan düşer, diğer oyun etkilenmez.
     ok(await api('POST', `/api/admin/game-center/games/${pid2}/status`, { token: adm.token, body: { status: 'disabled' } }));
     const cat2 = await api('GET', '/api/game-center/catalog', { token: U.b.token });

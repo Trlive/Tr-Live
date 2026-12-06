@@ -40,6 +40,18 @@ class GcApi {
     return (session: GcSession.fromJson(mapOf(r['session']) ?? const {}), launch: GcLaunch.fromJson(mapOf(r['launch']) ?? const {}));
   }
 
+  /// Etkinlik oyunları (Kedi Çarkı vb.): yalnız giriş kapısı. Liste boşsa kullanıcının etkinlik izni yoktur.
+  static Future<List<GcGame>> activities() async {
+    final r = await Api.get('/api/game-center/activities');
+    return [
+      for (final m in listOf(r['items']))
+        GcGame(
+          id: '${m['id']}', slug: 'activity-${m['id']}', title: '${m['title']}', subtitle: '${m['subtitle'] ?? ''}',
+          icon: '${m['icon'] ?? ''}', engine: 'activity', providerKind: 'activity', playModes: const ['direct'],
+        ),
+    ];
+  }
+
   static Future<GcSession> get(String id) => _s(Api.get('/api/game-center/sessions/$id'));
   static Future<GcSession> join(String id) => _s(Api.post('/api/game-center/sessions/$id/join'));
   static Future<GcSession> leave(String id) => _s(Api.post('/api/game-center/sessions/$id/leave'));

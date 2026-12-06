@@ -130,6 +130,7 @@
     "GET /acceptances  ×2",
     "GET /access  ×2",
     "GET /actions",
+    "GET /activities",
     "GET /activity/ledger",
     "GET /activity/reconcile",
     "GET /activity/summary",
@@ -389,6 +390,7 @@
     "POST /accept-terms",
     "POST /accept/:userId",
     "POST /access",
+    "POST /activities/:id/launch",
     "POST /adjust",
     "POST /agencies  ×2",
     "POST /agencies/:agencyId/apply",
@@ -656,7 +658,7 @@
     "USE /:id/panel",
     "USE /v1  ×2"
   ],
-  "total": 649,
+  "total": 651,
   "files": {
     "modules/admin/admin.routes.js": 1,
     "modules/admin/admin_activity.routes.js": 4,
@@ -686,7 +688,7 @@
     "modules/dealers/dealers.routes.js": 26,
     "modules/events/events.routes.js": 2,
     "modules/families/families.routes.js": 26,
-    "modules/game_center/game_center.routes.js": 42,
+    "modules/game_center/game_center.routes.js": 44,
     "modules/games/activities.routes.js": 19,
     "modules/games/games.routes.js": 13,
     "modules/games/plugins.service.js": 9,

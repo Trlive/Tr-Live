@@ -28,11 +28,13 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
   String _cat = '';
   Future<({List<GcCategory> categories, List<GcGame> games, List<String> recent})>? _f;
   GcLive _live = const GcLive();
+  List<GcGame> _acts = const [];
 
   @override
   void initState() {
     super.initState();
     _f = GcApi.catalog();
+    _loadActs();
     _loadLive();
     _refreshMe();
   }
@@ -45,9 +47,17 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
     } catch (_) {}
   }
 
+  /// Etkinlik oyunları ek bilgidir: izin yoksa ya da alınamazsa liste boş kalır, ekran açılır.
+  Future<void> _loadActs() async {
+    try {
+      final a = await GcApi.activities();
+      if (mounted) setState(() => _acts = a);
+    } catch (_) {}
+  }
+
   Future<void> _reload() async {
     setState(() => _f = GcApi.catalog(force: true));
-    await Future.wait([_f!, _loadLive()]);
+    await Future.wait([_f!, _loadLive(), _loadActs()]);
   }
 
   void _push(Widget page) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
@@ -68,7 +78,7 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
               user: me,
               coins: Session.coins,
               categories: d.categories,
-              games: d.games.where((g) => g.startableOutsideRoom || g.canRoom).toList(),
+              games: [...d.games.where((g) => g.startableOutsideRoom || g.canRoom), ..._acts],
               live: _live,
               category: _cat,
               onCategory: (c) => setState(() => _cat = c),
@@ -88,7 +98,7 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
   }
 
   /// Masasız oyun dokununca doğrudan tam ekran açılır; diğerleri (Ludo/TEK) ayrıntı sayfasına gider.
-  void _open(GcGame g) => g.canDirect ? openGcDirect(context, g, inRoom: false) : showGcGameDetail(context, g, live: _live, onChanged: () => setState(() => _f = GcApi.catalog(force: true)));
+  void _open(GcGame g) => g.isActivity ? openGcActivity(context, g) : g.canDirect ? openGcDirect(context, g, inRoom: false) : showGcGameDetail(context, g, live: _live, onChanged: () => setState(() => _f = GcApi.catalog(force: true)));
 }
 
 /// Bakiye gösterimini tazeler (hata yutulur; bir sonraki açılışta zaten tazelenir).

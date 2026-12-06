@@ -46,6 +46,7 @@ class _RoomGcState extends State<_RoomGc> {
   GcSession? _session;
   List<GcGame> _games = const [];
   List<GcGame> _direct = const [];
+  List<GcGame> _acts = const [];
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -73,8 +74,13 @@ class _RoomGcState extends State<_RoomGc> {
     try {
       final c = await GcApi.catalog();
       final s = await GcApi.roomSession(widget.roomId);
+      List<GcGame> acts = const [];
+      try {
+        acts = await GcApi.activities();
+      } catch (_) {/* etkinlik izni yok ya da alınamadı: liste boş */}
       if (!mounted) return;
       setState(() {
+        _acts = acts;
         _games = [for (final g in c.games) if (g.canRoom && !g.paid) g];
         _direct = [for (final g in c.games) if (g.canDirect) g];
         _session = s;
@@ -149,12 +155,12 @@ class _RoomGcState extends State<_RoomGc> {
   }
 
   /// Masasız oyun: odanın üstünde alttan pencerede açılır (oda sesi sürer). Kapanınca bu listeye dönülür.
-  Future<void> _openDirect(GcGame g) => openGcDirect(context, g, inRoom: true);
+  Future<void> _openDirect(GcGame g) => g.isActivity ? openGcActivity(context, g, roomId: widget.roomId) : openGcDirect(context, g, inRoom: true);
 
   Widget _directList() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(tx('Oyunlar'), style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700)),
         const SizedBox(height: 4),
-        for (final g in _direct)
+        for (final g in [..._direct, ..._acts])
           ListTile(
             contentPadding: EdgeInsets.zero,
             leading: ClipRRect(
@@ -219,14 +225,14 @@ class _RoomGcState extends State<_RoomGc> {
               _load();
             })
           else ...[
-            if (_direct.isNotEmpty) _directList(),
+            if (_direct.isNotEmpty || _acts.isNotEmpty) _directList(),
             if (s != null) _sessionBlock(s),
             if (s == null && widget.canManage) ...[
               if (_games.isNotEmpty) ...[
                 Text(tx('Masa aç'), style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700)),
                 const SizedBox(height: 8),
               ],
-              if (_games.isEmpty && _direct.isEmpty) Text(tx('Odada oynanabilecek oyun yok.'), style: const TextStyle(color: Pal.textDim)),
+              if (_games.isEmpty && _direct.isEmpty && _acts.isEmpty) Text(tx('Odada oynanabilecek oyun yok.'), style: const TextStyle(color: Pal.textDim)),
               for (final g in _games)
                 ListTile(
                   contentPadding: EdgeInsets.zero,

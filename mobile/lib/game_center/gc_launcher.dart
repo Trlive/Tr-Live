@@ -7,6 +7,7 @@ import '../l10n/l10n.dart';
 import '../services/api.dart' show ApiException;
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/external_webview.dart' show openActivity;
 import 'gc_api.dart';
 import 'gc_models.dart';
 
@@ -228,6 +229,13 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
 
 /// Oyunu açar: [inRoom] ise odanın üstünde alttan açılan pencere (ekranın %70'i; oda üstte görünür, oda sesi sürer),
 /// değilse tam ekran. Eski Etkinlikler ile aynı davranış; güvenlik kuralları ([GcLauncherScreen]) ikisinde de aynı.
+/// Etkinlik oyununu (Kedi Çarkı vb.) açar: odadaysa alttan pencere (oda sesi sürer), değilse tam ekran. Coin ve sonuç
+/// etkinlik sisteminde; Game Center yalnız kapıdır. Açılış adresinde kişisel bilgi yoktur (sunucu boş doldurur).
+Future<void> openGcActivity(BuildContext context, GcGame game, {String? roomId}) => openActivity(
+      context, game.id,
+      roomId: roomId, path: '/api/game-center/activities/${game.id}/launch', mode: roomId != null ? 'sheet' : 'full', sheetHeight: 0.7,
+    );
+
 /// Masasız oyunu (King, Kedi) açar: odadaysa alttan pencere (oda sesi sürer), değilse tam ekran.
 /// Masa, giriş seçimi ve Coin onayı yoktur; giriş oyun içinde tura katılınca sunucuda düşer.
 Future<void> openGcDirect(BuildContext context, GcGame game, {required bool inRoom}) async {

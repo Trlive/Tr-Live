@@ -1,3 +1,12 @@
+## v2.169.0 — Game Center: Etkinlikler oyunları için giriş kapısı (Kedi Çarkı vb.)
+
+- Mevcut **Etkinlikler** oyunları (Kedi Çarkı gibi) Game Center listesinde de görünür; dokununca odada alttan pencere (%70),
+  oda dışında tam ekran açılır. Game Center yalnız kapıdır: Coin, sonuç ve etkinlik kuralları etkinlik sisteminde kalır, değişmedi.
+- Yeni uçlar: `GET /api/game-center/activities` (yalnız etkinlik izni olan kullanıcıya; açık, arşivsiz, bağlantılı kayıtlar; gizli anahtar dönmez),
+  `POST /api/game-center/activities/:id/launch` (izin yoksa 403; eski terimli kayıt 404). Açılış adresine kimlik, ad, avatar yazılmaz
+  (boş doldurulur; oyun kimliği imzalı sağlayıcı çağrısıyla alır). Oyun bileti etkinlik sözleşmesindeki 2 saatlik bilettir.
+- Migration yok. Etkinlik izni (`activity_access`) ve `roomActivitiesEnabled` ayarı aynen geçerli.
+
 ## v2.168.0 — Game Center: masasız Coin'li oyunlar (King, Kedi), Coin hareketi yalnız TR Live'da
 
 - **Coin'li / Coin'siz ayrımı arayüzden kaldırıldı** (kartlarda ve ayrıntı sayfasında "Coin girişli / Ücretsiz" etiketi yok).
