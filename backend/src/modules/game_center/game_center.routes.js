@@ -21,6 +21,7 @@ import { openDirect, providerOp, providerOpSignature } from './direct.service.js
 import { canSeeActivities, issueGameToken, fillLink } from '../games/activities.routes.js';
 import { getConfig } from '../system/app_config.service.js';
 import { hasLegacyTerm } from '../../shared/legacy_terms.js';
+import { isPluginLinkPlayable } from '../games/plugins.service.js';
 
 export const router = Router();
 export const playRouter = Router();
@@ -80,14 +81,15 @@ router.get('/activities', userLimit('gc_acts', 60, 60e3), async (req, res) => {
     `SELECT id, title, subtitle, icon, link_url FROM activity_items WHERE enabled AND archived_at IS NULL ORDER BY sort_order, created_at`,
   )).rows;
   res.json({
-    items: rows.filter((r) => r.link_url && !hasLegacyTerm(r.title) && !hasLegacyTerm(r.subtitle ?? ''))
+    // Oyun paketi sunucuda yoksa/kapalıysa kart oyunculara gösterilmez (açılınca "Cannot GET" görünmesin).
+    items: rows.filter((r) => r.link_url && !hasLegacyTerm(r.title) && !hasLegacyTerm(r.subtitle ?? '') && isPluginLinkPlayable(r.link_url))
       .map((r) => ({ id: r.id, title: r.title, subtitle: r.subtitle, icon: r.icon })),
   });
 });
 
 /**
- * Etkinlik oyununu açar. Adreste kişisel bilgi YOKTUR: {uid} {publicId} {name} {avatar} yer tutucuları boş doldurulur; oyun
- * oyuncuyu kendi sunucusundan imzalı sağlayıcı çağrısıyla (/api/activity-provider/:id/user) bilet üzerinden öğrenir.
+ * Etkinlik oyununu açar. Adres, Etkinlikler ekranındakiyle BİREBİR aynı doldurulur ({uid} {publicId} {name} {avatar} {token} ...):
+ * oyun sayfaları bu değerleri adresten okuyor; boş verildiğinde (ilk sürüm) Kedi Çarkı açılmıyordu. Game Center yalnız kapıdır.
  */
 router.post('/activities/:id/launch', userLimit('gc_act_launch', 60, 60e3), async (req, res) => {
   if (!(await activityVisible(req.user.id))) throw fail('Etkinlikler için izniniz yok.', 403);
@@ -95,11 +97,15 @@ router.post('/activities/:id/launch', userLimit('gc_act_launch', 60, 60e3), asyn
   const item = (await query(`SELECT * FROM activity_items WHERE id = $1 AND enabled AND archived_at IS NULL`, [id])).rows[0];
   if (!item || hasLegacyTerm(item.title) || hasLegacyTerm(item.subtitle ?? '')) throw fail('Etkinlik bulunamadı.', 404);
   if (!item.link_url) throw fail('Bu etkinlik yakında açılacak.', 409);
+  if (!isPluginLinkPlayable(item.link_url)) throw fail('Bu oyun şu an kapalı.', 409);
+  const u = (await query(`SELECT id, public_id, display_name, username, avatar_url FROM users WHERE id = $1`, [req.user.id])).rows[0];
   const roomId = typeof req.body?.roomId === 'string' && /^[0-9a-f-]{36}$/i.test(req.body.roomId) ? req.body.roomId : '';
   const lang = ['tr', 'en', 'ar', 'hi'].includes(req.body?.lang) ? req.body.lang : 'tr';
+  const base = `${req.protocol}://${req.get('host')}`;
+  const avatar = u.avatar_url ? (u.avatar_url.startsWith('http') ? u.avatar_url : base + u.avatar_url) : '';
   const url = fillLink(item.link_url, {
-    base: `${req.protocol}://${req.get('host')}`, uid: '', publicId: '', name: '', avatar: '', lang, roomId,
-    token: issueGameToken(req.user.id, item.id), ts: String(Math.floor(Date.now() / 1000)),
+    base, uid: u.id, publicId: u.public_id ?? '', name: u.display_name || u.username, avatar, lang, roomId,
+    token: issueGameToken(u.id, item.id), ts: String(Math.floor(Date.now() / 1000)),
   });
   res.json({ url, openMode: item.open_mode, title: item.title });
 });

@@ -12,6 +12,7 @@ import { hasLegacyTerm, safeLabelPart } from '../../shared/legacy_terms.js';
 import { removeOrArchiveActivities } from './activity_archive.service.js';
 import { applyOn } from './activity_coins.service.js';
 import { installGame, removeGame, gameLink, getGameFile, gameInfo, SDK_JS, injectSdk, GAME_LIMITS } from './activity_games.service.js';
+import { isPluginLinkPlayable } from './plugins.service.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Etkinlikler (v2.124): yönetici yalnızca BAĞLANTI yapıştırır; uygulama o bağlantıyı açar.
@@ -107,7 +108,8 @@ router.get('/access', requireAuth, async (req, res) => {
 router.get('/', requireAuth, async (req, res) => {
   if (!(await canSeeActivities(req.user.id))) return res.json({ items: [] });
   const rows = (await query(`SELECT * FROM activity_items WHERE enabled ORDER BY sort_order, created_at`)).rows;
-  res.json({ items: rows.map((r) => itemView(r)) });
+  // Oyun paketi sunucuda yoksa/kapalıysa kart hiç gösterilmez (açılınca "Cannot GET" görünmesin).
+  res.json({ items: rows.filter((r) => isPluginLinkPlayable(r.link_url)).map((r) => itemView(r)) });
 });
 
 // Kullanıcının ETKİNLİK (oyun) geçmişi: tek Coin bakiyesi + ayrı defterden (activity_ledger) tur kayıtları. Bu kayıtlar
@@ -138,6 +140,7 @@ router.post('/:id/launch', requireAuth, userLimit('activity_launch', 60, 60e3), 
   const item = (await query(`SELECT * FROM activity_items WHERE id = $1 AND enabled`, [id])).rows[0];
   if (!item || hasLegacyTerm(item.title)) throw fail('Etkinlik bulunamadı.', 404); // eski adlı kayıt kullanıma kapalı (ürün kararı)
   if (!item.link_url) throw fail('Bu etkinlik yakında açılacak.', 409);
+  if (!isPluginLinkPlayable(item.link_url)) throw fail('Bu oyun şu an kapalı.', 409);
   const u = (await query(`SELECT id, public_id, display_name, username, avatar_url FROM users WHERE id = $1`, [req.user.id])).rows[0];
   const roomId = typeof req.body?.roomId === 'string' && /^[0-9a-f-]{36}$/i.test(req.body.roomId) ? req.body.roomId : '';
   const lang = ['tr', 'en', 'ar', 'hi'].includes(req.body?.lang) ? req.body.lang : 'tr';

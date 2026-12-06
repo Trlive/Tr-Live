@@ -3835,29 +3835,48 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
         `INSERT INTO activity_items(title, subtitle, link_url, open_mode, app_secret) VALUES($1, 'e2e', $2, 'sheet', 'e2e-secret') RETURNING id`,
         [`Kedi Çarkı E2E ${tag}`, `${GAME_ORIGIN}/cark/?uid={uid}&publicId={publicId}&name={name}&avatar={avatar}&t={token}&room={roomId}`],
       )).rows[0].id;
-      const old = (await sql(`INSERT INTO activity_items(title, link_url) VALUES($1, $2) RETURNING id`, [`Wild King ${tag}`, `${GAME_ORIGIN}/old/?t={token}`])).rows[0].id;
+      const old = (await sql(`INSERT INTO activity_items(title, link_url) VALUES($1, $2) RETURNING id`, [`King Bahsi ${tag}`, `${GAME_ORIGIN}/old/?t={token}`])).rows[0].id;
+      const nopkg = (await sql(`INSERT INTO activity_items(title, link_url) VALUES($1, $2) RETURNING id`, [`Paketsiz ${tag}`, '{base}/g/e2e-yok-paket/?token={token}'])).rows[0].id;
       try {
         await sql(`DELETE FROM activity_access WHERE user_id = ANY($1::uuid[])`, [[U.b.id, U.e.id]]);
         assert.deepEqual((await api('GET', '/api/game-center/activities', { token: U.b.token })).body.items, [], 'etkinlik izni yoksa liste boş');
         status(await api('POST', `/api/game-center/activities/${act}/launch`, { token: U.b.token, body: {} }), 403, 'izin yoksa açılmaz');
+        // Yetkisiz kullanıcı için oyunun VARLIĞI bile görünmez: gerçek ve olmayan kimlik aynı yanıtı alır, hiçbir liste adını taşımaz.
+        status(await api('POST', '/api/game-center/activities/11111111-2222-4333-8444-555555555555/launch', { token: U.b.token, body: {} }), 403, 'olmayan kimlik de aynı 403');
+        const hidden = await api('GET', '/api/activities', { token: U.b.token });
+        ok(hidden);
+        assert.deepEqual(hidden.body.items, [], 'izinsiz kullanıcıya Etkinlikler listesi boş');
+        assert.ok(!JSON.stringify(hidden.body).includes('Kedi'), 'izinsiz yanıtta oyun adı yok');
         await sql(`INSERT INTO activity_access(user_id) VALUES($1)`, [U.b.id]);
         const list = await api('GET', '/api/game-center/activities', { token: U.b.token });
         ok(list);
         assert.ok(list.body.items.some((x) => x.id === act), 'izinli kullanıcı etkinliği görür');
         assert.ok(!list.body.items.some((x) => x.id === old), 'eski adlı kayıt listelenmez');
+        assert.ok(!list.body.items.some((x) => x.id === nopkg), 'sunucuda paketi olmayan oyun listelenmez');
+        const plain = await api('GET', '/api/activities', { token: U.b.token });
+        ok(plain);
+        assert.ok(!plain.body.items.some((x) => x.id === nopkg), 'Etkinlikler listesinde de paketsiz oyun kartı yok');
+        assert.ok(plain.body.items.some((x) => x.id === act), 'çalışan etkinlik Etkinlikler listesinde durur');
+        status(await api('POST', `/api/activities/${nopkg}/launch`, { token: U.b.token, body: {} }), 409, 'Etkinlikler uç noktası da paketsiz oyunu açmaz');
+        status(await api('POST', `/api/game-center/activities/${nopkg}/launch`, { token: U.b.token, body: {} }), 409, 'paketi olmayan oyun açılmaz (Cannot GET yerine açık mesaj)');
         assert.ok(!JSON.stringify(list.body).includes('e2e-secret'), 'imza anahtarı dönmez');
         const l = await api('POST', `/api/game-center/activities/${act}/launch`, { token: U.b.token, body: { roomId: '11111111-2222-3333-4444-555555555555' } });
         ok(l);
         const u = new URL(l.body.url);
         assert.equal(u.origin, GAME_ORIGIN);
-        for (const k of ['uid', 'publicId', 'name', 'avatar']) assert.equal(u.searchParams.get(k), '', `${k} adreste boş`);
-        assert.ok(!l.body.url.includes(U.b.id), 'adreste kullanıcı kimliği yok');
+        // Etkinlikler ekranıyla birebir aynı: oyun sayfası kimliği ve adı adresten okur (boş verilince Kedi Çarkı açılmıyordu).
+        assert.equal(u.searchParams.get('uid'), U.b.id, 'uid Etkinlikler ile aynı');
+        assert.ok(u.searchParams.get('name'), 'ad dolu');
+        const same = await api('POST', `/api/activities/${act}/launch`, { token: U.b.token, body: { roomId: '11111111-2222-3333-4444-555555555555' } });
+        ok(same);
+        const su = new URL(same.body.url);
+        for (const k of ['uid', 'publicId', 'name', 'avatar', 'room']) assert.equal(u.searchParams.get(k), su.searchParams.get(k), `${k} Etkinlikler ile aynı`);
         assert.ok(u.searchParams.get('t')?.length > 20, 'yalnız etkinliğe özel bilet');
         status(await api('POST', `/api/game-center/activities/${old}/launch`, { token: U.b.token, body: {} }), 404, 'eski adlı etkinlik açılmaz');
         status(await api('GET', '/api/game-center/activities'), 401, 'girişsiz');
       } finally {
         await sql(`DELETE FROM activity_access WHERE user_id = $1`, [U.b.id]);
-        await sql(`DELETE FROM activity_items WHERE id = ANY($1::uuid[])`, [[act, old]]);
+        await sql(`DELETE FROM activity_items WHERE id = ANY($1::uuid[])`, [[act, old, nopkg]]);
       }
     }
     // Oyun tek başına kapatılır: katalogdan düşer, diğer oyun etkilenmez.

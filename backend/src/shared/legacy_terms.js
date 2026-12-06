@@ -10,7 +10,8 @@ const TERMS = [
   String.raw`bahsi(?![\p{L}])(?!\s+ge[cç])`, // "bahsi" — ama "bahsi geçen" (sözü edilen) değil
   String.raw`bahse(?![\p{L}])`,
   String.raw`bets?`, String.raw`betting`, String.raw`wager(?:s|ed|ing)?`, String.raw`stake[sd]?`,
-  String.raw`wild[\s_-]*king`, String.raw`king[\s_-]*(?:bah\p{L}*|bets?)`,
+  // Not: "Wild King" adı ürün kararıyla (2.169.1) yeniden serbesttir; yalnız bahis terimleri ("King Bahsi" gibi) engelli kalır.
+  String.raw`king[\s_-]*(?:bah\p{L}*|bets?)`,
 ];
 export const LEGACY_TERMS_RE = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:${TERMS.join('|')})(?![\p{L}\p{N}])`, 'iu');
 
