@@ -27,12 +27,6 @@ class GcApi {
 
   static void invalidate() => _cache = null;
 
-  /// Mevcut "Etkinlik" oyunları (yönetimin bağladığı WebView oyunları). Açma ve Coin hareketi eskisi gibi mevcut
-  /// etkinlik servisinden yapılır (`/api/activities/:id/launch`, tek Coin bakiyesi, ayrı etkinlik defteri); burada yalnız listelenir.
-  /// Etkinlik erişimi olmayan kullanıcıya sunucu boş liste döner.
-  static Future<List<Map<String, dynamic>>> activities() async =>
-      [for (final x in listOf((await Api.get('/api/activities'))['items'])) if (x['ready'] == true) x];
-
   static Future<GcSession> _s(Future<Map<String, dynamic>> f) async => GcSession.fromJson(mapOf((await f)['session']) ?? const {});
 
   static Future<GcSession> solo(String gameId, String? entry) =>

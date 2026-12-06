@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tr_live/game_center/gc_models.dart';
@@ -162,15 +161,5 @@ void main() {
       expect(GcOriginPolicy.allows(w.url, w.allowedOrigins), isTrue);
       expect(w.orientation, 'landscape');
     });
-  });
-
-  test('Etkinlik oyunları (King/Kedi gibi WebView oyunları) Game Center\'da listelenir; açma ve Coin mevcut etkinlik servisinden', () {
-    final api = File('lib/game_center/gc_api.dart').readAsStringSync();
-    expect(api.contains("'/api/activities'"), isTrue);
-    final screen = File('lib/game_center/game_center_screen.dart').readAsStringSync();
-    expect(screen.contains('openActivity(context'), isTrue, reason: 'açılış mevcut etkinlik başlatıcısıyla');
-    // Yeni bir Coin/cüzdan yolu eklenmemeli: ekran Coin hareketi yapmaz.
-    expect(screen.contains('/api/wallet'), isFalse);
-    expect(screen.contains('wallet_transactions'), isFalse);
   });
 }

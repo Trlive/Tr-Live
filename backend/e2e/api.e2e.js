@@ -3725,6 +3725,36 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
     const sec = await api('GET', '/api/admin/game-center/events?source=security', { token: adm.token });
     ok(sec); assert.ok(sec.body.items.some((x) => x.type === 'provider.bad_signature'));
     status(await api('POST', `/api/admin/game-center/sessions/${psid}/cancel`, { token: adm.token }), 403, 'oturum iptali yalnız owner');
+    // Oyun sunucusu (King/Kedi gibi motoru sunucuda çalışan oyun) sağlayıcı kitiyle bağlanır: kodu kendisi değiştirir,
+    // oyuncuyu TR Live'a doğrulatır, motorun sıralamasını imzalı bildirir. Coin'i yalnız TR Live hareket ettirir.
+    {
+      const { createProviderClient } = await import('../game_host/provider_kit.js');
+      const kit = createProviderClient({ api: BASE, providerId: 'e2e_ext', secret: 'e2e-game-center-provider-secret' });
+      const b1 = await coins(U.b); const e1 = await coins(U.e);
+      const k1 = await api('POST', '/api/game-center/match', { token: U.b.token, body: { gameId: pid2, entry: '100' } });
+      const k2 = await api('POST', '/api/game-center/match', { token: U.e.token, body: { gameId: pid2, entry: '100' } });
+      ok(k1); ok(k2);
+      const ksid = k2.body.session.id;
+      assert.equal(await coins(U.b), b1 - 100n, 'giriş ücreti sunucuda, mevcut finans yolundan düşer');
+      const tokens = {};
+      for (const u of [U.b, U.e]) {
+        const l = await api('POST', `/api/game-center/sessions/${ksid}/launch`, { token: u.token });
+        ok(l);
+        const kcode = decodeURIComponent(l.body.launch.url.split('#c=')[1]);
+        const ex = await kit.exchange(kcode);
+        await assert.rejects(kit.exchange(kcode), (e) => e.status === 401, 'kod tek kullanımlık');
+        const who = await kit.player(ex.token);
+        assert.equal(who.me.pid, ex.me.pid);
+        assert.ok(!JSON.stringify(who).includes(u.id), 'oyun sunucusuna kullanıcı kimliği gitmez');
+        tokens[u.id] = who.me.pid;
+      }
+      await assert.rejects(kit.player(U.b.token), (e) => e.status === 401, 'uygulama bileti oyun sunucusunda geçmez');
+      const kr = await kit.reportResult({ sessionId: ksid, eventId: 'king-1', ranking: [tokens[U.b.id], tokens[U.e.id]] });
+      assert.equal(kr.outcome, 'settled');
+      assert.equal((await kit.reportResult({ sessionId: ksid, eventId: 'king-1', ranking: [tokens[U.b.id], tokens[U.e.id]] })).duplicate, true);
+      assert.equal(await coins(U.b), b1 - 100n + 180n, 'dağıtım sunucuda, imzalı sonuca göre');
+      assert.equal(await coins(U.e), e1 - 100n);
+    }
     // Oyun tek başına kapatılır: katalogdan düşer, diğer oyun etkilenmez.
     ok(await api('POST', `/api/admin/game-center/games/${pid2}/status`, { token: adm.token, body: { status: 'disabled' } }));
     const cat2 = await api('GET', '/api/game-center/catalog', { token: U.b.token });

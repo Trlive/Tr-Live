@@ -1,3 +1,14 @@
+## v2.165.2 — King/Kedi: sunucu tarafı oyun olarak Game Center'a bağlanma
+
+- **Geri alındı (2.165.1):** Game Center içindeki "Etkinlik oyunları" listesi. Bu liste, kimliği ve 2 saatlik bileti adres satırına
+  yazabilen eski etkinlik başlatıcısını kullanıyordu. Uygulamada artık yalnız Game Center + güvenli başlatıcı (`GcLauncherScreen`) var.
+- **Sağlayıcı kiti** `backend/game_host/provider_kit.js`: oyun sunucusu (King, Kedi) TR Live'a bununla bağlanır.
+  Tek kullanımlık kodu değiştirir, oyuncuyu `/play/me` ile doğrulatır, motorun sıralamasını HMAC imzalı bildirir.
+  Coin girişi, iadesi ve dağıtımı yalnız TR Live'da, mevcut finans yolundan (`activity_coins.applyOn`) yapılır. Yeni tablo, migration
+  ya da cüzdan yok. Birim testi (imza TR Live ile birebir) ve e2e (giriş ücreti → tek kullanımlık kod → doğrulama → imzalı sonuç →
+  dağıtım → tekrarın reddi) eklendi.
+- Belge: `docs/KING_KEDI_GAME_CENTER.md` (panelden bağlama adımları, Coin modeli kuralları).
+
 ## v2.165.1 — Etkinlik oyunları Game Center'da
 
 - **Game Center'da "Etkinlik oyunları" bölümü**: yönetimin bağladığı WebView oyunları (King, Kedi gibi oyun paketleri) artık Game Center
