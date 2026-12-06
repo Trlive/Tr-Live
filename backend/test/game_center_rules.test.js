@@ -173,3 +173,28 @@ test('finans sınırı: Coin hareketi yalnız applyOn üzerinden ve oturuma bağ
   assert.equal((src.match(/applyOn\(/g) ?? []).length, 1);
   for (const k of ['entry', 'refund', 'win']) assert.ok(src.includes(`\${sessionId}:${k}:\${userId}`), k);
 });
+
+test('yayın denetimi: masasız (direct) oyun; Coin\'li ise yalnız imzalı harici sağlayıcı, başka biçimle karışmaz', async () => {
+  const king = html5({ provider_kind: 'external', play_modes: ['direct'], economy: 'pool', entry_options: [100, 500], result_source: 'provider_signed',
+    provider_secret_env: 'GC_X', compliance: { approved: true }, payout_bps: [7000, 3000], house_fee_bps: 1000 });
+  assert.deepEqual(publishErrors(king, { GC_X: 'k' }), []);
+  assert.ok(publishErrors({ ...king, play_modes: ['direct', 'lobby'] }, { GC_X: 'k' }).some((x) => /birlikte yayınlanamaz/.test(x)));
+  assert.ok(publishErrors(html5({ play_modes: ['direct'], economy: 'fee', entry_options: [10] })).some((x) => /imzalı harici sağlayıcı/.test(x)));
+  assert.ok(publishErrors({ ...king, min_players: 1 }, { GC_X: 'k' }).some((x) => /en az 2 oyuncu/.test(x)));
+  assert.ok(publishErrors({ ...king, mechanic: 'chance' }, { GC_X: 'k' }).some((x) => /Şansa dayalı/.test(x)), 'şans + havuz masasızda da kapalı');
+  assert.deepEqual(publishErrors(html5({ play_modes: ['direct'], min_players: 1 })), [], 'ücretsiz masasız HTML5 oyun');
+  const { roundState, directPlayable } = await import('../src/modules/game_center/direct.service.js');
+  assert.equal(directPlayable({ play_modes: ['direct'], provider_kind: 'external', economy: 'pool', result_source: 'provider_signed' }), true);
+  assert.equal(directPlayable({ play_modes: ['direct'], provider_kind: 'internal_html5', economy: 'fee', result_source: 'none' }), false);
+  assert.equal(directPlayable({ play_modes: ['lobby'], provider_kind: 'external', economy: 'free' }), false);
+  const st = roundState([
+    { user_id: 'a', session_id: 's1', kind: 'round_entry', amount: '-500', pid: 'pa' },
+    { user_id: 'b', session_id: 's2', kind: 'round_entry', amount: '-500', pid: 'pb' },
+    { user_id: 'c', session_id: 's3', kind: 'round_entry', amount: '-500', pid: 'pc' },
+    { user_id: 'c', session_id: 's3', kind: 'round_refund', amount: '500', pid: 'pc' },
+  ]);
+  assert.equal(st.pool, 1000n, 'havuz = giriş − iade');
+  assert.deepEqual(st.live.map((e) => e.pid), ['pa', 'pb']);
+  assert.equal(st.amount, 500n);
+  assert.ok(st.entrants.has('c'), 'iade edilen oyuncu aynı tura yeniden giremez');
+});

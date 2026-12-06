@@ -14,11 +14,14 @@
 //     aşılamaz. Açılması ayrı geliştirme kararı ister.
 //   * Coin'li (fee/pool) oyunlarda sonuç ya oyun motorundan ya da imzalı sağlayıcı bildiriminden gelir; istemci beyanı
 //     hiçbir koşulda Coin dağıtımını belirlemez (pool için result_source 'none' reddedilir).
+//   * 'direct' (masasız): oyun dokununca doğrudan açılır, tur oyun sunucusundadır. Coin'li ise yalnız imzalı harici
+//     sağlayıcıyla olur; Coin hareketlerini sağlayıcının imzalı tur talebiyle TR Live yapar (direct.service.js).
+//     Masasız oyun başka bir biçimle (oda/lobi/tek kişi) birlikte yayınlanamaz.
 import { hasLegacyTerm } from '../../shared/legacy_terms.js';
 
 export const ENGINES_IN_ROOM = Object.freeze({ ludo: { min: 2, max: 4 }, tek: { min: 2, max: 9 } });
 export const MAX_ENTRY = 1_000_000_000;
-export const PLAY_MODES = ['room', 'lobby', 'solo'];
+export const PLAY_MODES = ['room', 'lobby', 'solo', 'direct'];
 export const TAGS = ['new', 'popular', 'recommended'];
 
 const ORIGIN_RE = /^https:\/\/[a-z0-9.-]+(:\d{1,5})?$/;
@@ -59,6 +62,12 @@ export function publishErrors(game, env = process.env) {
     if (eo && !allowed.includes(eo)) e.push('Açılış adresinin kökeni izin listesinde olmalıdır.');
     if (g.result_source === 'engine') e.push('Motor sonucu yalnız oda oyunlarında (Ludo/TEK) kullanılabilir.');
     if (modes.includes('solo') && g.min_players > 1) e.push('Tek kişilik biçimde en az oyuncu 1 olmalıdır.');
+    if (modes.includes('direct')) {
+      if (modes.length > 1) e.push('Masasız oyun başka bir oynama biçimiyle birlikte yayınlanamaz.');
+      if (g.economy !== 'free' && (kind !== 'external' || g.result_source !== 'provider_signed')) {
+        e.push('Coin\'li masasız oyun yalnız imzalı harici sağlayıcıyla çalışır (Coin hareketini imzalı tur talebiyle TR Live yapar).');
+      }
+    }
   } else {
     e.push('Sağlayıcı türü bilinmiyor.');
   }
@@ -82,6 +91,7 @@ export function publishErrors(game, env = process.env) {
     if (!['engine', 'provider_signed'].includes(g.result_source)) e.push('Havuzlu oyunda sonuç sunucu tarafından doğrulanmalıdır (motor ya da imzalı sağlayıcı).');
     if (g.min_players < 2) e.push('Havuzlu oyun en az 2 oyuncuyla oynanır.');
     if (modes.includes('solo')) e.push('Havuzlu oyun tek kişilik oynanamaz.');
+    if (modes.includes('direct') && g.min_players < 2) e.push('Havuzlu masasız oyunda turu en az 2 oyuncu oynar.');
     const p = g.payout_bps ?? [];
     if (!p.length || p.some((x) => !Number.isInteger(x) || x <= 0) || p.reduce((a, b) => a + b, 0) !== 10000) e.push('Havuz payları pozitif olmalı ve toplamı 10000 (yüzde 100) olmalıdır.');
     if (p.length > g.max_players) e.push('Ödül sırası sayısı oyuncu sayısını geçemez.');

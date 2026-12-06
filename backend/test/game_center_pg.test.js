@@ -302,6 +302,87 @@ describe('Game Center PostgreSQL', { skip, timeout: 120000 }, () => {
     assert.equal((await ledger(s.id)).reduce((a, x) => a + x.amount, 0), 0);
   });
 
+  test('masasız oyun: açılışta Coin yok; imzalı tur talebiyle TR Live düşer, iade eder, havuzu kendisi dağıtır; kapalı tur işlenmez', async () => {
+    const direct = await import('../src/modules/game_center/direct.service.js');
+    const gid = await mkGame(html5({ providerId: 'gct_ext', playModes: ['direct'], minPlayers: 2, maxPlayers: 3, economy: 'pool', entryOptions: [100, 500],
+      resultSource: 'provider_signed', houseFeeBps: 1000, payoutBps: [7000, 3000] }));
+    await cat.setCompliance(gid, { approved: true, legalRef: 'r', storeNote: 'n' }, owner.id);
+    await cat.publish(gid, owner.id);
+    const a = await mkUser(1000); const b = await mkUser(1000); const c = await mkUser(1000); const poor = await mkUser(50);
+    const open = async (u) => {
+      const o = await direct.openDirect(u, { gameId: gid });
+      assert.equal(o.launch.kind, 'webview');
+      assert.ok(!o.launch.url.includes(u.id), 'açılış adresinde kullanıcı kimliği yok');
+      const ex = await ses.exchange(decodeURIComponent(o.launch.url.split('#c=')[1]));
+      return { sid: o.session.id, pid: tickets.readGameToken(ex.token).pid, view: o.session };
+    };
+    const A = await open(a); const B = await open(b); const C = await open(c); const P = await open(poor);
+    assert.equal(A.view.direct, true);
+    assert.equal(await coins(a), 1000, 'açılışta Coin hareketi yok');
+    assert.equal((await open(a)).sid, A.sid, 'açık ziyaret yeniden kullanılır');
+    await expectFail(ses.createSession(a, { gameId: gid, mode: 'solo' }), 400);
+
+    let n = 0;
+    const op = (body) => direct.providerOp('gct_ext', { eventId: `ev${++n}`, round: 'R1', ...body });
+    await expectFail(op({ op: 'entry', sessionId: A.sid, pid: A.pid, amount: '7' }), 400); // listede olmayan tutar
+    await expectFail(op({ op: 'entry', sessionId: A.sid, pid: B.pid, amount: '500' }), 404); // pid başka oturumun
+    await expectFail(direct.providerOp('trlive_html5', { op: 'entry', eventId: 'x', round: 'R1', sessionId: A.sid, pid: A.pid, amount: '500' }), 403);
+    const e1 = await op({ op: 'entry', sessionId: A.sid, pid: A.pid, amount: '500' });
+    assert.equal(e1.players, 1);
+    assert.deepEqual(await direct.providerOp('gct_ext', { op: 'entry', eventId: `ev${n}`, round: 'R1', sessionId: A.sid, pid: A.pid, amount: '500' }), { ok: true, duplicate: true });
+    await expectFail(op({ op: 'entry', sessionId: A.sid, pid: A.pid, amount: '500' }), 409); // aynı tura ikinci giriş
+    await expectFail(op({ op: 'entry', sessionId: B.sid, pid: B.pid, amount: '100' }), 409); // turda herkes aynı tutar
+    await expectFail(op({ op: 'entry', sessionId: P.sid, pid: P.pid, amount: '500' }), 402); // bakiye yetmez
+    assert.equal(await coins(poor), 50);
+    await op({ op: 'entry', sessionId: B.sid, pid: B.pid, amount: '500' });
+    await op({ op: 'entry', sessionId: C.sid, pid: C.pid, amount: '500' });
+    assert.equal(await coins(a), 500); assert.equal(await coins(b), 500); assert.equal(await coins(c), 500);
+    // C tur başlamadan ayrıldı → yalnız onun girişi iade.
+    await op({ op: 'refund', sessionId: C.sid, pid: C.pid });
+    assert.equal(await coins(c), 1000);
+    await expectFail(op({ op: 'refund', sessionId: C.sid, pid: C.pid }), 404);
+    await expectFail(op({ op: 'entry', sessionId: C.sid, pid: C.pid, amount: '500' }), 409); // iade edilen aynı tura dönemez
+    // Oyuncunun oyunu kapatması Coin getirmez.
+    await ses.leaveSession(a.id, A.sid);
+    assert.equal((await ses.sessionView(A.sid)).status, 'finished');
+    assert.equal(await coins(a), 500, 'ziyaret kapanınca iade yok');
+    await expectFail(ses.settleFromProvider(B.sid, 'gct_ext', [B.pid], 'x'), 403);
+    // Sonuç: sıralamada turun katılımcısı olmayan (iade edilen C) reddedilir; havuzu TR Live hesaplar.
+    await expectFail(op({ op: 'settle', sessionId: B.sid, ranking: [B.pid, C.pid] }), 422);
+    const st = await op({ op: 'settle', sessionId: B.sid, ranking: [B.pid, A.pid] });
+    assert.equal(st.pool, '1000'); assert.equal(st.fee, '100');
+    assert.equal(await coins(b), 500 + 630, '1000 havuz, %10 pay, %70 birinciye');
+    assert.equal(await coins(a), 500 + 270, 'kapattığı ziyaretin turu sonuçlanınca ödülü yine gelir');
+    const again = await op({ op: 'settle', sessionId: B.sid, ranking: [A.pid, B.pid] });
+    assert.equal(again.already, 'settled');
+    await expectFail(op({ op: 'refund', sessionId: B.sid }), 409);
+    await expectFail(op({ op: 'entry', sessionId: B.sid, pid: B.pid, amount: '500' }), 409);
+    assert.equal(await coins(b), 1130, 'kapalı tur ikinci kez ödemez');
+    const all = (await db.query(
+      `SELECT type, amount::int AS amount FROM activity_ledger WHERE activity = 'game_center' AND metadata->>'round' = $1`, [`${gid}:R1`],
+    )).rows;
+    assert.equal(all.reduce((x, r) => x + r.amount, 0), -100, 'net defter = −platform payı (Coin üretilmedi)');
+
+    // Tur iptali: herkese iade. Sonuçlanmayan tur süre aşımında iade.
+    await op({ op: 'entry', round: 'R2', sessionId: B.sid, pid: B.pid, amount: '100' });
+    await op({ op: 'entry', round: 'R2', sessionId: C.sid, pid: C.pid, amount: '100' });
+    const cx = await op({ op: 'refund', round: 'R2', sessionId: B.sid });
+    assert.equal(cx.refunded, 2);
+    assert.equal(await coins(b), 1130); assert.equal(await coins(c), 1000);
+    await op({ op: 'entry', round: 'R3', sessionId: B.sid, pid: B.pid, amount: '100' });
+    assert.equal(await direct.sweepRounds({ force: true }), 0, 'süresi dolmamış tur dokunulmaz');
+    await db.query(`UPDATE gc_games SET max_minutes = 1 WHERE id = $1`, [gid]);
+    await new Promise((r) => setTimeout(r, 50));
+    assert.equal(await direct.sweepRounds({ force: true, graceMin: -1 }), 1);
+    assert.equal(await coins(b), 1130, 'sonuçsuz tur iade edildi');
+    await expectFail(op({ op: 'settle', round: 'R3', sessionId: B.sid, ranking: [B.pid] }).then((r) => { if (r.already) throw Object.assign(new Error('kapalı'), { status: 409 }); }), 409);
+    // Eşzamanlı aynı tur: tur oyuncu sınırı aşılmaz.
+    const us = await Promise.all([1, 2, 3, 4, 5].map(() => mkUser(100)));
+    const vs = await Promise.all(us.map(open));
+    const r = await Promise.allSettled(vs.map((v, i) => direct.providerOp('gct_ext', { op: 'entry', eventId: `par${i}`, round: 'R4', sessionId: v.sid, pid: v.pid, amount: '100' })));
+    assert.equal(r.filter((x) => x.status === 'fulfilled').length, 3, 'en çok 3 oyuncu');
+  });
+
   test('mutabakat: test oturumlarında defter ile oturum kayıtları birebir', async () => {
     const r = await ses.reconcile(1);
     const mine = (await db.query(`SELECT id::text FROM gc_sessions WHERE game_id = ANY($1::uuid[])`, [gameIds])).rows.map((x) => x.id);

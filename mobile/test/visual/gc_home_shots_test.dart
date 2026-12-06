@@ -11,7 +11,9 @@ const ludo = GcGame(
 const tek = GcGame(
   id: 'g2', slug: 'tek', title: 'TEK', engine: 'tek', providerKind: 'internal_room', playModes: ['room'], minPlayers: 2, maxPlayers: 9, tags: ['new'],
 );
-const html = GcGame(id: 'g3', slug: 'kedi', title: 'Kedi', engine: 'kedi', providerKind: 'external', playModes: ['lobby'], minPlayers: 2, maxPlayers: 4, economy: 'fee');
+// Masasız sağlayıcı oyunları: yalnız ad; açıklama ve kapak panelden gelir (burada uydurma içerik yok).
+const king = GcGame(id: 'g4', slug: 'king', title: 'King', engine: 'king', providerKind: 'external', playModes: ['direct'], minPlayers: 2, maxPlayers: 4, economy: 'pool');
+const kedi = GcGame(id: 'g3', slug: 'kedi', title: 'Kedi', engine: 'kedi', providerKind: 'external', playModes: ['direct'], minPlayers: 2, maxPlayers: 4, economy: 'pool');
 
 GcLive fakeLive({bool empty = false}) => GcLive(
       byEngine: const {'ludo': 14, 'tek': 6},
@@ -42,7 +44,7 @@ class _Home extends StatelessWidget {
   Widget build(BuildContext context) => GcHomeView(
         user: const {'displayName': 'Aziz', 'publicId': '1002345'},
         coins: '125400',
-        games: const [ludo, tek, html],
+        games: const [ludo, tek, king, kedi],
         live: fakeLive(empty: empty),
       );
 }
@@ -51,11 +53,5 @@ void detailShots() {
   testWidgets('oyun ayrıntı sayfası', (tester) async {
     if (!shotsOn) return;
     await shot(tester, 'gc_detail_ludo', Scaffold(body: GcDetailView(game: ludo, mode: 'room', coins: '125400', playing: 14, rooms: fakeLive().rooms.where((r) => r.engine == 'ludo').toList())), size: const Size(390, 1000));
-    const kedi = GcGame(
-      id: 'g3', slug: 'kedi', title: 'Kedi', subtitle: 'Hızlı kart düellosu', engine: 'kedi', providerKind: 'external', playModes: ['lobby', 'solo'],
-      minPlayers: 2, maxPlayers: 4, economy: 'pool', entryOptions: ['100', '500', '1000', '5000'], houseFeeBps: 1000, payoutBps: [7000, 3000],
-      description: 'Elindeki kartları rakiplerinden önce bitir. Sonuç oyun sunucusunda belirlenir ve imzalı olarak bildirilir.',
-    );
-    await shot(tester, 'gc_detail_kedi', const Scaffold(body: GcDetailView(game: kedi, mode: 'lobby', entry: '500', coins: '125400', playing: 6)), size: const Size(390, 1000));
   });
 }

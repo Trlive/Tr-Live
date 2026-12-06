@@ -353,21 +353,19 @@ class GcCoverCard extends StatelessWidget {
                 ),
               ),
             ),
-            Positioned(
-              left: 8,
-              top: 8,
-              child: _pill(
-                color: Colors.black.withValues(alpha: 0.5),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Container(width: 6, height: 6, decoration: BoxDecoration(color: playing > 0 ? Pal.green : Colors.white38, shape: BoxShape.circle)),
-                  const SizedBox(width: 4),
-                  Text(
-                    playing > 0 ? tx('{n} oynuyor', {'n': playing}) : (g.paid ? tx('Coin girişli') : tx('Ücretsiz')),
-                    style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
-                  ),
-                ]),
+            if (playing > 0)
+              Positioned(
+                left: 8,
+                top: 8,
+                child: _pill(
+                  color: Colors.black.withValues(alpha: 0.5),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Container(width: 6, height: 6, decoration: const BoxDecoration(color: Pal.green, shape: BoxShape.circle)),
+                    const SizedBox(width: 4),
+                    Text(tx('{n} oynuyor', {'n': playing}), style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                  ]),
+                ),
               ),
-            ),
             if (tag != null)
               Positioned(
                 right: 8,

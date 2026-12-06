@@ -1,4 +1,4 @@
-# King ve Kedi: sunucu tarafı oyun olarak Game Center'a bağlama (2.165.2)
+# King ve Kedi: sunucu tarafı oyun olarak Game Center'a bağlama (2.165.2, masasız akış 2.168.0)
 
 ## Mimari (değişmez sınırlar)
 
@@ -34,6 +34,39 @@ Bu üç çağrının istemcisi `backend/game_host/provider_kit.js` dosyasındad�
   - `chance + pool` ("Coin yatır → şans → Coin", çark ya da slot gibi) **kodda kapalıdır**. Google Play'in "simulated gambling" yasağı ve önceki "bahis niteliğindeki oyun finansa bağlanmaz" kuralınız nedeniyle bu sürümde yayınlanamaz.
   - `chance + fee` (Coin ödülü olmayan giriş ücreti) owner uygunluk kaydıyla yayınlanabilir.
 - Eski adlar (`bahis`, `King Bahsi`, `Wild King`) yayın denetiminde reddedilir.
+
+## Masasız akış (2.168.0): önerilen bağlama
+
+Ürün kararı: Coin'li sağlayıcı oyunlarında **masa yoktur**. Oyun dokununca açılır (odada alttan pencere, oda dışında tam ekran);
+eşleştirme ve tur oyun sunucusundadır. **Coin hareketinin tamamını TR Live yapar**; oyun sunucusu yalnız doğrulanmış işlem talebini iletir.
+
+| Adım | Kim | Ne olur |
+|---|---|---|
+| Oyuncu oyuna dokunur | Uygulama → `POST /api/game-center/open` | Ziyaret oturumu + 60 sn tek kullanımlık kod. **Coin hareketi yok.** |
+| Oyun sayfası açılır | Oyun sunucusu → `exchange(code)` | Oyun bileti + `sessionId` + oyuncunun takma kimliği (`pid`). |
+| Oyuncu tura katılır | Oyun sunucusu → `roundEntry({ sessionId, pid, round, amount, eventId })` | TR Live girişi düşer (bakiye yetmezse 402). |
+| Oyuncu tur başlamadan ayrılır | `roundRefund({ sessionId, pid, round, eventId })` | Yalnız onun girişi iade. |
+| Tur iptal | `roundRefund({ sessionId, round, eventId })` | Herkese iade, tur kapanır. |
+| Tur biter | `roundSettle({ sessionId, round, ranking: [pid1, pid2, …], eventId })` | TR Live havuzu defterden hesaplar, platform payını ayırır, ödül paylarına göre dağıtır, tur kapanır. |
+
+Kurallar (sunucuda zorlanır):
+
+- Ödül tutarı gönderilmez; yalnız sıralama. Dağıtılan toplam + platform payı = turda toplanan giriş (Coin üretilmez).
+- `amount` yalnız oyunun yayınlanmış giriş tutarlarından biri olabilir; turda herkes aynı tutarı öder; bir kullanıcı bir tura bir kez girer
+  (iade edilse bile aynı tura dönemez); tur oyuncu sayısı oyunun en çok oyuncu sayısını aşamaz (eşzamanlı isteklerde de).
+- `sessionId`, işlemdeki oyuncunun (settle/iptalde turdaki oyunculardan birinin) ziyaret oturumudur; oturum o sağlayıcının masasız oyununa ait değilse 403.
+- Her talep HMAC-SHA256 ile imzalanır: `op|<işlem>|<eventId>|<ts>|<tur>|<sessionId>|<pid>|<tutar>|<pid1,pid2,…>` (boş alanlar boş metin),
+  ±300 sn. Aynı `eventId` ikinci kez işlenmez (`{ duplicate: true }`). Kit bunu kendisi yapar.
+- Kapanan tura giriş, iade ya da ikinci sonuç işlenmez. Sonucu gelmeyen tur, oyunun en uzun süresi + 10 dk sonra herkese iade edilir.
+- Oyuncunun oyunu kapatması Coin hareketi doğurmaz; açık turdaki girişi geri gelmez (tur sonuçlanırsa ödülü yine gelir).
+- Tur kimliği: `^[A-Za-z0-9_-]{1,64}$`, oyun başına benzersiz olmalı.
+
+Panel ayarı: `playModes: ["direct"]` (başka biçimle birlikte olamaz), `resultSource: provider_signed`, sağlayıcı `kind: external`.
+Havuzluysa en az 2 oyuncu ve owner uygunluk kaydı gerekir. Ücretli (`fee`) oyunda giriş katılım ücretidir, ödül dağıtılmaz.
+
+Kayıt: her hareket `activity_ledger` (activity `game_center`, `metadata.round = <oyun>:<tur>`) ve `financial_audit_logs`'tadır;
+panel defteri ve mutabakatı masasız turları da kapsar. Ek tablo/migration yoktur. Tur sayısı çok artarsa `metadata->>'round'`
+için dizin önerilir (migration; owner onayıyla).
 
 ## Bu teslimde olmayanlar
 

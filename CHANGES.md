@@ -1,3 +1,27 @@
+## v2.168.0 — Game Center: masasız Coin'li oyunlar (King, Kedi), Coin hareketi yalnız TR Live'da
+
+- **Coin'li / Coin'siz ayrımı arayüzden kaldırıldı** (kartlarda ve ayrıntı sayfasında "Coin girişli / Ücretsiz" etiketi yok).
+- **Masasız oyun** (yeni oynama biçimi `direct`): King, Kedi gibi sağlayıcı oyunları dokununca doğrudan açılır. Eski Etkinlikler gibi:
+  **odada alttan pencere** (ekranın %70'i, oda sesi sürer), **oda dışında tam ekran**. Masa, giriş seçimi ve "Masa aç" yoktur.
+  Açılış eskisi gibi 60 sn'lik, tek kullanımlık kodla yapılır (adreste kullanıcı kimliği, ad ya da uzun süreli bilet yok).
+- **Coin akışı (ürün kararı)**: Oyun sunucusu Coin bakiyesine dokunmaz. Yalnız doğrulanmış tur işlemi **talebini** imzalı iletir:
+  `POST /api/game-center/providers/:id/ops` (`entry` giriş, `refund` iade / tur iptali, `settle` sonuç). HMAC-SHA256, ±300 sn,
+  işlem kimliği tekrar koruması. Coin düşme, iade ve ödül **mevcut TR Live finans yolundan** yapılır (`coin_adapter` →
+  `activity_coins.applyOn`: tek `users.coins`, `activity_ledger`, `financial_audit_logs`). Ödül tutarını oyun sunucusu göndermez:
+  yalnız sıralama gelir; havuzu (Σ giriş − Σ iade) ve payları TR Live hesaplar, dağıtılan toplam turda toplananı aşamaz.
+  Giriş yalnız oyunun yayınlanmış tutarlarından biri; turda herkes aynı tutar; bir kişi bir tura bir kez; tur oyuncu sınırı.
+  Kapanan tura işlem yapılmaz. Sonucu gelmeyen tur (oyunun süresi + 10 dk) zamanlayıcıda herkese iade edilir. Oyunu kapatmak
+  Coin hareketi doğurmaz (açık turdaki giriş geri gelmez; uygulama kapatmadan önce sorar).
+- Oda içi Game Center penceresi: üstte masasız oyunlar ("Oyna"); oda masası yalnız ücretsiz Ludo/TEK için (Coin'li masa yok).
+- Yayın denetimi: masasız oyun başka biçimle karışmaz; Coin'liyse yalnız imzalı harici sağlayıcı; havuzluysa en az 2 oyuncu ve
+  owner uygunluk kaydı; şans + havuz yine kodda kapalı.
+- Sağlayıcı kiti (`backend/game_host/provider_kit.js`): `roundEntry`, `roundRefund`, `roundSettle` (kitte Coin çağrısı yok).
+- **Migration yok**: ziyaret = `gc_sessions` (mode `solo`, `result.flow = 'direct'`), tur kaydı = `activity_ledger.metadata.round`,
+  tur kapanışı = `gc_events`. Mutabakat (`/api/admin/game-center/reconcile`) masasız turları da kapsar.
+- Testler: birim (kurallar, imza eşliği, tur hesabı), gerçek PostgreSQL (eşzamanlı tur sınırı, tekrar, iade, süre aşımı, korunum),
+  e2e (HTTP üzerinden kitle uçtan uca). Fiziksel cihazda denenmedi.
+- Örnek ekranlardaki uydurma Kedi metni kaldırıldı; King/Kedi'nin açıklama ve kapağı panelden gelir.
+
 ## v2.167.0 — Game Center yeniden tasarım
 
 - **Ana ekran baştan tasarlandı** (sekmeli liste yerine): profil başlığı (avatar, ad, kimlik, Coin bakiyesi ve "+" ile yükleme),

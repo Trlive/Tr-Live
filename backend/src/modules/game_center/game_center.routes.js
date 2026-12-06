@@ -4,6 +4,7 @@
 //   /api/game-center/play/*          oyun sayfası (ayrı köken; tek kullanımlık kod → kısa ömürlü oyun bileti).
 //                                    Coin hareketi YOKTUR; oyun sayfası sonuç bildiremez (yalnız sonuçsuz oyunda "bitti").
 //   /api/game-center/providers/:id/result   harici sağlayıcı → sunucu (HMAC imzalı, zaman pencereli, tekrar korumalı).
+//   /api/game-center/providers/:id/ops      masasız oyunda tur işlemi talebi (giriş / iade / sonuç); Coin'i TR Live işler.
 //   /api/admin/game-center/*         yönetim (admin + MFA). Yayın, geri alma, uygunluk kaydı ve oturum iptali YALNIZ owner.
 import { Router } from 'express';
 import { query } from '../../infrastructure/database/database.js';
@@ -16,6 +17,7 @@ import * as catalog from './catalog.service.js';
 import * as sessions from './sessions.service.js';
 import { liveRooms } from './live_rooms.js';
 import { readGameToken, providerSignature, safeEqual } from './tickets.js';
+import { openDirect, providerOp, providerOpSignature } from './direct.service.js';
 
 export const router = Router();
 export const playRouter = Router();
@@ -92,6 +94,11 @@ router.post('/sessions', userLimit('gc_create', 20, 60e3), async (req, res) => {
 router.post('/match', userLimit('gc_match', 20, 60e3), async (req, res) => {
   const b = req.body ?? {};
   res.json({ session: await sessions.quickMatch(req.user, { gameId: uuid(b.gameId, 'Oyun'), entry: entryOf(b.entry), ctx: ctxOf(req) }) });
+});
+
+// Masasız oyun: dokununca doğrudan açılır (ziyaret oturumu + tek kullanımlık açılış). Bu adımda Coin hareketi yok.
+router.post('/open', userLimit('gc_open', 30, 60e3), async (req, res) => {
+  res.json(await openDirect(req.user, { gameId: uuid(req.body?.gameId, 'Oyun'), ctx: ctxOf(req) }));
 });
 
 router.get('/sessions/:id', async (req, res) => {
@@ -233,6 +240,37 @@ providerRouter.post('/:providerId/result', ipLimit('gc_provider', 120, 60e3), as
   if (!fresh) return res.json({ ok: true, duplicate: true });
   const outcome = await sessions.settleFromProvider(sessionId, providerId, ranking, eventId);
   res.json({ ok: true, outcome });
+});
+
+const OPS = ['entry', 'refund', 'settle'];
+
+/**
+ * Masasız oyun tur işlemi. Oyun sunucusu Coin'e dokunmaz: yalnız doğrulanmış işlem TALEBİNİ imzalı iletir; giriş düşme,
+ * iade ve havuz dağıtımını TR Live finans yolu yapar (direct.service.js). Ödül tutarı sağlayıcıdan alınmaz.
+ */
+providerRouter.post('/:providerId/ops', ipLimit('gc_provider_ops', 600, 60e3), async (req, res) => {
+  const providerId = text(req.params.providerId, 'Sağlayıcı', { required: true, max: 40 });
+  const b = req.body ?? {};
+  const p = (await query(`SELECT * FROM gc_providers WHERE id = $1 AND enabled AND kind = 'external'`, [providerId])).rows[0];
+  const secret = p?.secret_env ? process.env[p.secret_env] : null;
+  const security = (type, payload) => sessions.recordEvent(query, { source: 'security', type, payload: { providerId, ...payload } }).catch(() => {});
+  if (!p || !secret) { await security('provider.unknown'); throw fail('Sağlayıcı tanımlı değil.', 404); }
+  const op = oneOf(b.op, OPS, 'İşlem');
+  const sessionId = uuid(b.sessionId, 'Oturum');
+  const eventId = text(b.eventId, 'Olay', { required: true, max: 80 });
+  const round = text(b.round, 'Tur', { required: true, max: 64 });
+  const ts = Number(b.ts);
+  const pid = b.pid === undefined || b.pid === null || b.pid === '' ? null : text(b.pid, 'Oyuncu', { max: 40 });
+  const amount = b.amount === undefined || b.amount === null || b.amount === '' ? null : String(b.amount);
+  if (amount !== null && !/^\d{1,12}$/.test(amount)) throw fail('Tutar geçersiz.', 400);
+  const ranking = b.ranking === undefined || b.ranking === null ? null : (Array.isArray(b.ranking) ? b.ranking.map(String) : false);
+  if (ranking === false || (ranking && (ranking.length > 50 || ranking.some((x) => x.length > 40)))) throw fail('Sıralama geçersiz.', 400);
+  if (op === 'entry' && (!pid || amount === null)) throw fail('Giriş için oyuncu ve tutar gerekir.', 400);
+  if (op === 'settle' && !ranking) throw fail('Sonuç için sıralama gerekir.', 400);
+  if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > SIG_WINDOW_SEC) { await security('provider.stale', { sessionId, op }); throw fail('Zaman damgası geçersiz.', 401); }
+  const want = providerOpSignature(secret, { op, eventId, ts, round, sessionId, pid, amount, ranking });
+  if (!safeEqual(want, String(b.sign ?? ''))) { await security('provider.bad_signature', { sessionId, op }); throw fail('İmza geçersiz.', 401); }
+  res.json(await providerOp(providerId, { op, eventId, sessionId, pid, round, amount, ranking }));
 });
 
 // ------------------------------------------------------------------ yönetim

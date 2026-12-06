@@ -31,7 +31,7 @@ class GcGame {
   final String providerKind; // internal_room | internal_html5 | external
   final String openMode; // overlay | full
   final String orientation;
-  final List<String> playModes; // room | lobby | solo
+  final List<String> playModes; // room | lobby | solo | direct
   final int minPlayers;
   final int maxPlayers;
   final String economy; // free | fee | pool
@@ -69,8 +69,12 @@ class GcGame {
   bool get canLobby => playModes.contains('lobby');
   bool get canSolo => playModes.contains('solo');
 
+  /// Masasız oyun (King, Kedi): dokununca doğrudan açılır; odada alttan pencere, oda dışında tam ekran. Masa ve
+  /// giriş seçimi yoktur; Coin'i oyun içindeki tura katılınca TR Live sunucusu düşer (oyun sunucusunun imzalı talebiyle).
+  bool get canDirect => playModes.contains('direct');
+
   /// Uygulamanın ana Game Center ekranından başlatılabilir mi (oda oyunları yalnız odadan başlar).
-  bool get startableOutsideRoom => canLobby || canSolo;
+  bool get startableOutsideRoom => canLobby || canSolo || canDirect;
 }
 
 class GcPlayer {
@@ -111,11 +115,12 @@ class GcSession {
   final String? cancelReason;
   final Map<String, dynamic>? result;
   final Map<String, dynamic>? me;
+  final bool direct;
 
   const GcSession({
     required this.id, required this.mode, this.roomId, this.hostId = '', required this.status, this.gameId = '', this.gameTitle = '',
     this.gameIcon = '', this.engine = '', this.providerKind = '', this.economy = 'free', this.entryCoins = '0', this.pool = '0',
-    this.minPlayers = 1, this.maxPlayers = 1, this.engineRef, this.players = const [], this.cancelReason, this.result, this.me,
+    this.minPlayers = 1, this.maxPlayers = 1, this.engineRef, this.players = const [], this.cancelReason, this.result, this.me, this.direct = false,
   });
 
   factory GcSession.fromJson(Map<String, dynamic> j) {
@@ -127,7 +132,7 @@ class GcSession {
       entryCoins: '${j['entryCoins'] ?? '0'}', pool: '${j['pool'] ?? '0'}', minPlayers: _int(j['minPlayers'], 1),
       maxPlayers: _int(j['maxPlayers'], 1), engineRef: j['engineRef']?.toString(),
       players: [for (final p in (j['players'] is List ? j['players'] as List : const [])) if (p is Map) GcPlayer.fromJson(Map<String, dynamic>.from(p))],
-      cancelReason: j['cancelReason']?.toString(), result: _map(j['result']), me: _map(j['me']),
+      cancelReason: j['cancelReason']?.toString(), result: _map(j['result']), me: _map(j['me']), direct: j['direct'] == true,
     );
   }
 

@@ -2,7 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { apiBase, resultSignature, createProviderClient } from '../game_host/provider_kit.js';
+import { apiBase, resultSignature, opSignature, createProviderClient } from '../game_host/provider_kit.js';
+import { providerOpSignature } from '../src/modules/game_center/direct.service.js';
 import { providerSignature } from '../src/modules/game_center/tickets.js';
 
 const SECRET = 's'.repeat(40);
@@ -54,4 +55,29 @@ test('geçersiz sıralama, olay kimliği ve hata yanıtı', async () => {
   await assert.rejects(kit.reportResult({ sessionId: 'x', eventId: 'e', ranking: ['a'] }), /sessionId/);
   await assert.rejects(kit.exchange('kısa'), (e) => e.status === 400);
   await assert.rejects(kit.player('t'), (e) => e.status === 401 && e.message === 'İmza geçersiz.');
+});
+
+test('masasız tur işlemi imzası TR Live ile aynı; işlemler doğru uca gider; ödül tutarı gönderilemez', async () => {
+  for (const x of [
+    { op: 'entry', eventId: 'e1', ts: 1700000000, round: 'r-1', sessionId: SID, pid: 'pA', amount: '500', ranking: null },
+    { op: 'refund', eventId: 'e2', ts: 1700000000, round: 'r-1', sessionId: SID, pid: null, amount: null, ranking: null },
+    { op: 'settle', eventId: 'e3', ts: 1700000000, round: 'r-1', sessionId: SID, pid: null, amount: null, ranking: ['pA', 'pB'] },
+  ]) assert.equal(opSignature(SECRET, x), providerOpSignature(SECRET, x));
+  // İşlem türü imzaya girer: giriş imzası iade olarak kullanılamaz.
+  const base = { eventId: 'e', ts: 1, round: 'r', sessionId: SID, pid: 'p', amount: null, ranking: null };
+  assert.notEqual(opSignature(SECRET, { ...base, op: 'entry' }), opSignature(SECRET, { ...base, op: 'refund' }));
+
+  const calls = [];
+  const fetchImpl = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
+  const kit = createProviderClient({ api: 'https://api.example.com', providerId: 'king', secret: SECRET, fetchImpl, now: () => 1700000000000 });
+  await kit.roundEntry({ sessionId: SID, pid: 'pA', round: 'r-1', amount: 500, eventId: 'e1' });
+  await kit.roundRefund({ sessionId: SID, round: 'r-1', eventId: 'e2' });
+  await kit.roundSettle({ sessionId: SID, round: 'r-1', ranking: ['pA', 'pB'], eventId: 'e3' });
+  assert.ok(calls.every((c) => c.url === 'https://api.example.com/api/game-center/providers/king/ops'));
+  assert.deepEqual(calls.map((c) => c.body.op), ['entry', 'refund', 'settle']);
+  assert.equal(calls[0].body.amount, '500');
+  assert.equal(calls[0].body.sign, providerOpSignature(SECRET, { op: 'entry', eventId: 'e1', ts: 1700000000, round: 'r-1', sessionId: SID, pid: 'pA', amount: '500' }));
+  assert.ok(!('pid' in calls[1].body) && !('amount' in calls[2].body), 'iade/sonuç tutar taşımaz');
+  assert.throws(() => kit.roundEntry({ sessionId: SID, pid: 'pA', round: 'r', amount: -5, eventId: 'e' }), /amount/);
+  assert.throws(() => kit.roundSettle({ sessionId: SID, round: 'r x', ranking: ['a'], eventId: 'e' }), /round/);
 });

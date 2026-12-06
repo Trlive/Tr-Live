@@ -34,6 +34,12 @@ class GcApi {
   static Future<GcSession> roomTable(String gameId, String roomId, String? entry) =>
       _s(Api.post('/api/game-center/sessions', {'gameId': gameId, 'mode': 'room', 'roomId': roomId, if (entry != null) 'entry': entry}));
   static Future<GcSession> match(String gameId, String? entry) => _s(Api.post('/api/game-center/match', {'gameId': gameId, if (entry != null) 'entry': entry}));
+  /// Masasız oyunu açar: ziyaret oturumu + tek kullanımlık açılış. Bu adımda Coin hareketi yoktur.
+  static Future<({GcSession session, GcLaunch launch})> open(String gameId) async {
+    final r = await Api.post('/api/game-center/open', {'gameId': gameId});
+    return (session: GcSession.fromJson(mapOf(r['session']) ?? const {}), launch: GcLaunch.fromJson(mapOf(r['launch']) ?? const {}));
+  }
+
   static Future<GcSession> get(String id) => _s(Api.get('/api/game-center/sessions/$id'));
   static Future<GcSession> join(String id) => _s(Api.post('/api/game-center/sessions/$id/join'));
   static Future<GcSession> leave(String id) => _s(Api.post('/api/game-center/sessions/$id/leave'));
