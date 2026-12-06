@@ -1,3 +1,22 @@
+## v2.164.3 — Bayrak ve test altyapısı temizliği; oda müziği her zaman medya yolundan
+
+Her bayrağın kod bağımlılığı tek tek denetlendi (karar tablosu: `docs/BAYRAK_TEMIZLIGI.md`).
+
+- **Kaldırıldı**: `music_media_path` (müzik artık her zaman medya yolundan çalar, `music_service.dart` sadeleşti),
+  `asset_bundles` (varlık listesi her zaman kullanılır; liste alınamazsa/boşsa/inmezse eski yola dönüş kodun içinde),
+  `webview_games` ve `game_sdk_v2` (hiçbir kod okumuyordu). **Migration 140** satırları siler, önceki hâllerini
+  `feature_flag_audit`'e yazar. Geri alma: `tools/sql/geri_al_140_flag_cleanup.sql`.
+- **Kaldırıldı**: RNNoise derleme bayrağı `TRLIVE_RNNOISE` (Android'de her derlemede açık; kullanıcı kapatabilir, cihaz
+  yetişemezse kendiliğinden bırakılır). Ayrı test APK'sı (`rnnoise_test_apk.yml`, `test_apk.py`, `com.trlive.tr_live.rnnoisetest`
+  paketi, kurulum belgesi) silindi: özellik ana uygulamada. `voice_engine.yml` ana uygulamayı bayraksız derler.
+- **Kaldırıldı**: sunucudaki "yalnız test kullanıcısı, en çok 5 kişi" mekanizması (`TEST_ONLY_FLAGS`); kullanan bayrak kalmadı.
+- **Korundu (operasyon/güvenlik)**: `game_center` (acil kapatma), `sdui_home` (tek düğmeyle SDUI kapatma; kapalıydı, panelden
+  yayınlanan ekranlar görünmüyordu: migration 140 dokunulmamış varsayılansa AÇAR), `module_*` hibrit modül kapıları, bayrak
+  altyapısı ve denetim kaydı, kullanıcı/oran/platform/sürüm hedefleme, Game Center oyun başına `test` durumu, finans ve MFA kontrolleri.
+- Statik koruma testi: `backend/test/flag_cleanup.test.js` (ölü bayrak, derleme bayrağı ve alternatif APK geri gelirse kırılır).
+- **Fiziksel cihazda denenmedi.** Bilinen risk: Bluetooth'ta görüşme bağlantısı açıkken müzik bazı telefonlarda susabilir ya da
+  hoparlöre gidebilir; artık bayrakla kapatılamaz, yeni APK gerekir.
+
 ## v2.164.2 — Oda sesi: yapay zekâ gürültü azaltma (RNNoise) varsayılan AÇIK
 
 - `TRLIVE_RNNOISE` derleme bayrağının varsayılanı `true` oldu (`mobile/lib/services/denoiser.dart`): normal APK/AAB

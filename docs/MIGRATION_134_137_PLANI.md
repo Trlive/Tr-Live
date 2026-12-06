@@ -196,3 +196,12 @@ Ek kanıtlar:
    - Panelde bir etkinliğin Coin dışı alanını kaydedip başarılı olduğunu görün.
 5. **Sorun çıkarsa:** ilgili `tools/sql/geri_al_13x_*.sql` betiğini ters sırayla (137 → 134) `trlive_owner` olarak
    çalıştırın. Bölüm 2–5'teki ön koşullara bakın. Kod geri dönüşü otomatik güncellemenin sağlık kontrolüyle yapılır.
+
+---
+
+## Güncelleme (2.164.3): `music_media_path` kaldırıldı
+
+Migration 134'ün eklediği bayrak, müzik her zaman medya yolundan çalacak şekilde uygulamadan kaldırıldı; satırı
+migration **140** siler (`tools/sql/geri_al_140_flag_cleanup.sql` geri koyar). Yukarıdaki "yalnız izinli liste" ve
+`TEST_ONLY_FLAGS` anlatımı tarihîdir; kod artık yok. Cihazda ölçülmedi: Bluetooth'ta görüşme bağlantısı açıkken müzik bazı
+telefonlarda susabilir ya da hoparlöre gidebilir.

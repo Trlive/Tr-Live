@@ -142,13 +142,13 @@ jobs:
             echo "kotlin.daemon.jvmargs=-Xmx2g"
           } >> android/gradle.properties
           flutter pub get
-      - name: APK — debug, özellik bayrağı KAPALI (varsayılan üretim davranışı)
+      - name: APK — debug
         working-directory: mobile
         run: flutter build apk --debug 2>&1 | tail -n 40
-      - name: APK — release, TRLIVE_RNNOISE=true (arm, arm64, x64)
+      - name: APK — release (arm, arm64, x64)
         working-directory: mobile
         run: |
-          flutter build apk --release --no-shrink --dart-define=TRLIVE_RNNOISE=true \
+          flutter build apk --release --no-shrink \
             --target-platform android-arm,android-arm64,android-x64 2>&1 | tail -n 40
       - name: APK incelemesi
         working-directory: mobile
