@@ -46,6 +46,7 @@ void main() {
     expect(find.text('3 oynuyor'), findsOneWidget);
     expect(find.text('Gece Ludo'), findsOneWidget);
     expect(find.text('Oyuncu bekleniyor 2/4'), findsOneWidget);
+    expect(find.text('2–4 oyuncu'), findsOneWidget, reason: 'yalnız Ludo kartında; King/Kedi kartında oyuncu sayısı yok');
     await tester.tap(find.text('Kedi'));
     expect(opened?.id, 'g3');
     await tester.tap(find.text('King'));

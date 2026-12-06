@@ -85,7 +85,7 @@ class GcDetailView extends StatelessWidget {
                 ],
                 const SizedBox(height: 10),
                 Wrap(spacing: 6, runSpacing: 6, children: [
-                  if (g.maxPlayers > 1) _info(Icons.groups_rounded, '${g.minPlayers}–${g.maxPlayers} ${tx('oyuncu')}'),
+                  if (g.maxPlayers > 1 && !g.canDirect) _info(Icons.groups_rounded, '${g.minPlayers}–${g.maxPlayers} ${tx('oyuncu')}'),
                   if (playing > 0) _info(Icons.circle, tx('{n} oynuyor', {'n': playing}), color: Pal.green, small: true),
                 ]),
                 if (modes.isNotEmpty) ...[

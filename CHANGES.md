@@ -12,6 +12,7 @@
   Giriş yalnız oyunun yayınlanmış tutarlarından biri; turda herkes aynı tutar; bir kişi bir tura bir kez; tur oyuncu sınırı.
   Kapanan tura işlem yapılmaz. Sonucu gelmeyen tur (oyunun süresi + 10 dk) zamanlayıcıda herkese iade edilir. Oyunu kapatmak
   Coin hareketi doğurmaz (açık turdaki giriş geri gelmez; uygulama kapatmadan önce sorar).
+- King ve Kedi kartlarında oyuncu sayısı ("2–4 oyuncu") gösterilmez.
 - Oda içi Game Center penceresi: üstte masasız oyunlar ("Oyna"); oda masası yalnız ücretsiz Ludo/TEK için (Coin'li masa yok).
 - Yayın denetimi: masasız oyun başka biçimle karışmaz; Coin'liyse yalnız imzalı harici sağlayıcı; havuzluysa en az 2 oyuncu ve
   owner uygunluk kaydı; şans + havuz yine kodda kapalı.
