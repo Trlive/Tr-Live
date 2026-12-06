@@ -10,7 +10,7 @@ import 'login_screen.dart';
 
 /// Yasal metinlerin sürümü. Sunucudaki TERMS_VERSION ile aynı olmalı (backend/src/legal.js).
 /// Metinler değişince ikisi birlikte artırılır: eski sürümü onaylamış kullanıcıdan yeniden onay istenir.
-const String kTermsVersion = '2026-11-01';
+const String kTermsVersion = '2026-11-14';
 
 /// Yasal metinlerin yayımlandığı site.
 const String kLegalSite = 'https://trlive.github.io';

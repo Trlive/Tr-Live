@@ -1,3 +1,12 @@
+## v2.170.1 — Sözleşme onayı sürekli sorulma hatası; odaya girişte roket isteği geciktirildi
+
+- **Hata:** Uygulamadaki Kullanım Koşulları sürümü (`2026-11-01`) sunucudakinden (`2026-11-14`) farklıydı; onay isteği 409 ile
+  reddediliyor ve kaydedilmiyordu, bu yüzden eski sürümü onaylamış kullanıcılara **her açılışta** onay penceresi yeniden geliyordu.
+  Uygulama sürümü `2026-11-14` yapıldı; sunucu artık kendinden **geri** bir sürümü de kabul edip kaydeder (eski uygulamalar
+  güncellenmeden de kurtulur), ileri ya da biçimsiz sürümü reddeder.
+- Roket durumu isteği odaya girişten ~1,8 sn sonra yapılır (giriş anında üye listesi, sohbet, ses bağlantısıyla yarışmasın).
+- Migration yok.
+
 ## v2.170.0 — Roket ödülleri: Coin, WIP 5–10 ve eşya günleri ayarlanır (MVP ayrı, havuz ayrı)
 
 - Roket ödülü artık üç türdür: **mağaza eşyası** (çerçeve, ses baloncuğu, arka plan…; gün sayısı satır başına ayarlanır),

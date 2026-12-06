@@ -343,13 +343,16 @@ router.post('/sessions/revoke-others', userLimit('session_revoke', 30, 10 * 60e3
 
 // Kullanıcı Sözleşmesi ve Gizlilik Politikası onayı (kayıtta ve metinler güncellenince). Sürüm ve zaman saklanır.
 router.post('/accept-terms', async (req, res) => {
-  if (req.body?.version !== TERMS_VERSION) throw fail('Sözleşme sürümü güncel değil. Uygulamayı güncelleyin.', 409);
+  // Uygulamanın gösterdiği sürüm kaydedilir. Sunucudan GERİDE bir sürüm kabul edilir (eski uygulama kendi metnini onaylar; aksi halde 409 ile
+  // onay hiç yazılmaz ve kullanıcıya her açılışta yeniden sorulurdu). Sunucudan İLERİ ya da biçimsiz sürüm reddedilir.
+  const sent = req.body?.version;
+  if (typeof sent !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(sent) || sent > TERMS_VERSION) throw fail('Sözleşme sürümü güncel değil. Uygulamayı güncelleyin.', 409);
   if (req.body?.adult !== true) throw fail('TR Live 18 yaş ve üzeri içindir.', 403);
   // Profilde 18 yaşından küçük doğum tarihi kayıtlıysa onay kabul edilmez.
   const bd = req.user.birth_date ? new Date(req.user.birth_date).toISOString().slice(0, 10) : null;
   if (bd && !isAdultBirthDate(bd)) throw fail('TR Live 18 yaş ve üzeri içindir. Doğum tarihin 18 yaşından küçük görünüyor; hata olduğunu düşünüyorsan destek ile iletişime geç.', 403);
-  await query(`UPDATE users SET terms_version = $2, terms_accepted_at = NOW() WHERE id = $1`, [req.user.id, TERMS_VERSION]);
-  res.json({ ok: true, termsVersion: TERMS_VERSION });
+  await query(`UPDATE users SET terms_version = $2, terms_accepted_at = NOW() WHERE id = $1`, [req.user.id, sent]);
+  res.json({ ok: true, termsVersion: sent });
 });
 
 router.post('/kyc/request', async (req, res) => {
