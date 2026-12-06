@@ -3494,6 +3494,9 @@ test('settings ilk yayın provası: %1 seçimi kesin, aşamalar kimseyi düşür
   const view = async (u, headers = V) => (await api('GET', `/api/sdui/v2/${S}`, { token: u?.token, headers })).body?.root ?? null;
   const pubRow = async () => (await api('GET', `/api/admin/sdui2/screens/${S}`, { token: U.d.token })).body;
   const startDraft = (await pubRow()).draft;
+  const saved = (await sql(`SELECT draft, published, revision, rollout, min_app, published_at, published_by, note, draft_updated_at, draft_updated_by
+                              FROM sdui_screens WHERE screen_id = $1`, [S])).rows[0];
+  try {
   assert.equal(await view(users[0]), null, 'yayın öncesi yerleşik ekran');
 
   // v1: 137 taslağı, %1, en düşük 2.163.7
@@ -3550,4 +3553,11 @@ test('settings ilk yayın provası: %1 seçimi kesin, aşamalar kimseyi düşür
   ok(await api('POST', `/api/admin/sdui2/screens/${S}/rollout`, { token: U.d.token, body: { rollout: 0 } }), 'acil kapat');
   for (const u of users) assert.equal(await view(u), null, 'acil kapat sonrası herkes yerleşik ekranda');
   assert.ok(JSON.stringify(startDraft).includes('Yardım merkezi'), 'başlangıç taslağı 137 içeriği');
+  } finally {
+    // Test veritabanını yayın öncesine döndür (migration provası yayınsız, elle düzenlenmemiş yuva bekler).
+    await sql(`UPDATE sdui_screens SET draft = $2, published = $3, revision = $4, rollout = $5, min_app = $6, published_at = $7,
+                      published_by = $8, note = $9, draft_updated_at = $10, draft_updated_by = $11 WHERE screen_id = $1`,
+      [S, saved.draft, saved.published, saved.revision, saved.rollout, saved.min_app, saved.published_at, saved.published_by, saved.note,
+        saved.draft_updated_at, saved.draft_updated_by]);
+  }
 });
