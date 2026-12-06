@@ -328,4 +328,8 @@ commit'in Flutter CI sonucu ayrıca raporlanır.
 | Backend e2e (temiz veritabanı) | **70 geçti / 0 kaldı / 2 atlandı** | Yeni `settings` provası dahil |
 | `npm run check` | Temiz | — |
 
-Önceki raporlardaki testler (migration provası 43/43, panel provası 36/36) bu oturumda **yeniden çalıştırılmadı**.
+| Migration provası (`settings` düzeltmesinden sonra, aynı e2e veritabanında, yerel) | **Tüm denetimler geçti** (42 GEÇTİ satırı) | Test, yuvayı yayın öncesine döndürüyor; prova bozulmuyor |
+| GitHub CI, commit `4b8f923` | **e2e, unit (Node 20), unit (Node 22), analyze (Mobile: `flutter analyze` + `flutter test`) başarılı** | Aynı testlerin temiz CI ortamında tekrarı |
+
+Önceki raporlardaki panel provası (36/36) bu oturumda **yeniden çalıştırılmadı**. Önceki raporda migration provası 43 denetim
+sayıyordu; bu oturumda 42 GEÇTİ satırı sayıldı. Fark incelenmedi; sayım yöntemi farklı olabilir, doğrulanmış bir açıklama değildir.
