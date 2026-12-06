@@ -31,7 +31,7 @@ class GcGame {
   final String providerKind; // internal_room | internal_html5 | external
   final String openMode; // overlay | full
   final String orientation;
-  final List<String> playModes; // room | lobby | solo
+  final List<String> playModes; // room | lobby | solo | direct
   final int minPlayers;
   final int maxPlayers;
   final String economy; // free | fee | pool
@@ -69,8 +69,15 @@ class GcGame {
   bool get canLobby => playModes.contains('lobby');
   bool get canSolo => playModes.contains('solo');
 
+  /// Masasız oyun (King, Kedi): dokununca doğrudan açılır; odada alttan pencere, oda dışında tam ekran. Masa ve
+  /// giriş seçimi yoktur; Coin'i oyun içindeki tura katılınca TR Live sunucusu düşer (oyun sunucusunun imzalı talebiyle).
+  bool get canDirect => playModes.contains('direct');
+
+  /// Etkinlikler sistemindeki oyun (Kedi Çarkı vb.): Game Center yalnız giriş kapısıdır; Coin ve sonuç etkinlik sistemindedir.
+  bool get isActivity => providerKind == 'activity';
+
   /// Uygulamanın ana Game Center ekranından başlatılabilir mi (oda oyunları yalnız odadan başlar).
-  bool get startableOutsideRoom => canLobby || canSolo;
+  bool get startableOutsideRoom => canLobby || canSolo || canDirect;
 }
 
 class GcPlayer {
@@ -111,11 +118,12 @@ class GcSession {
   final String? cancelReason;
   final Map<String, dynamic>? result;
   final Map<String, dynamic>? me;
+  final bool direct;
 
   const GcSession({
     required this.id, required this.mode, this.roomId, this.hostId = '', required this.status, this.gameId = '', this.gameTitle = '',
     this.gameIcon = '', this.engine = '', this.providerKind = '', this.economy = 'free', this.entryCoins = '0', this.pool = '0',
-    this.minPlayers = 1, this.maxPlayers = 1, this.engineRef, this.players = const [], this.cancelReason, this.result, this.me,
+    this.minPlayers = 1, this.maxPlayers = 1, this.engineRef, this.players = const [], this.cancelReason, this.result, this.me, this.direct = false,
   });
 
   factory GcSession.fromJson(Map<String, dynamic> j) {
@@ -127,7 +135,7 @@ class GcSession {
       entryCoins: '${j['entryCoins'] ?? '0'}', pool: '${j['pool'] ?? '0'}', minPlayers: _int(j['minPlayers'], 1),
       maxPlayers: _int(j['maxPlayers'], 1), engineRef: j['engineRef']?.toString(),
       players: [for (final p in (j['players'] is List ? j['players'] as List : const [])) if (p is Map) GcPlayer.fromJson(Map<String, dynamic>.from(p))],
-      cancelReason: j['cancelReason']?.toString(), result: _map(j['result']), me: _map(j['me']),
+      cancelReason: j['cancelReason']?.toString(), result: _map(j['result']), me: _map(j['me']), direct: j['direct'] == true,
     );
   }
 
@@ -214,6 +222,59 @@ class GcBridge {
     return t;
   }
 }
+
+/// Şu an oyun oynanan herkese açık oda (Game Center ana ekranı, `/api/game-center/live`).
+class GcLiveRoom {
+  final String id;
+  final String name;
+  final String cover;
+  final bool locked;
+  final Map<String, dynamic> owner;
+  final int memberCount;
+  final String engine; // ludo | tek
+  final String status; // waiting | playing
+  final int players;
+  final int maxPlayers;
+  const GcLiveRoom({
+    required this.id, required this.name, this.cover = '', this.locked = false, this.owner = const {}, this.memberCount = 0,
+    this.engine = 'ludo', this.status = 'waiting', this.players = 0, this.maxPlayers = 4,
+  });
+  factory GcLiveRoom.fromJson(Map<String, dynamic> j) {
+    final g = _map(j['game']) ?? const {};
+    return GcLiveRoom(
+      id: '${j['id']}', name: '${j['name'] ?? ''}', cover: '${j['cover'] ?? ''}', locked: j['locked'] == true,
+      owner: _map(j['owner']) ?? const {}, memberCount: _int(j['memberCount']), engine: '${g['engine'] ?? 'ludo'}',
+      status: '${g['status'] ?? 'waiting'}', players: _int(g['players']), maxPlayers: _int(g['maxPlayers'], 4),
+    );
+  }
+  bool get waiting => status == 'waiting';
+  bool get hasSeat => waiting && players < maxPlayers;
+}
+
+class GcLive {
+  final List<GcLiveRoom> rooms;
+  final Map<String, int> byEngine;
+  final Map<String, int> byGame;
+  const GcLive({this.rooms = const [], this.byEngine = const {}, this.byGame = const {}});
+  static Map<String, int> _counts(dynamic v) => v is Map ? {for (final e in v.entries) '${e.key}': _int(e.value)} : const {};
+  factory GcLive.fromJson(Map<String, dynamic> j) {
+    final p = _map(j['playing']) ?? const {};
+    return GcLive(
+      rooms: [for (final r in (j['rooms'] is List ? j['rooms'] as List : const [])) if (r is Map) GcLiveRoom.fromJson(Map<String, dynamic>.from(r))],
+      byEngine: _counts(p['byEngine']), byGame: _counts(p['byGame']),
+    );
+  }
+
+  /// Bu oyunu şu an oynayan kişi sayısı (oda oyunlarında motor türüne göre).
+  int playing(GcGame g) => (g.isRoomEngine ? byEngine[g.engine] : byGame[g.id]) ?? 0;
+}
+
+/// Uygulamayla gelen kapak (sunucu kapak adresi vermezse): Ludo ve TEK için hazır görsel, diğerleri için null.
+String? gcCoverAsset(String engine) => switch (engine) {
+      'ludo' => 'assets/images/gc_cover_ludo.webp',
+      'tek' => 'assets/images/gc_cover_tek.webp',
+      _ => null,
+    };
 
 /// "1500" → "1.500" (Coin gösterimi).
 String gcCoins(String v) {

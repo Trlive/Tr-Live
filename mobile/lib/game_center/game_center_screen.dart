@@ -6,13 +6,17 @@ import '../services/session.dart';
 import '../services/socket_service.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
-import '../widgets/net_image.dart';
+import '../screens/home_screen.dart' show openRoom, createOwnRoom;
+import '../screens/misc_screens.dart' show WalletScreen;
+import '../services/room_dock.dart' show RoomRequest;
 import 'gc_api.dart';
+import 'gc_detail.dart';
+import 'gc_home.dart';
 import 'gc_launcher.dart';
 import 'gc_models.dart';
 
-/// Game Center ana ekranı: kategoriler, öne çıkanlar, son oynananlar, oyun listesi; geçmiş ve sıralama sekmeleri.
-/// Bayrak ('game_center') kapalıysa bu ekrana giriş hiç gösterilmez.
+/// Game Center ana ekranı: profil + Coin, vitrin, "Arkadaşlarınla oyna", oyun kapakları ve şu an oyun oynanan odalar.
+/// Bayrak ('game_center') kapalıysa bu ekrana giriş hiç gösterilmez. Görsel parçalar `gc_home.dart` içindedir.
 class GameCenterScreen extends StatefulWidget {
   const GameCenterScreen({super.key});
 
@@ -23,99 +27,78 @@ class GameCenterScreen extends StatefulWidget {
 class _GameCenterScreenState extends State<GameCenterScreen> {
   String _cat = '';
   Future<({List<GcCategory> categories, List<GcGame> games, List<String> recent})>? _f;
+  GcLive _live = const GcLive();
+  List<GcGame> _acts = const [];
 
   @override
   void initState() {
     super.initState();
     _f = GcApi.catalog();
+    _loadActs();
+    _loadLive();
+    _refreshMe();
+  }
+
+  /// Canlı odalar ek bilgidir: alınamazsa ekran yine açılır (boş liste).
+  Future<void> _loadLive() async {
+    try {
+      final l = await GcApi.live();
+      if (mounted) setState(() => _live = l);
+    } catch (_) {}
+  }
+
+  /// Etkinlik oyunları ek bilgidir: izin yoksa ya da alınamazsa liste boş kalır, ekran açılır.
+  Future<void> _loadActs() async {
+    try {
+      final a = await GcApi.activities();
+      if (mounted) setState(() => _acts = a);
+    } catch (_) {}
   }
 
   Future<void> _reload() async {
     setState(() => _f = GcApi.catalog(force: true));
-    await _f;
+    await Future.wait([_f!, _loadLive(), _loadActs()]);
   }
+
+  void _push(Widget page) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
 
   @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 3,
-      child: Scaffold(
-        backgroundColor: Pal.bg,
-        appBar: AppBar(
-          backgroundColor: Pal.bg,
-          title: Text(tx('Game Center')),
-          bottom: TabBar(tabs: [Tab(text: tx('Oyunlar')), Tab(text: tx('Geçmiş')), Tab(text: tx('Sıralama'))]),
-        ),
-        body: TabBarView(children: [
-          RefreshIndicator(onRefresh: _reload, child: _catalog()),
-          const GcHistoryView(),
-          const GcLeaderboardView(),
-        ]),
+    return Scaffold(
+      backgroundColor: GcPal.bottom,
+      body: FutureBuilder(
+        future: _f,
+        builder: (context, snap) {
+          if (snap.hasError) return SafeArea(child: ListView(children: [const BackButton(color: Colors.white), LoadError(message: '${snap.error}', onRetry: _reload)]));
+          final d = snap.data;
+          if (d == null) return const Center(child: CircularProgressIndicator());
+          return ValueListenableBuilder(
+            valueListenable: Session.me,
+            builder: (context, me, _) => GcHomeView(
+              user: me,
+              coins: Session.coins,
+              categories: d.categories,
+              games: [...d.games.where((g) => g.startableOutsideRoom || g.canRoom), ..._acts],
+              live: _live,
+              category: _cat,
+              onCategory: (c) => setState(() => _cat = c),
+              onGame: _open,
+              onRoom: (r) => openRoom(context, RoomRequest(roomId: r.id, name: r.name, locked: r.locked)),
+              onBack: () => Navigator.of(context).maybePop(),
+              onTopUp: () => _push(const WalletScreen()),
+              onFriends: () => createOwnRoom(context, 'audio'),
+              onRanking: () => _push(Scaffold(backgroundColor: Pal.bg, appBar: AppBar(backgroundColor: Pal.bg, title: Text(tx('Sıralama'))), body: const GcLeaderboardView())),
+              onHistory: () => _push(Scaffold(backgroundColor: Pal.bg, appBar: AppBar(backgroundColor: Pal.bg, title: Text(tx('Geçmiş'))), body: const GcHistoryView())),
+              onRefresh: _reload,
+            ),
+          );
+        },
       ),
     );
   }
 
-  Widget _catalog() {
-    return FutureBuilder(
-      future: _f,
-      builder: (context, snap) {
-        if (snap.hasError) return ListView(children: [LoadError(message: '${snap.error}', onRetry: _reload)]);
-        final d = snap.data;
-        if (d == null) return const Center(child: CircularProgressIndicator());
-        final games = d.games.where((g) => g.startableOutsideRoom || g.canRoom).toList();
-        if (games.isEmpty) return ListView(children: [EmptyState(icon: Icons.sports_esports, text: tx('Şu an oyun yok.'))]);
-        final shown = _cat.isEmpty ? games : games.where((g) => g.category == _cat).toList();
-        final recent = [for (final id in d.recent) ...games.where((g) => g.id == id)];
-        return ListView(padding: const EdgeInsets.all(12), children: [
-          SizedBox(
-            height: 38,
-            child: ListView(scrollDirection: Axis.horizontal, children: [
-              _chip('', tx('Hepsi')),
-              for (final c in d.categories) _chip(c.id, c.name),
-            ]),
-          ),
-          if (_cat.isEmpty && recent.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(tx('Son oynananlar'), style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 8),
-            SizedBox(
-              height: 92,
-              child: ListView(scrollDirection: Axis.horizontal, children: [for (final g in recent) _mini(g)]),
-            ),
-          ],
-          const SizedBox(height: 12),
-          GridView.count(
-            crossAxisCount: 2,
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            mainAxisSpacing: 10,
-            crossAxisSpacing: 10,
-            childAspectRatio: 0.82,
-            children: [for (final g in shown) GcGameCard(game: g, onTap: () => _open(g))],
-          ),
-        ]);
-      },
-    );
-  }
-
-  Widget _chip(String id, String label) => Padding(
-        padding: const EdgeInsets.only(right: 6),
-        child: ChoiceChip(label: Text(label), selected: _cat == id, onSelected: (_) => setState(() => _cat = id)),
-      );
-
-  Widget _mini(GcGame g) => GestureDetector(
-        onTap: () => _open(g),
-        child: SizedBox(
-          width: 72,
-          child: Column(children: [
-            ClipRRect(borderRadius: BorderRadius.circular(14), child: _icon(g.icon, 56)),
-            const SizedBox(height: 4),
-            Text(g.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.textDim, fontSize: 11)),
-          ]),
-        ),
-      );
-
-  void _open(GcGame g) => showGcGameDetail(context, g, onChanged: () => setState(() => _f = GcApi.catalog(force: true)));
+  /// Masasız oyun dokununca doğrudan tam ekran açılır; diğerleri (Ludo/TEK) ayrıntı sayfasına gider.
+  void _open(GcGame g) => g.isActivity ? openGcActivity(context, g) : g.canDirect ? openGcDirect(context, g, inRoom: false) : showGcGameDetail(context, g, live: _live, onChanged: () => setState(() => _f = GcApi.catalog(force: true)));
 }
 
 /// Bakiye gösterimini tazeler (hata yutulur; bir sonraki açılışta zaten tazelenir).
@@ -125,83 +108,28 @@ Widget _icon(String url, double size) => url.startsWith('https://')
     ? NetImg(url, width: size, height: size, fit: BoxFit.cover)
     : Container(width: size, height: size, color: Pal.surfaceHi, child: Icon(Icons.sports_esports, color: Pal.cyan, size: size * 0.5));
 
-class GcGameCard extends StatelessWidget {
-  final GcGame game;
-  final VoidCallback onTap;
-  const GcGameCard({super.key, required this.game, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final g = game;
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(16),
-      child: Ink(
-        decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: Pal.outline)),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Expanded(
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(16)),
-              child: g.cover.startsWith('https://') ? NetImg(g.cover, fit: BoxFit.cover) : Center(child: _icon(g.icon, 64)),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Row(children: [
-                Expanded(child: Text(g.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700))),
-                if (g.tags.contains('new')) _tag(tx('Yeni')),
-                if (g.tags.contains('popular')) _tag(tx('Popüler')),
-              ]),
-              const SizedBox(height: 4),
-              Text(
-                g.paid ? '${tx('Giriş')}: ${gcCoins(g.entryOptions.isEmpty ? '0' : g.entryOptions.first)} Coin' : tx('Ücretsiz'),
-                style: TextStyle(color: g.paid ? Pal.gold : Pal.green, fontSize: 12),
-              ),
-              Text(_modes(g), style: const TextStyle(color: Pal.textDim, fontSize: 11)),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
-
-  static Widget _tag(String t) => Container(
-        margin: const EdgeInsets.only(left: 4),
-        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-        decoration: BoxDecoration(color: Pal.pink, borderRadius: BorderRadius.circular(6)),
-        child: Text(t, style: const TextStyle(color: Pal.onBright, fontSize: 9, fontWeight: FontWeight.w700)),
-      );
+/// Oyun ayrıntısı (tam sayfa): mod kartları, giriş seçimi, Coin onayı, odada oynananlar ve "Oyna".
+Future<void> showGcGameDetail(BuildContext context, GcGame g, {VoidCallback? onChanged, GcLive live = const GcLive()}) {
+  return Navigator.of(context).push(MaterialPageRoute(builder: (_) => GcGameDetailScreen(game: g, live: live, onChanged: onChanged)));
 }
 
-String _modes(GcGame g) => [
-      if (g.canRoom) tx('Odada'),
-      if (g.canLobby) tx('Eşleşme'),
-      if (g.canSolo) tx('Tek kişi'),
-    ].join(' · ') + (g.maxPlayers > 1 ? ' · ${g.minPlayers}–${g.maxPlayers} ${tx('oyuncu')}' : '');
-
-/// Oyun ayrıntısı: açıklama, giriş tutarı seçimi, Coin onayı, oynama biçimi.
-Future<void> showGcGameDetail(BuildContext context, GcGame g, {VoidCallback? onChanged}) {
-  return showModalBottomSheet(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Pal.surface,
-    builder: (_) => _GcDetail(game: g, onChanged: onChanged),
-  );
-}
-
-class _GcDetail extends StatefulWidget {
+class GcGameDetailScreen extends StatefulWidget {
   final GcGame game;
+  final GcLive live;
   final VoidCallback? onChanged;
-  const _GcDetail({required this.game, this.onChanged});
+  const GcGameDetailScreen({super.key, required this.game, this.live = const GcLive(), this.onChanged});
 
   @override
-  State<_GcDetail> createState() => _GcDetailState();
+  State<GcGameDetailScreen> createState() => _GcGameDetailScreenState();
 }
 
-class _GcDetailState extends State<_GcDetail> {
+class _GcGameDetailScreenState extends State<GcGameDetailScreen> {
   late String? _entry = widget.game.entryOptions.isEmpty ? null : widget.game.entryOptions.first;
   late bool _fav = widget.game.favorite;
+  late String _mode = () {
+    final m = GcDetailView.modesOf(widget.game);
+    return m.isEmpty ? 'room' : m.first;
+  }();
   bool _busy = false;
 
   GcGame get g => widget.game;
@@ -215,17 +143,20 @@ class _GcDetailState extends State<_GcDetail> {
     return confirm(context, '${tx('Bakiyenden {c} Coin düşülecek.', {'c': gcCoins(_entry!)})}\n\n$rule', action: tx('Onayla ve oyna'));
   }
 
-  Future<void> _play(String mode) async {
+  Future<void> _play() async {
     if (_busy) return;
+    // Oda oyunu: kendi odanı aç; masa odadaki Ludo/TEK simgesinden kurulur (Coin hareketi yok).
+    if (_mode == 'room') {
+      await createOwnRoom(context, 'audio');
+      return;
+    }
     if (!await _confirmCoins()) return;
     setState(() => _busy = true);
     try {
-      final s = mode == 'solo' ? await GcApi.solo(g.id, _entry) : await GcApi.match(g.id, _entry);
+      final s = _mode == 'solo' ? await GcApi.solo(g.id, _entry) : await GcApi.match(g.id, _entry);
       _refreshMe();
       if (!mounted) return;
-      final nav = Navigator.of(context);
-      nav.pop();
-      await nav.push(MaterialPageRoute(builder: (_) => GcLobbyScreen(sessionId: s.id, initial: s)));
+      await Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => GcLobbyScreen(sessionId: s.id, initial: s)));
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message, error: true);
     } finally {
@@ -233,65 +164,39 @@ class _GcDetailState extends State<_GcDetail> {
     }
   }
 
+  Future<void> _toggleFav() async {
+    final next = !_fav;
+    setState(() => _fav = next);
+    try {
+      await GcApi.favorite(g.id, next);
+      widget.onChanged?.call();
+    } catch (_) {
+      if (mounted) setState(() => _fav = !next);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    return SafeArea(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            ClipRRect(borderRadius: BorderRadius.circular(14), child: _icon(g.icon, 56)),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(g.title, style: const TextStyle(color: Pal.text, fontSize: 18, fontWeight: FontWeight.w800)),
-                if (g.subtitle.isNotEmpty) Text(g.subtitle, style: const TextStyle(color: Pal.textDim)),
-              ]),
-            ),
-            IconButton(
-              tooltip: tx('Favori'),
-              icon: Icon(_fav ? Icons.favorite : Icons.favorite_border, color: Pal.pink),
-              onPressed: () async {
-                final next = !_fav;
-                setState(() => _fav = next);
-                try {
-                  await GcApi.favorite(g.id, next);
-                  widget.onChanged?.call();
-                } catch (_) {
-                  if (mounted) setState(() => _fav = !next);
-                }
-              },
-            ),
-          ]),
-          if (g.description.isNotEmpty) ...[
-            const SizedBox(height: 10),
-            Text(g.description, style: const TextStyle(color: Pal.textDim)),
-          ],
-          const SizedBox(height: 10),
-          Text(_modes(g), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
-          if (g.paid) ...[
-            const SizedBox(height: 12),
-            Text(tx('Giriş (Coin)'), style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700)),
-            const SizedBox(height: 6),
-            Wrap(spacing: 6, children: [
-              for (final e in g.entryOptions)
-                ChoiceChip(label: Text(gcCoins(e)), selected: _entry == e, onSelected: (_) => setState(() => _entry = e)),
-            ]),
-            const SizedBox(height: 4),
-            Text('${tx('Bakiyen')}: ${gcCoins(Session.coins)} Coin', style: const TextStyle(color: Pal.gold, fontSize: 12)),
-          ],
-          const SizedBox(height: 16),
-          if (g.isRoomEngine || (!g.startableOutsideRoom && g.canRoom))
-            Text(tx('Bu oyun odada oynanır: bir odaya girip İnteraktif Özellikler → Game Center\'dan masa açın.'), style: const TextStyle(color: Pal.textDim))
-          else
-            Row(children: [
-              if (g.canLobby)
-                Expanded(child: FilledButton(onPressed: _busy ? null : () => _play('lobby'), child: Text(tx('Eşleş ve oyna')))),
-              if (g.canLobby && g.canSolo) const SizedBox(width: 8),
-              if (g.canSolo)
-                Expanded(child: FilledButton.tonal(onPressed: _busy ? null : () => _play('solo'), child: Text(tx('Tek kişi oyna')))),
-            ]),
-        ]),
+    return Scaffold(
+      backgroundColor: GcPal.bottom,
+      body: ValueListenableBuilder(
+        valueListenable: Session.me,
+        builder: (context, me, child) => GcDetailView(
+          game: g,
+          mode: _mode,
+          entry: _entry,
+          coins: Session.coins,
+          favorite: _fav,
+          busy: _busy,
+          playing: widget.live.playing(g),
+          rooms: [for (final r in widget.live.rooms) if (r.engine == g.engine) r],
+          onMode: (m) => setState(() => _mode = m),
+          onEntry: (e) => setState(() => _entry = e),
+          onPlay: _play,
+          onBack: () => Navigator.of(context).maybePop(),
+          onFavorite: _toggleFav,
+          onRoom: (r) => openRoom(context, RoomRequest(roomId: r.id, name: r.name, locked: r.locked)),
+        ),
       ),
     );
   }
@@ -351,7 +256,7 @@ class _GcLobbyScreenState extends State<GcLobbyScreen> {
     try {
       final l = await GcApi.launch(s.id);
       if (!mounted) return;
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => GcLauncherScreen(session: s, launch: l)));
+      await openGcLauncher(context, s, l, inRoom: false);
       _refreshMe();
       await _refresh();
     } on ApiException catch (e) {

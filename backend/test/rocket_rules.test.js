@@ -1,7 +1,7 @@
 // Roket Patlaması saf kuralları: tur sınırları, yakıt/taşma, BUFF, ödül seçimi.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { roundStartOf, ROUND_MS, applyFuel, pickRewards, BUFF_MS, rocketRulesText } from '../src/modules/rooms/rocket.rules.js';
+import { roundStartOf, ROUND_MS, applyFuel, pickRewards, BUFF_MS, rocketRulesText, rocketRules } from '../src/modules/rooms/rocket.rules.js';
 
 const T = { 1: 100n, 2: 150n, 3: 400n, 4: 900n, 5: 1000n };
 const utc = (s) => Date.parse(s);
@@ -78,5 +78,8 @@ test('kurallar metni: kendine hediye, tüm odalara duyuru, tur saatleri ve Coin 
   assert.match(t, /tüm odalara/);
   assert.match(t, /01:00 ile 13:00/);
   assert.match(t, /Kendine gönderilen/);
+  assert.match(rocketRules(true)[0], /kendine gönderilenler dahil/);
+  assert.match(rocketRules(false)[0], /Kendine gönderilen hediye yakıt sayılmaz/);
+  assert.equal(rocketRules(true).length, rocketRulesText.length);
   assert.doesNotMatch(t, /Coin kazan|Coin ödül/i);
 });

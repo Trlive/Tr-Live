@@ -8,6 +8,8 @@
 //     bildiriminden gelir. Doğrulanmış sonuç yoksa herkese iade edilir.
 //   * Başlamamış masadan çıkan oyuncuya iade edilir; oyun başladıktan sonra çıkan oyuncu girişini kaybeder (havuzda kalır).
 //     Oyun iptal edilirse (oda kapandı, motor iptal etti, süre doldu, sağlayıcı sonuç vermedi) herkese iade edilir.
+//   * Masasız (doğrudan açılan) sağlayıcı oyunlarında oturum yalnız "ziyaret"tir (result.flow = 'direct'): Coin hareketi
+//     oturumun açılıp kapanmasıyla DEĞİL, imzalı tur işlemleriyle olur (direct.service.js). Ziyaret kapanınca Coin oynamaz.
 import { query, tx } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { fail } from '../../shared/errors/http.js';
@@ -25,6 +27,9 @@ export const LOBBY_WAIT_MIN = 10;
 export const ROOM_MANAGERS = ['owner', 'cohost', 'moderator'];
 
 const OPEN = ['waiting', 'playing', 'settling'];
+
+/** Masasız sağlayıcı oyunu ziyareti mi (direct.service.js). */
+export const isDirect = (s) => s?.result?.flow === 'direct';
 
 // ------------------------------------------------------------------ okuma
 
@@ -68,7 +73,7 @@ export async function sessionView(id, viewerId = null, run = query) {
       ...s.result,
       payouts: (s.result.payouts ?? []).map((p) => ({ ...p, user: roomUser(users.get(p.userId)) })),
     } : null,
-    cancelReason: s.cancel_reason, createdAt: s.created_at, startedAt: s.started_at, endedAt: s.ended_at, expiresAt: s.expires_at,
+    direct: isDirect(s), cancelReason: s.cancel_reason, createdAt: s.created_at, startedAt: s.started_at, endedAt: s.ended_at, expiresAt: s.expires_at,
     ...(me ? { me: { joined: !me.left_at, seat: me.seat, paid: String(me.paid), refunded: String(me.refunded), payout: String(me.payout), rank: me.rank, isHost: s.host_id === viewerId } } : {}),
   };
 }
@@ -144,8 +149,24 @@ async function refundPlayer(c, s, row, slug, reason) {
   return w;
 }
 
+/**
+ * Masasız oyun ziyaretini kapatır. Coin'e DOKUNMAZ: tur girişleri, ödülleri ve iadeleri tura aittir (direct.service.js);
+ * oyuncunun oyunu kapatması açık turdaki girişini geri getirmez. Sonuçlanmayan tur, tur süre aşımında herkese iade edilir.
+ */
+export async function closeDirectLocked(c, s, reason) {
+  if (!OPEN.includes(s.status)) return [];
+  await c.query(`UPDATE gc_session_players SET left_at = COALESCE(left_at, NOW()) WHERE session_id = $1`, [s.id]);
+  await c.query(
+    `UPDATE gc_sessions SET status = 'finished', ended_at = NOW(), result = COALESCE(result, '{}'::jsonb) || jsonb_build_object('closed', $2::text)
+      WHERE id = $1`, [s.id, String(reason).slice(0, 60)],
+  );
+  await event((t, p) => c.query(t, p), { gameId: s.game_id, sessionId: s.id, type: 'session.closed', payload: { reason: String(reason).slice(0, 60) } });
+  return [];
+}
+
 /** Oturumu iptal eder: herkese iade. Verilen transaction içinde; oturum kilitli olmalı. */
 async function cancelLocked(c, s, reason) {
+  if (isDirect(s)) return closeDirectLocked(c, s, reason);
   if (!OPEN.includes(s.status)) return [];
   const snap = await sessionSnapshot(s, (t, p) => c.query(t, p));
   const rows = (await c.query(`SELECT * FROM gc_session_players WHERE session_id = $1`, [s.id])).rows;
@@ -158,6 +179,7 @@ async function cancelLocked(c, s, reason) {
 
 /** Doğrulanmış sıralamayla oturumu bitirir (havuzluysa dağıtır). Verilen transaction içinde; oturum kilitli olmalı. */
 async function settleLocked(c, s, rankedUserIds, source) {
+  if (isDirect(s)) return closeDirectLocked(c, s, source);
   if (s.status !== 'playing') return [];
   const run = (t, p) => c.query(t, p);
   const snap = await sessionSnapshot(s, run);
@@ -443,6 +465,11 @@ export async function finishFromClient(sessionId, pid) {
   await tx(async (c) => {
     const s = await lockSession(c, sessionId);
     if (s.status !== 'playing') return;
+    if (isDirect(s)) {
+      if (!(await c.query(`SELECT 1 FROM gc_session_players WHERE session_id = $1 AND pid = $2`, [sessionId, pid])).rowCount) throw fail('Oyuncu bulunamadı.', 404);
+      await closeDirectLocked(c, s, 'client_finish');
+      return;
+    }
     if (s.result_source !== 'none' || s.economy === 'pool') throw fail('Bu oyunun sonucu sunucu tarafından bildirilir.', 403);
     const p = (await c.query(`SELECT * FROM gc_session_players WHERE session_id = $1 AND pid = $2 AND left_at IS NULL`, [sessionId, pid])).rows[0];
     if (!p) throw fail('Oyuncu bulunamadı.', 404);
@@ -461,6 +488,7 @@ export async function settleFromProvider(sessionId, providerId, rankingPids, eve
     const snap = await sessionSnapshot(s, (t, p) => c.query(t, p));
     if (!snap || snap.provider_id !== providerId) throw fail('Oturum bu sağlayıcıya ait değil.', 403);
     if (s.result_source !== 'provider_signed') throw fail('Bu oyunda sağlayıcı sonucu kabul edilmez.', 403);
+    if (isDirect(s)) throw fail('Masasız oyunda sonuç tur işlemiyle bildirilir (providers/:id/ops).', 403);
     if (s.status !== 'playing') { outcome = `already_${s.status}`; return; }
     const rows = (await c.query(`SELECT user_id, pid FROM gc_session_players WHERE session_id = $1`, [sessionId])).rows;
     const byPid = new Map(rows.map((r) => [r.pid, r.user_id]));
@@ -575,7 +603,14 @@ export async function sweep() {
   }
   // Kullanılmamış/süresi geçmiş açılış kodları temizlenir (yalnız özetleri vardı).
   await query(`DELETE FROM gc_launch_tickets WHERE expires_at < NOW() - INTERVAL '1 day'`);
+  for (const fn of extraSweeps) changed += (await fn()) || 0;
   return changed;
+}
+
+// Ek toparlama adımları (masasız oyunlarda sonuçlanmayan turların iadesi: direct.service.js kendini kaydeder).
+const extraSweeps = [];
+export function onSweep(fn) {
+  if (!extraSweeps.includes(fn)) extraSweeps.push(fn);
 }
 
 export function startGameCenterTicker(ms = 5000) {
@@ -609,7 +644,7 @@ export async function leaderboard(gameId, viewerId = null) {
   const r = await query(
     `SELECT p.user_id, COUNT(*) FILTER (WHERE p.rank = 1) AS wins, COUNT(*) AS played
        FROM gc_session_players p JOIN gc_sessions s ON s.id = p.session_id
-      WHERE s.status = 'finished' AND s.result_source <> 'none' AND s.ended_at > NOW() - INTERVAL '30 days'
+      WHERE s.status = 'finished' AND s.result_source <> 'none' AND (s.result->>'flow') IS DISTINCT FROM 'direct' AND s.ended_at > NOW() - INTERVAL '30 days'
         AND ($1::uuid IS NULL OR s.game_id = $1)
       GROUP BY p.user_id ORDER BY wins DESC, played DESC LIMIT 50`, [gameId],
   );

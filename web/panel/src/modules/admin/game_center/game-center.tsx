@@ -217,7 +217,7 @@ function GameEditor({ g, owner, onDone }: { g: Game; owner: boolean; onDone: () 
             <select className={selectCls} value={f.openMode} onChange={(e) => set("openMode", e.target.value)}><option value="overlay">Oda üstünde (ses sürer)</option><option value="full">Tam ekran</option></select>
           </Field>
         </>}
-        <Field label="Oynama biçimi" hint="room, lobby, solo"><input className={inputCls} value={f.playModes} onChange={(e) => set("playModes", e.target.value)} /></Field>
+        <Field label="Oynama biçimi" hint="room, lobby, solo ya da direct (masasız: King/Kedi; tek başına)"><input className={inputCls} value={f.playModes} onChange={(e) => set("playModes", e.target.value)} /></Field>
         <Field label="En az oyuncu"><input className={inputCls} value={f.minPlayers} onChange={(e) => set("minPlayers", e.target.value)} /></Field>
         <Field label="En çok oyuncu"><input className={inputCls} value={f.maxPlayers} onChange={(e) => set("maxPlayers", e.target.value)} /></Field>
         <Field label="Mekanik">

@@ -18,6 +18,14 @@ export async function rocketOn() {
   } catch (_) { return true; }
 }
 
+/** Kendine gönderilen hediye yakıt sayılsın mı (room_rocket_self_fuel; satır yoksa AÇIK). Panelden kapatılabilir. */
+export async function selfFuelOn() {
+  try {
+    const flag = (await allFlags()).find((f) => f.key === 'room_rocket_self_fuel');
+    return flag ? evaluate(flag, {}) : true;
+  } catch (_) { return true; }
+}
+
 export async function levelTargets(run = query) {
   const t = { ...DEFAULT_TARGETS };
   for (const r of (await run(`SELECT level, target FROM rocket_levels`)).rows) t[r.level] = BigInt(r.target);

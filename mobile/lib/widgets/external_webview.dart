@@ -14,19 +14,22 @@ import 'common.dart';
 /// Sunucu bağlantıdaki yer tutucuları doldurur ({uid} {publicId} {name} {lang} {roomId} {token} …); oturum bileti
 /// ASLA dış sayfaya verilmez (yalnızca o etkinliğe özel 2 saatlik oyun bileti).
 /// Açılış biçimi: sheet = alt pencere (oda arkada sürer), full = tam ekran, browser = telefonun tarayıcısı.
-Future<void> openActivity(BuildContext context, String id, {String? roomId}) async {
-  final r = await guard(context, () => Api.post('/api/activities/$id/launch', {if (roomId != null) 'roomId': roomId, 'lang': L10n.lang.value}));
+///
+/// [path] ve [mode] Game Center içindir: Game Center kendi açılış ucunu (adreste kişisel bilgi yok) ve odada alt pencere /
+/// oda dışında tam ekran biçimini zorlar. Verilmezse eski davranış aynen sürer.
+Future<void> openActivity(BuildContext context, String id, {String? roomId, String? path, String? mode, double sheetHeight = 0.78}) async {
+  final r = await guard(context, () => Api.post(path ?? '/api/activities/$id/launch', {if (roomId != null) 'roomId': roomId, 'lang': L10n.lang.value}));
   if (r == null || !context.mounted) return;
   final url = '${r['url'] ?? ''}';
   final title = '${r['title'] ?? tx('Etkinlikler')}';
-  final mode = '${r['openMode'] ?? 'sheet'}';
+  final openMode = mode ?? '${r['openMode'] ?? 'sheet'}';
   final uri = Uri.tryParse(url);
   if (uri == null || !uri.hasScheme) return;
-  if (mode == 'browser') {
+  if (openMode == 'browser') {
     await launchUrl(uri, mode: LaunchMode.externalApplication);
     return;
   }
-  if (mode == 'full') {
+  if (openMode == 'full') {
     await Navigator.of(context).push(MaterialPageRoute(builder: (_) => Scaffold(backgroundColor: Pal.bg, body: SafeArea(child: ExternalWebView(url: url, title: title, fullPage: true)))));
   } else {
     await showModalBottomSheet<void>(
@@ -34,7 +37,7 @@ Future<void> openActivity(BuildContext context, String id, {String? roomId}) asy
       isScrollControlled: true,
       backgroundColor: Pal.bg,
       shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
-      builder: (c) => SizedBox(height: MediaQuery.sizeOf(c).height * 0.78, child: ExternalWebView(url: url, title: title)),
+      builder: (c) => SizedBox(height: MediaQuery.sizeOf(c).height * sheetHeight, child: ExternalWebView(url: url, title: title)),
     );
   }
   // Oyunda Coin kazanılmış / harcanmış olabilir.

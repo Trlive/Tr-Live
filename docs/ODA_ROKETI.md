@@ -6,7 +6,7 @@ ve patlama, oda sahibi + patlatanın adıyla uygulamadaki tüm açık odalara du
 ## Davranış
 | Konu | Kural |
 |---|---|
-| Yakıt | Hediyenin kredi değeri (şanslı hediyede alıcı payı). **Kendine gönderilen sayılmaz.** Her hediye işlemi bir kez sayılır (`rocket_fuel_log`). |
+| Yakıt | Hediyenin kredi değeri (şanslı hediyede alıcı payı). **Kendine gönderilen de sayılır** (panelden kapatılabilir: `room_rocket_self_fuel`, varsayılan açık). Her hediye işlemi bir kez sayılır (`rocket_fuel_log`). |
 | Seviyeler | LV1–LV5, hedefler 1.000.000 / 1.500.000 / 4.000.000 / 9.000.000 / 10.000.000 (panelden değişir). Taşan yakıt sonraki seviyeye geçer. |
 | Tur | 12 saat; 01:00 ve 13:00 (GMT+0) sıfırlanır. Patlamamış roketin yakıtı tur bitince silinir. |
 | BUFF | Odada combo ×5 ve üzeri olunca 5 dk boyunca yakıt 2 kat. Sürerken yeniden tetiklenmez. Uygulamada "HOT hediye" kavramı olmadığından çarpan tüm hediyelere uygulanır (referans uygulamadan sapma). |
@@ -18,6 +18,7 @@ ve patlama, oda sahibi + patlatanın adıyla uygulamadaki tüm açık odalara du
 ## Yetki ve işletme
 - Ayarlar (hedef + ödül eşyaları): Panel → Etkinlikler → **Oda roketi**. Yalnız **yönetici** (`admin`) değiştirir; yardımcı admin 403 alır; her kayıt `financial_audit_logs`'a (`rocket_config`) yazılır.
 - Acil kapatma: aynı sayfadaki "Açık" kutusu ya da Özellik Bayrakları → `room_rocket`. Kapalıyken yakıt eklenmez, uygulamada roket görünmez. Bayrağı yalnız sunucu okur (uygulama güncellemesi gerekmez).
+- Kendine hediye: aynı sayfadaki "Kendine gönderilen hediye de yakıt sayılsın" kutusu (`PUT /api/admin/rocket/self-fuel`, yalnız süper yönetici, denetim kaydı). Kurallar metni bu ayara göre değişir.
 - Patlama geçmişi ve verilen ödüller panelde "Son patlamalar" altında.
 
 ## Teknik
@@ -28,4 +29,4 @@ ve patlama, oda sahibi + patlatanın adıyla uygulamadaki tüm açık odalara du
 - Uygulama: `widgets/room_rocket.dart` (sağ altta küçük simge + ilerleme; sheet: LV sekmeleri, ilerleme, ilk 3, ödüller, kurallar).
 
 ## Test durumu
-Birim (kurallar), gerçek PostgreSQL (yakıt, tek sayım, patlama, ödül, tur sıfırlama, BUFF, Coin değişmez, acil kapatma), e2e (hediye → yakıt, kendine hediye sayılmaz, yetkiler). Flutter arayüzü yalnız CI'da analiz/test edilir; **fiziksel cihazda denenmedi**.
+Birim (kurallar), gerçek PostgreSQL (yakıt, tek sayım, patlama, ödül, tur sıfırlama, BUFF, Coin değişmez, acil kapatma), e2e (hediye → yakıt, kendine hediye sayılır, ayar kapalıyken sayılmaz, yetkiler). Flutter arayüzü yalnız CI'da analiz/test edilir; **fiziksel cihazda denenmedi**.

@@ -33,7 +33,7 @@ const env = {
   UPLOAD_DIR: fs.mkdtempSync(path.join(os.tmpdir(), 'trlive-up-')),
   PAYTR_MERCHANT_ID: '100', PAYTR_MERCHANT_KEY: 'e2e-paytr-key', PAYTR_MERCHANT_SALT: 'e2e-paytr-salt', PAYTR_TEST_MODE: '1',
   USDT_TRC20_ADDRESS: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE', PUBLIC_BASE_URL: `http://127.0.0.1:${PORT}`,
-  GC_E2E_PROVIDER_KEY: 'e2e-game-center-provider-secret',
+  GC_E2E_PROVIDER_KEY: 'e2e-game-center-provider-secret-key',
   PANEL_LINK_ADMIN: 'https://e2e.example/AdminGate0123456789abcdefABCDEF', PANEL_LINK_DEALER: 'https://e2e.example/DealerGate0123456789abcdefAB',
 };
 
@@ -371,7 +371,7 @@ test('hediye: tekli, KENDİNE hediye, eşit dağıtım, bakiye/muhasebe doğrulu
   ok(wip);
 });
 
-test('roket: hediyeler odanın roketine yakıt olur (kendine hediye sayılmaz), ayar uçları yalnız yönetici', { skip, timeout: 60000 }, async () => {
+test('roket: hediyeler odanın roketine yakıt olur (kendine hediye varsayılan sayılır, panelden kapatılır), ayar uçları yalnız yönetici', { skip, timeout: 60000 }, async () => {
   const before = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
   ok(before, 'roket görünümü');
   assert.equal(before.body.rocket.levels.length, 5);
@@ -388,7 +388,18 @@ test('roket: hediyeler odanın roketine yakıt olur (kendine hediye sayılmaz), 
   const toSelf = await api('POST', `/api/rooms/${roomId}/gifts/send`, { token: U.a.token, body: { giftId: rose.id, quantity: 2, distribution: 'single', recipientId: U.a.id } });
   ok(toSelf, 'kendine hediye');
   const afterSelf = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
-  assert.equal(afterSelf.body.rocket.fuel, afterB.body.rocket.fuel, 'kendine hediye yakıt eklemez');
+  const mult2 = afterSelf.body.rocket.buffUntil ? 2n : 1n;
+  assert.equal(BigInt(afterSelf.body.rocket.fuel) - BigInt(afterB.body.rocket.fuel), 20n * mult2, 'kendine hediye de yakıt olur (varsayılan)');
+  assert.match(afterSelf.body.rules[0], /kendine gönderilenler dahil/);
+  status(await api('PUT', '/api/admin/rocket/self-fuel', { token: U.a.token, body: { selfFuel: false } }), 403, 'ayar yalnız yönetici');
+  const off = await api('PUT', '/api/admin/rocket/self-fuel', { token: U.d.token, body: { selfFuel: false } });
+  ok(off); assert.equal(off.body.selfFuel, false);
+  const toSelf2 = await api('POST', `/api/rooms/${roomId}/gifts/send`, { token: U.a.token, body: { giftId: rose.id, quantity: 2, distribution: 'single', recipientId: U.a.id } });
+  ok(toSelf2);
+  const afterOff = await api('GET', `/api/rooms/${roomId}/rocket`, { token: U.a.token });
+  assert.equal(afterOff.body.rocket.fuel, afterSelf.body.rocket.fuel, 'kapalıyken kendine hediye yakıt eklemez');
+  assert.match(afterOff.body.rules[0], /Kendine gönderilen hediye yakıt sayılmaz/);
+  ok(await api('PUT', '/api/admin/rocket/self-fuel', { token: U.d.token, body: { selfFuel: true } }));
   status(await api('GET', `/api/rooms/00000000-0000-4000-8000-000000000000/rocket`, { token: U.a.token }), 404);
   status(await api('GET', `/api/rooms/${roomId}/rocket`), 401);
   status(await api('GET', '/api/admin/rocket/config', { token: U.a.token }), 403, 'yönetici değil');
@@ -889,6 +900,15 @@ test('Ludo: kurma, katılma, başlatma, zar/hamle yetkisi, ayrılma', { skip, ti
   status(await api('POST', `/api/games/${gid}/start`, { token: U.a.token }), 409, 'tek kişiyle başlamaz');
   ok(await api('POST', `/api/games/${gid}/join`, { token: U.b.token }));
   status(await api('POST', `/api/games/${gid}/join`, { token: U.x.token }), 403, 'odada olmayan katılamaz');
+  // Game Center ana ekranı: oyun oynanan oda ve oynayan sayısı (odada olmayan da görür; yalnız okuma).
+  const live = await api('GET', '/api/game-center/live', { token: U.x.token });
+  ok(live);
+  const lr = live.body.rooms.find((r) => r.id === roomId);
+  assert.ok(lr, 'oyun oynanan oda listede');
+  assert.deepEqual([lr.game.engine, lr.game.status, lr.game.players, lr.game.maxPlayers], ['ludo', 'waiting', 2, 4]);
+  assert.ok(live.body.playing.byEngine.ludo >= 2, 'Ludo oynayan sayısı');
+  assert.ok(!/password|join_code|joinCode/.test(JSON.stringify(live.body)), 'oda şifresi/kodu sızmaz');
+  status(await api('GET', '/api/game-center/live'), 401, 'girişsiz');
   status(await api('POST', `/api/games/${gid}/start`, { token: U.b.token }), 403, 'yalnızca kurucu başlatır');
   ok(await api('POST', `/api/games/${gid}/start`, { token: U.a.token }));
   const view = await api('GET', `/api/rooms/${roomId}/game`, { token: U.b.token });
@@ -3681,7 +3701,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
     status(await api('PUT', '/api/admin/game-center/providers', { token: adm.token, body: { id: 'trlive_html5', name: 'x', kind: 'external' } }), 409, 'yerleşik sağlayıcı korunur');
     const provs = await api('GET', '/api/admin/game-center/providers', { token: adm.token });
     const ep = provs.body.providers.find((p) => p.id === 'e2e_ext');
-    assert.equal(ep.secretSet, true); assert.equal(JSON.stringify(provs.body).includes('e2e-game-center-provider-secret'), false, 'anahtar panelde görünmez');
+    assert.equal(ep.secretSet, true); assert.equal(JSON.stringify(provs.body).includes('e2e-game-center-provider-secret-key'), false, 'anahtar panelde görünmez');
     const pg2 = await api('POST', '/api/admin/game-center/games', { token: adm.token, body: {
       slug: `e2e-pool-${tag}`, providerId: 'e2e_ext', engine: 'remote', title: 'E2E Havuz', categoryId: 'skill',
       playModes: ['lobby'], minPlayers: 2, maxPlayers: 2, economy: 'pool', mechanic: 'skill', entryOptions: [100], houseFeeBps: 1000,
@@ -3703,7 +3723,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
     const pidOf = (u) => pids.find((r) => r.user_id === u.id).pid;
     const ranking = [pidOf(U.e), pidOf(U.b)];
     const ts = Math.floor(Date.now() / 1000);
-    const sign = crypto0.createHmac('sha256', 'e2e-game-center-provider-secret').update(`${psid}|ev1|${ts}|${ranking.join(',')}`).digest('hex');
+    const sign = crypto0.createHmac('sha256', 'e2e-game-center-provider-secret-key').update(`${psid}|ev1|${ts}|${ranking.join(',')}`).digest('hex');
     status(await api('POST', '/api/game-center/providers/e2e_ext/result', { body: { sessionId: psid, eventId: 'ev1', ts, ranking, sign: '0'.repeat(64) } }), 401, 'imza yanlış');
     status(await api('POST', '/api/game-center/providers/e2e_ext/result', { body: { sessionId: psid, eventId: 'ev1', ts: ts - 3600, ranking, sign } }), 401, 'eski zaman');
     const res1 = await api('POST', '/api/game-center/providers/e2e_ext/result', { body: { sessionId: psid, eventId: 'ev1', ts, ranking, sign } });
@@ -3725,6 +3745,121 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
     const sec = await api('GET', '/api/admin/game-center/events?source=security', { token: adm.token });
     ok(sec); assert.ok(sec.body.items.some((x) => x.type === 'provider.bad_signature'));
     status(await api('POST', `/api/admin/game-center/sessions/${psid}/cancel`, { token: adm.token }), 403, 'oturum iptali yalnız owner');
+    // Oyun sunucusu (King/Kedi gibi motoru sunucuda çalışan oyun) sağlayıcı kitiyle bağlanır: kodu kendisi değiştirir,
+    // oyuncuyu TR Live'a doğrulatır, motorun sıralamasını imzalı bildirir. Coin'i yalnız TR Live hareket ettirir.
+    {
+      const { createProviderClient } = await import('../game_host/provider_kit.js');
+      const kit = createProviderClient({ api: BASE, providerId: 'e2e_ext', secret: 'e2e-game-center-provider-secret-key' });
+      const b1 = await coins(U.b); const e1 = await coins(U.e);
+      const k1 = await api('POST', '/api/game-center/match', { token: U.b.token, body: { gameId: pid2, entry: '100' } });
+      const k2 = await api('POST', '/api/game-center/match', { token: U.e.token, body: { gameId: pid2, entry: '100' } });
+      ok(k1); ok(k2);
+      const ksid = k2.body.session.id;
+      assert.equal(await coins(U.b), b1 - 100n, 'giriş ücreti sunucuda, mevcut finans yolundan düşer');
+      const tokens = {};
+      for (const u of [U.b, U.e]) {
+        const l = await api('POST', `/api/game-center/sessions/${ksid}/launch`, { token: u.token });
+        ok(l);
+        const kcode = decodeURIComponent(l.body.launch.url.split('#c=')[1]);
+        const ex = await kit.exchange(kcode);
+        await assert.rejects(kit.exchange(kcode), (e) => e.status === 401, 'kod tek kullanımlık');
+        const who = await kit.player(ex.token);
+        assert.equal(who.me.pid, ex.me.pid);
+        assert.ok(!JSON.stringify(who).includes(u.id), 'oyun sunucusuna kullanıcı kimliği gitmez');
+        tokens[u.id] = who.me.pid;
+      }
+      await assert.rejects(kit.player(U.b.token), (e) => e.status === 401, 'uygulama bileti oyun sunucusunda geçmez');
+      const kr = await kit.reportResult({ sessionId: ksid, eventId: 'king-1', ranking: [tokens[U.b.id], tokens[U.e.id]] });
+      assert.equal(kr.outcome, 'settled');
+      assert.equal((await kit.reportResult({ sessionId: ksid, eventId: 'king-1', ranking: [tokens[U.b.id], tokens[U.e.id]] })).duplicate, true);
+      assert.equal(await coins(U.b), b1 - 100n + 180n, 'dağıtım sunucuda, imzalı sonuca göre');
+      assert.equal(await coins(U.e), e1 - 100n);
+    }
+    // Masasız oyun (King, Kedi): masa yok, dokununca açılır; açılışta Coin hareketi yok. Oyun sunucusu yalnız imzalı tur
+    // talebini iletir; giriş düşme, iade ve havuz dağıtımını TR Live finans yolu yapar. Ödül tutarı sağlayıcıdan alınmaz.
+    {
+      const { createProviderClient } = await import('../game_host/provider_kit.js');
+      const kit = createProviderClient({ api: BASE, providerId: 'e2e_ext', secret: 'e2e-game-center-provider-secret-key' });
+      const dg = await api('POST', '/api/admin/game-center/games', { token: adm.token, body: {
+        slug: `e2e-king-${tag}`, providerId: 'e2e_ext', engine: 'king', title: 'E2E King', categoryId: 'skill',
+        playModes: ['direct'], minPlayers: 2, maxPlayers: 4, economy: 'pool', mechanic: 'skill', entryOptions: [100, 500], houseFeeBps: 1000,
+        payoutBps: [7000, 3000], resultSource: 'provider_signed', entryUrl: `${GAME_ORIGIN}/king/`, allowedOrigins: [GAME_ORIGIN] } });
+      status(dg, 201);
+      const dgid = dg.body.game.id;
+      ok(await api('PUT', `/api/admin/game-center/games/${dgid}/compliance`, { token: U.d.token, body: { approved: true, legalRef: 'E2E', storeNote: 'Beceri' } }));
+      ok(await api('POST', `/api/admin/game-center/games/${dgid}/publish`, { token: U.d.token }));
+      status(await api('POST', '/api/game-center/match', { token: U.b.token, body: { gameId: dgid, entry: '100' } }), 400, 'masasız oyunda lobi/masa yok');
+      const b1 = await coins(U.b); const e1 = await coins(U.e);
+      const seat = {};
+      for (const u of [U.b, U.e]) {
+        const o = await api('POST', '/api/game-center/open', { token: u.token, body: { gameId: dgid } });
+        ok(o);
+        assert.equal(o.body.session.direct, true);
+        assert.ok(!o.body.launch.url.includes(u.id), 'açılış adresinde kişisel bilgi yok');
+        const ex = await kit.exchange(decodeURIComponent(o.body.launch.url.split('#c=')[1]));
+        seat[u.id] = { sid: o.body.session.id, pid: ex.me.pid };
+      }
+      status(await api('POST', '/api/game-center/open', { body: { gameId: dgid } }), 401, 'girişsiz açılmaz');
+      assert.equal(await coins(U.b), b1, 'açılışta Coin düşmez');
+      const B = seat[U.b.id]; const E = seat[U.e.id];
+      // İmzasız / yanlış imzalı / eski talep reddedilir.
+      const ts = Math.floor(Date.now() / 1000);
+      status(await api('POST', '/api/game-center/providers/e2e_ext/ops', { body: { op: 'entry', sessionId: B.sid, pid: B.pid, round: 'k1', amount: '500', eventId: 'x1', ts, sign: '0'.repeat(64) } }), 401, 'imza yanlış');
+      status(await api('POST', '/api/game-center/providers/e2e_ext/ops', { body: { op: 'win', sessionId: B.sid, round: 'k1', eventId: 'x2', ts, sign: '0'.repeat(64) } }), 400, 'ödül tutarı yazan işlem türü yok');
+      await kit.roundEntry({ sessionId: B.sid, pid: B.pid, round: 'k1', amount: 500, eventId: 'k1-b' });
+      await kit.roundEntry({ sessionId: E.sid, pid: E.pid, round: 'k1', amount: 500, eventId: 'k1-e' });
+      assert.equal((await kit.roundEntry({ sessionId: E.sid, pid: E.pid, round: 'k1', amount: 500, eventId: 'k1-e' })).duplicate, true, 'aynı talep ikinci kez düşmez');
+      assert.equal(await coins(U.b), b1 - 500n); assert.equal(await coins(U.e), e1 - 500n);
+      await assert.rejects(kit.roundSettle({ sessionId: B.sid, round: 'k1', ranking: [E.pid, 'yabanci'], eventId: 'k1-s0' }), (e) => e.status === 422);
+      const st = await kit.roundSettle({ sessionId: B.sid, round: 'k1', ranking: [E.pid, B.pid], eventId: 'k1-s' });
+      assert.equal(st.pool, '1000'); assert.equal(st.fee, '100');
+      assert.equal(await coins(U.e), e1 - 500n + 630n, 'havuz 1000, %10 platform, %70 birinciye');
+      assert.equal(await coins(U.b), b1 - 500n + 270n);
+      assert.equal((await kit.roundSettle({ sessionId: B.sid, round: 'k1', ranking: [B.pid, E.pid], eventId: 'k1-s2' })).already, 'settled', 'ikinci sonuç ödemez');
+      // Tur iptali: herkese iade.
+      await kit.roundEntry({ sessionId: B.sid, pid: B.pid, round: 'k2', amount: 100, eventId: 'k2-b' });
+      assert.equal((await kit.roundRefund({ sessionId: B.sid, round: 'k2', eventId: 'k2-c' })).refunded, 1);
+      assert.equal(await coins(U.b), b1 - 500n + 270n);
+      // Oyuncu oyunu kapatır: ziyaret biter, Coin hareketi olmaz.
+      ok(await api('POST', `/api/game-center/sessions/${B.sid}/leave`, { token: U.b.token }));
+      assert.equal(await coins(U.b), b1 - 500n + 270n);
+      // Test temizliği: açık oturum kalmaz (geri alma provası açık Game Center oturumunu reddeder).
+      ok(await api('POST', `/api/game-center/sessions/${E.sid}/leave`, { token: U.e.token }));
+      assert.equal(await coins(U.e), e1 - 500n + 630n);
+      const rec2 = await api('GET', '/api/admin/game-center/reconcile?days=1', { token: adm.token });
+      ok(rec2); assert.deepEqual(rec2.body.mismatches.filter((m) => [B.sid, E.sid].includes(m.id)), [], 'masasız tur defteri oturum kayıtlarıyla birebir');
+    }
+    // Etkinlik oyunları (Kedi Çarkı vb.) Game Center'dan açılır: yalnız giriş kapısı; adreste kişisel bilgi yok; izin sunucuda.
+    {
+      const act = (await sql(
+        `INSERT INTO activity_items(title, subtitle, link_url, open_mode, app_secret) VALUES($1, 'e2e', $2, 'sheet', 'e2e-secret') RETURNING id`,
+        [`Kedi Çarkı E2E ${tag}`, `${GAME_ORIGIN}/cark/?uid={uid}&publicId={publicId}&name={name}&avatar={avatar}&t={token}&room={roomId}`],
+      )).rows[0].id;
+      const old = (await sql(`INSERT INTO activity_items(title, link_url) VALUES($1, $2) RETURNING id`, [`Wild King ${tag}`, `${GAME_ORIGIN}/old/?t={token}`])).rows[0].id;
+      try {
+        await sql(`DELETE FROM activity_access WHERE user_id = ANY($1::uuid[])`, [[U.b.id, U.e.id]]);
+        assert.deepEqual((await api('GET', '/api/game-center/activities', { token: U.b.token })).body.items, [], 'etkinlik izni yoksa liste boş');
+        status(await api('POST', `/api/game-center/activities/${act}/launch`, { token: U.b.token, body: {} }), 403, 'izin yoksa açılmaz');
+        await sql(`INSERT INTO activity_access(user_id) VALUES($1)`, [U.b.id]);
+        const list = await api('GET', '/api/game-center/activities', { token: U.b.token });
+        ok(list);
+        assert.ok(list.body.items.some((x) => x.id === act), 'izinli kullanıcı etkinliği görür');
+        assert.ok(!list.body.items.some((x) => x.id === old), 'eski adlı kayıt listelenmez');
+        assert.ok(!JSON.stringify(list.body).includes('e2e-secret'), 'imza anahtarı dönmez');
+        const l = await api('POST', `/api/game-center/activities/${act}/launch`, { token: U.b.token, body: { roomId: '11111111-2222-3333-4444-555555555555' } });
+        ok(l);
+        const u = new URL(l.body.url);
+        assert.equal(u.origin, GAME_ORIGIN);
+        for (const k of ['uid', 'publicId', 'name', 'avatar']) assert.equal(u.searchParams.get(k), '', `${k} adreste boş`);
+        assert.ok(!l.body.url.includes(U.b.id), 'adreste kullanıcı kimliği yok');
+        assert.ok(u.searchParams.get('t')?.length > 20, 'yalnız etkinliğe özel bilet');
+        status(await api('POST', `/api/game-center/activities/${old}/launch`, { token: U.b.token, body: {} }), 404, 'eski adlı etkinlik açılmaz');
+        status(await api('GET', '/api/game-center/activities'), 401, 'girişsiz');
+      } finally {
+        await sql(`DELETE FROM activity_access WHERE user_id = $1`, [U.b.id]);
+        await sql(`DELETE FROM activity_items WHERE id = ANY($1::uuid[])`, [[act, old]]);
+      }
+    }
     // Oyun tek başına kapatılır: katalogdan düşer, diğer oyun etkilenmez.
     ok(await api('POST', `/api/admin/game-center/games/${pid2}/status`, { token: adm.token, body: { status: 'disabled' } }));
     const cat2 = await api('GET', '/api/game-center/catalog', { token: U.b.token });

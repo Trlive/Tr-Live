@@ -11,12 +11,13 @@ import 'gc_api.dart';
 import 'gc_launcher.dart';
 import 'gc_models.dart';
 
-/// Odadaki Game Center: odanın açık masası (varsa) ve oda yetkilisinin yeni masa açması.
+/// Odadaki Game Center: masasız oyunlar (King, Kedi), odanın açık masası (varsa) ve oda yetkilisinin Ludo/TEK masası açması.
 ///
 /// * Oda sesi (LiveKit) bu pencereden ETKİLENMEZ: pencere odanın üstünde açılır, oda bağlantısına dokunulmaz.
-/// * Ludo/TEK gibi oda oyunları başlayınca odadaki mevcut oyun penceresi açılır ([onOpenDock]); HTML5 oyunları
-///   ortak başlatıcıda açılır.
-/// * Masayı yalnız oda sahibi / yardımcı sahip / moderatör açar ([canManage]; sunucu da denetler).
+/// * Masasız oyunlar dokununca alttan pencerede açılır (eski Etkinlikler gibi); masa ve giriş seçimi yoktur. Coin'i oyun
+///   içinde tura katılınca TR Live sunucusu düşer.
+/// * Coin'li masa yoktur: oda masası yalnız ücretsiz Ludo/TEK içindir ve masayı yalnız oda sahibi / yardımcı sahip /
+///   moderatör açar ([canManage]; sunucu da denetler). Ludo/TEK başlayınca odadaki mevcut oyun penceresi açılır ([onOpenDock]).
 Future<void> showRoomGameCenter(
   BuildContext context, {
   required String roomId,
@@ -44,6 +45,8 @@ class _RoomGc extends StatefulWidget {
 class _RoomGcState extends State<_RoomGc> {
   GcSession? _session;
   List<GcGame> _games = const [];
+  List<GcGame> _direct = const [];
+  List<GcGame> _acts = const [];
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -71,9 +74,15 @@ class _RoomGcState extends State<_RoomGc> {
     try {
       final c = await GcApi.catalog();
       final s = await GcApi.roomSession(widget.roomId);
+      List<GcGame> acts = const [];
+      try {
+        acts = await GcApi.activities();
+      } catch (_) {/* etkinlik izni yok ya da alınamadı: liste boş */}
       if (!mounted) return;
       setState(() {
-        _games = [for (final g in c.games) if (g.canRoom) g];
+        _acts = acts;
+        _games = [for (final g in c.games) if (g.canRoom && !g.paid) g];
+        _direct = [for (final g in c.games) if (g.canDirect) g];
         _session = s;
         _loading = false;
         _error = null;
@@ -131,52 +140,42 @@ class _RoomGcState extends State<_RoomGc> {
         widget.onOpenDock(l.engine ?? s.engine);
         return;
       }
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => GcLauncherScreen(session: s, launch: l)));
+      await openGcLauncher(context, s, l, inRoom: true);
       await _reloadSession();
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message, error: true);
     }
   }
 
-  /// Yeni masa: oyun + giriş seçimi, Coin onayı. Masayı açan da oyuncu olarak oturur (giriş ondan da düşülür).
+  /// Yeni masa (yalnız ücretsiz Ludo/TEK; Coin'li masa yoktur).
   Future<void> _newTable(GcGame g) async {
-    String? entry = g.entryOptions.isEmpty ? null : g.entryOptions.first;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, set) => AlertDialog(
-          backgroundColor: Pal.surface,
-          title: Text(g.title, style: const TextStyle(color: Pal.text)),
-          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(tx('{a}-{b} oyuncu', {'a': g.minPlayers, 'b': g.maxPlayers}), style: const TextStyle(color: Pal.textDim)),
-            if (g.paid) ...[
-              const SizedBox(height: 10),
-              Wrap(spacing: 6, children: [
-                for (final e in g.entryOptions) ChoiceChip(label: Text(gcCoins(e)), selected: entry == e, onSelected: (_) => set(() => entry = e)),
-              ]),
-              const SizedBox(height: 8),
-              Text(
-                g.economy == 'pool'
-                    ? tx('Girişler havuzda toplanır; sonuç sunucuda doğrulanır. Başlamadan iptal olursa herkese iade edilir.')
-                    : tx('Katılım ücretidir; Coin ödülü yoktur.'),
-                style: const TextStyle(color: Pal.textDim, fontSize: 12),
-              ),
-              Text('${tx('Bakiyen')}: ${gcCoins(Session.coins)} Coin', style: const TextStyle(color: Pal.gold, fontSize: 12)),
-            ],
-          ]),
-          actions: [
-            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(tx('Vazgeç'))),
-            FilledButton(
-              onPressed: () => Navigator.pop(ctx, true),
-              child: Text(g.paid && entry != null ? tx('{c} Coin ile masa aç', {'c': gcCoins(entry!)}) : tx('Masa aç')),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (ok != true) return;
-    await _act(() => GcApi.roomTable(g.id, widget.roomId, entry));
+    final ok = await confirm(context, '${g.title} · ${tx('{a}-{b} oyuncu', {'a': g.minPlayers, 'b': g.maxPlayers})}', action: tx('Masa aç'));
+    if (!ok) return;
+    await _act(() => GcApi.roomTable(g.id, widget.roomId, null));
   }
+
+  /// Masasız oyun: odanın üstünde alttan pencerede açılır (oda sesi sürer). Kapanınca bu listeye dönülür.
+  Future<void> _openDirect(GcGame g) => g.isActivity ? openGcActivity(context, g, roomId: widget.roomId) : openGcDirect(context, g, inRoom: true);
+
+  Widget _directList() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Text(tx('Oyunlar'), style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700)),
+        const SizedBox(height: 4),
+        for (final g in [..._direct, ..._acts])
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: g.icon.startsWith('https://')
+                  ? NetImg(g.icon, width: 40, height: 40, fit: BoxFit.cover)
+                  : Container(width: 40, height: 40, color: Pal.surfaceHi, child: const Icon(Icons.sports_esports, color: Pal.cyan)),
+            ),
+            title: Text(g.title, style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700)),
+            subtitle: g.subtitle.isEmpty ? null : Text(g.subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.textDim, fontSize: 12)),
+            trailing: FilledButton(onPressed: () => _openDirect(g), child: Text(tx('Oyna'))),
+            onTap: () => _openDirect(g),
+          ),
+        const SizedBox(height: 12),
+      ]);
 
   Widget _sessionBlock(GcSession s) {
     final me = Session.id;
@@ -226,25 +225,25 @@ class _RoomGcState extends State<_RoomGc> {
               _load();
             })
           else ...[
+            if (_direct.isNotEmpty || _acts.isNotEmpty) _directList(),
             if (s != null) _sessionBlock(s),
             if (s == null && widget.canManage) ...[
-              Text(tx('Masa aç'), style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              if (_games.isEmpty) Text(tx('Odada oynanabilecek oyun yok.'), style: const TextStyle(color: Pal.textDim)),
+              if (_games.isNotEmpty) ...[
+                Text(tx('Masa aç'), style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 8),
+              ],
+              if (_games.isEmpty && _direct.isEmpty && _acts.isEmpty) Text(tx('Odada oynanabilecek oyun yok.'), style: const TextStyle(color: Pal.textDim)),
               for (final g in _games)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
                   leading: const Icon(Icons.casino_outlined, color: Pal.cyan),
                   title: Text(g.title, style: const TextStyle(color: Pal.text)),
-                  subtitle: Text(
-                    g.paid ? '${tx('Giriş')}: ${g.entryOptions.map(gcCoins).join(' / ')} Coin' : tx('Ücretsiz'),
-                    style: const TextStyle(color: Pal.textDim, fontSize: 12),
-                  ),
+                  subtitle: Text(tx('{a}-{b} oyuncu', {'a': g.minPlayers, 'b': g.maxPlayers}), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
                   trailing: const Icon(Icons.chevron_right, color: Pal.textDim),
                   onTap: _busy ? null : () => _newTable(g),
                 ),
             ],
-            if (s == null && !widget.canManage)
+            if (s == null && !widget.canManage && _games.isNotEmpty)
               Text(tx('Şu an açık masa yok. Masayı oda yetkilileri açar.'), style: const TextStyle(color: Pal.textDim)),
           ],
         ]),

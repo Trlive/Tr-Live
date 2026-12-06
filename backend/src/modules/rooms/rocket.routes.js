@@ -4,8 +4,8 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
 import { fail, uuid } from '../../shared/errors/http.js';
 import { auditStaff } from '../users/staff_audit.service.js';
-import { LEVELS, rocketRulesText } from './rocket.rules.js';
-import { rocketView, levelTargets, rewardsByLevel, rocketOn, DEFAULT_TARGETS } from './rocket.service.js';
+import { LEVELS, rocketRules } from './rocket.rules.js';
+import { rocketView, levelTargets, rewardsByLevel, rocketOn, selfFuelOn, DEFAULT_TARGETS } from './rocket.service.js';
 import { upsertFlag } from '../system/feature_flags.service.js';
 
 export const router = Router();
@@ -15,7 +15,7 @@ router.get('/rooms/:roomId/rocket', requireAuth, async (req, res) => {
   const roomId = uuid(req.params.roomId, 'Oda');
   const room = (await query(`SELECT id FROM rooms WHERE id = $1 AND is_active = TRUE`, [roomId])).rows[0];
   if (!room) throw fail('Oda bulunamadı.', 404);
-  res.json({ rocket: await rocketView(roomId, req.user.id), rules: rocketRulesText });
+  res.json({ rocket: await rocketView(roomId, req.user.id), rules: rocketRules(await selfFuelOn()) });
 });
 
 const MAX_TARGET = 1000000000000n;
@@ -24,8 +24,9 @@ adminRouter.get('/rocket/config', requireSuperAdmin, async (_req, res) => {
   const [targets, rewards] = await Promise.all([levelTargets(), rewardsByLevel()]);
   res.json({
     enabled: await rocketOn(),
+    selfFuel: await selfFuelOn(),
     levels: LEVELS.map((l) => ({ level: l, target: String(targets[l]), defaultTarget: String(DEFAULT_TARGETS[l]), rewards: rewards[l] })),
-    rules: rocketRulesText,
+    rules: rocketRules(await selfFuelOn()),
   });
 });
 
@@ -84,6 +85,13 @@ adminRouter.put('/rocket/enabled', requireSuperAdmin, async (req, res) => {
   if (typeof req.body?.enabled !== 'boolean') throw fail('enabled true/false olmalı.');
   await upsertFlag('room_rocket', { enabled: req.body.enabled, rollout_percent: 100 }, req.user.id);
   res.json({ enabled: await rocketOn() });
+});
+
+/** Kendine gönderilen hediye yakıt sayılsın mı (room_rocket_self_fuel bayrağı; denetim kaydına yazılır). */
+adminRouter.put('/rocket/self-fuel', requireSuperAdmin, async (req, res) => {
+  if (typeof req.body?.selfFuel !== 'boolean') throw fail('selfFuel true/false olmalı.');
+  await upsertFlag('room_rocket_self_fuel', { enabled: req.body.selfFuel, rollout_percent: 100 }, req.user.id);
+  res.json({ selfFuel: await selfFuelOn() });
 });
 
 /** Son patlamalar ve otomatik verilen ödüller (denetim). */

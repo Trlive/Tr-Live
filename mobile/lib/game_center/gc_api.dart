@@ -34,6 +34,24 @@ class GcApi {
   static Future<GcSession> roomTable(String gameId, String roomId, String? entry) =>
       _s(Api.post('/api/game-center/sessions', {'gameId': gameId, 'mode': 'room', 'roomId': roomId, if (entry != null) 'entry': entry}));
   static Future<GcSession> match(String gameId, String? entry) => _s(Api.post('/api/game-center/match', {'gameId': gameId, if (entry != null) 'entry': entry}));
+  /// Masasız oyunu açar: ziyaret oturumu + tek kullanımlık açılış. Bu adımda Coin hareketi yoktur.
+  static Future<({GcSession session, GcLaunch launch})> open(String gameId) async {
+    final r = await Api.post('/api/game-center/open', {'gameId': gameId});
+    return (session: GcSession.fromJson(mapOf(r['session']) ?? const {}), launch: GcLaunch.fromJson(mapOf(r['launch']) ?? const {}));
+  }
+
+  /// Etkinlik oyunları (Kedi Çarkı vb.): yalnız giriş kapısı. Liste boşsa kullanıcının etkinlik izni yoktur.
+  static Future<List<GcGame>> activities() async {
+    final r = await Api.get('/api/game-center/activities');
+    return [
+      for (final m in listOf(r['items']))
+        GcGame(
+          id: '${m['id']}', slug: 'activity-${m['id']}', title: '${m['title']}', subtitle: '${m['subtitle'] ?? ''}',
+          icon: '${m['icon'] ?? ''}', engine: 'activity', providerKind: 'activity', playModes: const ['direct'],
+        ),
+    ];
+  }
+
   static Future<GcSession> get(String id) => _s(Api.get('/api/game-center/sessions/$id'));
   static Future<GcSession> join(String id) => _s(Api.post('/api/game-center/sessions/$id/join'));
   static Future<GcSession> leave(String id) => _s(Api.post('/api/game-center/sessions/$id/leave'));
@@ -54,6 +72,9 @@ class GcApi {
     await Api.put('/api/game-center/favorites/$gameId', {'favorite': on});
     invalidate();
   }
+
+  /// Oyun oynanan odalar ve oyun başına oynayan sayısı.
+  static Future<GcLive> live() async => GcLive.fromJson(await Api.get('/api/game-center/live'));
 
   static Future<List<Map<String, dynamic>>> history() async => listOf((await Api.get('/api/game-center/history'))['items']);
 

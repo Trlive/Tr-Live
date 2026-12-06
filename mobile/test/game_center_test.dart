@@ -162,4 +162,28 @@ void main() {
       expect(w.orientation, 'landscape');
     });
   });
+
+  group('ana ekran: canlı oyun odaları', () {
+    test('ayrıştırma, oynayan sayısı (oda oyunu motor türüne, diğerleri oyuna göre), kapak', () {
+      final l = GcLive.fromJson({
+        'rooms': [
+          {'id': 'r1', 'name': 'Oda', 'locked': true, 'owner': {'displayName': 'A'}, 'memberCount': 7, 'game': {'engine': 'tek', 'status': 'waiting', 'players': 3, 'maxPlayers': 9}},
+          {'id': 'r2', 'name': 'Dolu', 'game': {'engine': 'ludo', 'status': 'waiting', 'players': 4, 'maxPlayers': 4}},
+          'bozuk',
+        ],
+        'playing': {'byEngine': {'ludo': 5, 'tek': '2'}, 'byGame': {'g3': 4}},
+      });
+      expect(l.rooms.length, 2);
+      final r = l.rooms.first;
+      expect([r.id, r.locked, r.memberCount, r.engine, r.players, r.maxPlayers, r.waiting, r.hasSeat], ['r1', true, 7, 'tek', 3, 9, true, true]);
+      expect(l.rooms[1].hasSeat, isFalse, reason: 'dolu masa: izle');
+      const ludo = GcGame(id: 'g1', slug: 'ludo', title: 'Ludo', engine: 'ludo', providerKind: 'internal_room');
+      const html = GcGame(id: 'g3', slug: 'kedi', title: 'Kedi', engine: 'kedi', providerKind: 'external');
+      const tek = GcGame(id: 'g2', slug: 'tek', title: 'TEK', engine: 'tek', providerKind: 'internal_room');
+      expect([l.playing(ludo), l.playing(tek), l.playing(html)], [5, 2, 4]);
+      expect(const GcLive().playing(ludo), 0);
+      expect(gcCoverAsset('ludo'), 'assets/images/gc_cover_ludo.webp');
+      expect(gcCoverAsset('kedi'), isNull);
+    });
+  });
 }

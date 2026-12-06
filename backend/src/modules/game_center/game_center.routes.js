@@ -4,6 +4,7 @@
 //   /api/game-center/play/*          oyun sayfası (ayrı köken; tek kullanımlık kod → kısa ömürlü oyun bileti).
 //                                    Coin hareketi YOKTUR; oyun sayfası sonuç bildiremez (yalnız sonuçsuz oyunda "bitti").
 //   /api/game-center/providers/:id/result   harici sağlayıcı → sunucu (HMAC imzalı, zaman pencereli, tekrar korumalı).
+//   /api/game-center/providers/:id/ops      masasız oyunda tur işlemi talebi (giriş / iade / sonuç); Coin'i TR Live işler.
 //   /api/admin/game-center/*         yönetim (admin + MFA). Yayın, geri alma, uygunluk kaydı ve oturum iptali YALNIZ owner.
 import { Router } from 'express';
 import { query } from '../../infrastructure/database/database.js';
@@ -14,7 +15,12 @@ import { allFlags, evaluate } from '../system/feature_flags.service.js';
 import { fail, uuid, uuidArray, text, oneOf, positiveInt } from '../../shared/errors/http.js';
 import * as catalog from './catalog.service.js';
 import * as sessions from './sessions.service.js';
+import { liveRooms } from './live_rooms.js';
 import { readGameToken, providerSignature, safeEqual } from './tickets.js';
+import { openDirect, providerOp, providerOpSignature } from './direct.service.js';
+import { canSeeActivities, issueGameToken, fillLink } from '../games/activities.routes.js';
+import { getConfig } from '../system/app_config.service.js';
+import { hasLegacyTerm } from '../../shared/legacy_terms.js';
 
 export const router = Router();
 export const playRouter = Router();
@@ -55,6 +61,49 @@ router.get('/catalog', userLimit('gc_catalog', 60, 60e3), async (req, res) => {
   res.json(body);
 });
 
+// Ana ekran: oyun oynanan herkese açık odalar + oyun başına oynayan sayısı (yalnız okuma, 10 sn önbellek).
+router.get('/live', userLimit('gc_live', 60, 60e3), async (req, res) => {
+  res.json(await liveRooms());
+});
+
+// Etkinlik oyunları (Kedi Çarkı vb.): Game Center yalnız GİRİŞ KAPISIDIR. Oyun, Coin ve sonuç mevcut Etkinlikler sistemindedir
+// (imzalı sağlayıcı API'si, activity_ledger); Game Center burada Coin'e hiç dokunmaz. Kimin göreceğine yönetimin verdiği
+// etkinlik izni karar verir (sunucuda). Eski adlı kayıtlar listelenmez ve açılmaz (migration 131 kararı).
+async function activityVisible(userId) {
+  if ((await getConfig()).roomActivitiesEnabled === false) return false;
+  return canSeeActivities(userId);
+}
+
+router.get('/activities', userLimit('gc_acts', 60, 60e3), async (req, res) => {
+  if (!(await activityVisible(req.user.id))) return res.json({ items: [] });
+  const rows = (await query(
+    `SELECT id, title, subtitle, icon, link_url FROM activity_items WHERE enabled AND archived_at IS NULL ORDER BY sort_order, created_at`,
+  )).rows;
+  res.json({
+    items: rows.filter((r) => r.link_url && !hasLegacyTerm(r.title) && !hasLegacyTerm(r.subtitle ?? ''))
+      .map((r) => ({ id: r.id, title: r.title, subtitle: r.subtitle, icon: r.icon })),
+  });
+});
+
+/**
+ * Etkinlik oyununu açar. Adreste kişisel bilgi YOKTUR: {uid} {publicId} {name} {avatar} yer tutucuları boş doldurulur; oyun
+ * oyuncuyu kendi sunucusundan imzalı sağlayıcı çağrısıyla (/api/activity-provider/:id/user) bilet üzerinden öğrenir.
+ */
+router.post('/activities/:id/launch', userLimit('gc_act_launch', 60, 60e3), async (req, res) => {
+  if (!(await activityVisible(req.user.id))) throw fail('Etkinlikler için izniniz yok.', 403);
+  const id = uuid(req.params.id, 'Etkinlik');
+  const item = (await query(`SELECT * FROM activity_items WHERE id = $1 AND enabled AND archived_at IS NULL`, [id])).rows[0];
+  if (!item || hasLegacyTerm(item.title) || hasLegacyTerm(item.subtitle ?? '')) throw fail('Etkinlik bulunamadı.', 404);
+  if (!item.link_url) throw fail('Bu etkinlik yakında açılacak.', 409);
+  const roomId = typeof req.body?.roomId === 'string' && /^[0-9a-f-]{36}$/i.test(req.body.roomId) ? req.body.roomId : '';
+  const lang = ['tr', 'en', 'ar', 'hi'].includes(req.body?.lang) ? req.body.lang : 'tr';
+  const url = fillLink(item.link_url, {
+    base: `${req.protocol}://${req.get('host')}`, uid: '', publicId: '', name: '', avatar: '', lang, roomId,
+    token: issueGameToken(req.user.id, item.id), ts: String(Math.floor(Date.now() / 1000)),
+  });
+  res.json({ url, openMode: item.open_mode, title: item.title });
+});
+
 router.get('/games/:id', async (req, res) => {
   const g = await catalog.playableGame(uuid(req.params.id), req.user.id, ctxOf(req));
   if (!g) throw fail('Oyun bulunamadı.', 404);
@@ -86,6 +135,11 @@ router.post('/sessions', userLimit('gc_create', 20, 60e3), async (req, res) => {
 router.post('/match', userLimit('gc_match', 20, 60e3), async (req, res) => {
   const b = req.body ?? {};
   res.json({ session: await sessions.quickMatch(req.user, { gameId: uuid(b.gameId, 'Oyun'), entry: entryOf(b.entry), ctx: ctxOf(req) }) });
+});
+
+// Masasız oyun: dokununca doğrudan açılır (ziyaret oturumu + tek kullanımlık açılış). Bu adımda Coin hareketi yok.
+router.post('/open', userLimit('gc_open', 30, 60e3), async (req, res) => {
+  res.json(await openDirect(req.user, { gameId: uuid(req.body?.gameId, 'Oyun'), ctx: ctxOf(req) }));
 });
 
 router.get('/sessions/:id', async (req, res) => {
@@ -227,6 +281,37 @@ providerRouter.post('/:providerId/result', ipLimit('gc_provider', 120, 60e3), as
   if (!fresh) return res.json({ ok: true, duplicate: true });
   const outcome = await sessions.settleFromProvider(sessionId, providerId, ranking, eventId);
   res.json({ ok: true, outcome });
+});
+
+const OPS = ['entry', 'refund', 'settle'];
+
+/**
+ * Masasız oyun tur işlemi. Oyun sunucusu Coin'e dokunmaz: yalnız doğrulanmış işlem TALEBİNİ imzalı iletir; giriş düşme,
+ * iade ve havuz dağıtımını TR Live finans yolu yapar (direct.service.js). Ödül tutarı sağlayıcıdan alınmaz.
+ */
+providerRouter.post('/:providerId/ops', ipLimit('gc_provider_ops', 600, 60e3), async (req, res) => {
+  const providerId = text(req.params.providerId, 'Sağlayıcı', { required: true, max: 40 });
+  const b = req.body ?? {};
+  const p = (await query(`SELECT * FROM gc_providers WHERE id = $1 AND enabled AND kind = 'external'`, [providerId])).rows[0];
+  const secret = p?.secret_env ? process.env[p.secret_env] : null;
+  const security = (type, payload) => sessions.recordEvent(query, { source: 'security', type, payload: { providerId, ...payload } }).catch(() => {});
+  if (!p || !secret) { await security('provider.unknown'); throw fail('Sağlayıcı tanımlı değil.', 404); }
+  const op = oneOf(b.op, OPS, 'İşlem');
+  const sessionId = uuid(b.sessionId, 'Oturum');
+  const eventId = text(b.eventId, 'Olay', { required: true, max: 80 });
+  const round = text(b.round, 'Tur', { required: true, max: 64 });
+  const ts = Number(b.ts);
+  const pid = b.pid === undefined || b.pid === null || b.pid === '' ? null : text(b.pid, 'Oyuncu', { max: 40 });
+  const amount = b.amount === undefined || b.amount === null || b.amount === '' ? null : String(b.amount);
+  if (amount !== null && !/^\d{1,12}$/.test(amount)) throw fail('Tutar geçersiz.', 400);
+  const ranking = b.ranking === undefined || b.ranking === null ? null : (Array.isArray(b.ranking) ? b.ranking.map(String) : false);
+  if (ranking === false || (ranking && (ranking.length > 50 || ranking.some((x) => x.length > 40)))) throw fail('Sıralama geçersiz.', 400);
+  if (op === 'entry' && (!pid || amount === null)) throw fail('Giriş için oyuncu ve tutar gerekir.', 400);
+  if (op === 'settle' && !ranking) throw fail('Sonuç için sıralama gerekir.', 400);
+  if (!Number.isFinite(ts) || Math.abs(Date.now() / 1000 - ts) > SIG_WINDOW_SEC) { await security('provider.stale', { sessionId, op }); throw fail('Zaman damgası geçersiz.', 401); }
+  const want = providerOpSignature(secret, { op, eventId, ts, round, sessionId, pid, amount, ranking });
+  if (!safeEqual(want, String(b.sign ?? ''))) { await security('provider.bad_signature', { sessionId, op }); throw fail('İmza geçersiz.', 401); }
+  res.json(await providerOp(providerId, { op, eventId, sessionId, pid, round, amount, ranking }));
 });
 
 // ------------------------------------------------------------------ yönetim

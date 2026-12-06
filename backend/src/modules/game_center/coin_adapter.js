@@ -9,6 +9,9 @@
 //   giriş  : <oturum>:entry:<kullanıcı>:<deneme>
 //   iade   : <oturum>:refund:<kullanıcı>:<deneme>
 //   ödül   : <oturum>:win:<kullanıcı>
+// Masasız (doğrudan açılan) sağlayıcı oyunlarında tur işlemleri (direct.service.js):
+//   tur girişi : <oturum>:r:<tur>:entry     tur iadesi : <oturum>:r:<tur>:refund     tur ödülü : <oturum>:r:<tur>:win
+// Tur anahtarı (<oyun>:<tur>) metadata.round alanında tutulur; havuz tutarı bu anahtarla defterden hesaplanır.
 // "deneme", lobiden çıkıp yeniden katılan oyuncunun ikinci girişinin ilk girişin iadesiyle karışmaması içindir.
 import { applyOn } from '../games/activity_coins.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
@@ -60,6 +63,31 @@ export function payPrize(c, { userId, sessionId, amount, rank, slug }) {
   return run(c, userId, {
     activity: GC_ACTIVITY, provider: slug, type: 'win', delta: toNumber(amount),
     txId: `${sessionId}:win:${userId}`, roundId: sessionId, meta: { game: slug, kind: 'prize', rank },
+  });
+}
+
+/** Masasız oyun: doğrulanmış tur girişi. */
+export function chargeRoundEntry(c, { userId, sessionId, round, roundKey, pid, amount, slug }) {
+  return run(c, userId, {
+    activity: GC_ACTIVITY, provider: slug, type: 'spend', delta: -toNumber(amount),
+    txId: `${sessionId}:r:${round}:entry`, roundId: sessionId, meta: { game: slug, kind: 'round_entry', round: roundKey, pid },
+  });
+}
+
+/** Masasız oyun: tur girişinin iadesi. */
+export function refundRoundEntry(c, { userId, sessionId, round, roundKey, pid, amount, slug, reason }) {
+  return run(c, userId, {
+    activity: GC_ACTIVITY, provider: slug, type: 'refund', delta: toNumber(amount),
+    txId: `${sessionId}:r:${round}:refund`, roundId: sessionId,
+    meta: { game: slug, kind: 'round_refund', round: roundKey, pid, reason: String(reason ?? '').slice(0, 60) },
+  });
+}
+
+/** Masasız oyun: tur havuzundan doğrulanmış sıralamaya göre pay. */
+export function payRoundPrize(c, { userId, sessionId, round, roundKey, pid, amount, rank, slug }) {
+  return run(c, userId, {
+    activity: GC_ACTIVITY, provider: slug, type: 'win', delta: toNumber(amount),
+    txId: `${sessionId}:r:${round}:win`, roundId: sessionId, meta: { game: slug, kind: 'round_prize', round: roundKey, pid, rank },
   });
 }
 

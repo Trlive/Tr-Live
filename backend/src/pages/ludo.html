@@ -28,7 +28,7 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .logo small{display:block;font-size:10px;letter-spacing:3px;color:var(--dim);-webkit-text-fill-color:var(--dim);font-weight:600;margin-top:4px}
 #lmsg{font-size:15px;font-weight:700;margin:10px 0 2px}
 #lcount{color:var(--gold2);font-size:13px;min-height:18px}
-.slots{display:flex;justify-content:center;gap:10px;margin:12px 0;max-width:420px}
+.slots{display:flex;justify-content:center;gap:10px;margin:8px 0;max-width:420px;width:100%}
 .slot{width:64px;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:11px;color:var(--dim)}
 .slot .av{width:54px;height:54px;font-size:21px;border:3px solid var(--c);box-shadow:0 0 12px -2px var(--c)}
 .slot.empty .av{background:rgba(255,255,255,.04);border:2px dashed rgba(255,255,255,.25);box-shadow:none;color:rgba(255,255,255,.35);animation:blink 1.6s ease-in-out infinite}
@@ -41,6 +41,31 @@ button{font:inherit;color:inherit;border:0;background:none;padding:0;cursor:poin
 .btn:disabled{opacity:.4}
 .btn:active:not(:disabled){transform:translateY(2px);box-shadow:0 1px 0 #8a5a05}
 .link{margin-top:10px;color:var(--dim);font-size:12px;text-decoration:underline;padding:4px 8px}
+/* ---------- masa (bekleme): 4 renkli koltuk, ortada sayaç ---------- */
+#lobby.wait .logoimg{display:none}
+#lobby.wait .modes{align-items:center}
+#lobby.wait .logo{font-size:22px;letter-spacing:5px;margin-top:2px}
+.table{position:relative;width:min(300px,80vw);aspect-ratio:1;margin:12px auto 6px;padding:9px;border-radius:28px;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;gap:9px;background:linear-gradient(180deg,#4a3814,#1d1509);border:2px solid var(--gold);box-shadow:0 0 0 5px rgba(242,185,42,.10),0 16px 34px rgba(0,0,0,.65)}
+.seat{position:relative;border-radius:20px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;overflow:hidden;box-shadow:inset 0 2px 0 rgba(255,255,255,.28),inset 0 -4px 0 rgba(0,0,0,.28)}
+.seat.c0{background:radial-gradient(circle at 50% 35%,#ff8a7e,#e5483d 55%,#9c241b)}
+.seat.c1{background:radial-gradient(circle at 50% 35%,#7cebad,#2fbf71 55%,#157a43)}
+.seat.c2{background:radial-gradient(circle at 50% 35%,#ffe89a,#f2b92a 55%,#a8740a)}
+.seat.c3{background:radial-gradient(circle at 50% 35%,#93bfff,#3d8bfd 55%,#1b4fb0)}
+.seat::after{content:"";position:absolute;inset:0;background:repeating-linear-gradient(45deg,rgba(255,255,255,.06) 0 8px,transparent 8px 16px);pointer-events:none}
+.seat .av{width:58px;height:58px;font-size:22px;border:3px solid #fff;background:rgba(0,0,0,.25);color:#fff;box-shadow:0 4px 10px rgba(0,0,0,.35)}
+.seat .nm{max-width:86%;padding:2px 9px;border-radius:10px;background:rgba(0,0,0,.38);font-size:11.5px;font-weight:700;color:#fff;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.seat .cr{position:absolute;top:7px;inset-inline-start:8px;font-size:15px;filter:drop-shadow(0 1px 2px rgba(0,0,0,.5))}
+.seat .me{position:absolute;top:8px;inset-inline-end:8px;padding:1px 7px;border-radius:8px;background:#fff;color:#1c1405;font-size:10px;font-weight:900}
+.seat.empty .plus{width:54px;height:54px;border-radius:50%;border:2.5px dashed rgba(255,255,255,.85);display:flex;align-items:center;justify-content:center;font-size:28px;font-weight:300;color:#fff;background:rgba(0,0,0,.14);animation:blink 1.6s ease-in-out infinite}
+.seat.empty .sit{padding:4px 14px;border-radius:12px;background:#fff;color:#1c1405;font-size:12px;font-weight:900;box-shadow:0 2px 0 rgba(0,0,0,.3)}
+.seat.empty .free{font-size:11.5px;font-weight:700;color:rgba(255,255,255,.85)}
+button.seat:active{transform:scale(.97)}
+.hub{position:absolute;left:50%;top:50%;width:76px;height:76px;margin:-38px 0 0 -38px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 35%,#3a2c12,#0b0906);border:3px solid var(--gold);box-shadow:0 0 18px rgba(242,185,42,.45),0 6px 14px rgba(0,0,0,.6);z-index:2}
+.hub b{font-size:22px;font-weight:900;line-height:1;color:var(--gold2)}
+.hub small{font-size:9.5px;color:var(--dim);margin-top:2px;letter-spacing:.5px}
+.mchip{display:inline-flex;align-items:center;gap:6px;margin-top:6px;padding:4px 12px;border-radius:14px;background:rgba(0,0,0,.35);border:1px solid var(--line);font-size:12px;font-weight:700;color:var(--gold2)}
+.choice{display:flex;flex-direction:column;gap:9px;margin-top:6px}
+.choice .btn{flex:none}
 /* ---------- avatar ---------- */
 .av{position:relative;width:44px;height:44px;border-radius:50%;background:#3a2c12;border:2px solid var(--line);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:18px;color:var(--gold2);flex:none}
 .av img{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
@@ -191,10 +216,10 @@ const app = $('app');
 const ROOM = app.dataset.room;
 const VER = app.dataset.ver || '';
 const LANGS = {
-tr: { tag: "ODA OYUNU", none: "Açık oyun yok", noneHint: "Oda yetkilisi oyun açınca burada görünecek.", other: "Odada başka bir oyun açık: {g}", open: "Oyun aç", pickMode: "Oyun modunu seç", classic: "Klasik", quick: "Seri", items: "Eşyalı", dClassic: "4 taşını da bitişe ulaştıran kazanır.", dQuick: "Tek taş yeter; ama önce bir rakip taşı kırmalısın.", dItems: "Klasik kurallar + kapı, füze, buz, bomba ve zar kareleri.", waitHost: "Oyun açıldı, oyuncuların katılması bekleniyor", waitJoined: "Katıldın, oyunun başlaması bekleniyor", waitJoin: "Oyun açıldı, katılmak için dokun!", count: "{n}/{m} kişi oyuna katıldı", join: "Katıl", leave: "Ayrıl", start: "Başla", closeGame: "Oyunu kapat", need2: "Başlamak için en az 2 oyuncu gerekir", roll: "Zar at", yourRoll: "Sıra sende: zar at", sixAgain: "6 attın! Taş oynamaz, tekrar at", playQueue: "{n} zarın var: {d} — sırayla oyna", yourMove: "Oynatacağın taşı seç", turnOf: "Sıra: {n}", watching: "Oyunu izliyorsun", eCapture: "{n} bir taş kırdı!", eSix3: "{n} üç kez 6 attı, sıra geçti", eSixAgain: "{n} 6 attı, tekrar atıyor", eNoMove: "{n} için hamle yok", eFrozen: "{n} dondu, bir tur atladı", eBomb: "Bomba! {n} taşı üsse döndü", ePortal: "{n} kapıdan geçti", eRocket: "Füze! {n} bir taşı üsse yolladı", eIce: "{n} rakibini dondurdu", eDice: "{n} bir zar hakkı daha kazandı", eLeft: "{n} oyundan ayrıldı", eHome: "{n} bir taşını eve ulaştırdı!", yourTurnB: "Sıra sende!", over: "Oyun bitti", won: "Kazandı", close: "Kapat", again: "Tekrar oyna", cancelled: "Oyun kapatıldı", rules: "Oyun kuralları", ok: "Anladım", leaveQ: "Oyundan ayrılmak istiyor musun?", leaveHint: "Ayrılırsan taşların oyundan çıkar.", closeQ: "Oyun herkes için kapatılsın mı?", yes: "Evet", cancel: "Vazgeç", net: "Bağlantı sorunu, yeniden deneniyor…", err: "İşlem yapılamadı", appOnly: "Bu sayfa yalnızca uygulama içinde açılır.", loading: "Yükleniyor…", kills: "Kırma: {k}" },
-en: { tag: "ROOM GAME", none: "No open game", noneHint: "It will appear here when a room manager opens a game.", other: "Another game is open in this room: {g}", open: "Open game", pickMode: "Choose the game mode", classic: "Classic", quick: "Quick", items: "Items", dClassic: "Get all 4 tokens home to win.", dQuick: "One token is enough, but you must capture an opponent first.", dItems: "Classic rules + portal, rocket, ice, bomb and dice squares.", waitHost: "Game opened, waiting for players to join", waitJoined: "Joined, waiting for the game to start", waitJoin: "Game opened, tap to join!", count: "{n}/{m} players joined", join: "Join", leave: "Leave", start: "Start", closeGame: "Close game", need2: "At least 2 players are needed to start", roll: "Roll", yourRoll: "Your turn: roll the dice", sixAgain: "You rolled a 6! No move — roll again", playQueue: "You have {n} dice: {d} — play them in order", yourMove: "Pick a token to move", turnOf: "Turn: {n}", watching: "You are watching", eCapture: "{n} captured a token!", eSix3: "{n} rolled three 6s, turn passed", eSixAgain: "{n} rolled a 6 and rolls again", eNoMove: "No move for {n}", eFrozen: "{n} is frozen and skipped a turn", eBomb: "Bomb! {n}'s token went back to base", ePortal: "{n} went through a portal", eRocket: "Rocket! {n} sent a token back to base", eIce: "{n} froze an opponent", eDice: "{n} won an extra roll", eLeft: "{n} left the game", eHome: "{n} brought a token home!", yourTurnB: "Your turn!", over: "Game over", won: "Winner", close: "Close", again: "Play again", cancelled: "The game was closed", rules: "Game rules", ok: "Got it", leaveQ: "Leave the game?", leaveHint: "Your tokens are removed from the game.", closeQ: "Close the game for everyone?", yes: "Yes", cancel: "Cancel", net: "Connection problem, retrying…", err: "Action failed", appOnly: "This page only opens inside the app.", loading: "Loading…", kills: "Captures: {k}" },
-ar: { tag: "لعبة الغرفة", none: "لا توجد لعبة مفتوحة", noneHint: "ستظهر هنا عندما يفتح مشرف الغرفة لعبة.", other: "توجد لعبة أخرى مفتوحة في الغرفة: {g}", open: "افتح لعبة", pickMode: "اختر نمط اللعب", classic: "كلاسيكي", quick: "سريع", items: "أدوات", dClassic: "من يوصل أحجاره الأربعة إلى النهاية يفوز.", dQuick: "حجر واحد يكفي، لكن عليك أولًا أكل حجر للخصم.", dItems: "القواعد الكلاسيكية + مربعات البوابة والصاروخ والجليد والقنبلة والنرد.", waitHost: "تم فتح اللعبة، بانتظار انضمام اللاعبين", waitJoined: "انضممت، بانتظار بدء اللعبة", waitJoin: "تم فتح اللعبة، اضغط للانضمام!", count: "انضم {n}/{m} لاعبين", join: "انضم", leave: "غادر", start: "ابدأ", closeGame: "إغلاق اللعبة", need2: "يلزم لاعبان على الأقل للبدء", roll: "ارمِ النرد", yourRoll: "دورك: ارمِ النرد", sixAgain: "رميت 6! لا حركة — ارمِ مرة أخرى", playQueue: "لديك {n} نرد: {d} — العبها بالترتيب", yourMove: "اختر الحجر الذي ستحركه", turnOf: "الدور: {n}", watching: "أنت تشاهد اللعبة", eCapture: "{n} أكل حجرًا!", eSix3: "{n} رمى 6 ثلاث مرات، انتقل الدور", eSixAgain: "{n} رمى 6 ويرمي مرة أخرى", eNoMove: "لا توجد حركة لـ {n}", eFrozen: "{n} تجمّد وفاته دور", eBomb: "قنبلة! عاد حجر {n} إلى القاعدة", ePortal: "{n} عبر البوابة", eRocket: "صاروخ! {n} أعاد حجرًا إلى القاعدة", eIce: "{n} جمّد خصمه", eDice: "{n} حصل على رمية إضافية", eLeft: "{n} غادر اللعبة", eHome: "{n} أوصل حجرًا إلى البيت!", yourTurnB: "دورك!", over: "انتهت اللعبة", won: "الفائز", close: "إغلاق", again: "العب مجددًا", cancelled: "تم إغلاق اللعبة", rules: "قواعد اللعبة", ok: "فهمت", leaveQ: "هل تريد مغادرة اللعبة؟", leaveHint: "ستُزال أحجارك من اللعبة.", closeQ: "إغلاق اللعبة للجميع؟", yes: "نعم", cancel: "إلغاء", net: "مشكلة في الاتصال، جارٍ إعادة المحاولة…", err: "تعذّر تنفيذ العملية", appOnly: "هذه الصفحة تفتح داخل التطبيق فقط.", loading: "جارٍ التحميل…", kills: "الأكل: {k}" },
-hi: { tag: "रूम गेम", none: "कोई खुला गेम नहीं", noneHint: "रूम मैनेजर गेम खोलेगा तो यहाँ दिखेगा।", other: "रूम में दूसरा गेम खुला है: {g}", open: "गेम खोलें", pickMode: "गेम मोड चुनें", classic: "क्लासिक", quick: "क्विक", items: "आइटम", dClassic: "जो चारों गोटियाँ घर पहुँचाए वह जीतता है।", dQuick: "एक गोटी काफ़ी है, पर पहले विरोधी की एक गोटी काटनी होगी।", dItems: "क्लासिक नियम + पोर्टल, रॉकेट, बर्फ़, बम और पासा वाले खाने।", waitHost: "गेम खुल गया, खिलाड़ियों के जुड़ने का इंतज़ार", waitJoined: "आप जुड़ गए, गेम शुरू होने का इंतज़ार", waitJoin: "गेम खुल गया, जुड़ने के लिए टैप करें!", count: "{n}/{m} खिलाड़ी जुड़े", join: "जुड़ें", leave: "छोड़ें", start: "शुरू करें", closeGame: "गेम बंद करें", need2: "शुरू करने के लिए कम से कम 2 खिलाड़ी चाहिए", roll: "पासा फेंकें", yourRoll: "आपकी बारी: पासा फेंकें", sixAgain: "आपने 6 फेंका! चाल नहीं — फिर फेंकें", playQueue: "आपके पास {n} पासे हैं: {d} — क्रम से चलें", yourMove: "चलने वाली गोटी चुनें", turnOf: "बारी: {n}", watching: "आप गेम देख रहे हैं", eCapture: "{n} ने एक गोटी काटी!", eSix3: "{n} ने तीन बार 6 फेंका, बारी गई", eSixAgain: "{n} ने 6 फेंका, दोबारा फेंकेंगे", eNoMove: "{n} के लिए कोई चाल नहीं", eFrozen: "{n} जम गए, एक बारी छूटी", eBomb: "बम! {n} की गोटी वापस अड्डे पर", ePortal: "{n} पोर्टल से गुज़रे", eRocket: "रॉकेट! {n} ने एक गोटी अड्डे पर भेजी", eIce: "{n} ने विरोधी को जमा दिया", eDice: "{n} को एक और पासा मिला", eLeft: "{n} ने गेम छोड़ा", eHome: "{n} ने एक गोटी घर पहुँचाई!", yourTurnB: "आपकी बारी!", over: "गेम समाप्त", won: "विजेता", close: "बंद करें", again: "फिर खेलें", cancelled: "गेम बंद कर दिया गया", rules: "गेम के नियम", ok: "समझ गया", leaveQ: "गेम छोड़ना चाहते हैं?", leaveHint: "आपकी गोटियाँ गेम से हट जाएँगी।", closeQ: "सबके लिए गेम बंद करें?", yes: "हाँ", cancel: "रद्द करें", net: "कनेक्शन समस्या, दोबारा कोशिश…", err: "कार्रवाई नहीं हो सकी", appOnly: "यह पेज सिर्फ़ ऐप के अंदर खुलता है।", loading: "लोड हो रहा है…", kills: "काट: {k}" },
+tr: { tag: "ODA OYUNU", none: "Açık oyun yok", noneHint: "Oda yetkilisi oyun açınca burada görünecek.", other: "Odada başka bir oyun açık: {g}", open: "Oyun aç", pickMode: "Oyun modunu seç", classic: "Klasik", quick: "Seri", items: "Eşyalı", dClassic: "4 taşını da bitişe ulaştıran kazanır.", dQuick: "Tek taş yeter; ama önce bir rakip taşı kırmalısın.", dItems: "Klasik kurallar + kapı, füze, buz, bomba ve zar kareleri.", waitHost: "Oyun açıldı, oyuncuların katılması bekleniyor", waitJoined: "Katıldın, oyunun başlaması bekleniyor", waitJoin: "Oyun açıldı, katılmak için dokun!", count: "{n}/{m} kişi oyuna katıldı", join: "Katıl", leave: "Ayrıl", start: "Başla", closeGame: "Oyunu kapat", need2: "Başlamak için en az 2 oyuncu gerekir", roll: "Zar at", yourRoll: "Sıra sende: zar at", sixAgain: "6 attın! Taş oynamaz, tekrar at", playQueue: "{n} zarın var: {d} — sırayla oyna", yourMove: "Oynatacağın taşı seç", turnOf: "Sıra: {n}", watching: "Oyunu izliyorsun", eCapture: "{n} bir taş kırdı!", eSix3: "{n} üç kez 6 attı, sıra geçti", eSixAgain: "{n} 6 attı, tekrar atıyor", eNoMove: "{n} için hamle yok", eFrozen: "{n} dondu, bir tur atladı", eBomb: "Bomba! {n} taşı üsse döndü", ePortal: "{n} kapıdan geçti", eRocket: "Füze! {n} bir taşı üsse yolladı", eIce: "{n} rakibini dondurdu", eDice: "{n} bir zar hakkı daha kazandı", eLeft: "{n} oyundan ayrıldı", eHome: "{n} bir taşını eve ulaştırdı!", yourTurnB: "Sıra sende!", over: "Oyun bitti", won: "Kazandı", close: "Kapat", again: "Tekrar oyna", cancelled: "Oyun kapatıldı", rules: "Oyun kuralları", ok: "Anladım", leaveQ: "Oyundan ayrılmak istiyor musun?", leaveHint: "Ayrılırsan taşların oyundan çıkar.", closeQ: "Oyun herkes için kapatılsın mı?", yes: "Evet", cancel: "Vazgeç", net: "Bağlantı sorunu, yeniden deneniyor…", err: "İşlem yapılamadı", appOnly: "Bu sayfa yalnızca uygulama içinde açılır.", loading: "Yükleniyor…", kills: "Kırma: {k}", sit: "Otur", seatFree: "Boş koltuk", host: "Kurucu", you: "SEN", players: "oyuncu", closeAll: "Herkes için kapat", closeMe: "Sadece benim için", closeHint: "Herkes için kapatırsan oyun sona erer. Sadece senin için kapatırsan pencere küçülür, oyun odada sürer." },
+en: { tag: "ROOM GAME", none: "No open game", noneHint: "It will appear here when a room manager opens a game.", other: "Another game is open in this room: {g}", open: "Open game", pickMode: "Choose the game mode", classic: "Classic", quick: "Quick", items: "Items", dClassic: "Get all 4 tokens home to win.", dQuick: "One token is enough, but you must capture an opponent first.", dItems: "Classic rules + portal, rocket, ice, bomb and dice squares.", waitHost: "Game opened, waiting for players to join", waitJoined: "Joined, waiting for the game to start", waitJoin: "Game opened, tap to join!", count: "{n}/{m} players joined", join: "Join", leave: "Leave", start: "Start", closeGame: "Close game", need2: "At least 2 players are needed to start", roll: "Roll", yourRoll: "Your turn: roll the dice", sixAgain: "You rolled a 6! No move — roll again", playQueue: "You have {n} dice: {d} — play them in order", yourMove: "Pick a token to move", turnOf: "Turn: {n}", watching: "You are watching", eCapture: "{n} captured a token!", eSix3: "{n} rolled three 6s, turn passed", eSixAgain: "{n} rolled a 6 and rolls again", eNoMove: "No move for {n}", eFrozen: "{n} is frozen and skipped a turn", eBomb: "Bomb! {n}'s token went back to base", ePortal: "{n} went through a portal", eRocket: "Rocket! {n} sent a token back to base", eIce: "{n} froze an opponent", eDice: "{n} won an extra roll", eLeft: "{n} left the game", eHome: "{n} brought a token home!", yourTurnB: "Your turn!", over: "Game over", won: "Winner", close: "Close", again: "Play again", cancelled: "The game was closed", rules: "Game rules", ok: "Got it", leaveQ: "Leave the game?", leaveHint: "Your tokens are removed from the game.", closeQ: "Close the game for everyone?", yes: "Yes", cancel: "Cancel", net: "Connection problem, retrying…", err: "Action failed", appOnly: "This page only opens inside the app.", loading: "Loading…", kills: "Captures: {k}", sit: "Sit", seatFree: "Empty seat", host: "Host", you: "YOU", players: "players", closeAll: "Close for everyone", closeMe: "Only for me", closeHint: "Closing for everyone ends the game. Closing only for you minimizes the window and the game continues in the room." },
+ar: { tag: "لعبة الغرفة", none: "لا توجد لعبة مفتوحة", noneHint: "ستظهر هنا عندما يفتح مشرف الغرفة لعبة.", other: "توجد لعبة أخرى مفتوحة في الغرفة: {g}", open: "افتح لعبة", pickMode: "اختر نمط اللعب", classic: "كلاسيكي", quick: "سريع", items: "أدوات", dClassic: "من يوصل أحجاره الأربعة إلى النهاية يفوز.", dQuick: "حجر واحد يكفي، لكن عليك أولًا أكل حجر للخصم.", dItems: "القواعد الكلاسيكية + مربعات البوابة والصاروخ والجليد والقنبلة والنرد.", waitHost: "تم فتح اللعبة، بانتظار انضمام اللاعبين", waitJoined: "انضممت، بانتظار بدء اللعبة", waitJoin: "تم فتح اللعبة، اضغط للانضمام!", count: "انضم {n}/{m} لاعبين", join: "انضم", leave: "غادر", start: "ابدأ", closeGame: "إغلاق اللعبة", need2: "يلزم لاعبان على الأقل للبدء", roll: "ارمِ النرد", yourRoll: "دورك: ارمِ النرد", sixAgain: "رميت 6! لا حركة — ارمِ مرة أخرى", playQueue: "لديك {n} نرد: {d} — العبها بالترتيب", yourMove: "اختر الحجر الذي ستحركه", turnOf: "الدور: {n}", watching: "أنت تشاهد اللعبة", eCapture: "{n} أكل حجرًا!", eSix3: "{n} رمى 6 ثلاث مرات، انتقل الدور", eSixAgain: "{n} رمى 6 ويرمي مرة أخرى", eNoMove: "لا توجد حركة لـ {n}", eFrozen: "{n} تجمّد وفاته دور", eBomb: "قنبلة! عاد حجر {n} إلى القاعدة", ePortal: "{n} عبر البوابة", eRocket: "صاروخ! {n} أعاد حجرًا إلى القاعدة", eIce: "{n} جمّد خصمه", eDice: "{n} حصل على رمية إضافية", eLeft: "{n} غادر اللعبة", eHome: "{n} أوصل حجرًا إلى البيت!", yourTurnB: "دورك!", over: "انتهت اللعبة", won: "الفائز", close: "إغلاق", again: "العب مجددًا", cancelled: "تم إغلاق اللعبة", rules: "قواعد اللعبة", ok: "فهمت", leaveQ: "هل تريد مغادرة اللعبة؟", leaveHint: "ستُزال أحجارك من اللعبة.", closeQ: "إغلاق اللعبة للجميع؟", yes: "نعم", cancel: "إلغاء", net: "مشكلة في الاتصال، جارٍ إعادة المحاولة…", err: "تعذّر تنفيذ العملية", appOnly: "هذه الصفحة تفتح داخل التطبيق فقط.", loading: "جارٍ التحميل…", kills: "الأكل: {k}", sit: "اجلس", seatFree: "مقعد فارغ", host: "المضيف", you: "أنت", players: "لاعبين", closeAll: "إغلاق للجميع", closeMe: "لي فقط", closeHint: "الإغلاق للجميع ينهي اللعبة. الإغلاق لك فقط يصغّر النافذة وتستمر اللعبة في الغرفة." },
+hi: { tag: "रूम गेम", none: "कोई खुला गेम नहीं", noneHint: "रूम मैनेजर गेम खोलेगा तो यहाँ दिखेगा।", other: "रूम में दूसरा गेम खुला है: {g}", open: "गेम खोलें", pickMode: "गेम मोड चुनें", classic: "क्लासिक", quick: "क्विक", items: "आइटम", dClassic: "जो चारों गोटियाँ घर पहुँचाए वह जीतता है।", dQuick: "एक गोटी काफ़ी है, पर पहले विरोधी की एक गोटी काटनी होगी।", dItems: "क्लासिक नियम + पोर्टल, रॉकेट, बर्फ़, बम और पासा वाले खाने।", waitHost: "गेम खुल गया, खिलाड़ियों के जुड़ने का इंतज़ार", waitJoined: "आप जुड़ गए, गेम शुरू होने का इंतज़ार", waitJoin: "गेम खुल गया, जुड़ने के लिए टैप करें!", count: "{n}/{m} खिलाड़ी जुड़े", join: "जुड़ें", leave: "छोड़ें", start: "शुरू करें", closeGame: "गेम बंद करें", need2: "शुरू करने के लिए कम से कम 2 खिलाड़ी चाहिए", roll: "पासा फेंकें", yourRoll: "आपकी बारी: पासा फेंकें", sixAgain: "आपने 6 फेंका! चाल नहीं — फिर फेंकें", playQueue: "आपके पास {n} पासे हैं: {d} — क्रम से चलें", yourMove: "चलने वाली गोटी चुनें", turnOf: "बारी: {n}", watching: "आप गेम देख रहे हैं", eCapture: "{n} ने एक गोटी काटी!", eSix3: "{n} ने तीन बार 6 फेंका, बारी गई", eSixAgain: "{n} ने 6 फेंका, दोबारा फेंकेंगे", eNoMove: "{n} के लिए कोई चाल नहीं", eFrozen: "{n} जम गए, एक बारी छूटी", eBomb: "बम! {n} की गोटी वापस अड्डे पर", ePortal: "{n} पोर्टल से गुज़रे", eRocket: "रॉकेट! {n} ने एक गोटी अड्डे पर भेजी", eIce: "{n} ने विरोधी को जमा दिया", eDice: "{n} को एक और पासा मिला", eLeft: "{n} ने गेम छोड़ा", eHome: "{n} ने एक गोटी घर पहुँचाई!", yourTurnB: "आपकी बारी!", over: "गेम समाप्त", won: "विजेता", close: "बंद करें", again: "फिर खेलें", cancelled: "गेम बंद कर दिया गया", rules: "गेम के नियम", ok: "समझ गया", leaveQ: "गेम छोड़ना चाहते हैं?", leaveHint: "आपकी गोटियाँ गेम से हट जाएँगी।", closeQ: "सबके लिए गेम बंद करें?", yes: "हाँ", cancel: "रद्द करें", net: "कनेक्शन समस्या, दोबारा कोशिश…", err: "कार्रवाई नहीं हो सकी", appOnly: "यह पेज सिर्फ़ ऐप के अंदर खुलता है।", loading: "लोड हो रहा है…", kills: "काट: {k}", sit: "बैठें", seatFree: "खाली सीट", host: "होस्ट", you: "आप", players: "खिलाड़ी", closeAll: "सबके लिए बंद करें", closeMe: "सिर्फ़ मेरे लिए", closeHint: "सबके लिए बंद करने से गेम खत्म हो जाएगा। सिर्फ़ अपने लिए बंद करने से विंडो छोटी होगी और गेम रूम में चलता रहेगा।" },
 };
 const RULES = {
 tr: [["Klasik", ["Zarda 6 gelince taş OYNAMAZ: 6 birikir ve tekrar atarsın. 6 olmayan bir sayı gelince biriken zarları sırayla oynarsın (örnek: 6 ve 3 → bir 6 bir 3; 6, 6 ve 5 → iki 6 bir 5).", "6 ile bir taşını başlangıç karesine çıkarırsın.", "Rakibin taşının üstüne gelirsen o taş üssüne döner ve bir zar hakkı daha kazanırsın.", "Yıldızlı kareler ve başlangıç kareleri güvenlidir; oradaki taş kırılmaz.", "Üst üste üç kez 6 atarsan sıran geçer.", "Bitişe tam sayı gerekir. 4 taşını da bitişe ilk ulaştıran kazanır.", "Her hamle için 30 saniyen var; üst üste 3 kez oynamayan oyundan düşer."]], ["Seri", ["Tek taşını bitişe ulaştırman yeter.", "Barikat: en az bir rakip taşı kırmadan taşların ev yoluna giremez; ana yolda bir tur daha döner."]], ["Eşyalı", ["Klasik kurallar geçerlidir; tahtada eşya kareleri vardır.", "🌀 Kapı: taşın 16 kare ilerideki yıldızlı kareye ışınlanır.", "🚀 Füze: ilerideki en yakın rakip taşı üssüne döner (güvenli karedeki taş korunur).", "❄️ Buz: ilerideki en yakın rakip taşının sahibi bir tur atlar.", "💣 Bomba: üstüne gelen taşın üssüne döner.", "🎲 Zar: bir zar hakkı daha kazanırsın."]]],
@@ -545,6 +570,7 @@ function renderLobby() {
     if (pick) b.addEventListener('click', () => { pickedMode = m; renderLobby(); });
     return b;
   };
+  $('lobby').classList.remove('wait');
   if (!G || G.status !== 'waiting') {
     if (otherGame) { msg.textContent = t('other', { g: otherGame === 'tek' ? 'TEK' : otherGame }); cnt.textContent = ''; return; }
     if (!canManage) { msg.textContent = t('none'); cnt.textContent = t('noneHint'); return; }
@@ -554,27 +580,63 @@ function renderLobby() {
     return;
   }
   const joined = !!(G.me && G.me.joined), creator = !!(G.me && G.me.isCreator), gid = G.id;
+  $('lobby').classList.add('wait');
   msg.textContent = creator ? t('waitHost') : joined ? t('waitJoined') : t('waitJoin');
-  cnt.textContent = t('count', { n: G.players.length, m: G.maxPlayers || 4 });
-  modes.appendChild(modeCard(G.mode || 'classic', true, false));
   const max = G.maxPlayers || 4;
-  for (let i = 0; i < max; i++) {
-    const p = G.players[i];
-    const d = el('div', 'slot' + (p ? '' : ' empty'));
-    d.style.setProperty('--c', COL[i % 4]);
-    if (p) d.append(avatar(p.user), el('span', '', nameOf(p)));
-    else { const a = el('div', 'av', '+'); d.append(a, el('span', '', '…')); }
-    list.appendChild(d);
+  cnt.textContent = '';
+  const mc = el('span', 'mchip'); mc.append(el('span', '', MODE_ICON[G.mode || 'classic']), el('span', '', t(G.mode || 'classic')));
+  modes.appendChild(mc);
+  // Masa: koltuk = Ludo rengi (0 kırmızı, 1 yeşil, 2 sarı, 3 mavi; saat yönünde). Boş koltuğa dokunmak katılmaktır
+  // (koltuğu sunucu atar). Ortada katılan/kapasite sayacı.
+  const tb = el('div', 'table');
+  const join = () => act(() => api('POST', '/api/games/' + gid + '/join'));
+  const order = [0, 1, 3, 2]; // ızgara: sol üst, sağ üst, sol alt, sağ alt → saat yönünde renk sırası
+  for (const seat of order.slice(0, max)) {
+    const p = G.players.find((x) => x.seat === seat);
+    if (p) {
+      const d = el('div', 'seat c' + seat);
+      d.append(avatar(p.user), el('span', 'nm', nameOf(p)));
+      if (G.createdBy && p.user && p.user.id === G.createdBy) { const c = el('span', 'cr', '👑'); c.title = t('host'); d.appendChild(c); }
+      if (G.me && G.me.joined && G.me.seat === seat) d.appendChild(el('span', 'me', t('you')));
+      tb.appendChild(d);
+    } else if (!joined && G.players.length < max) {
+      const d = el('button', 'seat empty c' + seat);
+      d.setAttribute('aria-label', t('sit'));
+      d.append(el('span', 'plus', '+'), el('span', 'sit', t('sit')));
+      d.addEventListener('click', join);
+      tb.appendChild(d);
+    } else {
+      const d = el('div', 'seat empty c' + seat);
+      d.append(el('span', 'plus', '+'), el('span', 'free', t('seatFree')));
+      tb.appendChild(d);
+    }
   }
+  const hub = el('div', 'hub'); hub.append(el('b', '', G.players.length + '/' + max), el('small', '', t('players')));
+  tb.appendChild(hub);
+  list.appendChild(tb);
   if (joined && !creator) btns.appendChild(btn(t('leave'), 'alt', () => act(() => api('POST', '/api/games/' + gid + '/leave'))));
-  else if (!joined) { const j = btn(t('join'), '', () => act(() => api('POST', '/api/games/' + gid + '/join'))); j.disabled = G.players.length >= max; btns.appendChild(j); }
+  else if (!joined) { const j = btn(t('join'), '', join); j.disabled = G.players.length >= max; btns.appendChild(j); }
   if (creator) {
     const s = btn(t('start'), '', () => act(() => api('POST', '/api/games/' + gid + '/start')));
     s.disabled = G.players.length < 2;
     btns.appendChild(s);
-    if (G.players.length < 2) cnt.textContent += ' · ' + t('need2');
+    if (G.players.length < 2) cnt.textContent = t('need2');
   }
-  if (creator || canManage) { close.textContent = t('closeGame'); close.style.display = ''; close.onclick = () => confirmBox(t('closeQ'), '', t('yes'), () => act(() => api('POST', '/api/games/' + gid + '/cancel'))); }
+  if (creator || canManage) { close.textContent = t('closeGame'); close.style.display = ''; close.onclick = () => closeChoice(gid); }
+}
+/** Oyunu kapat: herkes için (oyun biter, sunucu iptal eder) ya da yalnız kendim için (pencere küçülür, oyun sürer). */
+function closeChoice(gid) {
+  openModal('confirm', (box) => {
+    box.appendChild(el('h3', '', t('closeGame')));
+    box.appendChild(el('p', '', t('closeHint')));
+    const r = el('div', 'choice');
+    r.append(
+      btn(t('closeAll'), 'red', () => { closeModal(); act(() => api('POST', '/api/games/' + gid + '/cancel')); }),
+      btn(t('closeMe'), 'alt', () => { closeModal(); post({ type: 'minimize' }); }),
+      btn(t('cancel'), 'alt', closeModal),
+    );
+    box.appendChild(r);
+  });
 }
 let builtFor = null, curRot = 0;
 function buildBoard() {

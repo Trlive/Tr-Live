@@ -1,3 +1,85 @@
+## v2.169.0 — Game Center: Etkinlikler oyunları için giriş kapısı (Kedi Çarkı vb.)
+
+- Mevcut **Etkinlikler** oyunları (Kedi Çarkı gibi) Game Center listesinde de görünür; dokununca odada alttan pencere (%70),
+  oda dışında tam ekran açılır. Game Center yalnız kapıdır: Coin, sonuç ve etkinlik kuralları etkinlik sisteminde kalır, değişmedi.
+- Yeni uçlar: `GET /api/game-center/activities` (yalnız etkinlik izni olan kullanıcıya; açık, arşivsiz, bağlantılı kayıtlar; gizli anahtar dönmez),
+  `POST /api/game-center/activities/:id/launch` (izin yoksa 403; eski terimli kayıt 404). Açılış adresine kimlik, ad, avatar yazılmaz
+  (boş doldurulur; oyun kimliği imzalı sağlayıcı çağrısıyla alır). Oyun bileti etkinlik sözleşmesindeki 2 saatlik bilettir.
+- Migration yok. Etkinlik izni (`activity_access`) ve `roomActivitiesEnabled` ayarı aynen geçerli.
+
+## v2.168.0 — Game Center: masasız Coin'li oyunlar (King, Kedi), Coin hareketi yalnız TR Live'da
+
+- **Coin'li / Coin'siz ayrımı arayüzden kaldırıldı** (kartlarda ve ayrıntı sayfasında "Coin girişli / Ücretsiz" etiketi yok).
+- **Masasız oyun** (yeni oynama biçimi `direct`): King, Kedi gibi sağlayıcı oyunları dokununca doğrudan açılır. Eski Etkinlikler gibi:
+  **odada alttan pencere** (ekranın %70'i, oda sesi sürer), **oda dışında tam ekran**. Masa, giriş seçimi ve "Masa aç" yoktur.
+  Açılış eskisi gibi 60 sn'lik, tek kullanımlık kodla yapılır (adreste kullanıcı kimliği, ad ya da uzun süreli bilet yok).
+- **Coin akışı (ürün kararı)**: Oyun sunucusu Coin bakiyesine dokunmaz. Yalnız doğrulanmış tur işlemi **talebini** imzalı iletir:
+  `POST /api/game-center/providers/:id/ops` (`entry` giriş, `refund` iade / tur iptali, `settle` sonuç). HMAC-SHA256, ±300 sn,
+  işlem kimliği tekrar koruması. Coin düşme, iade ve ödül **mevcut TR Live finans yolundan** yapılır (`coin_adapter` →
+  `activity_coins.applyOn`: tek `users.coins`, `activity_ledger`, `financial_audit_logs`). Ödül tutarını oyun sunucusu göndermez:
+  yalnız sıralama gelir; havuzu (Σ giriş − Σ iade) ve payları TR Live hesaplar, dağıtılan toplam turda toplananı aşamaz.
+  Giriş yalnız oyunun yayınlanmış tutarlarından biri; turda herkes aynı tutar; bir kişi bir tura bir kez; tur oyuncu sınırı.
+  Kapanan tura işlem yapılmaz. Sonucu gelmeyen tur (oyunun süresi + 10 dk) zamanlayıcıda herkese iade edilir. Oyunu kapatmak
+  Coin hareketi doğurmaz (açık turdaki giriş geri gelmez; uygulama kapatmadan önce sorar).
+- King ve Kedi kartlarında oyuncu sayısı ("2–4 oyuncu") gösterilmez.
+- Oda içi Game Center penceresi: üstte masasız oyunlar ("Oyna"); oda masası yalnız ücretsiz Ludo/TEK için (Coin'li masa yok).
+- Yayın denetimi: masasız oyun başka biçimle karışmaz; Coin'liyse yalnız imzalı harici sağlayıcı; havuzluysa en az 2 oyuncu ve
+  owner uygunluk kaydı; şans + havuz yine kodda kapalı.
+- Sağlayıcı kiti (`backend/game_host/provider_kit.js`): `roundEntry`, `roundRefund`, `roundSettle` (kitte Coin çağrısı yok).
+- **Migration yok**: ziyaret = `gc_sessions` (mode `solo`, `result.flow = 'direct'`), tur kaydı = `activity_ledger.metadata.round`,
+  tur kapanışı = `gc_events`. Mutabakat (`/api/admin/game-center/reconcile`) masasız turları da kapsar.
+- Testler: birim (kurallar, imza eşliği, tur hesabı), gerçek PostgreSQL (eşzamanlı tur sınırı, tekrar, iade, süre aşımı, korunum),
+  e2e (HTTP üzerinden kitle uçtan uca). Fiziksel cihazda denenmedi.
+- Örnek ekranlardaki uydurma Kedi metni kaldırıldı; King/Kedi'nin açıklama ve kapağı panelden gelir.
+
+## v2.167.0 — Game Center yeniden tasarım
+
+- **Ana ekran baştan tasarlandı** (sekmeli liste yerine): profil başlığı (avatar, ad, kimlik, Coin bakiyesi ve "+" ile yükleme),
+  büyük vitrin görseli, "Arkadaşlarınla oyna" (kendi odanı açar), Sıralama/Geçmiş kısayolları, kapak görselli oyun kartları
+  ("N oynuyor", Popüler/Yeni etiketi, "Oyna") ve **Canlı oyun odaları**: şu an Ludo/TEK masası açık olan herkese açık odalar
+  (bekleyen masa önce; boş koltuk varsa "Katıl", yoksa "İzle"). Ludo ve TEK için uygulamayla gelen özgün kapak görselleri.
+- **Sunucu**: `GET /api/game-center/live` (yalnız okuma, 10 sn önbellek, gizli odalar listelenmez, şifre/oda kodu dönmez).
+  Coin, oturum ya da oda durumu değişmez; migration yok. e2e ile denendi.
+- Ana sayfadaki "oda aç" mantığı `createOwnRoom` olarak paylaşıldı (Game Center aynı yolu kullanır, davranış aynı).
+- **Oyun ayrıntı sayfası** (alttan açılan pencere yerine tam sayfa): büyük kapak, bilgi çipleri, **oyun modu kartları** (Odada /
+  Eşleşme / Tek kişi), Coin girişli oyunda giriş tutarı seçimi ve havuz satırı ("birinci yaklaşık N Coin", tam masa), oda oyunlarında
+  o oyunun şu an açık masaları ve altta büyük "Oyna" düğmesi. Coin onayı ve kuralları eskisi gibi; sunucu tarafı değişmedi.
+- **Oda içi Ludo masası** (sunucudaki oyun sayfası): bekleme ekranı 4 renkli koltuklu masa oldu (kurucu tacı, "SEN" etiketi, boş koltukta
+  "Otur" = katıl, ortada katılan/kapasite sayacı). Başlat en az 2 oyuncuya kadar kapalı.
+- **Oyunu kapat** (Ludo ve TEK): "Herkes için kapat" (oyun biter, mevcut iptal ucu) / "Sadece benim için" (pencere küçülür, oyun odada sürer).
+- Not: "Robot" koltuğu eklenmedi. Motorun bot oyuncuyu desteklemesi gerekir (koltuk, kazanan, Coin'li masada ödül kuralları); onaysız
+  oyun motoruna ve Coin akışına dokunulmadı.
+
+## v2.166.0 — Oda roketi: yeni görseller, animasyon; kendine hediye de yakıt
+
+- **Roket görselleri yenilendi**: her seviyenin (LV1–LV5) kendi rengi ve arka planı kaldırılmış (şeffaf) roket görseli var. Roket hafifçe
+  süzülür, altında titreyen alev ve parıltı çizilir. Sağ alttaki köşe görünümü, roket diyaloğu (seviye küçük resimleri, ilerleme çubuğu,
+  BUFF, ödüller, ilk 3, katkın) ve küresel "Roket Patlatıldı" şeridi bu görsellerle yeniden tasarlandı.
+- **Kendine gönderilen hediye artık yakıt sayılır** (önceden sayılmıyordu; "kendime hediye attım, roket etkilenmedi" bildirimi).
+  Panel → Etkinlikler → Oda roketi → "Kendine gönderilen hediye de yakıt sayılsın" ile kapatılabilir (`room_rocket_self_fuel`, varsayılan açık,
+  yalnız süper yönetici, denetim kaydı). Kurallar metni ayara göre değişir. Coin/Elmas/Fasulye/WIP kuralları değişmedi; migration yok.
+- Geliştirici: `mobile/test/visual/` ekran görüntüsü düzeneği (yalnız `--dart-define=SHOTS=...` ile çalışır, CI'da atlanır).
+
+## v2.165.2 — King/Kedi: sunucu tarafı oyun olarak Game Center'a bağlanma
+
+- **Geri alındı (2.165.1):** Game Center içindeki "Etkinlik oyunları" listesi. Bu liste, kimliği ve 2 saatlik bileti adres satırına
+  yazabilen eski etkinlik başlatıcısını kullanıyordu. Uygulamada artık yalnız Game Center + güvenli başlatıcı (`GcLauncherScreen`) var.
+- **Sağlayıcı kiti** `backend/game_host/provider_kit.js`: oyun sunucusu (King, Kedi) TR Live'a bununla bağlanır.
+  Tek kullanımlık kodu değiştirir, oyuncuyu `/play/me` ile doğrulatır, motorun sıralamasını HMAC imzalı bildirir.
+  Coin girişi, iadesi ve dağıtımı yalnız TR Live'da, mevcut finans yolundan (`activity_coins.applyOn`) yapılır. Yeni tablo, migration
+  ya da cüzdan yok. Birim testi (imza TR Live ile birebir) ve e2e (giriş ücreti → tek kullanımlık kod → doğrulama → imzalı sonuç →
+  dağıtım → tekrarın reddi) eklendi.
+- Belge: `docs/KING_KEDI_GAME_CENTER.md` (panelden bağlama adımları, Coin modeli kuralları).
+
+## v2.165.1 — Etkinlik oyunları Game Center'da
+
+- **Game Center'da "Etkinlik oyunları" bölümü**: yönetimin bağladığı WebView oyunları (King, Kedi gibi oyun paketleri) artık Game Center
+  ekranında da listelenir. Liste mevcut `/api/activities` uçundan gelir (etkinlik erişimi olmayana boş döner); açılış mevcut
+  `openActivity` / `/api/activities/:id/launch` yoluyla yapılır. **Coin hareketi eskisi gibi tek yerden**: sağlayıcı API → `activity_coins` →
+  tek `users.coins` + ayrı `activity_ledger`. Yeni cüzdan, yeni defter, yeni migration YOK.
+- Değişmeyenler: Game Center'ın kendi Coin girişi/iadesi/havuzu zaten `activity_coins.applyOn` üzerindendir (`coin_adapter.js`); eski adlı
+  (`bahis`/`King Bahsi`/`Wild King`) kayıtların reddi olduğu gibi kaldı.
+
 ## v2.165.0 — Oda içi Roket Patlaması
 
 - **Yeni**: odanın sağ altında küçük roket (simge + ilerleme); dokununca LV1–LV5 sekmeleri, ilerleme, ilk 3, ödüller ve kurallar.
