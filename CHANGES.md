@@ -1,3 +1,12 @@
+## v2.165.0 — Oda içi Roket Patlaması
+
+- **Yeni**: odanın sağ altında küçük roket (simge + ilerleme); dokununca LV1–LV5 sekmeleri, ilerleme, ilk 3, ödüller ve kurallar.
+  Hediyeler yakıt olur (kendine gönderilen sayılmaz), roket patlayınca ödüller **otomatik** dağıtılır (MVP + ilk 3 kesin + havuz).
+  Ödüller yalnız mağaza eşyasıdır; Coin/Elmas/Fasulye/WIP hareketi yoktur. Rozet bu sürümde yok.
+- **Duyuru**: roket patlayınca tüm açık odalara "<oda sahibi> adlı kullanıcının odasında <patlatan> tarafından Roket Patlatıldı! Eğlenceyi kaçırma" şeridi düşer (gizli odalar hariç).
+- **Panel**: Etkinlikler → Oda roketi: hedefler, MVP/havuz ödül eşyaları (ekle/düzelt/sil), acil kapatma, son patlamalar. Yalnız yönetici; denetim kaydı.
+- **Sunucu**: migration 141 (geri alma `tools/sql/geri_al_141_room_rocket.sql`), `room_rocket` acil kapatma bayrağı (varsayılan açık). Ayrıntı: `docs/ODA_ROKETI.md`.
+
 ## v2.164.3 — Bayrak ve test altyapısı temizliği; oda müziği her zaman medya yolundan
 
 Her bayrağın kod bağımlılığı tek tek denetlendi (karar tablosu: `docs/BAYRAK_TEMIZLIGI.md`).
