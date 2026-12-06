@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tr_live/game_center/gc_detail.dart';
 import 'package:tr_live/game_center/gc_home.dart';
 import 'package:tr_live/game_center/gc_models.dart';
 import 'shot.dart';
@@ -24,6 +25,7 @@ GcLive fakeLive({bool empty = false}) => GcLive(
     );
 
 void main() {
+  detailShots();
   testWidgets('Game Center ana ekranı', (tester) async {
     if (!shotsOn) return;
     const user = {'displayName': 'Aziz', 'publicId': '1002345'};
@@ -43,4 +45,17 @@ class _Home extends StatelessWidget {
         games: const [ludo, tek, html],
         live: fakeLive(empty: empty),
       );
+}
+
+void detailShots() {
+  testWidgets('oyun ayrıntı sayfası', (tester) async {
+    if (!shotsOn) return;
+    await shot(tester, 'gc_detail_ludo', Scaffold(body: GcDetailView(game: ludo, mode: 'room', coins: '125400', playing: 14, rooms: fakeLive().rooms.where((r) => r.engine == 'ludo').toList())), size: const Size(390, 1000));
+    const kedi = GcGame(
+      id: 'g3', slug: 'kedi', title: 'Kedi', subtitle: 'Hızlı kart düellosu', engine: 'kedi', providerKind: 'external', playModes: ['lobby', 'solo'],
+      minPlayers: 2, maxPlayers: 4, economy: 'pool', entryOptions: ['100', '500', '1000', '5000'], houseFeeBps: 1000, payoutBps: [7000, 3000],
+      description: 'Elindeki kartları rakiplerinden önce bitir. Sonuç oyun sunucusunda belirlenir ve imzalı olarak bildirilir.',
+    );
+    await shot(tester, 'gc_detail_kedi', const Scaffold(body: GcDetailView(game: kedi, mode: 'lobby', entry: '500', coins: '125400', playing: 6)), size: const Size(390, 1000));
+  });
 }

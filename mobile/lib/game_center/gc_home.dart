@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
-import '../widgets/net_image.dart';
 import 'gc_models.dart';
 
 /// Game Center ana ekranının görsel parçaları. Hepsi yalnız veri alır ve çizer (ağ isteği yok), bu yüzden ekran
@@ -146,6 +145,8 @@ class GcBanner extends StatelessWidget {
               Text(
                 tx('Masaya otur,\nbirlikte eğlen!'),
                 textAlign: TextAlign.right,
+                maxLines: 3,
+                overflow: TextOverflow.ellipsis,
                 style: const TextStyle(color: Colors.white, fontSize: 21, height: 1.15, fontWeight: FontWeight.w900, shadows: [Shadow(color: Colors.black54, blurRadius: 8)]),
               ),
               const SizedBox(height: 10),
@@ -155,9 +156,13 @@ class GcBanner extends StatelessWidget {
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Container(width: 7, height: 7, decoration: const BoxDecoration(color: Pal.green, shape: BoxShape.circle)),
                   const SizedBox(width: 6),
-                  Text(
-                    playing > 0 ? tx('{n} kişi şu an oynuyor', {'n': playing}) : tx('Ludo · TEK ve daha fazlası'),
-                    style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                  Flexible(
+                    child: Text(
+                      playing > 0 ? tx('{n} kişi şu an oynuyor', {'n': playing}) : tx('Ludo · TEK ve daha fazlası'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700),
+                    ),
                   ),
                 ]),
               ),
@@ -183,7 +188,6 @@ class GcFriendsCard extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(20),
         child: Ink(
-          height: 92,
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(20),
             gradient: const LinearGradient(colors: [GcPal.friendsA, GcPal.friendsB], begin: Alignment.centerLeft, end: Alignment.centerRight),
@@ -192,14 +196,15 @@ class GcFriendsCard extends StatelessWidget {
           child: Stack(children: [
             // Arkada büyük, soluk zar: kartı düz renkten kurtarır.
             Positioned(right: -18, bottom: -26, child: Icon(Icons.casino, size: 96, color: Colors.white.withValues(alpha: 0.12))),
-            Padding(
+            Container(
+              constraints: const BoxConstraints(minHeight: 92),
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
               child: Row(children: [
                 _avatarStack(),
                 const SizedBox(width: 12),
                 Expanded(
-                  child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(tx('Arkadaşlarınla oyna'), style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
+                  child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(tx('Arkadaşlarınla oyna'), maxLines: 2, style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900)),
                     const SizedBox(height: 3),
                     Text(
                       tx('Odanı aç, masayı kur, arkadaşlarını çağır'),

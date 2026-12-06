@@ -7,6 +7,14 @@
 - **Sunucu**: `GET /api/game-center/live` (yalnız okuma, 10 sn önbellek, gizli odalar listelenmez, şifre/oda kodu dönmez).
   Coin, oturum ya da oda durumu değişmez; migration yok. e2e ile denendi.
 - Ana sayfadaki "oda aç" mantığı `createOwnRoom` olarak paylaşıldı (Game Center aynı yolu kullanır, davranış aynı).
+- **Oyun ayrıntı sayfası** (alttan açılan pencere yerine tam sayfa): büyük kapak, bilgi çipleri, **oyun modu kartları** (Odada /
+  Eşleşme / Tek kişi), Coin girişli oyunda giriş tutarı seçimi ve havuz satırı ("birinci yaklaşık N Coin", tam masa), oda oyunlarında
+  o oyunun şu an açık masaları ve altta büyük "Oyna" düğmesi. Coin onayı ve kuralları eskisi gibi; sunucu tarafı değişmedi.
+- **Oda içi Ludo masası** (sunucudaki oyun sayfası): bekleme ekranı 4 renkli koltuklu masa oldu (kurucu tacı, "SEN" etiketi, boş koltukta
+  "Otur" = katıl, ortada katılan/kapasite sayacı). Başlat en az 2 oyuncuya kadar kapalı.
+- **Oyunu kapat** (Ludo ve TEK): "Herkes için kapat" (oyun biter, mevcut iptal ucu) / "Sadece benim için" (pencere küçülür, oyun odada sürer).
+- Not: "Robot" koltuğu eklenmedi. Motorun bot oyuncuyu desteklemesi gerekir (koltuk, kazanan, Coin'li masada ödül kuralları); onaysız
+  oyun motoruna ve Coin akışına dokunulmadı.
 
 ## v2.166.0 — Oda roketi: yeni görseller, animasyon; kendine hediye de yakıt
 
