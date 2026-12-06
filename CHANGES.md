@@ -1,3 +1,10 @@
+## v2.170.2 — Global hediye şeridi bazı telefonlarda çok hızlı geçiyordu
+
+- Android'de "animasyonları kaldır" / pil tasarrufu / animasyon ölçeği kapalıyken Flutter animasyon sürelerini neredeyse sıfıra indirir:
+  5 sn'lik şerit ~0,25 sn'de geçiyordu (sıra zamanlayıcısı ise 5 sn bekliyordu). Hediye şeridi, global şerit, araç geçişi ve
+  çanta şeridinin animasyonları bu ayardan etkilenmeyecek şekilde (`AnimationBehavior.preserve`) sabit sürede oynar.
+- Migration yok.
+
 ## v2.170.1 — Sözleşme onayı sürekli sorulma hatası; odaya girişte roket isteği geciktirildi
 
 - **Hata:** Uygulamadaki Kullanım Koşulları sürümü (`2026-11-01`) sunucudakinden (`2026-11-14`) farklıydı; onay isteği 409 ile
