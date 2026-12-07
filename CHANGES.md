@@ -1,3 +1,11 @@
+## v2.170.3 — Sözleşme onayı ve global şerit sorunlarına kalıcı güvence
+
+- Kullanım koşulları: sunucu onayı kaydedemese bile (ör. sürüm uyuşmazlığı) karar artık **kalıcı** saklanır; aynı sürüm için bir daha
+  sorulmaz (önceden yalnızca o oturum için susuyordu). Sunucu tarafı düzeltmesi (2.170.1) ile birlikte iki katman.
+- e2e: eski sürüm onayı kaydedilir, ileri/biçimsiz sürüm 409.
+- Flutter testi: roket kaynağında Coin artık yalnızca sunucu ödül listesinden gösterilir (eski "Coin yok" kuralı güncellendi).
+- Migration yok.
+
 ## v2.170.2 — Global hediye şeridi bazı telefonlarda çok hızlı geçiyordu
 
 - Android'de "animasyonları kaldır" / pil tasarrufu / animasyon ölçeği kapalıyken Flutter animasyon sürelerini neredeyse sıfıra indirir:

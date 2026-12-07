@@ -169,6 +169,12 @@ test('sağlık ve kayıt/giriş', { skip, timeout: 60000 }, async () => {
   ok(me);
   assert.equal(me.body.user.id, U.a.id);
   status(await api('GET', '/api/me'), 401, 'token yok');
+  // Kullanım koşulları onayı: sunucudan GERİDE sürüm kaydedilir (eski uygulama onayı kaybolmaz); ileri/biçimsiz sürüm 409.
+  status(await api('POST', '/api/me/accept-terms', { token: U.a.token, body: { version: '2999-01-01', adult: true } }), 409, 'ileri sürüm reddedilir');
+  status(await api('POST', '/api/me/accept-terms', { token: U.a.token, body: { version: 'x', adult: true } }), 409, 'biçimsiz sürüm reddedilir');
+  const oldTerms = await api('POST', '/api/me/accept-terms', { token: U.a.token, body: { version: '2026-11-01', adult: true } });
+  ok(oldTerms, 'eski sürüm onayı kaydedilir');
+  assert.equal(oldTerms.body.termsVersion, '2026-11-01');
   status(await api('GET', '/api/rooms/abc/members', { token: U.a.token }), 400, 'geçersiz UUID 500 değil 400 olmalı');
   await sql(`UPDATE users SET coins = 100000, silver = 100000 WHERE id = ANY($1::uuid[])`, [Object.values(U).map((u) => u.id)]);
   await sql(`UPDATE users SET system_role = 'admin' WHERE id = $1`, [U.d.id]);

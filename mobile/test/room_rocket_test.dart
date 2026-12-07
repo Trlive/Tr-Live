@@ -49,10 +49,11 @@ void main() {
     expect(find.textContaining('Lv.2/5'), findsOneWidget);
   });
 
-  test('kaynak: Coin/rozet vaadi yok; roket odanın sağ altında, olaylar ve küresel şerit bağlı', () {
+  test('kaynak: rozet vaadi yok, Coin yalnızca sunucudaki ödül listesinden gösterilir; roket odanın sağ altında, olaylar ve küresel şerit bağlı', () {
     final src = File('lib/widgets/room_rocket.dart').readAsStringSync();
     expect(src.contains('Rozet'), isFalse, reason: 'rozet bu sürümde yok');
-    expect(src.contains('Coin'), isFalse, reason: 'ödüller yalnız mağaza eşyası');
+    expect(src.contains("'coin'"), isTrue, reason: 'Coin ödülü sunucudan gelen kind ile gösterilir');
+    expect(src.contains('Coin ver'), isFalse, reason: 'sabit Coin vaadi metni yok');
     final room = File('lib/screens/room_screen.dart').readAsStringSync();
     expect(room.contains('RoomRocketDock(key: _rocketKey'), isTrue);
     expect(room.contains('right: 8'), isTrue);
