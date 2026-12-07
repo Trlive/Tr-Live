@@ -1,5 +1,6 @@
 // Roket Patlaması: oda başına tur durumu, yakıt ekleme, patlama ve ödül dağıtımı.
-// Coin/Elmas/Fasulye/WIP hareketi YOKTUR: yalnız mağaza eşyası (envanter) verilir.
+// Ödül: mağaza eşyası (envanter, süreli) ve küçük Coin ödülü (sahibin kararı; haftalık etkinlik ödülü gibi 'event_reward' + denetim).
+// WIP 5–10 (gün) de verilebilir. Elmas/Fasulye hareketi YOKTUR; roket bakiye düşmez. Coin ödülünü yalnız işletme sahibi (owner) ayarlar.
 import { query, tx } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { publicUser } from '../../shared/utils/views.js';
@@ -32,17 +33,21 @@ export async function levelTargets(run = query) {
   return t;
 }
 
-const itemView = (r) => ({ id: r.id, name: r.name, imageUrl: r.image_url, category: r.category, days: r.days });
+const itemView = (r) => (r.kind === 'wip'
+  ? { id: r.id, kind: 'wip', name: `WIP ${r.wip_level}`, imageUrl: null, category: 'wip', days: r.days, wipLevel: r.wip_level }
+  : r.kind === 'coin'
+  ? { id: r.id, kind: 'coin', name: 'Coin', imageUrl: null, category: 'coin', days: null, coins: String(r.coins) }
+  : { id: r.id, kind: 'item', name: r.name, imageUrl: r.image_url, category: r.category, days: r.days });
 
 /** Seviye başına ödül listesi: { 1: { mvp: [...], pool: [...] }, ... } */
 export async function rewardsByLevel(run = query) {
   const rows = (await run(
-    `SELECT w.id, w.level, w.slot, w.days, w.store_item_id, s.name, s.image_url, s.category
-       FROM rocket_rewards w JOIN store_items s ON s.id = w.store_item_id
+    `SELECT w.id, w.level, w.slot, w.days, w.kind, w.coins, w.wip_level, w.store_item_id, s.name, s.image_url, s.category
+       FROM rocket_rewards w LEFT JOIN store_items s ON s.id = w.store_item_id
       ORDER BY w.level, w.sort_order, w.id`,
   )).rows;
   const out = Object.fromEntries(LEVELS.map((l) => [l, { mvp: [], pool: [] }]));
-  for (const r of rows) out[r.level]?.[r.slot]?.push({ ...itemView(r), storeItemId: r.store_item_id });
+  for (const r of rows) out[r.level]?.[r.slot]?.push({ ...itemView(r), storeItemId: r.store_item_id ?? null });
   return out;
 }
 
@@ -115,6 +120,22 @@ export async function grantStoreItem(run, userId, item, days, reason) {
   await equipIfNone(run, userId, item.category, ins.rows[0].id);
 }
 
+/** WIP günü: daha yüksek etkin üyelik düşürülmez; aynı seviyeyse süre uzar; değilse yeni seviye başlar (kampanya ödülüyle aynı kural). */
+async function grantWipDays(run, userId, level, days) {
+  const cur = (await run(`SELECT level, expires_at, is_active FROM user_wip WHERE user_id = $1 FOR UPDATE`, [userId])).rows[0];
+  const active = cur && cur.is_active && new Date(cur.expires_at) > new Date();
+  if (active && cur.level > level) return;
+  if (active && cur.level === level) {
+    await run(`UPDATE user_wip SET expires_at = expires_at + ($2::int * INTERVAL '1 day') WHERE user_id = $1`, [userId, days]);
+    return;
+  }
+  await run(
+    `INSERT INTO user_wip(user_id, level, starts_at, expires_at, is_active) VALUES($1,$2,NOW(),NOW() + ($3::int * INTERVAL '1 day'),TRUE)
+     ON CONFLICT (user_id) DO UPDATE SET level = EXCLUDED.level, starts_at = EXCLUDED.starts_at, expires_at = EXCLUDED.expires_at, is_active = TRUE`,
+    [userId, level, days],
+  );
+}
+
 /**
  * Bir hediye işleminin yakıtını ekler. Aynı işlem (txId) ikinci kez sayılmaz.
  * Dönüş: null (kapalı / sayılmış / yakıt yok) ya da { brief, boomed: [...] } — yayınlar çağıran tarafından yapılır.
@@ -156,6 +177,24 @@ export async function addRocketFuel({ roomId, txId, senderId, amount, combo = 1,
       const grants = [];
       for (const p of picks) {
         for (const it of p.items) {
+          if (it.kind === 'wip') {
+            // VIP (WIP) günü: daha yüksek etkin üyelik varsa dokunulmaz; aynı seviyeyse süre uzar (kampanya ödülüyle aynı yardımcı).
+            await grantWipDays(run, p.userId, it.wipLevel, it.days);
+            grants.push({ userId: p.userId, rank: p.rank, name: `WIP ${it.wipLevel}`, days: it.days, wipLevel: it.wipLevel });
+            continue;
+          }
+          if (it.kind === 'coin') {
+            // Küçük Coin ödülü: haftalık etkinlik ödülüyle aynı yol (yeni Coin + cüzdan kaydı); ödül metni denetime yazılır.
+            const amt = BigInt(it.coins);
+            if (amt <= 0n) continue;
+            await run(`UPDATE users SET coins = coins + $2, updated_at = NOW() WHERE id = $1`, [p.userId, amt.toString()]);
+            await run(
+              `INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, description) VALUES($1,'event_reward',$2,$3)`,
+              [p.userId, amt.toString(), `Roket LV${s.level} ödülü`],
+            );
+            grants.push({ userId: p.userId, rank: p.rank, name: 'Coin', coins: amt.toString(), days: null });
+            continue;
+          }
           const item = (await run(`SELECT * FROM store_items WHERE id = $1`, [it.storeItemId])).rows[0];
           if (!item) continue;
           await grantStoreItem(run, p.userId, item, it.days, `Roket LV${s.level}`);
@@ -202,7 +241,7 @@ export async function announceRocket(roomId, senderId, out) {
     for (const g of b.grants) {
       if (seen.has(g.userId)) continue;
       seen.add(g.userId);
-      const mine = b.grants.filter((x) => x.userId === g.userId).map((x) => `${x.name} (${x.days} gün)`).join(', ');
+      const mine = b.grants.filter((x) => x.userId === g.userId).map((x) => (x.coins ? `${x.coins} Coin` : `${x.name} (${x.days} gün)`)).join(', ');
       notifyUser(g.userId, 'rocket_reward', 'Roket ödülü', `Roket LV${b.level} patladı! Ödülün: ${mine}`, { roomId, level: b.level }).catch(() => {});
     }
   }

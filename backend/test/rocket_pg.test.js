@@ -115,4 +115,41 @@ describe('Roket PostgreSQL', { skip, timeout: 60000 }, () => {
       flags.invalidate();
     }
   });
+
+  test('Coin ve WIP ödülü: Coin cüzdana + event_reward kaydı, WIP gün olarak verilir (yüksek üyelik düşmez)', async () => {
+    const room2 = (await db.query(`INSERT INTO rooms(name, owner_id) VALUES('Roket 2', $1) RETURNING id`, [owner])).rows[0].id;
+    const [a, hi] = [await mkUser(), await mkUser()];
+    await db.query(`DELETE FROM rocket_rewards`);
+    await db.query(
+      `INSERT INTO rocket_rewards(level, slot, kind, coins, sort_order) VALUES(1,'mvp','coin',500,0)`,
+    );
+    await db.query(
+      `INSERT INTO rocket_rewards(level, slot, kind, wip_level, days, sort_order) VALUES(1,'mvp','wip',6,3,1),(1,'pool','wip',5,1,1)`,
+    );
+    await db.query(`INSERT INTO user_wip(user_id, level, starts_at, expires_at, is_active) VALUES($1,9,NOW(),NOW() + INTERVAL '10 days',TRUE)`, [hi]);
+    const send = (u, amt) => svc.addRocketFuel({ roomId: room2, txId: crypto.randomUUID(), senderId: u, amount: amt });
+    await send(hi, 200n);
+    const boom = await send(a, 800n); // a: 800 (MVP), hi: 200 (2. sıra → havuz)
+    assert.equal(boom.boomed[0].mvpUserId, a);
+    const coins = async (u) => (await db.query(`SELECT coins::text c FROM users WHERE id = $1`, [u])).rows[0].c;
+    assert.equal(await coins(a), '1500', 'MVP: +500 Coin');
+    assert.equal(await coins(hi), '1000', 'havuz yalnız WIP: Coin değişmez');
+    const wt = (await db.query(`SELECT coin_amount::text c, transaction_type t FROM wallet_transactions WHERE user_id = $1`, [a])).rows;
+    assert.deepEqual(wt, [{ c: '500', t: 'event_reward' }]);
+    const wa = (await db.query(`SELECT level, expires_at > NOW() + INTERVAL '2 days 23 hours' ok FROM user_wip WHERE user_id = $1`, [a])).rows[0];
+    assert.equal(wa.level, 6);
+    assert.equal(wa.ok, true, '3 gün');
+    const wh = (await db.query(`SELECT level FROM user_wip WHERE user_id = $1`, [hi])).rows[0];
+    assert.equal(wh.level, 9, 'daha yüksek etkin WIP düşürülmez');
+    const v = await svc.rewardsByLevel();
+    assert.equal(v[1].mvp.find((x) => x.kind === 'coin').coins, '500');
+    assert.equal(v[1].mvp.find((x) => x.kind === 'wip').wipLevel, 6);
+    await db.query(`DELETE FROM wallet_transactions WHERE user_id = ANY($1::uuid[])`, [[a, hi]]);
+    await db.query(`DELETE FROM rocket_explosions WHERE room_id = $1`, [room2]);
+    await db.query(`DELETE FROM rocket_contrib WHERE room_id = $1`, [room2]);
+    await db.query(`DELETE FROM rocket_state WHERE room_id = $1`, [room2]);
+    await db.query(`DELETE FROM rocket_fuel_log WHERE room_id = $1`, [room2]);
+    await db.query(`DELETE FROM user_wip WHERE user_id = ANY($1::uuid[])`, [[a, hi]]);
+    await db.query(`DELETE FROM rooms WHERE id = $1`, [room2]);
+  });
 });

@@ -32,7 +32,7 @@ class GlobalGiftStrip extends StatefulWidget {
 
 class _GlobalGiftStripState extends State<GlobalGiftStrip> with SingleTickerProviderStateMixin {
   // Tek saat: parıltı, kalpler, ışınlar ve nabız bu değerden türetilir (0 → 1, 2,4 sn'de bir döner).
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 2400))..repeat();
+  late final AnimationController _c = AnimationController(vsync: this, animationBehavior: AnimationBehavior.preserve, duration: const Duration(milliseconds: 2400))..repeat();
 
   @override
   void dispose() {

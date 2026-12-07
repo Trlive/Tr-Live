@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../services/api.dart';
 import '../services/auth_service.dart';
@@ -10,7 +11,7 @@ import 'login_screen.dart';
 
 /// Yasal metinlerin sürümü. Sunucudaki TERMS_VERSION ile aynı olmalı (backend/src/legal.js).
 /// Metinler değişince ikisi birlikte artırılır: eski sürümü onaylamış kullanıcıdan yeniden onay istenir.
-const String kTermsVersion = '2026-11-01';
+const String kTermsVersion = '2026-11-14';
 
 /// Yasal metinlerin yayımlandığı site.
 const String kLegalSite = 'https://trlive.github.io';
@@ -126,8 +127,21 @@ class TermsGate {
     return v == null || v.compareTo(kTermsVersion) < 0;
   }
 
+  static const _skipKey = 'terms_skip';
+  static String get _skipValue => '${Session.id}|$kTermsVersion';
+
   static Future<void> check(BuildContext context) async {
     if (_showing || !needed(Session.me.value)) return;
+    // Bu sürüm için sunucu onayı kaydedemediyse (skipForSession) karar kalıcıdır: kullanıcıya her açılışta yeniden sorulmaz.
+    try {
+      final p = await SharedPreferences.getInstance();
+      if (p.getString(_skipKey) == _skipValue) {
+        final me = Session.me.value;
+        if (me != null) Session.me.value = {...me, 'termsVersion': kTermsVersion};
+        return;
+      }
+    } catch (_) {}
+    if (_showing || !needed(Session.me.value) || !context.mounted) return;
     _showing = true;
     try {
       await showPrivacyPolicy(context, gate: true);
@@ -142,8 +156,9 @@ class TermsGate {
     }
   }
 
-  /// Sunucu onayı kaydedemediyse (eski/yeni sunucu sürümü) kullanıcı engellenmez; bu oturumda tekrar sorulmaz.
+  /// Sunucu onayı kaydedemediyse (eski/yeni sunucu sürümü) kullanıcı engellenmez; bu sürüm için bir daha sorulmaz (kalıcı).
   static void skipForSession() {
+    SharedPreferences.getInstance().then((p) => p.setString(_skipKey, _skipValue)).catchError((_) => false);
     final me = Session.me.value;
     if (me != null) Session.me.value = {...me, 'termsVersion': kTermsVersion};
   }

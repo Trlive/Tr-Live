@@ -111,7 +111,7 @@ async function main() {
   const preWin = Number((await query(`SELECT coins FROM users WHERE id=$1`, [u])).rows[0].coins);
   const credit = await w.credit(u, 500, `${tag}_win`, {});
   ok(credit.ok && credit.balance === preWin + 500, `kazanç tek bakiyeye eklendi (${preWin} → ${credit.balance})`);
-  const retired = await new CoinWallet('Wild King', 'wildking').debit(u, 100, `${tag}_ret`, {});
+  const retired = await new CoinWallet('King Bahsi', 'king-bahsi').debit(u, 100, `${tag}_ret`, {});
   ok(retired.ok === false && retired.error === 'GAME_RETIRED', 'eski adlı oyun cüzdanı GAME_RETIRED döndü');
 
   // Temizlik: yalnızca bu betiğin ürettiği satırlar.

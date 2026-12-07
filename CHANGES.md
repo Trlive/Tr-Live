@@ -1,3 +1,36 @@
+## v2.170.3 — Sözleşme onayı ve global şerit sorunlarına kalıcı güvence
+
+- Kullanım koşulları: sunucu onayı kaydedemese bile (ör. sürüm uyuşmazlığı) karar artık **kalıcı** saklanır; aynı sürüm için bir daha
+  sorulmaz (önceden yalnızca o oturum için susuyordu). Sunucu tarafı düzeltmesi (2.170.1) ile birlikte iki katman.
+- e2e: eski sürüm onayı kaydedilir, ileri/biçimsiz sürüm 409.
+- Flutter testi: roket kaynağında Coin artık yalnızca sunucu ödül listesinden gösterilir (eski "Coin yok" kuralı güncellendi).
+- Migration yok.
+
+## v2.170.2 — Global hediye şeridi bazı telefonlarda çok hızlı geçiyordu
+
+- Android'de "animasyonları kaldır" / pil tasarrufu / animasyon ölçeği kapalıyken Flutter animasyon sürelerini neredeyse sıfıra indirir:
+  5 sn'lik şerit ~0,25 sn'de geçiyordu (sıra zamanlayıcısı ise 5 sn bekliyordu). Hediye şeridi, global şerit, araç geçişi ve
+  çanta şeridinin animasyonları bu ayardan etkilenmeyecek şekilde (`AnimationBehavior.preserve`) sabit sürede oynar.
+- Migration yok.
+
+## v2.170.1 — Sözleşme onayı sürekli sorulma hatası; odaya girişte roket isteği geciktirildi
+
+- **Hata:** Uygulamadaki Kullanım Koşulları sürümü (`2026-11-01`) sunucudakinden (`2026-11-14`) farklıydı; onay isteği 409 ile
+  reddediliyor ve kaydedilmiyordu, bu yüzden eski sürümü onaylamış kullanıcılara **her açılışta** onay penceresi yeniden geliyordu.
+  Uygulama sürümü `2026-11-14` yapıldı; sunucu artık kendinden **geri** bir sürümü de kabul edip kaydeder (eski uygulamalar
+  güncellenmeden de kurtulur), ileri ya da biçimsiz sürümü reddeder.
+- Roket durumu isteği odaya girişten ~1,8 sn sonra yapılır (giriş anında üye listesi, sohbet, ses bağlantısıyla yarışmasın).
+- Migration yok.
+
+## v2.170.0 — Roket ödülleri: Coin, WIP 5–10 ve eşya günleri ayarlanır (MVP ayrı, havuz ayrı)
+
+- Roket ödülü artık üç türdür: **mağaza eşyası** (çerçeve, ses baloncuğu, arka plan…; gün sayısı satır başına ayarlanır),
+  **WIP 5–10** (seviyeye göre gün) ve **küçük Coin**. Her seviyede MVP ödülü ile havuz ayrı listelerdir.
+- WIP: kampanya ödülüyle aynı yardımcı — daha yüksek etkin WIP düşürülmez, aynı seviye ise süre uzar.
+- Coin: haftalık etkinlik ödülüyle aynı yol (yeni Coin, `wallet_transactions` `event_reward`). Coin ödülünü **yalnız işletme sahibi** ekler/değiştirir (403 + denetim kaydı); WIP ve eşya ödülünü yönetici ayarlar.
+- Panel (Etkinlikler → Oda roketi): ödül eklerken tür seçilir (eşya / WIP / Coin). Uygulama: Coin kutucuğu "X<miktar>", eşya/WIP "N gün".
+- **Migration 142** (geri alma: `tools/sql/geri_al_142_rocket_coin_rewards.sql`). Mevcut eşya ödül satırları aynen kalır.
+
 ## v2.169.2 — Etkinlik oyunu: izinsiz kimseye görünmez; sunucuda paketi olmayan/kapalı oyun gösterilmez
 
 - Etkinliğin bağlantısı bir oyun paketine (`/g/<id>/`) çıkıyor ama paket sunucuda yok, kapalı, hatalı ya da güvenilir değilse

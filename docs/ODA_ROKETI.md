@@ -11,7 +11,7 @@ ve patlama, oda sahibi + patlatanın adıyla uygulamadaki tüm açık odalara du
 | Tur | 12 saat; 01:00 ve 13:00 (GMT+0) sıfırlanır. Patlamamış roketin yakıtı tur bitince silinir. |
 | BUFF | Odada combo ×5 ve üzeri olunca 5 dk boyunca yakıt 2 kat. Sürerken yeniden tetiklenmez. Uygulamada "HOT hediye" kavramı olmadığından çarpan tüm hediyelere uygulanır (referans uygulamadan sapma). |
 | Ödül | MVP (en çok yakıt veren): MVP ödülleri. 2. ve 3.: havuzdan **kesin** bir ödül. Diğerleri: asgari katkıyı (hedefin %0,1'i) geçerse %50 ihtimalle havuzdan bir ödül (en çok 17 kişi). |
-| Ödül türü | Yalnız mağaza eşyası (envanter, süreli). **Coin / Elmas / Fasulye / WIP verilmez**; roket bakiye değiştirmez. |
+| Ödül türü | Mağaza eşyası (envanter, süreli, gün ayarlanır), **WIP 5–10** (gün) ve **küçük Coin** (v2.170). MVP listesi ile havuz ayrıdır. Coin ödülünü yalnız işletme sahibi ayarlar; Coin kazanana otomatik yazılır (`event_reward`). Elmas/Fasulye verilmez; roket bakiye düşmez. |
 | Duyuru | `rocket_boom_global`: "<oda sahibi> adlı kullanıcının odasında <patlatan> tarafından Roket Patlatıldı! Eğlenceyi kaçırma" — gizli odalar duyurulmaz. |
 | Rozet | **Bu sürümde yok** (ayrı karar). |
 
