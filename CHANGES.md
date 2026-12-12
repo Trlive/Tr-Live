@@ -1,3 +1,20 @@
+## v2.174.0 — Oyun platformu: yalnız statik oyun paketleri, ayrı oyun kökeni, güvenli oyun penceresi
+
+- **Oyun paketleri yalnız statik içerik:** eski "Etkinlik" paketlerinin sunucu kodu ana API sürecinde artık hiçbir koşulda
+  çalışmaz ("tam erişim" verilemez, her yüklemede sıfırlanır); `db.sql` çalıştırılmaz; paket API'si kapalı. Sunucu kodlu
+  paketin sayfası sunulmaz, paket silinmez (dosyaları denetim için durur). Kurulumda oluşan etkinlik kartı kapalı başlar.
+  Paketin kendi CSP'si yok sayılır; tek oyun CSP'si (`frame-src`/`object-src 'none'`).
+- **ZIP okuyucu:** bildirilen boyutla sınırlı açma (ZIP bombası), kayıt/toplam sınırı; symlink, şifreli kayıt, ZIP64 ve
+  yinelenen ad reddedilir.
+- **Ayrı oyun kökeni:** kurulum betiği `oyun.<sunucu>` adresini ekler (`GAME_DOMAIN` ile değişir, `off` ile kapanır). Oyun
+  dosyaları oradan açılır; o adreste panel ve API yok (404); ana adresteki oyun dosyası istekleri oraya yönlenir.
+  `/api/app/config` → `gameOrigin`.
+- **Uygulama:** `/g/` ve `/games/` oyun dosyaları kendi sayfamız sayılmaz (oturum bileti yok, köprüde yalnız `close`).
+  Oyun penceresi kamera/mikrofon/konum izinlerini reddeder; oyun sayfası başka siteye geçemez (telefonun tarayıcısında açılır).
+- **Etkinlik ZIP oyunu denetim kaydı:** yükleme ve silme, yükleyen ve SHA-256 ile `game_plugin_audit`'e yazılır.
+- Migration yok. Yeni bağımlılık yok. Finans, bakiye, yetki kodu değişmedi. Cihazda doğrulanmadı.
+- Rapor: `docs/OYUN_PLATFORMU_2_174.md`.
+
 ## v2.173.0 — Veritabanı: uygulama bağlantılarında JIT kapalı, açık oda indeksi
 
 - **JIT kapalı (uygulama bağlantılarında):** PostgreSQL girişli kullanıcının ana sayfa oda listesini her istekte ~1,9 sn JIT
