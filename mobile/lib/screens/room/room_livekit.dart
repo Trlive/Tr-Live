@@ -400,13 +400,12 @@ extension _RoomLivekit on _RoomScreenState {
   /// Android: mikrofon izi YENİDEN BAŞLATILMAZ (ses kesilmez). WebRTC işleme ayarı çalışma anında değişir
   /// ([_applyAiProcessing]), WebRTC'nin denetleyebildiği yerleşik NS efekti açılır/kapanır, yapay zekâ motoru başlar/durur
   /// (bkz. Denoiser). Diğer platformlarda yerel motor yoktur: iz yeni ayarla yeniden başlatılır (önceki davranış).
-  /// Telefonun ses işleme yöntemi tercihi (AudioProcessing) önceki sürümlerdeki gibi anahtarla eşleşir; o tercih
-  /// uygulama yeniden açılınca geçerli olur.
+  /// Anahtar kayıt yolunu DEĞİŞTİRMEZ (v2.172.0; bkz. AudioProcessing): KAPALI'dan sonra uygulama yeniden açılsa da
+  /// kayıt tek kanallı standart yolda kalır ve AÇIK'a dönülünce yapay zekâ motoru çalışabilir.
   Future<void> _setNoiseSuppression(bool on) async {
     final p = AudioProfiles.fromOn(on);
     _RoomScreenState.audioProfile = p;
     await AudioProfiles.save(p);
-    if (AudioProcessing.supported && AudioProcessing.platform != on) unawaited(AudioProcessing.setPlatform(on));
     if (Denoiser.supported) {
       await Denoiser.profileChanged(profileAllows: on);
       await Denoiser.applyNow();
