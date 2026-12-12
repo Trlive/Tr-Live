@@ -306,7 +306,18 @@ Yerel (bu makinede, son kod üzerinde birer kez):
 
 CI (son kod commit'i, tek çalıştırma):
 
-{{CI}}
+Commit `8c224d3`, iki dalda aynı sonuç; hepsi **geçti**:
+
+| İş akışı | İş | Sonuç | Bağlantı (`ccr-80e047e0-denetim` / `ccr-80e047e0-r0c4op`) |
+|---|---|---|---|
+| Backend | birim (Node 20 ve 22) | 716 test: 693 geçti, **0 kaldı**, 23 atlandı (CI'da bulunmayan ayar/araç isteyenler) | https://github.com/Trlive/Tr-Live/actions/runs/48969754638 / https://github.com/Trlive/Tr-Live/actions/runs/48969753082 |
+| Backend | uçtan uca + gerçek PostgreSQL 18 testleri | uçtan uca 74: 72 geçti, 0 kaldı, 2 atlandı; gerçek PG adımı 23/23 (yeni `db_jit_pg` dahil) | aynı çalıştırmalar |
+| Mobile | analyze + sürüm tutarlılığı + Flutter testleri | geçti (sürüm 2.173.0 = 2.173.0; 167 Flutter testi geçti) | https://github.com/Trlive/Tr-Live/actions/runs/48969754691 / https://github.com/Trlive/Tr-Live/actions/runs/48969753100 |
+
+CI'daki gerçek PostgreSQL bilgisi (üretimle aynı `postgres:18` görüntüsü):
+`PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5) | pg_jit_available=true | jit_above_cost=100000`.
+Yani bu görüntüde JIT **var ve varsayılan açık**; yerelde ölçülen JIT gecikmesi üretim görüntüsünde de oluşabilir. Canlı
+sunucunun aynı görüntüyü kullandığı yalnız `compose.yml`'den biliniyor, canlıda doğrulanmadı (§17).
 
 ## 15. Değişen dosyalar ve migration durumu
 
@@ -341,8 +352,8 @@ Ara commit'lerde CI bilerek atlandı (`[skip ci]`); CI yalnız son kod üzerinde
 
 ## 17. Henüz gerçek sunucuda doğrulanmamış noktalar
 
-1. **Canlıda JIT var mı?** Kazanç yalnız JIT destekli PostgreSQL derlemesinde olur. CI, üretimle aynı `postgres:18` görüntüsünde
-   bunu ölçüp günlüğe yazıyor (§14). Canlıda uygulama rolüyle:
+1. **Canlıda JIT var mı?** Kazanç yalnız JIT destekli PostgreSQL derlemesinde olur. CI'da üretimle aynı `postgres:18` görüntüsünde
+   (18.7) JIT var çıktı (§14); canlının bu görüntüyü kullandığı doğrulanmadı. Canlıda uygulama rolüyle:
    `BEGIN; SET LOCAL jit = on; SELECT pg_jit_available(); COMMIT;` ve güncellemeden sonra `SHOW jit;` (beklenen: `off`).
 2. **Canlı tablo boyutu:** `SELECT count(*), count(*) FILTER (WHERE is_active) FROM rooms;`. Migration 144'ün kurulum süresi
    buna bağlı.
