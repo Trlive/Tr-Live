@@ -234,7 +234,7 @@ Migration ve sunucu doğrulaması düzeltildi; test gevşetilmedi.
 | `npm run test:pg` | Geçti |
 | Gerçek PostgreSQL testleri (5 dosya, `game_center_lobby_pg` dahil) | Geçti |
 | Migration provası 134 | Geçti |
-| Migration provası 138 | Geçti (aşağıdaki düzeltmeden sonra) |
+| Migration provası 138 | Bu turda geçti; ama lobi testi kaldığı için veritabanında Ludo oturumu yoktu. Gerçek durum ikinci CI'da ortaya çıktı (aşağıda). |
 
 **Yerel provada bulunan iki sorun:**
 1. **138 geri alma provası.** `gc_invites` tablosu `gc_sessions`'a bağlı olduğu için `geri_al_138` tek başına
@@ -246,6 +246,23 @@ Migration ve sunucu doğrulaması düzeltildi; test gevşetilmedi.
      Hemen ardından gelen lobi testi bayrağı hâlâ kapalı gördü. Tek başına çalıştırıldığında bu yüzden geçiyordu.
    - Düzeltme: bayrağı değiştiren test, geri yükledikten sonra önbellek süresi kadar bekliyor. Hiçbir denetim gevşetilmedi.
    - Uygulama kodunda hata yok; sorun yalnız testlerin sırasıydı.
+
+**İkinci CI çalıştırmasında (commit `4c25007`) sunucu işi son adımda kaldı:**
+- Geçenler: birim testleri (Node 20 ve 22), uçtan uca 76 test (74 geçti, 0 kaldı, 2 atlandı), `test:pg`, gerçek
+  PostgreSQL testleri, migration provası 134. Mobile işi iki dalda da geçti.
+- Kalan: migration provası 138. Hata: "Ludo/TEK için Game Center oturumu kaydı var; geri alma yapılmadı."
+- Neden: uçtan uca adımı ve prova aynı test veritabanını kullanıyor. Artık geçen ortak lobi testi, bu veritabanında
+  iptal edilmiş bir Ludo oturumu bırakıyor. `geri_al_139` geçmiş dahil herhangi bir Ludo/TEK oturumu varken bilerek
+  çalışmıyor (oturum kaydı silinmesin diye). Yani kilit doğru çalıştı; prova bu durumu hesaba katmıyordu.
+- Yerel provada görülmemesinin nedeni: ilk yerel turda lobi testi kaldığı için Ludo oturumu oluşmamıştı. Düzeltmeden
+  sonraki yerel turda da 138 provasını yeniden çalıştırmamıştım. Bu benim eksiğimdi.
+- Düzeltme (`backend/tools/migration_rehearsal_138.mjs`): kilit gevşetilmedi. Prova, Ludo/TEK oturum kaydı bulursa:
+  1. Önce `geri_al_139`'un reddettiğini ve hiçbir şeyi değiştirmediğini denetliyor (iki yeni denetim).
+  2. Sonra yalnız bu test veritabanında (adı test/e2e/prova içermeyen veritabanında araç zaten çalışmıyor) ve yalnız
+     Ludo/TEK oturumlarını siliyor. Ardından gelen geri alma zaten bütün gc_* tablolarını kaldırıyor.
+- Yerel doğrulama, CI ile aynı sırayla ve aynı veritabanında: uçtan uca → `test:pg` → gerçek PostgreSQL testleri
+  (32/32) → prova 134 (geçti) → prova 138. Eski prova aynı hatayla kaldı; yeni prova bütün denetimlerden geçti
+  (Ludo/TEK reddi dahil; kullanıcı ve mali tablolar bayt bayt aynı).
 
 CI sonucu §16'da.
 
@@ -305,6 +322,9 @@ Bu sürümdeki uygulama değişikliklerinin **hepsi GERÇEK CİHAZDA DOĞRULANMA
   - `a2102cb`: panel ve olay süzgeci düzeltmesi.
   - `3db727c`: sürüm ve rapor. İlk CI burada çalıştı; sunucu birim testi kaldı (§11).
   - `674531f`: İngilizce mesajlar ve 138 geri alma sırası.
-  - Son commit: uçtan uca test sırası düzeltmesi, rapor güncellemesi ve `docs/RAKIP_DURUM_ANALIZI_2_175.md`. İkinci ve
-    son CI bunun üzerinde çalıştı.
+  - `4c25007`: uçtan uca test sırası düzeltmesi, rapor güncellemesi ve `docs/RAKIP_DURUM_ANALIZI_2_175.md`. İkinci CI
+    burada çalıştı; sunucu işi migration provası 138'de kaldı (§11).
+  - `f46e258`: rakip analizine APK imza bulgusu (yalnız belge, CI çalıştırılmadı).
+  - Son commit: 138 provasının önceki testlerden kalan Ludo/TEK oturumunu hesaba katması. Üçüncü ve son CI bunun
+    üzerinde çalıştı.
 - CI sonucu: teslim mesajında bağlantılarıyla birlikte verilir.

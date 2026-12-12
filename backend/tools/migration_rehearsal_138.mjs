@@ -9,6 +9,7 @@
 //      Game Center migration'ları (145: gc_invites gc_sessions'a bağlı) önce, ters sırayla geri alınır; canlıdaki doğru
 //      geri alma sırası da budur (145 → 139 → 138).
 //   3) Açık oturum varken geri alma REDDEDİLİR (iade kaydı kaybolmasın) ve hiçbir şey değişmez.
+//      Ludo/TEK oturum kaydı (geçmiş dahil) varken 139 geri alma da REDDEDİLİR ve hiçbir şey değişmez.
 //   4) Yeniden uygulama aynı sonucu verir.
 //
 // GÜVENLİK: yalnız adı test/e2e/prova/rehearsal içeren veritabanında çalışır. Canlıya bağlanmaz.
@@ -75,6 +76,27 @@ if (start.objects.version < 2) {
   start = await snapshot();
 }
 console.log(`Başlangıç: ${Object.keys(start.sums).length} tablo, users=${start.sums.users}`);
+
+// 0a) Ludo/TEK oturum kaydı (geçmiş dahil) varken 139 geri alma REDDEDİLİR ve hiçbir şey değişmez. CI'da bu kayıtlar
+// aynı veritabanını kullanan uçtan uca testin (ortak lobi) bıraktığı test oturumlarıdır. Ret kanıtlandıktan sonra, yalnız
+// bu test veritabanında ve yalnız Ludo/TEK oturumları silinir; ardından gelen geri alma zaten bütün gc_* tablolarını kaldırır.
+const ludoTek = (await q(`SELECT s.id FROM gc_sessions s JOIN gc_games g ON g.id = s.game_id WHERE g.slug IN ('ludo', 'tek')`)
+  .catch(() => ({ rows: [] }))).rows.map((r) => r.id);
+if (ludoTek.length) {
+  const before = await snapshot();
+  let refused = false;
+  try { await q(readFileSync(`${root}tools/sql/geri_al_139_game_center_default_on.sql`, 'utf8')); } catch (e) {
+    refused = /Ludo\/TEK için Game Center oturumu kaydı var/.test(e.message); await q('ROLLBACK').catch(() => {});
+  }
+  check(refused, `Ludo/TEK oturum kaydı varken (${ludoTek.length}) 139 geri alma reddedildi`);
+  check(diff(before, await snapshot()).length === 0, 'reddedilen 139 geri alma hiçbir şeyi değiştirmedi');
+  await q('BEGIN');
+  await q(`DELETE FROM gc_events WHERE session_id = ANY($1)`, [ludoTek]);
+  await q(`DELETE FROM gc_session_players WHERE session_id = ANY($1)`, [ludoTek]);
+  await q(`DELETE FROM gc_sessions WHERE id = ANY($1)`, [ludoTek]); // gc_launch_tickets / gc_invites: ON DELETE CASCADE
+  await q('COMMIT');
+  console.log(`(not) önceki testlerden kalan ${ludoTek.length} Ludo/TEK oturumu bu test veritabanından silindi`);
+}
 
 // 0) Açık oturum varken geri alma reddedilir, hiçbir şey değişmez.
 const game = (await q(`INSERT INTO gc_games(slug, title, provider_id, engine, category_id)
