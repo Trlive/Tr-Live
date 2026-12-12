@@ -580,6 +580,8 @@ const kDe = <String, String>{
   'KAPALI': 'AUS',
   'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.': 'Unterdrückt mit KI Hintergrundgeräusche wie Ventilatoren, Klimaanlage, Verkehr und Tastaturen; erkennt die Umgebung selbst.',
   'Gürültü engelleme kapalı: sesin doğal iletilir (müzik/şarkı için). Yankı giderme ve otomatik ses düzeyi açık kalır.': 'Rauschunterdrückung aus: deine Stimme wird natürlich übertragen (für Musik/Gesang). Echounterdrückung und automatische Lautstärke bleiben an.',
+  '3D ses (kulaklık)': '3D-Audio (Kopfhörer)',
+  'Konuşanları koltuklarına göre konumlandırır (yalnız bu telefonda). Yalnız kablolu/USB kulaklıkta çalışır; hoparlör ve Bluetooth\'ta ses normal kalır.': 'Ordnet Sprecher nach ihren Plätzen an (nur auf diesem Telefon). Funktioniert nur mit kabelgebundenen/USB-Kopfhörern; über Lautsprecher und Bluetooth bleibt der Ton normal.',
   'Telefon araması gelince oda sesi ve mikrofon kendiliğinden kapanır, arama bitince açılır.': 'Bei einem Anruf werden Raumton und Mikrofon automatisch ausgeschaltet und nach dem Anruf wieder eingeschaltet.',
   'Görüntüde takılma olursa görsel efektleri kapatmayı deneyin.': 'Wenn das Video ruckelt, schalte die visuellen Effekte aus.',
   'Oda kilidi (açık)': 'Raumsperre (an)',

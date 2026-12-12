@@ -580,6 +580,8 @@ const kRu = <String, String>{
   'KAPALI': 'ВЫКЛ',
   'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.': 'С помощью ИИ подавляет фоновые звуки — вентиляторы, кондиционер, транспорт, клавиатуру; сам распознаёт обстановку.',
   'Gürültü engelleme kapalı: sesin doğal iletilir (müzik/şarkı için). Yankı giderme ve otomatik ses düzeyi açık kalır.': 'Шумоподавление выключено: голос передаётся естественно (для музыки/пения). Эхоподавление и автоматическая громкость остаются включёнными.',
+  '3D ses (kulaklık)': '3D-звук (наушники)',
+  'Konuşanları koltuklarına göre konumlandırır (yalnız bu telefonda). Yalnız kablolu/USB kulaklıkta çalışır; hoparlör ve Bluetooth\'ta ses normal kalır.': 'Располагает говорящих по их местам (только на этом телефоне). Работает только с проводными/USB-наушниками; через динамик и Bluetooth звук обычный.',
   'Telefon araması gelince oda sesi ve mikrofon kendiliğinden kapanır, arama bitince açılır.': 'При входящем звонке звук комнаты и микрофон отключаются автоматически и включаются после звонка.',
   'Görüntüde takılma olursa görsel efektleri kapatmayı deneyin.': 'Если видео подтормаживает, отключите визуальные эффекты.',
   'Oda kilidi (açık)': 'Замок комнаты (вкл.)',

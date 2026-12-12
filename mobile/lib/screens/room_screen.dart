@@ -42,6 +42,7 @@ import '../services/room_playlist.dart';
 import '../services/headset_audio.dart';
 import '../services/audio_processing.dart';
 import '../services/denoiser.dart';
+import '../services/spatial_audio.dart';
 import '../services/media_stats.dart';
 import '../services/audio_profile.dart';
 import '../services/room_dock.dart';
@@ -359,6 +360,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     HeadsetAudio.instance.stop();
     RoomAudio.leave();
     if (_denoiseStarted) unawaited(Denoiser.roomStopped());
+    unawaited(SpatialAudio.unbind()); // 3D ses: WebRTC çıkışı geri verilir, kancalar sökülür
     _mediaStats.dispose();
     EffectPrefs.roomMuted.value = false;
     _beat?.cancel();

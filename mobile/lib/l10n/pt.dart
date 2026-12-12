@@ -580,6 +580,8 @@ const kPt = <String, String>{
   'KAPALI': 'DESLIGADO',
   'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.': 'Usa IA para suprimir sons de fundo como ventiladores, ar-condicionado, trânsito e teclados; detecta o ambiente sozinho.',
   'Gürültü engelleme kapalı: sesin doğal iletilir (müzik/şarkı için). Yankı giderme ve otomatik ses düzeyi açık kalır.': 'Supressão de ruído desligada: sua voz é enviada de forma natural (para música/canto). O cancelamento de eco e o volume automático continuam ligados.',
+  '3D ses (kulaklık)': 'Áudio 3D (fones)',
+  'Konuşanları koltuklarına göre konumlandırır (yalnız bu telefonda). Yalnız kablolu/USB kulaklıkta çalışır; hoparlör ve Bluetooth\'ta ses normal kalır.': 'Posiciona quem fala de acordo com o assento (só neste celular). Funciona apenas com fones com fio/USB; no alto-falante e no Bluetooth o som fica normal.',
   'Telefon araması gelince oda sesi ve mikrofon kendiliğinden kapanır, arama bitince açılır.': 'Quando chega uma ligação, o som da sala e o microfone são desligados automaticamente e voltam ao fim da chamada.',
   'Görüntüde takılma olursa görsel efektleri kapatmayı deneyin.': 'Se o vídeo travar, tente desativar os efeitos visuais.',
   'Oda kilidi (açık)': 'Trava da sala (ativa)',

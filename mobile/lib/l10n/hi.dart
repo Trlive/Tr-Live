@@ -878,6 +878,8 @@ const kHi = <String, String>{
   'KAPALI': 'बंद',
   'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.': 'AI से पंखे, AC, ट्रैफ़िक और कीबोर्ड जैसी पृष्ठभूमि आवाज़ें दबाता है; माहौल अपने आप पहचानता है।',
   'Gürültü engelleme kapalı: sesin doğal iletilir (müzik/şarkı için). Yankı giderme ve otomatik ses düzeyi açık kalır.': 'शोर कम करना बंद: आपकी आवाज़ स्वाभाविक रूप से जाती है (संगीत/गाने के लिए)। गूंज हटाना और स्वचालित आवाज़ स्तर चालू रहते हैं।',
+  '3D ses (kulaklık)': '3D ऑडियो (हेडफ़ोन)',
+  'Konuşanları koltuklarına göre konumlandırır (yalnız bu telefonda). Yalnız kablolu/USB kulaklıkta çalışır; hoparlör ve Bluetooth\'ta ses normal kalır.': 'बोलने वालों को उनकी सीट के अनुसार रखता है (सिर्फ़ इस फ़ोन पर)। केवल वायर्ड/USB हेडफ़ोन पर काम करता है; स्पीकर और ब्लूटूथ पर आवाज़ सामान्य रहती है।',
   'Para çek / Dolar gönder': 'निकासी / डॉलर भेजें',
   'En az: bayiye {b}, admine {a}. Kesinti yok.': 'न्यूनतम: डीलर {b}, एडमिन {a}। कोई कटौती नहीं।',
   'Davet edilecek kimse yok.': 'आमंत्रित करने के लिए कोई नहीं।',

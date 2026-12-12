@@ -60,6 +60,7 @@ extension _RoomAdmin on _RoomScreenState {
   /// Efekt ve ses ayarları (yalnızca bu cihazda; uygulama kapanıp açılınca da hatırlanır).
   Future<void> _effectsAndSound() async {
     var nsOn = AudioProfiles.isOn(_RoomScreenState.audioProfile);
+    await SpatialAudio.load();
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
@@ -110,6 +111,10 @@ extension _RoomAdmin on _RoomScreenState {
                     setS(() => nsOn = v);
                     unawaited(_setNoiseSuppression(v));
                   }, note: tx(AudioProfiles.description(AudioProfiles.fromOn(nsOn)))),
+                  // 3D ses: sunucu bayrağı açıkken ve yalnız sesli odada gösterilir (varsayılan kapalı).
+                  if (SpatialAudio.available && !_isVideo)
+                    sw(tx('3D ses (kulaklık)'), SpatialAudio.userOn.value, (v) => unawaited(SpatialAudio.setUserOn(v)),
+                        note: tx('Konuşanları koltuklarına göre konumlandırır (yalnız bu telefonda). Yalnız kablolu/USB kulaklıkta çalışır; hoparlör ve Bluetooth\'ta ses normal kalır.')),
                   // Yüksek çözünürlük (1080p): yalnızca canlı video + güçlü cihazda (tier 2) sunulur; varsayılan kapalı.
                   if (_isLive && FxLoad.tier == 2) ...[
                     section(tx('Görüntü')),

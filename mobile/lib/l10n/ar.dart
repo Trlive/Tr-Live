@@ -878,6 +878,8 @@ const kAr = <String, String>{
   'KAPALI': 'إيقاف',
   'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.': 'يكتم بالذكاء الاصطناعي أصوات الخلفية مثل المراوح والمكيفات وحركة المرور ولوحات المفاتيح، ويتعرف على البيئة تلقائيًا.',
   'Gürültü engelleme kapalı: sesin doğal iletilir (müzik/şarkı için). Yankı giderme ve otomatik ses düzeyi açık kalır.': 'كتم الضجيج متوقف: يُنقل صوتك بشكل طبيعي (للموسيقى/الغناء). يبقى إلغاء الصدى والتحكم التلقائي في مستوى الصوت مفعّلين.',
+  '3D ses (kulaklık)': 'صوت ثلاثي الأبعاد (سماعات)',
+  'Konuşanları koltuklarına göre konumlandırır (yalnız bu telefonda). Yalnız kablolu/USB kulaklıkta çalışır; hoparlör ve Bluetooth\'ta ses normal kalır.': 'يضع المتحدثين حسب مقاعدهم (على هذا الهاتف فقط). يعمل فقط مع السماعات السلكية/USB؛ على مكبر الصوت والبلوتوث يبقى الصوت عاديًا.',
   'Para çek / Dolar gönder': 'سحب / إرسال دولار',
   'En az: bayiye {b}, admine {a}. Kesinti yok.': 'الحد الأدنى: للوكيل {b}، للأدمن {a}. بدون خصم.',
   'Davet edilecek kimse yok.': 'لا يوجد من تدعوه.',

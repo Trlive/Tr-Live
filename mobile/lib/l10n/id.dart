@@ -580,6 +580,8 @@ const kId = <String, String>{
   'KAPALI': 'NONAKTIF',
   'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.': 'Meredam suara latar seperti kipas, AC, lalu lintas, dan keyboard dengan AI; mengenali lingkungan secara otomatis.',
   'Gürültü engelleme kapalı: sesin doğal iletilir (müzik/şarkı için). Yankı giderme ve otomatik ses düzeyi açık kalır.': 'Peredam bising nonaktif: suaramu dikirim secara alami (untuk musik/menyanyi). Peredam gema dan volume otomatis tetap aktif.',
+  '3D ses (kulaklık)': 'Audio 3D (headphone)',
+  'Konuşanları koltuklarına göre konumlandırır (yalnız bu telefonda). Yalnız kablolu/USB kulaklıkta çalışır; hoparlör ve Bluetooth\'ta ses normal kalır.': 'Menempatkan pembicara sesuai kursinya (hanya di ponsel ini). Hanya berfungsi dengan headphone kabel/USB; di speaker dan Bluetooth suara tetap normal.',
   'Telefon araması gelince oda sesi ve mikrofon kendiliğinden kapanır, arama bitince açılır.': 'Saat ada panggilan telepon, suara ruangan dan mik otomatis mati dan menyala lagi setelah panggilan selesai.',
   'Görüntüde takılma olursa görsel efektleri kapatmayı deneyin.': 'Jika video tersendat, coba matikan efek visual.',
   'Oda kilidi (açık)': 'Kunci ruangan (aktif)',

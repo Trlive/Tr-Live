@@ -580,6 +580,8 @@ const kEs = <String, String>{
   'KAPALI': 'DESACTIVADO',
   'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.': 'Usa IA para suprimir sonidos de fondo como ventiladores, aire acondicionado, tráfico y teclados; detecta el entorno por sí sola.',
   'Gürültü engelleme kapalı: sesin doğal iletilir (müzik/şarkı için). Yankı giderme ve otomatik ses düzeyi açık kalır.': 'Supresión de ruido desactivada: tu voz se envía de forma natural (para música/canto). La cancelación de eco y el volumen automático siguen activos.',
+  '3D ses (kulaklık)': 'Audio 3D (auriculares)',
+  'Konuşanları koltuklarına göre konumlandırır (yalnız bu telefonda). Yalnız kablolu/USB kulaklıkta çalışır; hoparlör ve Bluetooth\'ta ses normal kalır.': 'Coloca a quienes hablan según su asiento (solo en este teléfono). Solo funciona con auriculares con cable/USB; en el altavoz y por Bluetooth el sonido sigue normal.',
   'Telefon araması gelince oda sesi ve mikrofon kendiliğinden kapanır, arama bitince açılır.': 'Cuando entra una llamada, el sonido de la sala y el micrófono se apagan automáticamente y se reactivan al terminar.',
   'Görüntüde takılma olursa görsel efektleri kapatmayı deneyin.': 'Si el vídeo se entrecorta, prueba a desactivar los efectos visuales.',
   'Oda kilidi (açık)': 'Bloqueo de sala (activo)',

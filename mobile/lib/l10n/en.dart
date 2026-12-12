@@ -878,6 +878,8 @@ const kEn = <String, String>{
   'KAPALI': 'OFF',
   'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.': 'Uses AI to suppress background sounds like fans, AC, traffic and keyboards; detects the environment by itself.',
   'Gürültü engelleme kapalı: sesin doğal iletilir (müzik/şarkı için). Yankı giderme ve otomatik ses düzeyi açık kalır.': 'Noise suppression off: your voice is sent naturally (for music/singing). Echo cancellation and automatic volume stay on.',
+  '3D ses (kulaklık)': '3D audio (headphones)',
+  'Konuşanları koltuklarına göre konumlandırır (yalnız bu telefonda). Yalnız kablolu/USB kulaklıkta çalışır; hoparlör ve Bluetooth\'ta ses normal kalır.': 'Places speakers by their seats (on this phone only). Works only with wired/USB headphones; on the speaker and Bluetooth the sound stays normal.',
   'Para çek / Dolar gönder': 'Withdraw / Send dollars',
   'En az: bayiye {b}, admine {a}. Kesinti yok.': 'Minimum: dealer {b}, admin {a}. No fees.',
   'Davet edilecek kimse yok.': 'No one to invite.',

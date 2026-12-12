@@ -175,10 +175,14 @@ extension _RoomLivekit on _RoomScreenState {
       // Abonelik olayı izin kendisini verir: susturma artık ilk örnek çalmadan uygulanır.
       listener.on<lk.TrackSubscribedEvent>((e) {
         if (e.track is! lk.AudioTrack) return;
+        SpatialAudio.poke(); // 3D ses: yeni iz konuşmacının koltuğuna yerleşir (kapalıyken etkisiz)
         if (!_roomMuted && !CallGuard.instance.inCall.value && !RoomAudio.systemSilent.value && !_localMuted.contains(e.participant.identity)) return;
         try {
           e.track.mediaStreamTrack.enabled = false;
         } catch (_) {/* iz o anda kapanmış */}
+      });
+      listener.on<lk.TrackUnsubscribedEvent>((e) {
+        if (e.track is lk.AudioTrack) SpatialAudio.poke();
       });
       // Yapay zekâ gürültü azaltma etkinken yeni mikrofon izi (koltuğa yeniden oturma) profilin NS ayarıyla
       // başlayabilir: WebRTC NS hemen yeniden kapatılır (iki NS üst üste binmesin). Bayrak kapalıyken etkisiz.
@@ -223,6 +227,8 @@ extension _RoomLivekit on _RoomScreenState {
           applyProcessing: _applyAiProcessing,
           profileAllows: AudioProfiles.isOn(_RoomScreenState.audioProfile),
         ));
+        // 3D uzamsal ses (sunucu bayrağı + kullanıcı anahtarı; yalnız sesli oda ve kablolu/USB kulaklık).
+        SpatialAudio.bind(_spatialScene);
       }
     } catch (e) {
       final failed = room;
@@ -413,6 +419,42 @@ extension _RoomLivekit on _RoomScreenState {
         if (track.muted) await track.disable(); // kapalı mikrofon yeniden başlatınca açılmasın
       } catch (_) {/* sonraki açılışta yeni ayar geçerli olur */}
     }
+  }
+
+  /// 3D uzamsal ses için anlık sahne (bkz. SpatialAudio). Video odasında, kapanırken ve telefon araması sürerken null:
+  /// uzamsal ses kapalı, WebRTC'nin kendi çıkışı. Duyulurluk [_applyRoomSound] ile aynı kuraldır.
+  SpatialScene? _spatialScene() {
+    final room = _lk;
+    if (room == null || _isVideo || _closing || CallGuard.instance.inCall.value) return null;
+    final on = !_roomMuted && !RoomAudio.systemSilent.value;
+    final remotes = <SpatialRemote>[];
+    for (final p in room.remoteParticipants.values) {
+      for (final pub in p.audioTrackPublications) {
+        if (!pub.subscribed || pub.source != lk.TrackSource.microphone) continue;
+        final t = pub.track;
+        if (t == null) continue;
+        String? id;
+        try {
+          id = t.mediaStreamTrack.id;
+        } catch (_) {
+          continue; // iz bırakılmış
+        }
+        if (id == null || id.isEmpty) continue;
+        remotes.add(SpatialRemote(trackId: id, identity: p.identity, audible: on && !_localMuted.contains(p.identity)));
+      }
+    }
+    final spec = seatLayoutFor(_seatCount, skin: _micSkin);
+    return SpatialScene(
+      seatCount: _seatCount,
+      skin: _micSkin,
+      seatOrder: _pkStage && spec.rows.length == 3 ? kPkSeatOrder : null,
+      seatOf: {
+        for (final m in _members)
+          if (m['seatIndex'] != null && m['userId'] != null) m['userId'].toString(): (m['seatIndex'] as num).toInt(),
+      },
+      mySeat: _mySeatIndex,
+      remotes: remotes,
+    );
   }
 
   /// Yapay zekâ gürültü azaltma (Denoiser) için WebRTC işleme ayarını yayındaki mikrofon izine uygular:

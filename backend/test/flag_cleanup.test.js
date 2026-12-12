@@ -55,9 +55,9 @@ function usedAppFlags() {
   return [...keys].sort();
 }
 
-test('uygulamada okunan her bayrak canlı: sdui_home, game_center ve ses motoru bayrağı; eski derleme bayrağı yok', () => {
+test('uygulamada okunan her bayrak canlı: sdui_home, game_center ve iki ses motoru bayrağı; eski derleme bayrağı yok', () => {
   const dart = walk(join(root, 'mobile/lib'), ['.dart']).map((f) => readFileSync(f, 'utf8')).join('\n');
-  assert.deepEqual(usedAppFlags(), ['game_center', 'sdui_home', 'trlive_smart_music_preservation']);
+  assert.deepEqual(usedAppFlags(), ['game_center', 'sdui_home', 'trlive_smart_music_preservation', 'trlive_spatial_audio']);
   assert.doesNotMatch(dart, /TRLIVE_RNNOISE/, 'RNNoise derleme bayrağı kaldırıldı');
 });
 
