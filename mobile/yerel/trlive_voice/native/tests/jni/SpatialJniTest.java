@@ -167,6 +167,16 @@ public final class SpatialJniTest {
     r.main.runPending(3); // yol yoklaması
     ok(Boolean.TRUE.equals(r.sp.status().get("engaged")) && a.volume == 0.0, "USB kulaklık takılınca yeniden devrede");
 
+    System.out.println("\n6b) Tek kanallı (mono) kulaklıkta uzamsal ses devreye girmez, WebRTC çıkışı sürer");
+    r.am.commDevice = new AudioDeviceInfo(AudioDeviceInfo.TYPE_USB_HEADSET, new int[] {1});
+    r.am.callback.onAudioDevicesAdded(new AudioDeviceInfo[] {r.am.commDevice});
+    Map<String, Object> m6 = r.sp.status();
+    ok(Boolean.FALSE.equals(m6.get("engaged")) && "wired_mono".equals(m6.get("route")) && a.volume == 1.0
+        && a.sinks.isEmpty(), "mono aygıt: devrede değil, A WebRTC çıkışında " + m6);
+    r.am.commDevice = new AudioDeviceInfo(AudioDeviceInfo.TYPE_USB_HEADSET, new int[] {1, 2});
+    r.main.runPending(3); // yol yoklaması
+    ok(Boolean.TRUE.equals(r.sp.status().get("engaged")) && a.volume == 0.0, "stereo bildiren aygıtta yeniden devrede");
+
     System.out.println("\n7) İz flutter_webrtc tarafından bırakılmışsa (abonelik bitti) istisna sızmaz");
     a.dispose();
     s = r.sp.set(true, List.of());

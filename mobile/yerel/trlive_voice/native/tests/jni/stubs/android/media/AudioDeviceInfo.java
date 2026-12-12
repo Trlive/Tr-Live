@@ -12,9 +12,19 @@ public class AudioDeviceInfo {
   public static final int TYPE_HEARING_AID = 23;
   public static final int TYPE_BLE_HEADSET = 26;
   private final int type;
+  private final int[] channelCounts;
 
   public AudioDeviceInfo(int type) {
+    this(type, new int[0]);
+  }
+
+  public AudioDeviceInfo(int type, int[] channelCounts) {
     this.type = type;
+    this.channelCounts = channelCounts;
+  }
+
+  public int[] getChannelCounts() {
+    return channelCounts;
   }
 
   public int getType() {

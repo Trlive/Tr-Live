@@ -332,7 +332,7 @@ class SpatialStatus {
   /// Çıkış bu oturumda bozuldu; anahtar kapatılıp açılana kadar denenmez.
   final bool blocked;
 
-  /// 'wired' | 'bluetooth' | 'speaker' | 'none'.
+  /// 'wired' | 'wired_mono' (yalnız tek kanal bildiren kablolu/USB aygıt: uzamsal devreye girmez) | 'bluetooth' | 'speaker' | 'none'.
   final String route;
 
   /// ok | off | route | webrtc | track_missing | output_init | write_* | library ...

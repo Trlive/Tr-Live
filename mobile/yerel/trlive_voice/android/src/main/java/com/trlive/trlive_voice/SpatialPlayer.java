@@ -34,7 +34,8 @@ import java.util.Map;
  * uygulanmadan ÖNCE besler; iz kazancı 0 yapılınca WebRTC'nin kendi çıkışı susar, ses yalnız bu oynatıcıdan gelir.
  * Kapatılırken önce kendi çıkışımız durur, sonra iz kazancı 1'e döner, kanca sökülür.
  *
- * <p>Ne zaman: yalnız ses kablolu/USB kulaklığa gidiyorken. Hoparlörde, ahizede ve Bluetooth'ta devreye GİRMEZ:
+ * <p>Ne zaman: yalnız ses kablolu/USB kulaklığa gidiyorken (aygıt yalnız tek kanal bildiriyorsa girmez: bkz.
+ * {@link #wiredChannels}). Hoparlörde, ahizede ve Bluetooth'ta devreye GİRMEZ:
  * bu oynatıcının çıkışı WebRTC yankı gidericisinin referansında olmadığı için hoparlörde karşı tarafa yankı
  * dönebilirdi. Yol değişince (kulaklık çıkarıldı, hoparlör açıldı) aynı ana iş parçacığı adımında WebRTC'nin
  * kendi çıkışına geri dönülür. Herhangi bir hata da aynı geri dönüşü yapar: ses hiçbir durumda kesik kalmaz.
@@ -51,6 +52,7 @@ final class SpatialPlayer {
   private static final long ROUTE_POLL_MS = 1000;
 
   static final String ROUTE_WIRED = "wired";
+  static final String ROUTE_WIRED_MONO = "wired_mono";
   static final String ROUTE_BT = "bluetooth";
   static final String ROUTE_SPEAKER = "speaker";
   static final String ROUTE_NONE = "none";
@@ -479,20 +481,36 @@ final class SpatialPlayer {
     try {
       if (Build.VERSION.SDK_INT >= 31) {
         AudioDeviceInfo d = am.getCommunicationDevice();
-        if (d != null) return classify(d.getType());
+        if (d != null) return wiredChannels(classify(d.getType()), d);
       }
       if (am.isSpeakerphoneOn()) return ROUTE_SPEAKER;
       if (am.isBluetoothScoOn()) return ROUTE_BT;
       if (Build.VERSION.SDK_INT >= 23) {
+        String found = ROUTE_NONE;
         for (AudioDeviceInfo d : am.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-          if (ROUTE_WIRED.equals(classify(d.getType()))) return ROUTE_WIRED;
+          String r = wiredChannels(classify(d.getType()), d);
+          if (ROUTE_WIRED.equals(r)) return ROUTE_WIRED;
+          if (ROUTE_WIRED_MONO.equals(r)) found = r;
         }
-        return ROUTE_NONE;
+        return found;
       }
       return am.isWiredHeadsetOn() ? ROUTE_WIRED : ROUTE_NONE;
     } catch (Throwable t) {
       return ROUTE_NONE;
     }
+  }
+
+  /**
+   * Kablolu/USB aygıt yalnız tek kanal bildiriyorsa (ör. tek kanallı USB kulaklık) uzamsal ses devreye girmez: binaural
+   * çıkış tek kanala toplanınca sol/sağ arasındaki 0,1–0,7 ms'lik gecikme tarak süzgeci gibi davranır (yaklaşık 750 Hz'ten
+   * başlayan çentikler) ve ses tınısı bozulur. Boş liste = aygıt kanal sayısı bildirmiyor; stereo kabul edilir.
+   */
+  private static String wiredChannels(String route, AudioDeviceInfo d) {
+    if (!ROUTE_WIRED.equals(route) || Build.VERSION.SDK_INT < 23) return route;
+    int[] counts = d.getChannelCounts();
+    if (counts == null || counts.length == 0) return route;
+    for (int c : counts) if (c >= 2) return route;
+    return ROUTE_WIRED_MONO;
   }
 
   static String classify(int type) {
