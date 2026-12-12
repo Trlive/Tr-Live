@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
 import { readZip } from '../assets/asset_packs.service.js';
@@ -72,9 +73,22 @@ export function gameLink(activityId, version) {
   return `{base}/games/${activityId}/v${version}/index.html?uid={uid}&token={token}&name={name}&lang={lang}&roomId={roomId}`;
 }
 
-/** Oyunu yükler: yeni sürüm yazar, eskileri siler. Döner: { version, files, bytes }. */
-export async function installGame(activityId, buf) {
+/**
+ * Oyun yükleme/silme denetim kaydı (v2.174.0). Eski paket sistemiyle aynı tabloya yazılır (game_plugin_audit;
+ * plugin_id = 'activity:<etkinlik>'), yeni tablo gerekmez. Aynı işlem (transaction) içinde yazılır: kayıt yazılamazsa
+ * yükleme de olmaz; kimin hangi dosyayı yayınladığı sorusu hiçbir zaman cevapsız kalmaz.
+ */
+async function auditGame(c, activityId, action, { adminId = null, version = null, sha256 = null, files = null, bytes = null } = {}) {
+  await c.query(
+    `INSERT INTO game_plugin_audit(plugin_id, action, admin_id, version, sha256, files, bytes) VALUES($1,$2,$3,$4,$5,$6,$7)`,
+    [`activity:${activityId}`, action, adminId, version == null ? null : String(version), sha256, files, bytes],
+  );
+}
+
+/** Oyunu yükler: yeni sürüm yazar, eskileri siler. Döner: { version, files, bytes, sha256 }. */
+export async function installGame(activityId, buf, { adminId = null } = {}) {
   const { files, total } = extractGame(buf);
+  const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
   return tx(async (c) => {
     const item = (await c.query(`SELECT id FROM activity_items WHERE id = $1 FOR UPDATE`, [activityId])).rows[0];
     if (!item) throw fail('Etkinlik bulunamadı.', 404);
@@ -92,13 +106,16 @@ export async function installGame(activityId, buf) {
     // Bağlantı kendiliğinden yazılır: oyuncuya özel bilet ve bilgiler açılırken doldurulur ({base} = sunucu adresi).
     const link = gameLink(activityId, version);
     await c.query(`UPDATE activity_items SET link_url = $2, updated_at = NOW() WHERE id = $1`, [activityId, link]);
+    await auditGame(c, activityId, 'game_install', { adminId, version, sha256, files: files.length, bytes: total });
     memo.clear();
-    return { version, files: files.length, bytes: total, link };
+    return { version, files: files.length, bytes: total, link, sha256 };
   });
 }
 
-export async function removeGame(activityId) {
+export async function removeGame(activityId, { adminId = null } = {}) {
   await tx(async (c) => {
+    const had = (await c.query(`SELECT version FROM activity_games WHERE activity_id = $1`, [activityId])).rows[0];
+    if (had) await auditGame(c, activityId, 'game_remove', { adminId, version: had.version });
     await c.query(`DELETE FROM activity_game_files WHERE activity_id = $1`, [activityId]);
     await c.query(`DELETE FROM activity_games WHERE activity_id = $1`, [activityId]);
     await c.query(`UPDATE activity_items SET link_url = '', updated_at = NOW() WHERE id = $1 AND link_url LIKE '{base}/games/%'`, [activityId]);

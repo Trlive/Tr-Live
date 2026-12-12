@@ -47,6 +47,7 @@ import { router as gamesRouter } from './modules/games/games.routes.js';
 import { router as gameCenterRouter, playRouter as gameCenterPlayRouter, providerRouter as gameCenterProviderRouter, adminRouter as gameCenterAdminRouter } from './modules/game_center/game_center.routes.js';
 import { installEngineHooks as installGameCenterHooks } from './modules/game_center/sessions.service.js';
 import { startPlugins, pluginClientRouter, pluginApiRouter, pluginAdminRouter } from './modules/games/plugins.service.js';
+import { gameHostGuard } from './shared/game_origin.js';
 import { router as feedRouter } from './modules/moments/feed.routes.js';
 import { router as systemRouter } from './modules/system/system.routes.js';
 import { router as roomActivitiesRouter } from './modules/rooms/room_activities.routes.js';
@@ -87,6 +88,9 @@ app.use(firewall()); // IP yasağı, WAF kuralları, IP başına hız sınırı 
 // gecikme sayılarını bozmasın. Yönlendirmeden önce olmak zorunda, çünkü süreyi
 // isteğin en başından saymalı.
 app.use(timing);
+// Oyun dosyaları ayrı kökenden (GAME_BASE_URL): oyun adresinde yalnız oyun yolları açık, ana adresteki oyun dosyası
+// istekleri oyun adresine yönlendirilir. GAME_BASE_URL yoksa hiçbir şey değişmez (bkz. game_origin.js).
+app.use(gameHostGuard());
 // Etkinlik oyun sayfaları başka adreste barınır: yalnızca bu uç, kimlik bilgisi taşımadan her adresten çağrılabilir (yetki = oyun bileti).
 app.use('/api/activity-play', cors({ origin: true, allowedHeaders: ['Content-Type'], maxAge: 600 }));
 // Game Center oyun sayfası da ayrı kökende: çerez/kimlik bilgisi taşınmaz (credentials yok); yetki = kısa ömürlü oyun bileti.

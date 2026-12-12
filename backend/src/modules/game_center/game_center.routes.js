@@ -19,6 +19,7 @@ import { liveRooms } from './live_rooms.js';
 import { readGameToken, providerSignature, safeEqual } from './tickets.js';
 import { openDirect, providerOp, providerOpSignature } from './direct.service.js';
 import { canSeeActivities, issueGameToken, fillLink } from '../games/activities.routes.js';
+import { linkBase } from '../../shared/game_origin.js';
 import { getConfig } from '../system/app_config.service.js';
 import { hasLegacyTerm } from '../../shared/legacy_terms.js';
 import { isPluginLinkPlayable } from '../games/plugins.service.js';
@@ -103,8 +104,9 @@ router.post('/activities/:id/launch', userLimit('gc_act_launch', 60, 60e3), asyn
   const lang = ['tr', 'en', 'ar', 'hi'].includes(req.body?.lang) ? req.body.lang : 'tr';
   const base = `${req.protocol}://${req.get('host')}`;
   const avatar = u.avatar_url ? (u.avatar_url.startsWith('http') ? u.avatar_url : base + u.avatar_url) : '';
+  // Bizim oyun dosyalarımız ({base}/g/, {base}/games/) ayrı oyun kökeninden açılır; avatar ve diğer sayfalar API adresinden.
   const url = fillLink(item.link_url, {
-    base, uid: u.id, publicId: u.public_id ?? '', name: u.display_name || u.username, avatar, lang, roomId,
+    base: linkBase(item.link_url, base), uid: u.id, publicId: u.public_id ?? '', name: u.display_name || u.username, avatar, lang, roomId,
     token: issueGameToken(u.id, item.id), ts: String(Math.floor(Date.now() / 1000)),
   });
   res.json({ url, openMode: item.open_mode, title: item.title });

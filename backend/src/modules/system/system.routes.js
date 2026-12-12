@@ -10,6 +10,7 @@ import { TERMS_VERSION, LEGAL_SITE } from './legal.service.js';
 import { PRIVACY_EN, COMPANY, privacyHtml } from './legal.constants.js';
 import path from 'node:path';
 import { config } from '../../config.js';
+import { gameBase } from '../../shared/game_origin.js';
 
 // Sunucunun sürümü (yönetim panelinde ve sorun ararken görünür).
 let SERVER_VERSION = null;
@@ -42,6 +43,9 @@ router.get('/app/config', optionalAuth, async (req, res) => {
     // WebView izin listesi: uygulama da aynı listeyi uygular. Çift taraflı denetim bilinçli —
     // tek taraf, diğerinin atlanabildiği her durumda açık kapı bırakır.
     webviewAllowlist: allowlistOf(c),
+    // Oyun dosyalarının ayrı kökeni (v2.174.0). Uygulama bu adresi oyun penceresinde açar ama ona ASLA oturum
+    // bileti vermez ve kendi kökeni saymaz. Yapılandırılmamışsa null (oyunlar ana adresten sunulur).
+    gameOrigin: gameBase(),
     // Hibrit katmanın geri alma düğmeleri. Uygulama bilmediği bir anahtarı yok sayar, bu yüzden
     // yeni bayrak eklemek eski APK'ları bozmaz.
     flags,

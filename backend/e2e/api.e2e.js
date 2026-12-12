@@ -2405,6 +2405,10 @@ test('oyun paketi yetkisi: dar erişim varsayılan, tam erişim bilerek açılı
 });
 
 test('oyun paketi (v2.174.0): yalnız statik içerik; sunucu kodu ve db.sql çalışmaz; kart taslak; tek CSP', { skip, timeout: 60000 }, async () => {
+  // Ayrı oyun kökeni yapılandırılmamış test sunucusunda null (oyunlar ana adresten sunulur); anahtar her zaman var.
+  const cfg = (await api('GET', '/api/app/config')).body;
+  assert.ok(Object.hasOwn(cfg, 'gameOrigin'));
+  assert.equal(cfg.gameOrigin, null);
   // Sıkıştırmasız (stored) küçük zip üretici.
   const crcT = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? (0xedb88320 ^ (c >>> 1)) : c >>> 1; crcT[n] = c >>> 0; }
   const crc = (b) => { let c = ~0; for (const x of b) c = crcT[(c ^ x) & 0xff] ^ (c >>> 8); return (~c) >>> 0; };
@@ -2426,6 +2430,7 @@ test('oyun paketi (v2.174.0): yalnız statik içerik; sunucu kodu ve db.sql çal
   const sid = `e2es${tag}`.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
   const vid = `e2ev${tag}`.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
   const tbl = `e2e_pkg_${sid.replace(/-/g, '_')}`;
+  let actId = null;
   try {
     // 1) Statik paket: sunulur, tek CSP, manifestteki gevşek csp yok sayılır; etkinlik kartı KAPALI (taslak).
     const up = await api('POST', '/api/admin/plugins/upload', {
@@ -2467,8 +2472,32 @@ test('oyun paketi (v2.174.0): yalnız statik içerik; sunucu kodu ve db.sql çal
     // 3) "Tam erişim" artık verilemez (2FA kodu doğru olsa da); kapatmak serbest.
     status(await api('POST', `/api/admin/plugins/${vid}/trust`, { token: U.d.token, body: { trusted: true, totpCode: totp() } }), 409, 'tam erişim verilemez');
     ok(await api('POST', `/api/admin/plugins/${vid}/trust`, { token: U.d.token, body: { trusted: false } }), 'eski işaret kapatılabilir');
+
+    // 4) Etkinlik ZIP oyunu: yükleme ve silme SHA-256 ile denetim kaydına yazılır; HTML tek CSP ile sunulur.
+    const act = await api('POST', '/api/admin/activities', { token: U.d.token, body: { title: `Zip ${tag}`, enabled: false } });
+    ok(act, 'etkinlik oluşturuldu');
+    actId = act.body.item.id;
+    const zbuf = mkzip({ 'index.html': '<html><body>zip</body></html>' });
+    const gup = await api('POST', `/api/admin/activities/${actId}/game`, { token: U.d.token, headers: { 'Content-Type': 'application/zip' }, raw: zbuf });
+    ok(gup, 'oyun yüklendi');
+    const sha = crypto0.createHash('sha256').update(zbuf).digest('hex');
+    assert.equal(gup.body.sha256, sha);
+    const aud = (await sql(`SELECT action, admin_id, version, sha256, files FROM game_plugin_audit WHERE plugin_id = $1 ORDER BY id`, [`activity:${actId}`])).rows;
+    assert.equal(aud.length, 1);
+    assert.equal(aud[0].action, 'game_install');
+    assert.equal(aud[0].admin_id, U.d.id);
+    assert.equal(aud[0].sha256, sha);
+    assert.equal(aud[0].files, 1);
+    const gp = await fetch(`${BASE}/games/${actId}/v${gup.body.version}/index.html`);
+    assert.equal(gp.status, 200);
+    assert.match(gp.headers.get('content-security-policy') ?? '', /frame-src 'none'/);
+    ok(await api('DELETE', `/api/admin/activities/${actId}/game`, { token: U.d.token }), 'oyun silindi');
+    const aud2 = (await sql(`SELECT action, version FROM game_plugin_audit WHERE plugin_id = $1 ORDER BY id`, [`activity:${actId}`])).rows;
+    assert.deepEqual(aud2.map((x) => x.action), ['game_install', 'game_remove']);
+    assert.equal(aud2[1].version, String(gup.body.version));
   } finally {
     for (const id of [sid, vid]) await api('DELETE', `/api/admin/plugins/${id}`, { token: U.d.token });
+    if (actId) await api('DELETE', `/api/admin/activities/${actId}`, { token: U.d.token });
   }
 });
 

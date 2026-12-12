@@ -1,4 +1,6 @@
 {
+"Paket sunucu kodu ana API sürecinde çalıştırılmaz; tam erişim artık verilemez. Sunucu tarafı gereken oyun ayrı oyun sunucusunda Game Center sağlayıcısı olarak bağlanır.": "Package server code does not run in the main API process; full access can no longer be granted. A game that needs server logic must run on a separate game server and be connected as a Game Center provider.",
+"Paketin yönetim ekranı yok: paket sunucu kodu çalıştırılmaz.": "This package has no admin screen: package server code is not run.",
 "Bu oturum masasız oyun oturumu değil.": "This is not a direct-play game session.",
 "Bu oyun doğrudan açılmaz.": "This game cannot be opened directly.",
 "Bu oyuncunun turda iade edilecek girişi yok.": "This player has no entry to refund in this round.",

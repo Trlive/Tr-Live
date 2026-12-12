@@ -12,6 +12,7 @@ import { hasLegacyTerm, safeLabelPart } from '../../shared/legacy_terms.js';
 import { removeOrArchiveActivities } from './activity_archive.service.js';
 import { applyOn } from './activity_coins.service.js';
 import { installGame, removeGame, gameLink, getGameFile, gameInfo, SDK_JS, injectSdk, GAME_LIMITS, GAME_CSP } from './activity_games.service.js';
+import { linkBase } from '../../shared/game_origin.js';
 import { isPluginLinkPlayable } from './plugins.service.js';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -146,8 +147,9 @@ router.post('/:id/launch', requireAuth, userLimit('activity_launch', 60, 60e3), 
   const lang = ['tr', 'en', 'ar', 'hi'].includes(req.body?.lang) ? req.body.lang : 'tr';
   const base = `${req.protocol}://${req.get('host')}`;
   const avatar = u.avatar_url ? (u.avatar_url.startsWith('http') ? u.avatar_url : base + u.avatar_url) : '';
+  // Bizim oyun dosyalarımız ({base}/g/, {base}/games/) ayrı oyun kökeninden açılır; avatar ve diğer sayfalar API adresinden.
   const url = fillLink(item.link_url, {
-    base, uid: u.id, publicId: u.public_id ?? '', name: u.display_name || u.username, avatar, lang, roomId,
+    base: linkBase(item.link_url, base), uid: u.id, publicId: u.public_id ?? '', name: u.display_name || u.username, avatar, lang, roomId,
     token: issueGameToken(u.id, item.id), ts: String(Math.floor(Date.now() / 1000)),
   });
   res.json({ url, openMode: item.open_mode, title: item.title });
@@ -380,12 +382,12 @@ adminRouter.patch('/:id', async (req, res) => {
 adminRouter.post('/:id/game', express.raw({ type: () => true, limit: GAME_LIMITS.totalBytes }), async (req, res) => {
   const id = uuid(req.params.id, 'Etkinlik');
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw fail('Zip dosyası gönderilmedi.');
-  const out = await installGame(id, req.body);
+  const out = await installGame(id, req.body, { adminId: req.user.id });
   res.json({ ok: true, ...out });
 });
 
 adminRouter.delete('/:id/game', async (req, res) => {
-  await removeGame(uuid(req.params.id, 'Etkinlik'));
+  await removeGame(uuid(req.params.id, 'Etkinlik'), { adminId: req.user.id });
   res.json({ ok: true });
 });
 
