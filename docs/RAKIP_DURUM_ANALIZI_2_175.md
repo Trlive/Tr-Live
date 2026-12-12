@@ -11,7 +11,8 @@ Tarih: 2026-12-12 · Kod tabanı: v2.175.0 (`ccr-80e047e0-denetim`) · Hazırlay
 
 **Rakip tarafı büyük ölçüde doğrulanamaz.** Bu kısıt kasıtlıdır:
 - YoHo, MICO ve Xena'nın kaynak kodu, sunucu mimarisi ve iç ölçümleri kapalıdır.
-- Rakip APK'ları tersine mühendislikle açılmadı. İzinsiz yapılamaz ve yapılmamalıdır.
+- Rakip APK'ları tersine mühendislikle açılmadı. İzinsiz yapılamaz ve yapılmamalıdır. (Yalnız TR Live'ın kendi
+  yayınlanmış APK'larının imza sertifikaları okundu; bkz. §2.)
 - Kullanılan kaynaklar yalnız kamuya açık olanlardır: mağaza sayfaları, şirket duyuruları ve bu uygulamaların
   kullandığı bilinen açık kaynak/SDK belgeleri.
 - Aracı sitelerden derlenen maaş ve Coin rakamları `docs/MAAS_COIN_CIZELGESI.md` içinde zaten "tahmin" olarak işaretli.
@@ -39,7 +40,7 @@ Tarih: 2026-12-12 · Kod tabanı: v2.175.0 (`ccr-80e047e0-denetim`) · Hazırlay
 | # | Başlık | TR Live'da bugün | Gerçekçi seviye | En büyük açık |
 |---|---|---|---|---|
 | 1 | Hibrit modül | Bayrak, modül kapısı, SDUI (8 ekran/alan + ana sayfa), web modüller | Kısmen | Sunucu modülleri hâlâ birbirine bağlı (7'li döngü) |
-| 2 | Kabuk uygulama | Tek Flutter uygulaması, zorunlu güncelleme, hata izolasyonu | Geride | iOS yok; resmî imza hattı eksik; Android klasörü derlemede betikle üretiliyor |
+| 2 | Kabuk uygulama | Tek Flutter uygulaması, zorunlu güncelleme, hata izolasyonu | Geride | Her APK farklı debug anahtarıyla imzalı (doğrulandı); iOS yalnız imzasız test derlemesi; Android klasörü derlemede betikle üretiliyor |
 | 3 | Kasma / donma | Efekt yük koruması, cihaz sınıfı, simulcast | Ölçülemiyor | Telefonda kare süresi hiç ölçülmedi; oda ekranı tek büyük durum sınıfı |
 | 4 | Bellek | Cihaz sınıfına göre önbellek ve çözücü sınırları | Ölçülemiyor | Uzun süreli bellek ölçümü yok |
 | 5 | Güvenlik | Sunucu ve finans tarafı güçlü, katmanlı | Sunucu: rakip düzeyinde · İstemci: geride | Cihaz doğrulaması, SSL pinning, kod karartma yok |
@@ -100,14 +101,25 @@ gerektirdiğinde, olay katmanıyla kademeli açmak. Toptan yeniden yazım öneri
 - Dağıtım yolu: ZIP ile güncelleme → `apk_build.yml` → "son-apk".
 
 **Eksikler (kanıt):**
-- **iOS yok.** Mac olmadığı için derlenmedi. Ses motoru ve 3D ses yalnız Android'de (`docs/SES_MOTORU_DENETIM_2_171_1.md`
-  bölüm I).
-- **Resmî imza hattı eksik.**
-  - Dağıtılan APK, `apk_build.yml` satır 357'deki nota göre derleme makinesinin debug anahtarıyla imzalanıyor.
-  - Resmî yükleme anahtarı (`.github/signing/upload.jks.enc` + `KEYSTORE_PASSWORD`) tanımlı değil, bu yüzden
-    `apk_imzali.yml` APK üretemedi.
-  - **Doğrulanması gereken risk:** debug anahtarı derlemeden derlemeye değişirse, kullanıcı yeni APK'yı eskisinin üstüne
-    kuramaz. Bugüne kadar böyle bir şikâyet gelmediyse anahtar sabit kalıyor olabilir. Bu ortamda doğrulanmadı.
+- **Her APK başka bir anahtarla imzalanıyor (doğrulandı, 2026-12-12).** Yayındaki iki APK'nın imza sertifikaları
+  karşılaştırıldı:
+
+  | Release | Sertifika sahibi | Sertifika başlangıcı | Sertifika SHA-256 (ilk 16) |
+  |---|---|---|---|
+  | `son-apk` (7 Aralık) | `CN=Android Debug` | 2026-12-07 05:54 UTC | `fb5c6d73ae210f2f` |
+  | `apk-v2.40.0-129` (11 Ekim) | `CN=Android Debug` | 2026-10-11 11:25 UTC | `3c6a28b2edd84b76` |
+
+  - İkisi de debug sertifikası, ve sertifika derleme anında yeniden üretiliyor (başlangıç tarihi derleme saatiyle aynı).
+    `apk_build.yml` debug anahtarını hiçbir yerde saklamıyor; GitHub her çalıştırmada temiz makine veriyor.
+  - **Sonuç:** Android, imzası farklı bir APK'yı eskisinin üstüne kurmaz. Kullanıcı her sürümde eski uygulamayı silip yeniden
+    kurmak zorunda kalabilir; telefonda saklanan oturum ve ayarlar da gider. Debug imzalı APK Google Play'e de yüklenemez.
+  - Resmî yükleme anahtarı (`.github/signing/upload.jks.enc` + `KEYSTORE_PASSWORD`) henüz oluşturulmamış, bu yüzden
+    `apk_imzali.yml` APK üretemedi. Anahtarı üretecek iş akışı hazır: `imza_anahtari.yml` ("İmza anahtarı oluştur").
+- **iOS yalnız test düzeyinde.**
+  - `ios_build.yml` elle başlatılınca GitHub'ın Mac makinesinde **imzasız** bir IPA üretiyor; son derleme 28 Kasım.
+    Kurulum Sideloadly gibi bir araçla, kişisel Apple kimliğiyle yapılıyor ve 7 gün geçerli.
+  - Apple Developer hesabı ve App Store yayını yok.
+  - Ses motoru (RNNoise) ve 3D ses yalnız Android'de (`docs/SES_MOTORU_DENETIM_2_171_1.md` bölüm I).
 - **Android klasörü depoda yok.** Derleme sırasında üretiliyor ve ayarlar (minSdk 24, izinler) betikle yamalanıyor
   (`setup_platforms.sh`, `apk_build.yml` "Android ayarlarını düzelt" adımı). Flutter sürümü değişince bu yamalar sessizce
   tutmayabilir. Mağaza yayını için kırılgan bir yapı.
@@ -118,14 +130,18 @@ gerektirdiğinde, olay katmanıyla kademeli açmak. Toptan yeniden yazım öneri
 - Google Play geliştiricisinin adı yalnız aracı sitelerden görüldü, doğrudan mağazadan doğrulanmadı.
 - Rakiplerin hangi çatıyla yazıldığı (yerel, Flutter vb.) **DOĞRULANAMADI**.
 
-**Gerçekçi değerlendirme: Geride.** Bu başlıkta açık kod kalitesinde değil, dağıtım altyapısındadır. Rakiplerin hepsi iki
-mağazada ve resmî imzayla yayında; TR Live bugün yalnız Android, yan yüklemeyle, debug imzalı.
+**Gerçekçi değerlendirme: Geride.** Bu başlıkta açık kod kalitesinde değil, dağıtım altyapısındadır. Xena iki mağazada da
+yayında. TR Live bugün Android'de yan yüklemeyle ve her sürümde değişen debug imzasıyla dağıtılıyor; iOS'ta yalnız imzasız
+test derlemesi var.
 
 **Ne yapılmalı (sırayla):**
-1. Resmî yükleme anahtarını oluşturup GitHub'a tanımlamak ("İmza anahtarı oluştur" iş akışı hazır).
+1. **Hemen:** "İmza anahtarı oluştur" iş akışıyla resmî yükleme anahtarını üretmek ve şifresini GitHub'a
+   `KEYSTORE_PASSWORD` olarak tanımlamak. Anahtarın yedeği güvenli bir yerde saklanmalı: kaybolursa aynı uygulama bir daha
+   güncellenemez. Bu yapılınca dağıtılan APK'yı da resmî anahtarla imzalamak gerekir. O ilk geçişte kullanıcıların bir
+   kez silip yeniden kurması kaçınılmaz; sonraki bütün güncellemeler üstüne kurulur.
 2. Android klasörünü bir kez üretip depoya almak; yamaları kalıcı hale getirmek.
 3. Play Store yayını (`docs/GOOGLE_PLAY_YAYIN.md`).
-4. iOS için Mac'li bir derleme ortamı (bulut Mac ya da GitHub macOS çalıştırıcısı) ve önce ses motoru dışındaki özellikler.
+4. iOS: Apple Developer hesabı, imzalı derleme ve App Store yayını. Ses motorunun iOS'a taşınması ayrı bir iş.
 
 ---
 
@@ -486,7 +502,7 @@ koruması olgun. Risk kodda değil, varsayılan rakamlarda: lansmanda bilinçli 
 Bu alanlar, küçük ekip ürünlerinin çoğunda zayıf kalan alanlardır.
 
 **Zayıf (rakiplerden açıkça geride):**
-- Dağıtım: iOS yok, resmî imza hattı yok, mağaza yayını yok.
+- Dağıtım: her APK farklı debug anahtarıyla imzalı (doğrulandı), iOS yalnız imzasız test derlemesi, mağaza yayını yok.
 - İstemci sertleştirmesi: cihaz doğrulaması yok, kod karartma yok, SSL pinning yok.
 - İçerik çeşitliliği: oyun sayısı, VAP füzyon.
 
