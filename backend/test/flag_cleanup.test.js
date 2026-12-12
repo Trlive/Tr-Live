@@ -39,11 +39,46 @@ test('migration 140: dört satırı denetimle siler, sdui_home yalnız dokunulma
   assert.ok(existsSync(new URL('../../tools/sql/geri_al_140_flag_cleanup.sql', import.meta.url)));
 });
 
-test('uygulamada okunan her bayrak canlı: sdui_home ve game_center; derleme bayrağı yok', () => {
+// Uygulamanın okuduğu sunucu bayrakları: Flags.on('anahtar') ve Flags.on(sabit) — sabit aynı dosyada
+// `static const sabit = 'anahtar'` olarak tanımlanır (ör. Denoiser.musicFlag).
+function usedAppFlags() {
+  const keys = new Set();
+  for (const f of walk(join(root, 'mobile/lib'), ['.dart'])) {
+    const s = readFileSync(f, 'utf8');
+    for (const m of s.matchAll(/Flags\.on\('([a-z_0-9]+)'\)/g)) keys.add(m[1]);
+    for (const m of s.matchAll(/Flags\.on\(([A-Za-z_][A-Za-z_0-9]*)\)/g)) {
+      const def = s.match(new RegExp(`const\\s+${m[1]}\\s*=\\s*'([a-z_0-9]+)'`));
+      assert.ok(def, `${f}: Flags.on(${m[1]}) sabiti aynı dosyada tanımlı olmalı`);
+      keys.add(def[1]);
+    }
+  }
+  return [...keys].sort();
+}
+
+test('uygulamada okunan her bayrak canlı: sdui_home, game_center ve ses motoru bayrağı; eski derleme bayrağı yok', () => {
   const dart = walk(join(root, 'mobile/lib'), ['.dart']).map((f) => readFileSync(f, 'utf8')).join('\n');
-  const used = [...new Set([...dart.matchAll(/Flags\.on\('([a-z_0-9]+)'\)/g)].map((m) => m[1]))].sort();
-  assert.deepEqual(used, ['game_center', 'sdui_home']);
+  assert.deepEqual(usedAppFlags(), ['game_center', 'sdui_home', 'trlive_smart_music_preservation']);
   assert.doesNotMatch(dart, /TRLIVE_RNNOISE/, 'RNNoise derleme bayrağı kaldırıldı');
+});
+
+test('uygulamanın okuduğu her bayrak bir migration ile tanımlanır (panel yeni anahtar ekleyemez)', () => {
+  const dir = new URL('../src/migrations/', import.meta.url);
+  const sql = readdirSync(dir).filter((f) => f.endsWith('.sql')).map((f) => readFileSync(new URL(f, dir), 'utf8')).join('\n');
+  for (const k of usedAppFlags()) {
+    assert.match(sql, new RegExp(`INSERT INTO feature_flags[^;]*'${k}'`), `${k} migration ile eklenmeli`);
+  }
+});
+
+test('migration 143: ses motoru bayrakları KAPALI ve %0 başlar, mevcut satıra dokunmaz; geri alma betiği var', () => {
+  const sql = readFileSync(new URL('../src/migrations/143_audio_engine_flags.sql', import.meta.url), 'utf8');
+  for (const k of ['trlive_smart_music_preservation', 'trlive_spatial_audio']) {
+    assert.match(sql, new RegExp(`\\('${k}', '[^']+', false, 0\\)`), `${k} kapalı ve %0`);
+  }
+  assert.match(sql, /ON CONFLICT \(key\) DO NOTHING/);
+  assert.doesNotMatch(sql, /UPDATE|DELETE|DROP/i);
+  const back = readFileSync(new URL('../../tools/sql/geri_al_143_audio_engine_flags.sql', import.meta.url), 'utf8');
+  assert.match(back, /DELETE FROM feature_flags WHERE key IN \('trlive_smart_music_preservation', 'trlive_spatial_audio'\)/);
+  assert.match(back, /DELETE FROM schema_migrations WHERE version = '143'/);
 });
 
 test('alternatif/test APK altyapısı yok: ayrı paket adı, test iş akışı ve betiği silindi', () => {
