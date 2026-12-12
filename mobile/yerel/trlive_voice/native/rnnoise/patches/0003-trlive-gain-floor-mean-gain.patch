@@ -1,0 +1,58 @@
+TR Live yaması: bant kazancı alt sınırı (müzik koruma) + ortalama bant kazancı (sahne analizi).
+rnnoise_process_frame davranışı DEĞİŞMEZ (gain_floor=0 ile yeni işleve yönlenir). Model iç durumu (lastg) alt
+sınırdan etkilenmez; alt sınır yalnız sentez kazancına uygulanır. Bkz. native/tv_engine.c (müzik koruma).
+
+--- a/src/denoise.c	2026-12-08 06:12:32.894500237 +0000
++++ b/src/denoise.c	2026-12-08 06:12:32.944519420 +0000
+@@ -457,7 +457,10 @@
+   }
+ }
+ 
+-float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
++/* TR Live yaması 0003: bant kazancı alt sınırı (müzik koruma) ve ortalama bant kazancı (sahne analizi).
++ * gain_floor = 0 iken davranış üst projeyle BİREBİR aynıdır (rnnoise_process_frame bunu çağırır). Modelin iç durumu
++ * (lastg) alt sınırdan etkilenmez; alt sınır yalnız sentezde uygulanır. */
++float rnnoise_process_frame_ex(DenoiseState *st, float *out, const float *in, float gain_floor, float *mean_gain) {
+   int i;
+   kiss_fft_cpx X[FREQ_SIZE];
+   kiss_fft_cpx P[FREQ_SIZE];
+@@ -484,6 +487,15 @@
+       g[i] = MAX16(g[i], alpha*st->lastg[i]);
+       st->lastg[i] = g[i];
+     }
++    if (mean_gain) {
++      float m = 0;
++      for (i=0;i<NB_BANDS;i++) m += g[i];
++      *mean_gain = m*(1.f/NB_BANDS);
++    }
++    if (gain_floor > 0) {
++      if (gain_floor > 1.f) gain_floor = 1.f;
++      for (i=0;i<NB_BANDS;i++) g[i] = MAX16(g[i], gain_floor);
++    }
+     interp_band_gain(gf, g);
+ #if 1
+     for (i=0;i<FREQ_SIZE;i++) {
+@@ -502,3 +514,7 @@
+   return vad_prob;
+ }
+ 
++float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
++  return rnnoise_process_frame_ex(st, out, in, 0.f, NULL);
++}
++
+--- a/include/rnnoise.h	2026-12-08 06:12:32.897856919 +0000
++++ b/include/rnnoise.h	2026-12-08 06:12:32.957969001 +0000
+@@ -94,6 +94,13 @@
+ RNNOISE_EXPORT float rnnoise_process_frame(DenoiseState *st, float *out, const float *in);
+ 
+ /**
++ * TR Live yaması 0003: rnnoise_process_frame ile aynı; ek olarak bant kazançlarına alt sınır uygular
++ * (gain_floor 0..1; 0 = üst projeyle birebir aynı) ve mean_gain NULL değilse modelin ortalama bant kazancını yazar
++ * (alt sınırdan ÖNCE; sessiz çerçevede yazılmaz). Model durumu alt sınırdan etkilenmez.
++ */
++RNNOISE_EXPORT float rnnoise_process_frame_ex(DenoiseState *st, float *out, const float *in, float gain_floor, float *mean_gain);
++
++/**
+  * Load a model from a memory buffer
+  *
+  * It must be deallocated with rnnoise_model_free() and the buffer must remain

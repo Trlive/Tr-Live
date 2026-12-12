@@ -10,6 +10,7 @@
 
 #include "rnnoise.h"
 #include "tv_resample.h"
+#include "tv_scene.h"
 
 #define TV_MAX_IN TV_FRAME
 
@@ -25,6 +26,8 @@ struct tv_engine {
   atomic_uint budget_us;
   atomic_int overrun_limit;
   atomic_int channels;      /* WebRTC initialize() ile bildirilen kanal sayısı */
+  atomic_int music_mode;    /* 0 kapalı, 1 otomatik (ana iş parçacığı yazar) */
+  atomic_int music_bleed;   /* oda müziği hoparlörden çalıyor */
 
   /* 32 kHz ve 16 kHz yolları: 48 kHz'e yükselt -> RNNoise -> geri indir */
   tv_rs up32, down32, up16, down16;
@@ -39,6 +42,11 @@ struct tv_engine {
   int ring_pos, ring_sum;
   float dry[TV_MAX_IN];
   float wet[TV_MAX_IN];
+
+  /* Akıllı müzik koruma (yalnız ses iş parçacığı) */
+  tv_scene scene;
+  int scene_on;             /* sınıflandırıcı şu an çalışıyor mu (kapalıyken sıfırlanır) */
+  float floor_cur;          /* uygulanan alt sınır */
 
   /* İstatistik (ses iş parçacığı yazar, okuma kaba anlık görüntüdür) */
   tv_stats s;
@@ -81,6 +89,10 @@ tv_engine *tv_create(const void *blob, int blob_len, char *err, int err_len) {
   atomic_store(&e->budget_us, 0u);
   atomic_store(&e->overrun_limit, 20);
   atomic_store(&e->channels, 1);
+  atomic_store(&e->music_mode, 0);
+  atomic_store(&e->music_bleed, 0);
+  tv_scene_init(&e->scene);
+  e->s.scene = -1;
   e->now_us = mono_us;
   return e;
 }
@@ -109,6 +121,34 @@ void tv_set_budget(tv_engine *e, uint32_t budget_us, int overrun_limit_per_100) 
 void tv_clear_auto_disable(tv_engine *e) { if (e) atomic_store(&e->clear_auto, 1); }
 
 void tv_set_channels(tv_engine *e, int num_channels) { if (e) atomic_store(&e->channels, num_channels); }
+
+void tv_set_music_mode(tv_engine *e, int mode) { if (e) atomic_store(&e->music_mode, mode == 1 ? 1 : 0); }
+
+void tv_set_music_bleed(tv_engine *e, int on) { if (e) atomic_store(&e->music_bleed, on ? 1 : 0); }
+
+/* Sahneye göre hedef alt sınır ve yumuşak geçiş (çerçeve başına). */
+static float music_floor_step(tv_engine *e, float vad, const float *x48) {
+  const int mode = atomic_load(&e->music_mode);
+  if (mode != 1) {
+    if (e->scene_on) { e->scene_on = 0; tv_scene_reset(&e->scene); }
+    e->s.scene = -1;
+    /* Kapanırken alt sınır yumuşak iner (ani bastırma sıçraması olmasın). */
+    e->floor_cur = e->floor_cur > 0.01f ? e->floor_cur - 0.01f : 0.f;
+    return e->floor_cur;
+  }
+  e->scene_on = 1;
+  const int sc = tv_scene_update(&e->scene, x48, vad);
+  e->s.scene = sc;
+  float target = 0.f;
+  if (!atomic_load(&e->music_bleed)) {
+    if (sc == TV_SCENE_MUSIC) target = TV_FLOOR_MUSIC;
+    else if (sc == TV_SCENE_MIXED) target = TV_FLOOR_MIXED;
+  }
+  if (sc == TV_SCENE_MUSIC || sc == TV_SCENE_MIXED) e->s.frames_music++;
+  if (e->floor_cur < target) { e->floor_cur += 0.02f; if (e->floor_cur > target) e->floor_cur = target; }
+  else if (e->floor_cur > target) { e->floor_cur -= 0.01f; if (e->floor_cur < target) e->floor_cur = target; }
+  return e->floor_cur;
+}
 
 void tv_set_clock(tv_engine *e, uint64_t (*now_us)(void)) { if (e) e->now_us = now_us ? now_us : mono_us; }
 
@@ -150,6 +190,8 @@ int tv_process(tv_engine *e, int num_bands, int num_frames, float *buf, int buf_
     memcpy(e->st, e->pristine, (size_t)e->st_size);
     if (n == 320) { tv_rs_reset(&e->up32); tv_rs_reset(&e->down32); }
     if (n == 160) { tv_rs_reset(&e->up16); tv_rs_reset(&e->down16); }
+    e->floor_cur = 0.f;            /* müzik koruma da temiz başlar (sahne yeniden öğrenilir) */
+    if (e->scene_on) { tv_scene_reset(&e->scene); e->scene_on = 0; }
     e->active = 1;
     e->fade = +1;
   } else if (e->active && !want && e->fade != -1) {
@@ -163,15 +205,25 @@ int tv_process(tv_engine *e, int num_bands, int num_frames, float *buf, int buf_
     e->dry[i] = v;
   }
   float vad;
+  float mg = e->s.mean_gain;
+  /* Alt sınır bir önceki çerçevenin sahne kararından gelir (10 ms gecikme; geçiş zaten yumuşak). Müzik koruma
+   * kapalıyken floor_cur 0'dır ve rnnoise_process_frame_ex üst proje işleviyle birebir aynı çalışır. */
+  const float fl = e->floor_cur;
+  const float *x48;
   if (n == TV_FRAME) {
-    vad = rnnoise_process_frame(e->st, e->wet, e->dry);
+    vad = rnnoise_process_frame_ex(e->st, e->wet, e->dry, fl, &mg);
+    x48 = e->dry;
   } else {
     float out48[TV_FRAME];
     tv_rs *up = n == 320 ? &e->up32 : &e->up16, *down = n == 320 ? &e->down32 : &e->down16;
     tv_rs_run(up, e->dry, e->in48);
-    vad = rnnoise_process_frame(e->st, out48, e->in48);
+    vad = rnnoise_process_frame_ex(e->st, out48, e->in48, fl, &mg);
     tv_rs_run(down, out48, e->wet);
+    x48 = e->in48;
   }
+  e->s.mean_gain = mg;
+  e->s.music_floor = fl;
+  music_floor_step(e, vad, x48);
 
   if (e->fade == 0) {
     for (int i = 0; i < n; i++) buf[i] = clamp16(e->wet[i]);
@@ -264,4 +316,6 @@ void tv_get_stats(tv_engine *e, tv_stats *out) {
   out->enabled = atomic_load(&e->want_on);
   out->active = e->active;
   out->auto_disabled = e->auto_disabled;
+  out->music_mode = atomic_load(&e->music_mode);
+  out->music_bleed = atomic_load(&e->music_bleed);
 }

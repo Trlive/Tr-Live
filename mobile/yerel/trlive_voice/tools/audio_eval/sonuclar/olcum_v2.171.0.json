@@ -1,0 +1,460 @@
+{
+ "meta": {
+  "sample_rate": 48000,
+  "delay_samples": 960,
+  "speech_seconds": 39.0,
+  "stoi": true,
+  "pesq": "kullanılmadı (lisans)"
+ },
+ "speech": {
+  "sessiz_oda_30dB": {
+   "snr_in_db": 30,
+   "KAPALI": {
+    "si_sdr": 25.37,
+    "stoi": 0.995,
+    "estoi": 0.976,
+    "noise_reduction_db": 0.0,
+    "speech_level_db": -0.0,
+    "avg_us": 0.0,
+    "max_us": 0
+   },
+   "AI": {
+    "si_sdr": 12.48,
+    "stoi": 0.992,
+    "estoi": 0.973,
+    "noise_reduction_db": -42.1,
+    "speech_level_db": -0.2,
+    "avg_us": 362.5,
+    "max_us": 2374
+   },
+   "AI+MK": {
+    "si_sdr": 12.48,
+    "stoi": 0.991,
+    "estoi": 0.973,
+    "noise_reduction_db": -42.1,
+    "speech_level_db": -0.2,
+    "avg_us": 381.1,
+    "max_us": 2547,
+    "scene": {
+     "silence": 0.0,
+     "speech": 0.902,
+     "music": 0.0,
+     "noise": 0.056,
+     "transient": 0.02,
+     "mixed": 0.022
+    }
+   }
+  },
+  "fan_klima_5dB": {
+   "snr_in_db": 5,
+   "KAPALI": {
+    "si_sdr": 0.36,
+    "stoi": 0.832,
+    "estoi": 0.608,
+    "noise_reduction_db": 0.0,
+    "speech_level_db": -0.0,
+    "avg_us": 0.0,
+    "max_us": 0
+   },
+   "AI": {
+    "si_sdr": 6.33,
+    "stoi": 0.865,
+    "estoi": 0.714,
+    "noise_reduction_db": -61.8,
+    "speech_level_db": -3.6,
+    "avg_us": 358.7,
+    "max_us": 2824
+   },
+   "AI+MK": {
+    "si_sdr": 6.33,
+    "stoi": 0.865,
+    "estoi": 0.714,
+    "noise_reduction_db": -61.8,
+    "speech_level_db": -3.6,
+    "avg_us": 443.1,
+    "max_us": 2789,
+    "scene": {
+     "silence": 0.0,
+     "speech": 0.828,
+     "music": 0.0,
+     "noise": 0.172,
+     "transient": 0.0,
+     "mixed": 0.0
+    }
+   }
+  },
+  "vizilti_fan_islik_10dB": {
+   "snr_in_db": 10,
+   "KAPALI": {
+    "si_sdr": 5.4,
+    "stoi": 0.871,
+    "estoi": 0.691,
+    "noise_reduction_db": 0.0,
+    "speech_level_db": -0.0,
+    "avg_us": 0.0,
+    "max_us": 0
+   },
+   "AI": {
+    "si_sdr": 7.08,
+    "stoi": 0.86,
+    "estoi": 0.7,
+    "noise_reduction_db": -25.2,
+    "speech_level_db": -2.5,
+    "avg_us": 395.6,
+    "max_us": 1944
+   },
+   "AI+MK": {
+    "si_sdr": 7.08,
+    "stoi": 0.86,
+    "estoi": 0.7,
+    "noise_reduction_db": -25.2,
+    "speech_level_db": -2.5,
+    "avg_us": 423.6,
+    "max_us": 2362,
+    "scene": {
+     "silence": 0.0,
+     "speech": 0.837,
+     "music": 0.0,
+     "noise": 0.163,
+     "transient": 0.0,
+     "mixed": 0.0
+    }
+   }
+  },
+  "pembe_gurultu_0dB": {
+   "snr_in_db": 0,
+   "KAPALI": {
+    "si_sdr": -4.59,
+    "stoi": 0.642,
+    "estoi": 0.35,
+    "noise_reduction_db": 0.0,
+    "speech_level_db": -0.0,
+    "avg_us": 0.0,
+    "max_us": 0
+   },
+   "AI": {
+    "si_sdr": 5.23,
+    "stoi": 0.719,
+    "estoi": 0.494,
+    "noise_reduction_db": -50.6,
+    "speech_level_db": -6.4,
+    "avg_us": 356.9,
+    "max_us": 2740
+   },
+   "AI+MK": {
+    "si_sdr": 5.23,
+    "stoi": 0.719,
+    "estoi": 0.494,
+    "noise_reduction_db": -50.6,
+    "speech_level_db": -6.4,
+    "avg_us": 409.8,
+    "max_us": 1752,
+    "scene": {
+     "silence": 0.0,
+     "speech": 0.853,
+     "music": 0.0,
+     "noise": 0.147,
+     "transient": 0.0,
+     "mixed": 0.0
+    }
+   }
+  },
+  "kalabalik_10dB": {
+   "snr_in_db": 10,
+   "KAPALI": {
+    "si_sdr": 5.47,
+    "stoi": 0.793,
+    "estoi": 0.577,
+    "noise_reduction_db": 0.0,
+    "speech_level_db": 0.0,
+    "avg_us": 0.0,
+    "max_us": 0
+   },
+   "AI": {
+    "si_sdr": 6.15,
+    "stoi": 0.787,
+    "estoi": 0.605,
+    "noise_reduction_db": -3.7,
+    "speech_level_db": -1.9,
+    "avg_us": 314.6,
+    "max_us": 3008
+   },
+   "AI+MK": {
+    "si_sdr": 6.15,
+    "stoi": 0.787,
+    "estoi": 0.605,
+    "noise_reduction_db": -3.7,
+    "speech_level_db": -1.9,
+    "avg_us": 401.5,
+    "max_us": 2631,
+    "scene": {
+     "silence": 0.0,
+     "speech": 0.988,
+     "music": 0.0,
+     "noise": 0.012,
+     "transient": 0.0,
+     "mixed": 0.0
+    }
+   }
+  },
+  "klavye_10dB": {
+   "snr_in_db": 10,
+   "KAPALI": {
+    "si_sdr": 5.37,
+    "stoi": 0.829,
+    "estoi": 0.806,
+    "noise_reduction_db": 0.0,
+    "speech_level_db": 0.0,
+    "avg_us": 0.0,
+    "max_us": 0
+   },
+   "AI": {
+    "si_sdr": 10.68,
+    "stoi": 0.901,
+    "estoi": 0.857,
+    "noise_reduction_db": -21.5,
+    "speech_level_db": -1.2,
+    "avg_us": 289.6,
+    "max_us": 4498
+   },
+   "AI+MK": {
+    "si_sdr": 10.68,
+    "stoi": 0.901,
+    "estoi": 0.857,
+    "noise_reduction_db": -21.5,
+    "speech_level_db": -1.2,
+    "avg_us": 363.8,
+    "max_us": 2576,
+    "scene": {
+     "silence": 0.0,
+     "speech": 0.579,
+     "music": 0.0,
+     "noise": 0.0,
+     "transient": 0.421,
+     "mixed": 0.0
+    }
+   }
+  },
+  "kapi_carpmasi_5dB": {
+   "snr_in_db": 5,
+   "KAPALI": {
+    "si_sdr": 0.47,
+    "stoi": 0.962,
+    "estoi": 0.947,
+    "noise_reduction_db": 0.0,
+    "speech_level_db": -0.0,
+    "avg_us": 0.0,
+    "max_us": 0
+   },
+   "AI": {
+    "si_sdr": 7.51,
+    "stoi": 0.959,
+    "estoi": 0.937,
+    "noise_reduction_db": -26.7,
+    "speech_level_db": -2.2,
+    "avg_us": 346.4,
+    "max_us": 2287
+   },
+   "AI+MK": {
+    "si_sdr": 7.51,
+    "stoi": 0.959,
+    "estoi": 0.937,
+    "noise_reduction_db": -26.7,
+    "speech_level_db": -2.2,
+    "avg_us": 362.6,
+    "max_us": 1368,
+    "scene": {
+     "silence": 0.0,
+     "speech": 0.789,
+     "music": 0.0,
+     "noise": 0.052,
+     "transient": 0.159,
+     "mixed": 0.0
+    }
+   }
+  },
+  "muzik_arka_plan_10dB": {
+   "snr_in_db": 10,
+   "KAPALI": {
+    "si_sdr": 5.41,
+    "stoi": 0.917,
+    "estoi": 0.803,
+    "noise_reduction_db": -0.0,
+    "speech_level_db": 0.0,
+    "avg_us": 0.0,
+    "max_us": 0
+   },
+   "AI": {
+    "si_sdr": 7.24,
+    "stoi": 0.93,
+    "estoi": 0.838,
+    "noise_reduction_db": -7.8,
+    "speech_level_db": -1.1,
+    "avg_us": 361.8,
+    "max_us": 3818
+   },
+   "AI+MK": {
+    "si_sdr": 7.19,
+    "stoi": 0.93,
+    "estoi": 0.837,
+    "noise_reduction_db": -6.5,
+    "speech_level_db": -1.1,
+    "avg_us": 390.3,
+    "max_us": 1564,
+    "scene": {
+     "silence": 0.0,
+     "speech": 0.887,
+     "music": 0.053,
+     "noise": 0.027,
+     "transient": 0.013,
+     "mixed": 0.019
+    }
+   }
+  }
+ },
+ "music": {
+  "yalniz_muzik": {
+   "KAPALI": {
+    "si_sdr": 151.96,
+    "level_db": 0.0
+   },
+   "AI": {
+    "si_sdr": -3.81,
+    "level_db": -8.2
+   },
+   "AI+MK": {
+    "si_sdr": -0.71,
+    "level_db": -6.8,
+    "scene": {
+     "silence": 0.0,
+     "speech": 0.406,
+     "music": 0.398,
+     "noise": 0.041,
+     "transient": 0.0,
+     "mixed": 0.155
+    },
+    "floor_mean": 0.258
+   }
+  },
+  "muzik+fan_15dB": {
+   "KAPALI": {
+    "si_sdr": 13.48,
+    "level_db": 0.2
+   },
+   "AI": {
+    "si_sdr": -3.13,
+    "level_db": -8.0
+   },
+   "AI+MK": {
+    "si_sdr": -1.28,
+    "level_db": -7.0,
+    "scene": {
+     "silence": 0.0,
+     "speech": 0.217,
+     "music": 0.219,
+     "noise": 0.564,
+     "transient": 0.0,
+     "mixed": 0.0
+    },
+    "floor_mean": 0.12
+   }
+  },
+  "muzik+pembe_10dB": {
+   "KAPALI": {
+    "si_sdr": 8.5,
+    "level_db": 0.6
+   },
+   "AI": {
+    "si_sdr": -5.01,
+    "level_db": -9.8
+   },
+   "AI+MK": {
+    "si_sdr": -4.5,
+    "level_db": -9.5,
+    "scene": {
+     "silence": 0.0,
+     "speech": 0.246,
+     "music": 0.027,
+     "noise": 0.727,
+     "transient": 0.0,
+     "mixed": 0.0
+    },
+    "floor_mean": 0.015
+   }
+  }
+ },
+ "scene": {
+  "konusma+fan_5dB": {
+   "silence": 0.0,
+   "speech": 0.828,
+   "music": 0.0,
+   "noise": 0.172,
+   "transient": 0.0,
+   "mixed": 0.0
+  },
+  "konusma+vizilti_10dB": {
+   "silence": 0.0,
+   "speech": 0.837,
+   "music": 0.0,
+   "noise": 0.163,
+   "transient": 0.0,
+   "mixed": 0.0
+  },
+  "konusma+muzik_10dB": {
+   "silence": 0.0,
+   "speech": 0.887,
+   "music": 0.053,
+   "noise": 0.027,
+   "transient": 0.013,
+   "mixed": 0.019
+  },
+  "konusma_temiz": {
+   "silence": 0.0,
+   "speech": 0.879,
+   "music": 0.0,
+   "noise": 0.048,
+   "transient": 0.059,
+   "mixed": 0.014
+  },
+  "muzik_temiz": {
+   "silence": 0.0,
+   "speech": 0.394,
+   "music": 0.399,
+   "noise": 0.039,
+   "transient": 0.0,
+   "mixed": 0.168
+  },
+  "fan_klima": {
+   "silence": 0.0,
+   "speech": 0.0,
+   "music": 0.0,
+   "noise": 1.0,
+   "transient": 0.0,
+   "mixed": 0.0
+  },
+  "vizilti_fan": {
+   "silence": 0.0,
+   "speech": 0.0,
+   "music": 0.0,
+   "noise": 1.0,
+   "transient": 0.0,
+   "mixed": 0.0
+  },
+  "klavye": {
+   "silence": 0.0,
+   "speech": 0.0,
+   "music": 0.0,
+   "noise": 0.0,
+   "transient": 1.0,
+   "mixed": 0.0
+  },
+  "kalabalik": {
+   "silence": 0.0,
+   "speech": 1.0,
+   "music": 0.0,
+   "noise": 0.0,
+   "transient": 0.0,
+   "mixed": 0.0
+  }
+ }
+}
