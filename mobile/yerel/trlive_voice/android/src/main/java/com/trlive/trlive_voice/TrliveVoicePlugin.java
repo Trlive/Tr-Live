@@ -42,6 +42,8 @@ import io.flutter.plugin.common.MethodChannel;
  *       flutter_webrtc ses aygıtı modülü). Yapay zekâ bastırma etkinken ve kullanıcı gürültü engellemeyi KAPALI
  *       seçtiğinde kapatılır: görünmeyen ikinci bir NS kalmaz. Yakalama yeniden başlatılmaz (ses kesilmez).</li>
  *   <li>{@code platformAudio}: telefonun yerleşik işleme durumu (AEC/NS/AGC: var mı, istendi mi, etkin mi).</li>
+ *   <li>{@code spatialSet {enabled, sources:[{track, az, dist, gain, audible}]}}: 3D uzamsal ses (bkz.
+ *       {@link SpatialPlayer}); yalnız kablolu/USB kulaklıkta devreye girer. {@code spatialStats}: durum ve sayaçlar.</li>
  * </ul>
  *
  * <p>Eşzamanlılık: start/setEnabled/stop tek iş parçacıklı bir kuyrukta SIRAYLA çalışır (başlat bitmeden durdur gelse
@@ -60,6 +62,8 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
     return t;
   });
   private final Handler main = new Handler(Looper.getMainLooper());
+  /** 3D uzamsal ses oynatıcısı (yalnız ana iş parçacığında kullanılır; ilk istekte oluşturulur). */
+  private SpatialPlayer spatial;
   /** Akıllı müzik koruma isteği (motor yeniden oluşturulsa da korunur). */
   private volatile int musicMode = 0;
   private volatile boolean musicBleed = false;
@@ -86,6 +90,8 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
   public void onDetachedFromEngine(@NonNull FlutterPluginBinding binding) {
     if (channel != null) channel.setMethodCallHandler(null);
     channel = null;
+    if (spatial != null) spatial.shutdown(); // WebRTC çıkışı geri verilir, kancalar sökülür
+    spatial = null;
     try {
       worker.execute(this::stopEngine);
     } catch (RejectedExecutionException ignored) {
@@ -176,6 +182,26 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
         }
         case "platformAudio":
           submit(result, TrliveVoicePlugin::platformAudio);
+          return;
+        case "spatialSet": {
+          // Ana iş parçacığında: flutter_webrtc iz nesneleri de burada yönetilir.
+          boolean on = Boolean.TRUE.equals(call.argument("enabled"));
+          if (!VoiceEngine.libraryLoaded || context == null) {
+            result.success(fail("library"));
+            return;
+          }
+          if (spatial == null) {
+            if (!on) {
+              result.success(spatialIdle());
+              return;
+            }
+            spatial = new SpatialPlayer(context, main);
+          }
+          result.success(spatial.set(on, SpatialPlayer.parse(call.argument("sources"))));
+          return;
+        }
+        case "spatialStats":
+          result.success(spatial != null ? spatial.status() : spatialIdle());
           return;
         default:
           result.notImplemented();
@@ -301,6 +327,15 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
       m.put("meanGain", s[16] / 1000.0);
       m.put("framesMusic", s[17]);
     }
+    return m;
+  }
+
+  private static Map<String, Object> spatialIdle() {
+    Map<String, Object> m = new HashMap<>();
+    m.put("ok", true);
+    m.put("enabled", false);
+    m.put("engaged", false);
+    m.put("reason", "off");
     return m;
   }
 

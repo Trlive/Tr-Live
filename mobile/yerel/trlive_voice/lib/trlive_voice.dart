@@ -245,6 +245,126 @@ class MethodChannelVoiceEngine implements VoiceEnginePlatform {
     }
     return out;
   }
+
+  /// 3D uzamsal ses: istenen durumu ve kaynak listesini uygular (tekrar çağrılabilir; yerelde yalnız fark uygulanır).
+  /// Yerel taraf yalnız ses kablolu/USB kulaklığa gidiyorken devreye girer; aksi halde WebRTC'nin kendi çıkışı sürer.
+  Future<SpatialStatus> spatialSet(bool enabled, List<SpatialSource> sources) async => SpatialStatus.fromMap(
+        await _ch.invokeMethod<Map<dynamic, dynamic>>(
+          'spatialSet',
+          {'enabled': enabled, 'sources': [for (final s in sources) s.toMap()]},
+        ),
+      );
+
+  /// 3D uzamsal ses durumu ve sayaçları (kişisel ses verisi içermez).
+  Future<SpatialStatus> spatialStats() async =>
+      SpatialStatus.fromMap(await _ch.invokeMethod<Map<dynamic, dynamic>>('spatialStats'));
+}
+
+/// 3D uzamsal ses kaynağı: bir uzak katılımcının ses izi (WebRTC iz kimliği) ve dinleyiciye göre konumu.
+@immutable
+class SpatialSource {
+  const SpatialSource({required this.trackId, required this.azimuth, required this.distance, this.gain = 1.0, this.audible = true});
+
+  /// WebRTC ses izinin kimliği (LiveKit `RemoteAudioTrack.mediaStreamTrack.id`).
+  final String trackId;
+
+  /// Derece: 0 = tam ön, +90 = sağ, -90 = sol, ±180 = arka.
+  final double azimuth;
+
+  /// Metre (yerelde 0,2..50 arasına sıkıştırılır; 1 m altı yükseltme yapmaz).
+  final double distance;
+
+  /// 0..2 (1 = değişmez).
+  final double gain;
+
+  /// false: bu kişinin sesi bu cihazda kapalı (oda sesi kapalı / kişiyi sustur / telefon araması).
+  final bool audible;
+
+  Map<String, Object> toMap() => {'track': trackId, 'az': azimuth, 'dist': distance, 'gain': gain, 'audible': audible};
+
+  @override
+  bool operator ==(Object other) =>
+      other is SpatialSource &&
+      other.trackId == trackId &&
+      other.azimuth == azimuth &&
+      other.distance == distance &&
+      other.gain == gain &&
+      other.audible == audible;
+
+  @override
+  int get hashCode => Object.hash(trackId, azimuth, distance, gain, audible);
+
+  @override
+  String toString() => 'SpatialSource($trackId, az=${azimuth.toStringAsFixed(1)}, d=${distance.toStringAsFixed(2)}, '
+      'g=$gain, audible=$audible)';
+}
+
+/// [MethodChannelVoiceEngine.spatialSet] / [MethodChannelVoiceEngine.spatialStats] sonucu.
+@immutable
+class SpatialStatus {
+  const SpatialStatus({
+    required this.ok,
+    this.enabled = false,
+    this.engaged = false,
+    this.blocked = false,
+    this.route = 'none',
+    this.reason,
+    this.wanted = 0,
+    this.sources = 0,
+    this.blocks = 0,
+    this.underruns = 0,
+    this.overflows = 0,
+    this.trims = 0,
+    this.clipped = 0,
+    this.badFormat = 0,
+    this.avgUs = 0,
+    this.maxUs = 0,
+  });
+
+  final bool ok;
+
+  /// İstek açık mı.
+  final bool enabled;
+
+  /// Şu an uzamsal oynatıcı mı çalıyor (false: WebRTC'nin kendi çıkışı).
+  final bool engaged;
+
+  /// Çıkış bu oturumda bozuldu; anahtar kapatılıp açılana kadar denenmez.
+  final bool blocked;
+
+  /// 'wired' | 'bluetooth' | 'speaker' | 'none'.
+  final String route;
+
+  /// ok | off | route | webrtc | track_missing | output_init | write_* | library ...
+  final String? reason;
+  final int wanted, sources, blocks, underruns, overflows, trims, clipped, badFormat, maxUs;
+  final double avgUs;
+
+  static int _i(Object? v) => v is num ? v.toInt() : 0;
+
+  factory SpatialStatus.fromMap(Map<dynamic, dynamic>? m) => SpatialStatus(
+        ok: m?['ok'] == true,
+        enabled: m?['enabled'] == true,
+        engaged: m?['engaged'] == true,
+        blocked: m?['blocked'] == true,
+        route: (m?['route'] as String?) ?? 'none',
+        reason: m?['reason'] as String?,
+        wanted: _i(m?['wanted']),
+        sources: _i(m?['sources']),
+        blocks: _i(m?['blocks']),
+        underruns: _i(m?['underruns']),
+        overflows: _i(m?['overflows']),
+        trims: _i(m?['trims']),
+        clipped: _i(m?['clipped']),
+        badFormat: _i(m?['badFormat']),
+        avgUs: (m?['avgUs'] as num?)?.toDouble() ?? 0,
+        maxUs: _i(m?['maxUs']),
+      );
+
+  @override
+  String toString() => 'SpatialStatus(engaged=$engaged, route=$route, reason=$reason, sources=$sources/$wanted, '
+      'blocks=$blocks, underruns=$underruns, overflows=$overflows, trims=$trims, clipped=$clipped, '
+      'avgUs=${avgUs.toStringAsFixed(1)}, maxUs=$maxUs)';
 }
 
 /// [MethodChannelVoiceEngine.setPlatformNs] sonucu.

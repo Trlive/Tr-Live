@@ -39,6 +39,25 @@ void main() {
             'aec': {'available': true, 'requested': true, 'active': true},
             'ns': {'available': true, 'requested': false, 'active': null},
           };
+        case 'spatialSet':
+        case 'spatialStats':
+          return {
+            'ok': true,
+            'enabled': true,
+            'engaged': true,
+            'route': 'wired',
+            'reason': 'ok',
+            'wanted': 2,
+            'sources': 2,
+            'blocks': 500,
+            'underruns': 3,
+            'overflows': 0,
+            'trims': 1,
+            'clipped': 0,
+            'badFormat': 0,
+            'avgUs': 41.5,
+            'maxUs': 310,
+          };
       }
       return null;
     });
@@ -129,5 +148,44 @@ void main() {
     expect(r.reason, 'adm');
     expect(r.applied, isFalse);
     expect(PlatformNsResult.fromMap(null).ok, isFalse);
+  });
+
+  test('spatialSet: kaynak listesi ve istek biçimi; durum okunur', () async {
+    final st = await MethodChannelVoiceEngine().spatialSet(true, const [
+      SpatialSource(trackId: 'TR_a', azimuth: -45, distance: 1.5),
+      SpatialSource(trackId: 'TR_b', azimuth: 120, distance: 2, gain: 0.8, audible: false),
+    ]);
+    expect(calls.single.method, 'spatialSet');
+    expect(calls.single.arguments, {
+      'enabled': true,
+      'sources': [
+        {'track': 'TR_a', 'az': -45.0, 'dist': 1.5, 'gain': 1.0, 'audible': true},
+        {'track': 'TR_b', 'az': 120.0, 'dist': 2.0, 'gain': 0.8, 'audible': false},
+      ],
+    });
+    expect(st.engaged, isTrue);
+    expect(st.route, 'wired');
+    expect(st.sources, 2);
+    expect(st.underruns, 3);
+    expect(st.avgUs, 41.5);
+  });
+
+  test('SpatialStatus: eski/boş yanıt güvenli varsayılan (çalışmıyor, yol bilinmiyor)', () {
+    final s = SpatialStatus.fromMap(null);
+    expect(s.ok, isFalse);
+    expect(s.engaged, isFalse);
+    expect(s.route, 'none');
+    final f = SpatialStatus.fromMap({'ok': false, 'reason': 'library'});
+    expect(f.reason, 'library');
+    expect(f.blocked, isFalse);
+  });
+
+  test('SpatialSource: eşitlik (değişmeyen sahne yeniden gönderilmez)', () {
+    const a = SpatialSource(trackId: 'x', azimuth: 10, distance: 1);
+    const b = SpatialSource(trackId: 'x', azimuth: 10, distance: 1);
+    const c = SpatialSource(trackId: 'x', azimuth: 10, distance: 1, audible: false);
+    expect(a, b);
+    expect(a.hashCode, b.hashCode);
+    expect(a == c, isFalse);
   });
 }

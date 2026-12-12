@@ -5,9 +5,10 @@
 - Her ABI'de TEK WebRTC kütüphanesi (libjingle_peerconnection_so.so) var; adında jingle/webrtc geçen başka .so yok
   (ikinci bir WebRTC kopyası paketlenmemiş).
 - Model dosyaları assets/trlive_voice/ altında ve SHA-256'ları MODEL_SHA256SUMS ile aynı.
-- libtrlive_voice.so 9 JNI sembolünü dışa açıyor (VoiceEngine.java'daki native bildirimlerle aynı ad).
+- libtrlive_voice.so VoiceEngine (11) ve SpatialPlayer (10) JNI sembollerini dışa açıyor (Java'daki native
+  bildirimlerle aynı ad).
 - ELF LOAD bölümleri 16 KB hizalı (Android 15+ 16 KB sayfa cihazları).
-- VoiceEngine ve TrliveVoicePlugin sınıfları dex içinde.
+- VoiceEngine, SpatialPlayer ve TrliveVoicePlugin sınıfları dex içinde.
 Kullanım: inspect_apk.py <apk> <MODEL_SHA256SUMS> <llvm-readelf>
 """
 import hashlib
@@ -19,8 +20,12 @@ import tempfile
 import zipfile
 
 apk, sums, readelf = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3]
-JNI = ["nativeCreate", "nativeDestroy", "nativeSelfTest", "nativeSetEnabled", "nativeSetBudget",
-       "nativeClearAutoDisable", "nativeSetChannels", "nativeProcess", "nativeStats"]
+JNI = ["VoiceEngine_" + n for n in (
+    "nativeCreate", "nativeDestroy", "nativeSelfTest", "nativeSetEnabled", "nativeSetBudget", "nativeClearAutoDisable",
+    "nativeSetChannels", "nativeProcess", "nativeStats", "nativeSetMusicMode", "nativeSetMusicBleed")] + \
+      ["SpatialPlayer_" + n for n in (
+          "nativeSpCreate", "nativeSpDestroy", "nativeSpSetMode", "nativeSpAttach", "nativeSpDetach", "nativeSpSetSource",
+          "nativeSpSetActive", "nativeSpPush", "nativeSpRender", "nativeSpStats")]
 problems: list[str] = []
 lines = [f"#### {pathlib.Path(apk).name}"]
 
@@ -56,7 +61,7 @@ with tempfile.TemporaryDirectory() as tmp:
             path = pathlib.Path(tmp) / f"{abi}.so"
             path.write_bytes(z.read(info))
             syms = subprocess.run([readelf, "--dyn-syms", "-W", str(path)], capture_output=True, text=True).stdout
-            missing = [j for j in JNI if f"Java_com_trlive_trlive_1voice_VoiceEngine_{j}" not in syms]
+            missing = [j for j in JNI if f"Java_com_trlive_trlive_1voice_{j}" not in syms]
             if missing:
                 problems.append(f"{abi}: eksik JNI sembolü: {missing}")
             seg = subprocess.run([readelf, "-lW", str(path)], capture_output=True, text=True).stdout
@@ -87,7 +92,8 @@ for line in sums.read_text().split("\n"):
     lines.append(f"- {fname}: SHA-256 {'aynı' if got == want else 'FARKLI'} ({got[:16]}…)")
 
 dex = b"".join(z.read(n) for n in names if re.fullmatch(r"classes\d*\.dex", n))
-for cls in (b"Lcom/trlive/trlive_voice/VoiceEngine;", b"Lcom/trlive/trlive_voice/TrliveVoicePlugin;"):
+for cls in (b"Lcom/trlive/trlive_voice/VoiceEngine;", b"Lcom/trlive/trlive_voice/SpatialPlayer;",
+            b"Lcom/trlive/trlive_voice/TrliveVoicePlugin;"):
     found = cls in dex
     if not found:
         problems.append(f"dex içinde yok: {cls.decode()}")

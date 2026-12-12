@@ -1,6 +1,7 @@
 name: Voice Engine (RNNoise)
 # trlive_voice yerel eklentisinin doğrulaması. HİÇBİR ŞEY YAYINLAMAZ (Releases'e yükleme yok, sunucuya dağıtım yok):
-#   native   : SHA-256 denetimleri, model dosyalarının kaynaktan yeniden üretimi, C testleri x86_64 + aarch64 + armv7 (qemu)
+#   native   : SHA-256 denetimleri, model dosyalarının kaynaktan yeniden üretimi, C testleri x86_64 + aarch64 + armv7 (qemu),
+#              JNI köprüsü + eklentinin Java mantığı (masaüstü JVM; gerçek yerel kütüphane, taklit Android/WebRTC sınıfları)
 #   plugin   : eklentinin Dart analizi ve testleri
 #   android  : uygulamanın Android APK derlemesi (bayrak kapalı debug + bayrak açık release) ve APK incelemesi
 #              (her ABI'de libtrlive_voice.so, TEK WebRTC kopyası, model SHA-256, JNI sembolleri, 16 KB hizalama)
@@ -11,6 +12,7 @@ on:
     paths:
       - "mobile/yerel/trlive_voice/**"
       - "mobile/lib/services/denoiser.dart"
+      - "mobile/lib/services/spatial_audio.dart"
       - "mobile/lib/services/audio_profile.dart"
       - "mobile/lib/screens/room/room_livekit.dart"
       - "mobile/pubspec.yaml"
@@ -51,6 +53,13 @@ jobs:
           cmake -S . -B /tmp/b-x64 -DTV_BUILD_TESTS=ON
           cmake --build /tmp/b-x64 -j"$(nproc)"
           ctest --test-dir /tmp/b-x64 --output-on-failure
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - name: JNI köprüsü + 3D ses oynatıcısı (masaüstü JVM, -Xcheck:jni; cihaz testi yerine geçmez)
+        working-directory: mobile/yerel/trlive_voice
+        run: native/tests/jni/run.sh /tmp/b-x64 android/src/main/assets/trlive_voice/rnnoise02_default.bin
       - name: C testleri — valgrind (başlatılmamış bellek, geçersiz erişim, sızıntı)
         working-directory: mobile/yerel/trlive_voice
         # Valgrind 10-50x yavaşlatır: gerçek zaman eşiği burada bilgi olarak yazılır, üstteki ctest adımında uygulanır.
