@@ -4001,6 +4001,9 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
   } finally {
     await sql(`UPDATE feature_flags SET enabled = $2, rollout_percent = $3, allow_user_ids = $4 WHERE key = $1`,
       [K, flagBefore.enabled, flagBefore.rollout_percent, flagBefore.allow_user_ids]);
+    // Doğrudan SQL ile geri yükleme sunucunun bayrak önbelleğini (10 sn) temizlemez. Beklenmezse sonraki test
+    // (ortak lobi) bayrağı hâlâ kapalı görür ve katalog 404 döner: yalnız tam takımda, sıraya bağlı görülen hata.
+    await sleep(10500);
   }
 });
 

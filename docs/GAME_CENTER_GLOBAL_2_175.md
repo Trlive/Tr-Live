@@ -218,6 +218,35 @@ Hepsi bu ortamda, yerel PostgreSQL 16.15 ile çalıştırıldı.
 Bir test ilk çalıştırmada kaldı. Sağlık adresi düzenli ifadesindeki `{4,300}` tekrar sayısı PostgreSQL'in 255 sınırını aşıyordu.
 Migration ve sunucu doğrulaması düzeltildi; test gevşetilmedi.
 
+**İlk CI çalıştırmasında (commit `3db727c`) sunucu birim testi kaldı:**
+- Kalan test: `i18n_messages.test.js`, "her fail() mesajının İngilizcesi var". Yeni sunucu mesajlarından 23'ünün İngilizce
+  karşılığı yoktu.
+- Hata benim eksiğimdi: CI'dan önce bütün birim takımını çalıştırmamıştım.
+- Düzeltme: 25 İngilizce karşılık eklendi (`messages.en.json`). Test gevşetilmedi.
+- Bu hata yüzünden aynı çalıştırmada uçtan uca iş hiç başlamadı (atlandı).
+
+**İkinci CI'dan önce CI işlerinin hepsi yerelde, CI ile aynı sırayla çalıştırıldı:**
+
+| Adım | Sonuç |
+|---|---|
+| Sunucu birim takımı (`npm test`) | 732 test: 718 geçti, 0 kaldı, 14 atlandı (önceden de atlanan) |
+| Uçtan uca (`npm run test:e2e`, boş veritabanı) | İlk turda 1 test kaldı (aşağıda); düzeltmeden sonra 76 test: 74 geçti, 0 kaldı, 2 atlandı (yalnız `E2E_DB_ROLES=1` ile çalışanlar) |
+| `npm run test:pg` | Geçti |
+| Gerçek PostgreSQL testleri (5 dosya, `game_center_lobby_pg` dahil) | Geçti |
+| Migration provası 134 | Geçti |
+| Migration provası 138 | Geçti (aşağıdaki düzeltmeden sonra) |
+
+**Yerel provada bulunan iki sorun:**
+1. **138 geri alma provası.** `gc_invites` tablosu `gc_sessions`'a bağlı olduğu için `geri_al_138` tek başına
+   çalışamıyordu. Düzeltmeler:
+   - Prova aracı önce 145'i geri alıyor; sıra 145 → 139 → 138.
+   - `geri_al_138`, 145 geri alınmadan çalıştırılırsa açık bir mesajla duruyor ve hiçbir şey silmiyor.
+2. **Uçtan uca "Game Center ortak lobi" testi tam takımda kaldı (katalog 404).**
+   - Neden: önceki Game Center testi bayrağı doğrudan SQL ile geri açıyordu, ama sunucu bayrakları 10 sn önbellekte tutuyor.
+     Hemen ardından gelen lobi testi bayrağı hâlâ kapalı gördü. Tek başına çalıştırıldığında bu yüzden geçiyordu.
+   - Düzeltme: bayrağı değiştiren test, geri yükledikten sonra önbellek süresi kadar bekliyor. Hiçbir denetim gevşetilmedi.
+   - Uygulama kodunda hata yok; sorun yalnız testlerin sırasıydı.
+
 CI sonucu §16'da.
 
 ## 12. Performans ölçümleri
@@ -274,5 +303,8 @@ Bu sürümdeki uygulama değişikliklerinin **hepsi GERÇEK CİHAZDA DOĞRULANMA
   - `c8f32d6`: sunucu lobi motoru ve migration 145.
   - `7d3c800`: uygulama lobi arayüzü.
   - `a2102cb`: panel ve olay süzgeci düzeltmesi.
-  - Sürüm ve rapor commit'i (CI bunun üzerinde çalıştı).
+  - `3db727c`: sürüm ve rapor. İlk CI burada çalıştı; sunucu birim testi kaldı (§11).
+  - `674531f`: İngilizce mesajlar ve 138 geri alma sırası.
+  - Son commit: uçtan uca test sırası düzeltmesi, rapor güncellemesi ve `docs/RAKIP_DURUM_ANALIZI_2_175.md`. İkinci ve
+    son CI bunun üzerinde çalıştı.
 - CI sonucu: teslim mesajında bağlantılarıyla birlikte verilir.

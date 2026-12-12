@@ -14,6 +14,11 @@
 - **Panel:** bakım, şu an bekleyen/süren masa, oturum ayrıntısı (oyuncular, çıkarılanlar, davetler, olaylar), olay süzgeçleri,
   sağlayıcı sağlığı. Olay türü süzgecinde `_` artık joker değil.
 - **Migration 145** (yalnız ekleme). Geri alma: `tools/sql/geri_al_145_game_center_lobby.sql`. Canlıda çalıştırılmadı.
+  Geri alma sırası 145 → 139 → 138; `geri_al_138` artık 145 geri alınmadan çalışmaz (açık mesajla durur).
+- Sunucu hata mesajlarının 25 yeni İngilizce karşılığı eklendi.
+- Uçtan uca test düzeltmesi: bayrağı SQL ile geri yükleyen Game Center testi artık sunucunun 10 sn'lik bayrak önbelleğinin
+  dolmasını bekliyor; beklemeden sonraki test bayrağı kapalı görüp 404 alıyordu (yalnız tam takımda, sıraya bağlı).
+- Ek belge: `docs/RAKIP_DURUM_ANALIZI_2_175.md` (13 başlıkta rakiplerle gerçekçi durum analizi).
 - `.github/workflows/backend.yml` değişti (yeni PostgreSQL testi); ayrıca yüklenmeli. Yeni bağımlılık yok. Finans, bakiye,
   yetki kodu değişmedi. Cihazda doğrulanmadı. Rapor: `docs/GAME_CENTER_GLOBAL_2_175.md`.
 
