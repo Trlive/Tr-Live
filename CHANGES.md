@@ -1,3 +1,17 @@
+## v2.171.1 — Ses motoru denetimi: açılış kesintisi, ölçüm düzeltmesi, 3D ses güvenlik sınırları
+
+- Gürültü engelleme açılırken (oda girişi, anahtar, yedeğe dönüş sonrası) oluşan ~10 ms ses kesintisi giderildi: RNNoise'un
+  20 ms gecikme hattı dolarken kuru ses verilir, sonra 10 ms yumuşak geçiş (ölçüldü: ikinci çerçeve -30 dB → -1,8 dB).
+- Ölçüm betiği düzeltildi: "gürültü azaltma" artık konuşmalı kaydın aralarında ölçülür (fan 5 dB: -49,3 dB; v2.171.0'daki
+  -61,8 dB gürültünün tek başına işlenmesinden geliyordu); konuşma kaybı artık konuşmanın kendi kazancıdır (pembe 0 dB:
+  -2,5 dB; önceki -6,4 dB kaldırılan gürültüyü de sayıyordu). Sonuç: `olcum_v2.171.1.json`.
+- 3D ses: yalnız tek kanal bildiren kablolu/USB kulaklıkta devreye girmez (binaural ses tek kanala toplanınca tını bozulur);
+  24'ten fazla konuşmacıda (30 koltuklu oda) hiçbiri uzamsal işlenmez (önceden fazlası düz çıkışta kalıyordu).
+- Belgeler: "telefonun yerleşik NS'si kapalı" yalnız WebRTC'nin görebildiği efekt için geçerli; üreticinin ses katmanının
+  işlemesi uygulamaya görünmez, "telefonda hiçbir NS yok" garanti edilmez.
+- Kullanıcı arayüzü, sunucu, bayraklar ve migration değişmedi (müzik koruma ve 3D ses bayrakları kapalı). Yeni bağımlılık yok.
+  Gerçek cihazda doğrulanmadı. Rapor: `docs/SES_MOTORU_DENETIM_2_171_1.md`.
+
 ## v2.171.0 — Yapay zekâ ses motoru: tek gürültü engelleme anahtarı, akıllı müzik koruma, 3D uzamsal ses
 
 - **Gürültü engelleme: AÇIK / KAPALI** (tek anahtar; eski Hafif/Dengeli/Güçlü seçicisinin yerine). AÇIK = yapay zekâ

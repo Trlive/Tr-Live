@@ -291,7 +291,7 @@ davranış değişmez.
 3. Kalabalık/arka konuşma bastırması zayıftır (RNNoise insan sesini gürültüden ayırmaz).
 4. Müzik koruma kaynak ayırma değildir; sınıflandırıcı sezgiseldir ve hatalı karar verebilir.
 5. Bazı telefonlar yerleşik NS'yi HAL düzeyinde kapatmaya izin vermez; bu durumda KAPALI'da bile üretici NS'si çalışabilir
-   (`platformAudio` tanı alanı bunu raporlar, cihazda doğrulanmadı).
+   (`platformAudio` yalnız WebRTC'nin gördüğü efekti raporlar, HAL işlemesini göremez; cihazda doğrulanmadı).
 6. Uzamsal ses parametrik baş modelidir (SOFA HRTF değil); yükseklik yoktur.
 7. Uzamsal ses yalnız kablolu/USB kulaklıkta çalışır (AEC referansı gerekçesi, §6.4).
 8. Bazı cihazlarda `USAGE_VOICE_COMMUNICATION` stereo çıkışı mono'ya indirilebilir; o cihazda uzamsal etki duyulmaz (cihazda
