@@ -74,6 +74,11 @@ Sonuçlar:
 | RNNoise etkin, doğrulandı | **kapalı** (`setAudioProcessingOptions(noiseSuppression:false)`) | açık | profil (değişmez) | profil (değişmez) |
 | Herhangi bir hata | profil ayarına **geri** | bırakılır (önce geçirgen, sonra kancadan çıkar) | profil | profil |
 
+**v2.171.0 güncellemesi:** kullanıcıya tek anahtar gösterilir — "Gürültü engelleme: AÇIK / KAPALI". KAPALI'da RNNoise, WebRTC NS
+ve telefonun yerleşik NS'si (`setPlatformNs(false)`, `JavaAudioDeviceModule.setNoiseSuppressorEnabled`) kapalıdır; AEC ve AGC
+açık kalır. Yapay zekâ etkinken yerleşik NS de kapatılır. Akıllı müzik koruma ve 3D uzamsal ses için bkz.
+`docs/SES_MOTORU_TESLIM_2_171.md` (depo kökü).
+
 Sıra (iki NS'nin aynı anda kapalı ya da açık kalmaması için):
 1. Motor kancaya **geçirgen** takılır (ses değişmez). Kancadan ≥30 çerçeve geçtiği görülmeden NS'ye dokunulmaz.
 2. NS kapatılır; başarılı olmazsa RNNoise açılmaz ve NS yeniden istenir.

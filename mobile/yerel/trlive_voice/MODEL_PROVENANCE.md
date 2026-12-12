@@ -56,3 +56,12 @@ WebRTC NS ile sürer:
 BSD-3 ikili dağıtım koşulu: `registerTrliveVoiceLicenses()` (`lib/trlive_voice.dart`) `COPYING` metnini Flutter
 `LicenseRegistry`'ye "RNNoise (trlive_voice)" adıyla ekler; uygulama açılışında çağrılır (motor kapalı olsa da
 kütüphane APK içindedir). Birim testi metnin `native/rnnoise/COPYING` ile birebir aynı olduğunu doğrular.
+
+## 5. Model kullanmayan bileşenler (v2.171.0)
+
+- `native/tv_scene.c` (sahne sınıflandırıcı) ve `native/tv_spatial.c` (3D uzamsal ses): TR Live'ın özgün kodudur; eğitilmiş
+  model, ağırlık, HRTF veri kümesi (SOFA vb.) ya da üçüncü taraf kaynak kodu **içermez**. Uzamsal işleme yayımlanmış
+  akustik modellere dayanır: Woodworth küresel baş modeli (kulaklar arası zaman farkı) ve Brown & Duda (1998) birinci
+  dereceden baş gölgesi süzgeci. Agora, Zego ya da başka bir ticari SDK'nın kodu/modeli kullanılmadı.
+- Ölçüm verisi: `tools/agc_study/fetch_data.sh` (LibriSpeech CC BY 4.0, Kevin MacLeod CC BY 3.0; SHA-256 doğrulamalı,
+  depoya girmez). Kişisel ses kaydı kullanılmadı.
