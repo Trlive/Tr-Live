@@ -105,7 +105,7 @@ jobs:
           cache: false
 
       # apk_build.yml'deki derleme hazırlık adımları AYNEN (aynı sırayla) çalıştırılır. Bir adımın adı değişir ya da
-      # içine GitHub ifadesi (${{ }}) eklenirse bu adım durur: iki iş akışı sessizce birbirinden ayrışmaz.
+      # içine GitHub ifadesi (dolar + çift süslü parantez) eklenirse bu adım durur: iki iş akışı sessizce ayrışmaz.
       - name: Derleme adımları (apk_build.yml ile aynı)
         shell: bash
         run: |
@@ -125,6 +125,7 @@ jobs:
               "Kod analizi (hata varsa uzun derlemeyi beklemeden durur)",
               "Derleme makinesini hazırla (disk, takas alanı, Gradle belleği)",
           ]
+          OPEN = "$" + "{" + "{"  # GitHub ifade başlangıcı; bu betikte düz yazılırsa GitHub onu ifade sanar
           ws = os.environ["GITHUB_WORKSPACE"]
           envf = os.environ["GITHUB_ENV"]
           def load_env():
@@ -138,12 +139,12 @@ jobs:
               s = steps.get(n)
               if s is None or "run" not in s:
                   sys.exit(f"HATA: apk_build.yml içinde adım bulunamadı: {n}")
-              if "${{" in s["run"]:
+              if OPEN in s["run"]:
                   sys.exit(f"HATA: adım GitHub ifadesi içeriyor, aynen çalıştırılamaz: {n}")
               wd = s.get("working-directory")
               if wd is None:
                   cwd = ws
-              elif wd == "${{ env.APP_DIR }}":
+              elif wd == OPEN + " env.APP_DIR }}":
                   cwd = os.environ["APP_DIR"]
               else:
                   sys.exit(f"HATA: beklenmeyen çalışma klasörü: {wd}")
