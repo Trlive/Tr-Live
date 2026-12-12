@@ -291,7 +291,22 @@ Bu sayıları "canlıda veritabanı yükü %X azaldı" diye okumayın. Canlı y�
 
 ## 14. Test ve CI sonuçları
 
-{{TESTLER}}
+Yerel (bu makinede, son kod üzerinde birer kez):
+
+| Kontrol | Sonuç |
+|---|---|
+| Sunucu birim testleri (`npm test`) | 716 test: 702 geçti, **0 kaldı**, 14 atlandı (gerçek veritabanı isteyen testler; önceden de atlanıyordu) |
+| Uçtan uca testler (yeni, boş veritabanı, migration'lar sıfırdan) | 74 test: 72 geçti, **0 kaldı**, 2 atlandı (ayrı veritabanı rolü isteyen testler; önceden de atlanıyordu) |
+| `db_jit_pg.test.js` (gerçek PostgreSQL 16.15) | 2/2 geçti; `pg_jit_available=true`, `jit_above_cost=100000` |
+| Migration 144 geri alma + yeniden uygulama | Geri alma betiği indeksi ve `schema_migrations` satırını sildi; migration yeniden çalıştı, indeks aynı tanımla kuruldu |
+| `npm run check` (şema, panel, WebView denetimleri) | geçti |
+
+Önbellek denemesinde (`3962b99`) uçtan uca test "gizli kullanıcının avatarı kartta yok" **kaldı** (§5). Test gevşetilmedi;
+önbellek kaldırıldı (`a62a8aa`) ve test yukarıdaki son koşuda geçti.
+
+CI (son kod commit'i, tek çalıştırma):
+
+{{CI}}
 
 ## 15. Değişen dosyalar ve migration durumu
 
