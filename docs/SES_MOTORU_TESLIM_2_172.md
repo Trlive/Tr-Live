@@ -222,7 +222,8 @@ metni bildirin.
 | `979cc19` | Durum satırı | `mobile/lib/services/denoiser.dart`, `mobile/lib/screens/room/room_admin.dart`, `mobile/lib/l10n/{en,de,es,pt,id,ru,ar,hi}.dart`, `mobile/test/denoiser_toggle_test.dart` |
 | `1be48ab` | Motor karşılaştırması | `tools/audio_eval/compare_engines.py`, `tools/audio_eval/sonuclar/motor_karsilastirma_v2.172.0.json` |
 | `91d217b` | İmzalı APK iş akışı | `.github/workflows/apk_imzali.yml`, `backend/test/apk_imzali_workflow.test.js` |
-| (sürüm) | 2.172.0+164, belgeler | `mobile/pubspec.yaml`, `mobile/lib/version.dart`, `backend/package.json`, `CHANGES.md`, bu rapor, `ENTEGRASYON_KAPILARI.md`, `SES_MOTORU_DENETIM_2_171_1.md` |
+| `b866077` | 2.172.0+164, belgeler | `mobile/pubspec.yaml`, `mobile/lib/version.dart`, `backend/package.json`, `CHANGES.md`, bu rapor, `ENTEGRASYON_KAPILARI.md`, `SES_MOTORU_DENETIM_2_171_1.md` |
+| `df5f19e` | İş akışı ayrıştırma hatası düzeltmesi | `.github/workflows/apk_imzali.yml` |
 
 Değiştirilen eski test: `test_engine.c [8]` eski davranışı (kapanışta 20 ms atlama) doğruluyordu; yeni tasarımda bu davranış
 kasıtlı olarak kaldırıldığı için test yeni davranışı (bit bit hizalı kuru ses, gecikmenin arada kalkması) doğrulayacak
@@ -231,8 +232,8 @@ sıfırlamaya dayanıyordu; artık taze motorla aynı karşılaştırmayı yapı
 
 ## 13. APK durumu — resmî imzalı APK üretilemedi
 - **Resmî imza anahtarı yok.** Depoda `.github/signing/upload.jks.enc` hiçbir dalda yok (geçmişte de yok); "Google Play
-  paketi" Release'i hiç oluşmamış (o adım anahtar olmadan atlanıyor). `KEYSTORE_PASSWORD` gizli değerinin varlığı bu
-  oturumdan görülemiyor.
+  paketi" Release'i hiç oluşmamış (o adım anahtar olmadan atlanıyor). `KEYSTORE_PASSWORD` gizli değeri de **tanımlı
+  değil**: `apk_imzali.yml`'in push çalıştırmasının günlüğünde bu değişken boş görünüyor (tanımlı olsaydı `***` yazardı).
 - **Canlıdaki APK debug imzalı.** `son-apk` (2.170.3+161) imzası: `CN=Android Debug, O=Android, C=US`, sertifika
   SHA-256 `FB5C6D73AE210F2F7B78E7AF323F8F4D6FBAFE58CEDAE4719516B697ADFE1C9F`, oluşturulma 2026-12-07 05:54 UTC (derlemeden
   2 dakika önce). Eski `apk-v2.40.0-129`: `3C6A28B2EDD84B76F15AE4249AAC42820DC2D5009B30E3F90086E1E9F4D66573`. Sertifika her
@@ -243,7 +244,9 @@ sıfırlamaya dayanıyordu; artık taze motorla aynı karşılaştırmayı yapı
   Anahtar yoksa APK üretmez (debug imzasına düşmez). İmzalayan sertifikanın anahtar dosyasıyla aynı ve debug olmadığını,
   paket kimliğini, sürüm adı/kodunu ve arm64 kodunu doğrular; şifre günlüğe yazılmaz. Derleme hazırlığı `apk_build.yml`
   adımlarından okunur (canlı APK ile aynı ayarlar). Kurallar `backend/test/apk_imzali_workflow.test.js` ile kilitli.
-  Bu dalda push ile yalnız anahtar denetimi çalışır; derleme ve imza kısmı anahtar olmadığı için **hiç çalışmadı**.
+  Bu dalda push ile yalnız anahtar denetimi çalışır; derleme ve imza kısmı anahtar olmadığı için **hiç çalışmadı**
+  (yalnız `actionlint` ile söz dizimi ve adım okuma mantığı yerelde denetlendi). İlk sürümde Python betiğindeki düz
+  "dolar + çift süslü parantez" metni GitHub'ın ifade ayrıştırıcısını bozuyordu; `df5f19e` ile düzeltildi.
 - **Telefondan yapılabilecek adımlar** (bilgisayar gerekmez; GitHub web sitesi):
   1. Settings → Secrets and variables → Actions → `KEYSTORE_PASSWORD` (en az 12 karakter; bir yere yazın).
   2. `apk_imzali.yml` dosyasını `.github/workflows/` klasörüne yükleyin (ZIP iş akışı dosyalarını taşımaz).
@@ -251,6 +254,9 @@ sıfırlamaya dayanıyordu; artık taze motorla aynı karşılaştırmayı yapı
   4. Actions → "APK (resmî imzalı, yalnız indirme)" → Run workflow → kaynak: `ccr-80e047e0-r0c4op`.
   5. Bitince çalıştırma sayfasındaki Artifacts'tan APK'yı indirin. Telefondaki TR Live'ı **önce kaldırın** (imza farklı),
      sonra kurun. Hesap bilgileriniz sunucuda kalır; uygulamada yeniden giriş gerekir.
+- Bilmeniz gereken yan etki (mevcut davranış, bu çalışmada değiştirilmedi): anahtar oluşturulduktan sonra mevcut
+  `apk_build.yml`, her ZIP yüklemesinde canlı APK'ya ek olarak "Google Play paketi" (`play-aab`) ön sürümünü de oluşturur
+  veya günceller. Bu AAB dosyası kullanıcı telefonlarına kurulmaz; canlı "Son APK" debug imzalı kalmaya devam eder.
 - APK ve SHA-256: **yok** (üretilmedi).
 
 ## 14. Testler ve CI
