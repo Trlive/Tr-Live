@@ -326,7 +326,18 @@ CI (son kod commit'i, tek çalıştırma):
 
 ## 16. Dal, HEAD ve commit'ler
 
-{{COMMITLER}}
+- Dallar: `ccr-80e047e0-denetim` ve `ccr-80e047e0-r0c4op` (ikisi aynı yerde).
+- Başlangıç: `c64ab9ebbd42a5f03d16abbce5f22b8754c2a67f` (v2.172.0 teslimi).
+- Son kod commit'i (CI bunun üzerinde koştu): `8c224d3efa846445088c6982fbf00cb97db07067`.
+
+| Commit | İçerik |
+|---|---|
+| `3962b99` | JIT kapalı, migration 144, oda listesi için 3 sn önbellek (deneme), testler, sürüm 2.173.0+165 |
+| `a62a8aa` | Önbellek kaldırıldı: gizlenen kullanıcı kartta 3 sn görünmeye devam ediyordu (§5); tazelik testleri kaldı |
+| `8c224d3` | Rapor: yerel test sonuçları |
+| (bu commit) | Rapor: CI sonuçları `[skip ci]` |
+
+Ara commit'lerde CI bilerek atlandı (`[skip ci]`); CI yalnız son kod üzerinde bir kez koştu.
 
 ## 17. Henüz gerçek sunucuda doğrulanmamış noktalar
 
