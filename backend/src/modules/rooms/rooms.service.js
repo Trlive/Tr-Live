@@ -7,6 +7,7 @@ import { closeMicSessions, closeRoomMicSessions } from './mic.service.js';
 import { endPkForRoom } from './pk.service.js';
 import { cancelRoomGame, forfeitUserInRoom } from '../games/games.service.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
+import { invalidateRoomList } from './room_list_cache.js';
 
 export const SUPPORTED_SEATS = new Set([2, 4, 5, 6, 8, 9, 12, 15, 20, 25, 30]);
 
@@ -23,6 +24,7 @@ export async function closeRoom(roomId) {
     return true;
   });
   if (closed) {
+    invalidateRoomList(); // kapanan oda ana sayfa listesinden hemen düşer
     await cancelRoomGame(roomId).catch((e) => console.error('Oyun iptal hatası:', e.message));
     hub.broadcastRoom(roomId, { type: 'room_closed', roomId });
     hub.clearRoom(roomId);

@@ -569,7 +569,11 @@ test('şifreli oda', { skip, timeout: 60000 }, async () => {
   ok(r);
   assert.equal(r.body.room.locked, false, 'oda kurulurken şifre istenmez');
   const id = r.body.room.id;
+  // Ana sayfa listesi kısa ömürlü ortak önbellekten gelir: oda açma / ayar / kapatma önbelleği hemen boşaltmalı.
+  const card = async () => (await api('GET', '/api/rooms')).body.rooms.find((x) => x.id === id);
+  assert.equal((await card())?.locked, false, 'yeni açılan oda listede hemen görünür');
   ok(await api('PATCH', `/api/rooms/${id}`, { token: U.e.token, body: { password: '1234' } }), 'şifre oda içinden konur');
+  assert.equal((await card())?.locked, true, 'şifre konunca liste kartı hemen kilitli görünür (eski önbellek kullanılmaz)');
   status(await api('POST', `/api/rooms/${id}/join`, { token: U.f.token }), 403, 'şifresiz');
   status(await api('POST', `/api/rooms/${id}/join`, { token: U.f.token, body: { password: 'yanlis' } }), 403, 'yanlış şifre');
   ok(await api('POST', `/api/rooms/${id}/join`, { token: U.f.token, body: { password: '1234' } }), 'doğru şifre');
@@ -577,6 +581,7 @@ test('şifreli oda', { skip, timeout: 60000 }, async () => {
   const fIn = await sql(`SELECT room_id FROM room_members WHERE user_id = $1`, [U.f.id]);
   assert.deepEqual(fIn.rows.map((x) => x.room_id), [id], 'tek oda kuralı: yeni odaya giren önceki odadan çıkar');
   ok(await api('POST', `/api/rooms/${id}/close`, { token: U.e.token }));
+  assert.equal(await card(), undefined, 'kapanan oda listeden hemen düşer');
   ok(await api('POST', `/api/rooms/${roomId}/join`, { token: U.f.token, body: {} }), 'F ana odaya döner');
 });
 
@@ -802,6 +807,9 @@ test('oda: gizli oda + davet kodu, tema, WIP özel tema, sayı tahtası, sohbet 
   assert.equal(hr.body.room.theme, 'neon');
   const pub = await api('GET', '/api/rooms', { token: U.x.token });
   assert.ok(!pub.body.rooms.some((r) => r.id === hid), 'gizli oda listede yok');
+  // Gizli odanın sahibi / üyesi listeyi kişiye özel (önbelleksiz) alır; ortak önbellekteki liste gizli odayı hiç içermez.
+  assert.ok((await api('GET', '/api/rooms', { token: U.g.token })).body.rooms.some((r) => r.id === hid), 'sahibi kendi gizli odasını listede görür');
+  assert.ok(!(await api('GET', '/api/rooms', { token: U.x.token })).body.rooms.some((r) => r.id === hid), 'sahibin isteğinden sonra da başkası görmez');
   status(await api('GET', `/api/rooms/${hid}`, { token: U.x.token }), 404, 'gizli oda ayrıntısı gizli');
   status(await api('POST', `/api/rooms/${hid}/join`, { token: U.x.token, body: {} }), 403, 'kodsuz girilemez');
   status(await api('POST', `/api/rooms/${hid}/join`, { token: U.x.token, body: { code: 'AAAAAA' } }), 403, 'yanlış kod');
@@ -812,6 +820,8 @@ test('oda: gizli oda + davet kodu, tema, WIP özel tema, sayı tahtası, sohbet 
   const j = await api('POST', `/api/rooms/${hid}/join`, { token: U.x.token, body: { code } });
   ok(j);
   assert.equal(j.body.room.joinCode, undefined, 'kodu yalnızca sahibi görür');
+  assert.ok((await api('GET', '/api/rooms', { token: U.x.token })).body.rooms.some((r) => r.id === hid), 'gizli odanın üyesi odayı listede görür');
+  assert.ok(!(await api('GET', '/api/rooms')).body.rooms.some((r) => r.id === hid), 'girişsiz liste gizli odayı göstermez');
   const own = await api('GET', `/api/rooms/${hid}`, { token: U.g.token });
   assert.equal(own.body.room.joinCode, code);
   // kod yenileme / sabit kalma

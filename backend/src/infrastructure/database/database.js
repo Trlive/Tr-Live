@@ -21,6 +21,18 @@ const msEnv = (name, def) => {
   return Number.isInteger(n) && n >= 0 ? n : def;
 };
 
+// JIT (sorgu derleme) uygulamanın KENDİ bağlantılarında kapalıdır. PostgreSQL, tahmini maliyeti jit_above_cost'u (100 bin)
+// aşan her sorguyu çalıştırmadan önce LLVM ile derler. Bu uygulamanın sorguları kısa (OLTP); derleme kazancı yok, bedeli
+// büyük: yerel ölçümde (docs/VERITABANI_PERFORMANS_2_173.md) ana sayfa oda listesinde derleme sorgu başına ~1,9 sn sürdü
+// (sorgunun kendisi ~20 ms), gizli kullanıcı temizleyicisinde 4,9 sn. Sunucu ayarına dokunulmaz (postgresql.conf / ALTER
+// SYSTEM yok); her yeni havuz bağlantısının ilk komutu `SET jit = off` olur. DB_JIT=on eski davranışa döndürür.
+const JIT_OFF = (process.env.DB_JIT ?? 'off').toLowerCase() !== 'on';
+// pg-pool `onConnect`: bağlantı ilk isteğe verilmeden ÖNCE beklenir (üst üste sorgu yok). Hata (ör. ayarı reddeden bir
+// bağlantı havuzlayıcısı) bağlantıyı bozmaz: yok sayılır, bağlantı eski davranışla (JIT sunucu ayarında) kullanılır.
+async function onConnect(client) {
+  if (JIT_OFF) await client.query('SET jit = off').catch(() => {});
+}
+
 function sslOption() {
   // Sağlayıcının CA sertifikası verilirse (ör. Aiven "CA certificate") sertifika tam doğrulanır.
   if (process.env.DATABASE_CA) return { ca: process.env.DATABASE_CA.replace(/\\n/g, '\n'), rejectUnauthorized: true };
@@ -63,6 +75,7 @@ export function db() {
       connectionTimeoutMillis: 15000,
       statement_timeout: msEnv('DB_STATEMENT_TIMEOUT_MS', 30000),
       idle_in_transaction_session_timeout: msEnv('DB_IDLE_TX_TIMEOUT_MS', 60000),
+      onConnect,
     });
     pool.on('error', (error) => console.error('PostgreSQL havuz hatası:', error.message));
   }
@@ -84,6 +97,7 @@ export function financeDb() {
       connectionTimeoutMillis: 15000,
       statement_timeout: msEnv('DB_STATEMENT_TIMEOUT_MS', 30000),
       idle_in_transaction_session_timeout: msEnv('DB_IDLE_TX_TIMEOUT_MS', 60000),
+      onConnect,
     });
     financePool.on('error', (error) => console.error('PostgreSQL finans havuzu hatası:', error.message));
   }
