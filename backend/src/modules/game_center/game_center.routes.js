@@ -508,12 +508,14 @@ adminRouter.get('/events', async (req, res) => {
   const sessionId = req.query.sessionId ? uuid(String(req.query.sessionId), 'Oturum') : null;
   const type = req.query.type ? String(req.query.type) : null;
   if (type !== null && !/^[a-z0-9_.-]{2,40}$/.test(type)) throw fail('Olay türü geçersiz.');
+  // Türün başı ile süzülür. LIKE'ta "_" tek karakter joker'idir: düz alt çizgi olarak aransın diye kaçışlanır.
+  const typePrefix = type === null ? null : type.replace(/_/g, '\\_');
   const r = await query(
     `SELECT e.id::text, e.game_id, g.title, e.session_id, e.user_id, e.source, e.type, e.payload, e.created_at
        FROM gc_events e LEFT JOIN gc_games g ON g.id = e.game_id
       WHERE ($1::text IS NULL OR e.source = $1) AND ($2::uuid IS NULL OR e.game_id = $2) AND ($3::uuid IS NULL OR e.session_id = $3)
         AND ($4::text IS NULL OR e.type LIKE $4 || '%')
-      ORDER BY e.id DESC LIMIT 200`, [source, gameId, sessionId, type],
+      ORDER BY e.id DESC LIMIT 200`, [source, gameId, sessionId, typePrefix],
   );
   res.json({ items: r.rows });
 });

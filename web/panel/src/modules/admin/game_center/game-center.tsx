@@ -18,9 +18,13 @@ type Game = {
   houseFeeBps: number; payoutBps: number[]; resultSource: string; maxMinutes: number; minAppVersion: string; countries: string[];
   langs: string[]; platforms: string[]; sortOrder: number; featured: boolean; status: string; testUserIds: string[];
   compliance: { approved?: boolean; legalRef?: string; storeNote?: string; at?: string }; revision: number; publishedVersion: number | null;
-  unpublishedChanges: boolean; publishErrors: string[];
+  unpublishedChanges: boolean; publishErrors: string[]; maintenance: boolean; maintenanceNote: string; externalId: string | null;
 };
-type Provider = { id: string; name: string; kind: string; secretEnv: string | null; secretSet: boolean; enabled: boolean; note: string };
+type Provider = {
+  id: string; name: string; kind: string; secretEnv: string | null; secretSet: boolean; enabled: boolean; note: string;
+  healthUrl: string | null; apiVersion: string; healthStatus: string; healthCheckedAt: string | null; healthDetail: string;
+};
+type Live = { game_id: string; waiting: number; playing: number; countdown: number };
 type Category = { id: string; name: string; sort_order: number; enabled: boolean };
 type Report = {
   gameId: string; title: string; slug: string; status: string; sessions: number; finished: number; cancelled: number; seats: number;
@@ -29,7 +33,15 @@ type Report = {
 };
 type Session = {
   id: string; mode: string; roomId: string | null; status: string; game: { title: string } | null; economy: string; entryCoins: string;
-  pool: string; players: { user: { displayName: string } | null; seat: number; rank: number | null }[]; cancelReason: string | null; createdAt: string;
+  pool: string; players: { user: { displayName: string } | null; seat: number; rank: number | null; ready?: boolean; host?: boolean }[];
+  cancelReason: string | null; createdAt: string; startsAt?: string | null; readyCount?: number; pendingInvites?: number; rev?: number;
+};
+type SessionDetail = {
+  session: Session;
+  players: { user_id: string; display_name: string; public_id: string; seat: number; paid: string; refunded: string; payout: string; rank: number | null;
+    joined_at: string; left_at: string | null; ready_at: string | null; kicked_at: string | null }[];
+  invites: { id: string; status: string; created_at: string; responded_at: string | null; expires_at: string; from_name: string | null; to_name: string | null }[];
+  events: { id: string; source: string; type: string; user_id: string | null; payload: unknown; created_at: string }[];
 };
 
 const STATUS: Record<string, [string, "gray" | "gold" | "green" | "red" | "blue"]> = {
@@ -40,6 +52,10 @@ const ECONOMY: Record<string, string> = { free: "Ücretsiz", fee: "Ücretli (Coi
 const MECHANIC: Record<string, string> = { skill: "Beceri", mixed: "Beceri + şans", chance: "Şans" };
 const RESULT: Record<string, string> = { engine: "Oyun motoru (Ludo/TEK)", provider_signed: "İmzalı sağlayıcı bildirimi", none: "Sonuç yok" };
 const KIND: Record<string, string> = { internal_room: "Oda oyunu (Ludo/TEK)", internal_html5: "Kendi HTML5 oyunumuz", external: "Harici sağlayıcı" };
+const HEALTH: Record<string, [string, "gray" | "gold" | "green" | "red" | "blue"]> = {
+  ok: ["Sağlıklı", "green"], degraded: ["Sorunlu", "gold"], down: ["Yanıt yok", "red"], unknown: ["Yoklanmadı", "gray"],
+};
+const INVITE: Record<string, string> = { pending: "Bekliyor", accepted: "Kabul", declined: "Ret", expired: "Süresi doldu", cancelled: "Geçersiz" };
 
 const St = ({ s }: { s: string }) => { const [t, tone] = STATUS[s] ?? [s, "gray"]; return <Badge tone={tone}>{t}</Badge>; };
 const csv = (v: string) => v.split(/[\s,]+/).map((x) => x.trim()).filter(Boolean);
@@ -49,7 +65,7 @@ type Tab = "games" | "sessions" | "reports" | "ledger" | "events" | "providers" 
 export default function AdminGameCenter() {
   const [tab, setTab] = useState<Tab>("games");
   const perms = useApi<{ owner?: boolean }>("/api/admin/me/permissions");
-  const status = useApi<{ flag: { enabled: boolean; rolloutPercent: number; allowUserIds: string[] } | null; open: { status: string; n: number }[] }>("/api/admin/game-center/status");
+  const status = useApi<{ flag: { enabled: boolean; rolloutPercent: number; allowUserIds: string[] } | null; open: { status: string; n: number }[]; byGame?: Live[] }>("/api/admin/game-center/status");
   const owner = perms.data?.owner === true;
   return (
     <div>
@@ -68,7 +84,7 @@ export default function AdminGameCenter() {
         { key: "ledger", label: "Coin işlemleri" }, { key: "events", label: "Hata ve güvenlik" }, { key: "providers", label: "Sağlayıcılar" },
         { key: "categories", label: "Kategoriler" },
       ]} />
-      {tab === "games" && <Games owner={owner} />}
+      {tab === "games" && <Games owner={owner} live={status.data?.byGame ?? []} />}
       {tab === "sessions" && <Sessions owner={owner} />}
       {tab === "reports" && <Reports />}
       {tab === "ledger" && <Ledger />}
@@ -81,7 +97,7 @@ export default function AdminGameCenter() {
 
 // ------------------------------------------------------------------ oyunlar
 
-function Games({ owner }: { owner: boolean }) {
+function Games({ owner, live }: { owner: boolean; live: Live[] }) {
   const { data, error, loading, reload } = useApi<{ games: Game[] }>("/api/admin/game-center/games");
   const { busy, msg } = useAction();
   const [creating, setCreating] = useState(false);
@@ -96,10 +112,13 @@ function Games({ owner }: { owner: boolean }) {
           <li><b>Havuzlu</b> oyun ve <b>şanslı ücretli</b> oyun, owner&apos;ın hukuk ve mağaza uygunluk kaydı olmadan yayınlanamaz. <b>Şans + havuz</b> kapalıdır.</li>
           <li>Havuzlu oyunda sonuç yalnız oyun motorundan ya da imzalı sağlayıcı bildiriminden gelir; oyun sayfasının beyanı Coin dağıtmaz.</li>
           <li>Oyunu <b>Kapat</b>: yeni oyuncu giremez, süren oturumlar kurala göre biter (sonuç gelmezse iade).</li>
+          <li><b>Bakım modu</b>: oyun katalogda &quot;Bakımda&quot; görünür, yeni masa açılmaz ve bekleyen masalar iade edilerek kapanır; süren oyunlar biter. Yayın ve sürüm değişmez.</li>
         </ul>
       </Card>
       {data?.games.length === 0 && <Empty title="Henüz oyun yok." note="Aşağıdan ilk oyunu ekleyin (ör. odada Ludo)." />}
-      {data?.games.map((g) => <GameRow key={`${g.id}:${g.revision}:${g.status}:${g.publishedVersion}`} g={g} owner={owner} onDone={reload} />)}
+      {data?.games.map((g) => (
+        <GameRow key={`${g.id}:${g.revision}:${g.status}:${g.publishedVersion}:${g.maintenance}`} g={g} owner={owner} onDone={reload} live={live.find((x) => x.game_id === g.id)} />
+      ))}
       {creating ? <NewGame onDone={() => { setCreating(false); reload(); }} onCancel={() => setCreating(false)} /> : (
         <button type="button" disabled={busy} className={`${btnSmall} inline-flex items-center gap-2`} onClick={() => setCreating(true)}><Plus size={14} /> Oyun ekle</button>
       )}
@@ -141,8 +160,9 @@ function NewGame({ onDone, onCancel }: { onDone: () => void; onCancel: () => voi
   );
 }
 
-function GameRow({ g, owner, onDone }: { g: Game; owner: boolean; onDone: () => void }) {
+function GameRow({ g, owner, onDone, live }: { g: Game; owner: boolean; onDone: () => void; live?: Live }) {
   const [open, setOpen] = useState(false);
+  const [note, setNote] = useState(g.maintenanceNote);
   const { busy, msg, run } = useAction();
   const setStatus = (status: string) => run("Durum değişti.", async () => { await api(`/api/admin/game-center/games/${g.id}/status`, { method: "POST", body: { status } }); onDone(); });
   return (
@@ -156,7 +176,13 @@ function GameRow({ g, owner, onDone }: { g: Game; owner: boolean; onDone: () => 
         <Badge tone="gray">{KIND[g.providerKind] ?? g.providerKind}</Badge>
         <Badge tone={g.economy === "pool" ? "gold" : "gray"}>{ECONOMY[g.economy]?.split(" (")[0]}</Badge>
         {g.compliance?.approved && <Badge tone="green">Uygunluk kaydı var</Badge>}
+        {g.maintenance && <Badge tone="gold">Bakımda</Badge>}
+        {g.externalId && <Badge tone="gray">Sağlayıcı kimliği: {g.externalId}</Badge>}
+        {live && (live.waiting > 0 || live.playing > 0) && (
+          <span className="text-xs text-gray-400">Şu an: {live.waiting} bekleyen{live.countdown > 0 ? ` (${live.countdown} geri sayımda)` : ""}, {live.playing} süren</span>
+        )}
       </div>
+      {g.maintenance && g.maintenanceNote && <div className="mt-1 text-xs text-gray-400">Bakım notu: {g.maintenanceNote}</div>}
       {g.publishErrors.length > 0 && (
         <div className="mt-2"><Notice tone="error">Yayın engeli: {g.publishErrors.join(" ")}</Notice></div>
       )}
@@ -164,6 +190,18 @@ function GameRow({ g, owner, onDone }: { g: Game; owner: boolean; onDone: () => 
         <button type="button" className={btnSmall} onClick={() => setOpen((x) => !x)}>{open ? "Kapat" : "Düzenle"}</button>
         {g.status !== "test" && <button type="button" disabled={busy} className={btnSmall} onClick={() => setStatus("test")}>Teste al</button>}
         {g.status !== "disabled" && <button type="button" disabled={busy} className={btnDangerOutline} onClick={() => setStatus("disabled")}>Kapat (yeni oyuncu girmez)</button>}
+        {g.maintenance ? (
+          <button type="button" disabled={busy} className={btnOk} onClick={() => run("Bakım bitti; yeni masa açılabilir.", async () => {
+            await api(`/api/admin/game-center/games/${g.id}/maintenance`, { method: "POST", body: { on: false } }); onDone();
+          })}>Bakımı bitir</button>
+        ) : (
+          <span className="inline-flex flex-wrap items-center gap-2">
+            <input className={`${inputCls} w-56`} value={note} maxLength={200} placeholder="Bakım notu (kullanıcı görür, isteğe bağlı)" onChange={(e) => setNote(e.target.value)} />
+            <button type="button" disabled={busy} className={btnDangerOutline} onClick={() => run("Bakıma alındı; bekleyen masalar iade edilerek kapandı.", async () => {
+              await api(`/api/admin/game-center/games/${g.id}/maintenance`, { method: "POST", body: { on: true, note } }); onDone();
+            })}>Bakıma al</button>
+          </span>
+        )}
         {owner && (
           <button type="button" disabled={busy || g.publishErrors.length > 0} className={btnOk}
             onClick={() => run("Yayınlandı.", async () => { await api(`/api/admin/game-center/games/${g.id}/publish`, { method: "POST" }); onDone(); })}>
@@ -283,6 +321,7 @@ function Sessions({ owner }: { owner: boolean }) {
   const [status, setStatus] = useState("");
   const { data, error, loading, reload } = useApi<{ sessions: Session[] }>(`/api/admin/game-center/sessions${status ? `?status=${status}` : ""}`);
   const { busy, msg, run } = useAction();
+  const [detail, setDetail] = useState<string | null>(null);
   return (
     <Card title="Oturumlar" action={
       <select className={selectCls} value={status} onChange={(e) => setStatus(e.target.value)}>
@@ -301,20 +340,91 @@ function Sessions({ owner }: { owner: boolean }) {
                 <td className="py-2 font-mono text-xs">{shortId(s.id)}</td><td>{s.game?.title}</td><td>{s.mode}</td>
                 <td><St s={s.status} />{s.cancelReason ? <span className="ml-1 text-xs text-gray-500">{s.cancelReason}</span> : null}</td>
                 <td>{fmtNumber(s.entryCoins)}</td><td>{fmtNumber(s.pool)}</td>
-                <td className="text-xs">{s.players.map((p) => `${p.user?.displayName ?? "?"}${p.rank ? ` (#${p.rank})` : ""}`).join(", ")}</td>
+                <td className="text-xs">
+                  {s.players.map((p) => `${p.user?.displayName ?? "?"}${p.host ? " ★" : ""}${p.rank ? ` (#${p.rank})` : ""}`).join(", ")}
+                  {s.status === "waiting" && s.readyCount != null && <span className="ml-1 text-gray-500">· hazır {s.readyCount}/{s.players.length}</span>}
+                  {s.startsAt && s.status === "waiting" && <span className="ml-1 text-yellow-400">· geri sayımda</span>}
+                </td>
                 <td className="text-xs">{fmtDate(s.createdAt)}</td>
-                <td>{owner && ["waiting", "playing"].includes(s.status) && (
+                <td className="whitespace-nowrap">
+                  <button type="button" className={btnSmall} onClick={() => setDetail(detail === s.id ? null : s.id)}>{detail === s.id ? "Gizle" : "Ayrıntı"}</button>
+                  {owner && ["waiting", "playing"].includes(s.status) && (
                   <button type="button" disabled={busy} className={btnDangerOutline} onClick={() => run("İptal edildi, girişler iade edildi.", async () => {
                     await api(`/api/admin/game-center/sessions/${s.id}/cancel`, { method: "POST" }); reload();
                   })}>İptal + iade</button>
-                )}</td>
+                )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
       <ActionMsg msg={msg} />
+      {detail && <SessionDetailView id={detail} />}
     </Card>
+  );
+}
+
+/** Oturum ayrıntısı: oyuncular (çıkan ve çıkarılanlar dahil), davetler ve olay zaman çizelgesi. Salt okunur. */
+function SessionDetailView({ id }: { id: string }) {
+  const { data, error, loading, reload } = useApi<SessionDetail>(`/api/admin/game-center/sessions/${id}`);
+  if (loading && !data) return <Loading />;
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (!data) return null;
+  const t = (v: string | null) => (v ? fmtDate(v) : "—");
+  return (
+    <div className="mt-4 space-y-4 border-t border-[#2a241a] pt-4">
+      <div className="flex flex-wrap items-center gap-2 text-sm">
+        <b className="text-white">{data.session.game?.title}</b> <St s={data.session.status} />
+        <span className="font-mono text-xs text-gray-500">{id}</span>
+        {data.session.rev != null && <Badge tone="gray">Durum sürümü {data.session.rev}</Badge>}
+        <button type="button" className={btnSmall} onClick={reload}>Yenile</button>
+      </div>
+      <div className={tableWrap}>
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-gray-500"><tr><th>Koltuk</th><th>Oyuncu</th><th>Giriş</th><th>İade</th><th>Ödül</th><th>Sıra</th><th>Katıldı</th><th>Hazır</th><th>Ayrıldı</th><th>Çıkarıldı</th></tr></thead>
+          <tbody>
+            {data.players.map((p) => (
+              <tr key={`${p.user_id}:${p.joined_at}`} className="border-t border-[#2a241a]">
+                <td className="py-2">{p.seat + 1}</td><td>{p.display_name} <span className="text-xs text-gray-500">{p.public_id}</span></td>
+                <td>{fmtNumber(p.paid)}</td><td>{fmtNumber(p.refunded)}</td><td>{fmtNumber(p.payout)}</td><td>{p.rank ?? "—"}</td>
+                <td className="text-xs">{t(p.joined_at)}</td><td className="text-xs">{t(p.ready_at)}</td><td className="text-xs">{t(p.left_at)}</td>
+                <td className="text-xs">{p.kicked_at ? <span className="text-red-400">{t(p.kicked_at)}</span> : "—"}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {data.invites.length > 0 && (
+        <div className={tableWrap}>
+          <table className="w-full text-sm">
+            <thead className="text-left text-xs text-gray-500"><tr><th>Davet eden</th><th>Davet edilen</th><th>Durum</th><th>Gönderildi</th><th>Yanıt</th><th>Son geçerlilik</th></tr></thead>
+            <tbody>
+              {data.invites.map((i) => (
+                <tr key={i.id} className="border-t border-[#2a241a]">
+                  <td className="py-2">{i.from_name ?? "—"}</td><td>{i.to_name ?? "—"}</td><td>{INVITE[i.status] ?? i.status}</td>
+                  <td className="text-xs">{t(i.created_at)}</td><td className="text-xs">{t(i.responded_at)}</td><td className="text-xs">{t(i.expires_at)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <div className={tableWrap}>
+        <table className="w-full text-sm">
+          <thead className="text-left text-xs text-gray-500"><tr><th>Zaman</th><th>Kaynak</th><th>Tür</th><th>Ayrıntı</th></tr></thead>
+          <tbody>
+            {data.events.map((e) => (
+              <tr key={e.id} className="border-t border-[#2a241a]">
+                <td className="py-2 text-xs">{fmtDate(e.created_at)}</td><td>{e.source}</td><td>{e.type}</td>
+                <td className="max-w-md truncate font-mono text-[11px] text-gray-500">{e.payload ? JSON.stringify(e.payload) : ""}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {data.events.length === 0 && <Empty title="Bu oturum için olay kaydı yok." />}
+    </div>
   );
 }
 
@@ -385,13 +495,25 @@ function Ledger() {
 
 function Events() {
   const [source, setSource] = useState("security");
-  const { data, error, loading, reload } = useApi<{ items: { id: string; title: string | null; session_id: string | null; source: string; type: string; payload: unknown; created_at: string }[] }>(`/api/admin/game-center/events${source ? `?source=${source}` : ""}`);
+  const [type, setType] = useState("");
+  const [sessionId, setSessionId] = useState("");
+  // Geçersiz süzgeç sunucuya gönderilmez (sunucu da ayrıca denetler).
+  const qs = new URLSearchParams();
+  if (source) qs.set("source", source);
+  if (/^[a-z0-9_.-]{2,40}$/.test(type.trim())) qs.set("type", type.trim());
+  if (/^[0-9a-f-]{36}$/i.test(sessionId.trim())) qs.set("sessionId", sessionId.trim());
+  const q = qs.toString();
+  const { data, error, loading, reload } = useApi<{ items: { id: string; title: string | null; session_id: string | null; source: string; type: string; payload: unknown; created_at: string }[] }>(`/api/admin/game-center/events${q ? `?${q}` : ""}`);
   return (
     <Card title="Hata, güvenlik ve yönetim kayıtları" action={
       <select className={selectCls} value={source} onChange={(e) => setSource(e.target.value)}>
         <option value="security">Güvenlik</option><option value="client">Oyun sayfası (hata/performans)</option><option value="provider">Sağlayıcı</option><option value="server">Sunucu / yönetim</option><option value="">Hepsi</option>
       </select>
     }>
+      <div className="mb-3 grid gap-3 md:grid-cols-2">
+        <Field label="Olay türü (başı)" hint="ör. lobby, admin., bridge"><input className={inputCls} value={type} onChange={(e) => setType(e.target.value.toLowerCase())} /></Field>
+        <Field label="Oturum kimliği"><input className={inputCls} value={sessionId} onChange={(e) => setSessionId(e.target.value)} placeholder="tam oturum kimliği" /></Field>
+      </div>
       {loading && !data && <Loading />}
       {error && <ErrorBox message={error} onRetry={reload} />}
       {data?.items.length === 0 && <Empty title="Kayıt yok." />}
@@ -415,8 +537,10 @@ function Events() {
 
 function Providers() {
   const { data, error, loading, reload } = useApi<{ providers: Provider[] }>("/api/admin/game-center/providers");
-  const [f, setF] = useState({ id: "", name: "", kind: "external", secretEnv: "", note: "", enabled: true });
+  const contract = useApi<{ version: string; supported: string[]; errors: Record<string, string> }>("/api/admin/game-center/providers/contract");
+  const [f, setF] = useState({ id: "", name: "", kind: "external", secretEnv: "", note: "", enabled: true, healthUrl: "", apiVersion: "1" });
   const { busy, msg, run } = useAction();
+  const external = (data?.providers ?? []).filter((p) => p.kind === "external");
   return (
     <div className="space-y-4">
       <Card title="Sağlayıcılar" subtitle="İmza anahtarı veritabanında tutulmaz: sunucuda GC_ ile başlayan ortam değişkenine yazılır, burada yalnız adı girilir.">
@@ -424,13 +548,26 @@ function Providers() {
         {error && <ErrorBox message={error} onRetry={reload} />}
         <div className={tableWrap}>
           <table className="w-full text-sm">
-            <thead className="text-left text-xs text-gray-500"><tr><th>Kimlik</th><th>Ad</th><th>Tür</th><th>Anahtar değişkeni</th><th>Anahtar</th><th>Durum</th></tr></thead>
+            <thead className="text-left text-xs text-gray-500"><tr><th>Kimlik</th><th>Ad</th><th>Tür</th><th>Anahtar değişkeni</th><th>Anahtar</th><th>Durum</th><th>Sözleşme</th><th>Sağlık</th><th /></tr></thead>
             <tbody>
               {data?.providers.map((p) => (
                 <tr key={p.id} className="border-t border-[#2a241a]">
                   <td className="py-2 font-mono text-xs">{p.id}</td><td>{p.name}</td><td>{KIND[p.kind] ?? p.kind}</td><td className="font-mono text-xs">{p.secretEnv ?? "—"}</td>
                   <td>{p.secretEnv ? (p.secretSet ? <Badge tone="green">Sunucuda tanımlı</Badge> : <Badge tone="red">Tanımlı değil</Badge>) : "—"}</td>
                   <td>{p.enabled ? <Badge tone="green">Açık</Badge> : <Badge tone="red">Kapalı</Badge>}</td>
+                  <td className="text-xs">{p.kind === "external" ? `v${p.apiVersion}` : "—"}</td>
+                  <td className="text-xs">
+                    {p.kind !== "external" ? "—" : (() => { const [t, tone] = HEALTH[p.healthStatus] ?? [p.healthStatus, "gray" as const]; return <Badge tone={tone}>{t}</Badge>; })()}
+                    {p.kind === "external" && p.healthCheckedAt && <div className="text-gray-500">{fmtDate(p.healthCheckedAt)}{p.healthDetail ? ` · ${p.healthDetail}` : ""}</div>}
+                  </td>
+                  <td className="whitespace-nowrap">
+                    <button type="button" className={btnSmall} onClick={() => setF({ id: p.id, name: p.name, kind: p.kind === "external" ? "external" : "internal_html5", secretEnv: p.secretEnv ?? "", note: p.note, enabled: p.enabled, healthUrl: p.healthUrl ?? "", apiVersion: p.apiVersion })}>Düzenle</button>
+                    {p.kind === "external" && (
+                      <button type="button" disabled={busy || !p.healthUrl} className={btnSmall} onClick={() => run("Yoklandı.", async () => {
+                        await api(`/api/admin/game-center/providers/${p.id}/health`, { method: "POST" }); reload();
+                      })}>Şimdi yokla</button>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -447,13 +584,62 @@ function Providers() {
           <Field label="Anahtar değişkeninin adı" hint="ör. GC_ACME_KEY (anahtarın kendisi DEĞİL)"><input className={inputCls} value={f.secretEnv} onChange={(e) => setF({ ...f, secretEnv: e.target.value.toUpperCase() })} /></Field>
           <Field label="Not"><input className={inputCls} value={f.note} onChange={(e) => setF({ ...f, note: e.target.value })} /></Field>
           <Field label="Durum"><label className="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" checked={f.enabled} onChange={(e) => setF({ ...f, enabled: e.target.checked })} /> Açık</label></Field>
+          {f.kind === "external" && <>
+            <Field label="Sağlık adresi" hint="https; imzalı GET ile 5 dakikada bir yoklanır (boş = yoklanmaz)"><input className={inputCls} value={f.healthUrl} maxLength={300} onChange={(e) => setF({ ...f, healthUrl: e.target.value.trim() })} /></Field>
+            <Field label="Sözleşme sürümü" hint={`bu sunucu: ${contract.data?.supported.join(", ") ?? "…"}`}><input className={inputCls} value={f.apiVersion} maxLength={3} onChange={(e) => setF({ ...f, apiVersion: e.target.value.replace(/\D/g, "") })} /></Field>
+          </>}
         </div>
         <button type="button" disabled={busy} className={`${btnSmall} mt-3`} onClick={() => run("Kaydedildi.", async () => {
-          await api("/api/admin/game-center/providers", { method: "PUT", body: { ...f, secretEnv: f.secretEnv || null } }); reload();
+          await api("/api/admin/game-center/providers", { method: "PUT", body: {
+            ...f, secretEnv: f.secretEnv || null, healthUrl: f.kind === "external" && f.healthUrl ? f.healthUrl : null, apiVersion: f.kind === "external" ? f.apiVersion || "1" : "1",
+          } }); reload();
         })}>Kaydet</button>
         <ActionMsg msg={msg} />
       </Card>
+      {external.length > 0 && <CatalogValidate providers={external} />}
+      <Card title="Sağlayıcı sözleşmesi" subtitle="Lisanslı bir sağlayıcıyla anlaşma yapıldığında entegrasyon bu kurallara göre yapılır. Bugün tanımlı harici sağlayıcı yoksa bu yalnız bilgidir.">
+        {contract.data ? (
+          <div className="space-y-2 text-sm text-gray-400">
+            <div>Sözleşme sürümü: <b className="text-white">v{contract.data.version}</b> · Desteklenen: {contract.data.supported.map((v) => `v${v}`).join(", ")}</div>
+            <ul className="list-disc space-y-1 pl-5">
+              {Object.entries(contract.data.errors).map(([code, text]) => <li key={code}><span className="font-mono text-white">{code}</span> — {text}</li>)}
+            </ul>
+          </div>
+        ) : contract.error ? <ErrorBox message={contract.error} onRetry={contract.reload} /> : <Loading />}
+      </Card>
     </div>
+  );
+}
+
+/** Sağlayıcı kataloğunu doğrular; hiçbir şey kaydetmez. Geçen oyunlar için taslak "Oyunlar" sekmesinden ayrıca oluşturulur. */
+function CatalogValidate({ providers }: { providers: Provider[] }) {
+  const [pid, setPid] = useState(providers[0]?.id ?? "");
+  const [raw, setRaw] = useState('{\n  "apiVersion": "1",\n  "games": []\n}');
+  const [out, setOut] = useState<{ ok: boolean; error?: string; items: { index: number; externalId: string; error?: string; draft?: { title: string; slug: string } }[] } | null>(null);
+  const { busy, msg, run } = useAction();
+  return (
+    <Card title="Sağlayıcı kataloğunu doğrula" subtitle="Yalnız denetler, hiçbir şey kaydetmez. Taslak oluşturma ve yayın her zamanki gibi ayrı adımdır.">
+      <div className="grid gap-3 md:grid-cols-3">
+        <Field label="Sağlayıcı">
+          <select className={selectCls} value={pid} onChange={(e) => setPid(e.target.value)}>{providers.map((p) => <option key={p.id} value={p.id}>{p.name} ({p.id})</option>)}</select>
+        </Field>
+      </div>
+      <Field label="Katalog (JSON)"><textarea className={`${inputCls} font-mono`} rows={6} value={raw} onChange={(e) => setRaw(e.target.value)} /></Field>
+      <button type="button" disabled={busy || !pid} className={`${btnSmall} mt-2`} onClick={() => run("Doğrulandı.", async () => {
+        let body: unknown;
+        try { body = JSON.parse(raw); } catch { throw new Error("JSON okunamadı."); }
+        setOut(await api(`/api/admin/game-center/providers/${pid}/catalog/validate`, { method: "POST", body }));
+      })}>Doğrula</button>
+      <ActionMsg msg={msg} />
+      {out && (
+        <div className="mt-3 space-y-1 text-sm">
+          {out.error ? <Notice tone="error">{out.error}</Notice> : out.ok ? <Notice>Bütün kayıtlar geçerli ({out.items.length}).</Notice> : <Notice tone="error">Bazı kayıtlar geçersiz.</Notice>}
+          {out.items.map((x) => (
+            <div key={x.index} className={x.error ? "text-red-400" : "text-gray-300"}>#{x.index + 1} {x.externalId || "(kimlik yok)"}: {x.error ?? `geçerli → ${x.draft?.title} (${x.draft?.slug})`}</div>
+          ))}
+        </div>
+      )}
+    </Card>
   );
 }
 

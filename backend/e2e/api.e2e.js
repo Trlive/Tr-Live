@@ -4081,6 +4081,9 @@ test('Game Center ortak lobi: davet kabulü, hazır durumu, geri sayım, bakım 
   for (const t of ['session.created', 'invite.sent', 'player.ready', 'session.countdown', 'countdown.cancelled', 'player.kicked']) assert.ok(types.includes(t), t);
   const evf = await api('GET', `/api/admin/game-center/events?sessionId=${sid}&type=player.`, { token: adm.token });
   ok(evf); assert.ok(evf.body.items.length >= 2 && evf.body.items.every((e) => e.type.startsWith('player.')));
+  // Alt çizgi joker değil: "player_" süzgeci "player." olaylarını getirmez.
+  const evu = await api('GET', `/api/admin/game-center/events?sessionId=${sid}&type=player_`, { token: adm.token });
+  ok(evu); assert.equal(evu.body.items.length, 0);
   const ct = await api('GET', '/api/admin/game-center/providers/contract', { token: adm.token });
   ok(ct); assert.equal(ct.body.version, '1');
   status(await api('POST', '/api/admin/game-center/providers/trlive_html5/health', { token: adm.token }), 400, 'yerleşik sağlayıcı yoklanmaz');
