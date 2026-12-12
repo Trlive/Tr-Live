@@ -88,6 +88,10 @@ class GcDetailView extends StatelessWidget {
                   if (g.maxPlayers > 1 && !g.canDirect) _info(Icons.groups_rounded, '${g.minPlayers}–${g.maxPlayers} ${tx('oyuncu')}'),
                   if (playing > 0) _info(Icons.circle, tx('{n} oynuyor', {'n': playing}), color: Pal.green, small: true),
                 ]),
+                if (g.maintenance) ...[
+                  const SizedBox(height: 12),
+                  _maintenanceNote(g),
+                ],
                 if (modes.isNotEmpty) ...[
                   GcSectionTitle(tx('Oyun modu')),
                   Row(children: [
@@ -120,7 +124,7 @@ class GcDetailView extends StatelessWidget {
             ),
           ]),
         ),
-        _bottomBar(context, modes.isNotEmpty),
+        _bottomBar(context, modes.isNotEmpty && !g.maintenance),
       ]),
     );
   }
@@ -239,6 +243,26 @@ class GcDetailView extends StatelessWidget {
     );
   }
 
+  /// Bakım modu: yönetim oyunu geçici olarak kapattı. Açık masalar ve süren oyunlar etkilenmez; yeni masa açılmaz.
+  Widget _maintenanceNote(GcGame g) => Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: const Color(0xFFFFB020).withValues(alpha: 0.14),
+          border: Border.all(color: const Color(0xFFFFB020).withValues(alpha: 0.5)),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Icon(Icons.build_circle_rounded, color: Color(0xFFFFB020), size: 22),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              g.maintenanceNote.isNotEmpty ? g.maintenanceNote : tx('Bu oyun kısa bir bakımda. Yeni masa şu an açılamıyor; süren oyunlar etkilenmez.'),
+              style: const TextStyle(color: Colors.white, fontSize: 12.5, height: 1.35),
+            ),
+          ),
+        ]),
+      );
+
   Widget _roomHint() => Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
@@ -275,7 +299,7 @@ class GcDetailView extends StatelessWidget {
               ),
               child: busy
                   ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5, color: Pal.onBright))
-                  : Text(playLabel(game, mode, entry), style: const TextStyle(color: Pal.onBright, fontSize: 17, fontWeight: FontWeight.w900)),
+                  : Text(game.maintenance ? tx('Bakımda') : playLabel(game, mode, entry), style: const TextStyle(color: Pal.onBright, fontSize: 17, fontWeight: FontWeight.w900)),
             ),
           ),
         ),

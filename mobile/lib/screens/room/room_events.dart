@@ -119,8 +119,34 @@ extension _RoomEvents on _RoomScreenState {
     if (type == 'gc_invite') {
       final gs = mapOf(e['session']);
       if (gs == null || '${gs['roomId']}' != widget.roomId || !mounted) return;
-      final from = mapOf(e['from'])?['displayName'] ?? '';
-      toast(context, tx('{u} seni {g} masasına davet etti: İnteraktif Özellikler → Game Center', {'u': from, 'g': GcSession.fromJson(gs).gameTitle}));
+      final inv = GcInvite.fromEvent(e);
+      // Eski sunucu davet kimliği göndermez: yalnız bildirim. Yeni sunucu: Katıl / Reddet (kabul, sunucudaki katılma
+      // kurallarıyla yapılır). Oda küçültülmüşse ya da başka bir pencere açıksa yalnız bildirim gösterilir.
+      if (inv == null || RoomDock.minimized.value || _gcInviteOpen) {
+        final from = mapOf(e['from'])?['displayName'] ?? '';
+        toast(context, tx('{u} seni {g} masasına davet etti: İnteraktif Özellikler → Game Center', {'u': from, 'g': GcSession.fromJson(gs).gameTitle}));
+        return;
+      }
+      _gcInviteOpen = true;
+      showDialog<bool>(
+        context: context,
+        builder: (c) => Dialog(
+          backgroundColor: Colors.transparent,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 20),
+          child: GcInviteCard(invite: inv, onAccept: () => Navigator.pop(c, true), onDecline: () => Navigator.pop(c, false)),
+        ),
+      ).then((ok) async {
+        _gcInviteOpen = false;
+        if (!mounted || ok == null) return; // kapatıldı: davet süresi dolana dek "bekliyor" kalır
+        if (ok == false) {
+          await GcApi.declineInvite(inv.id).catchError((Object _) {});
+          return;
+        }
+        final s = await gcAcceptInvite(context, inv);
+        if (s == null || !mounted) return;
+        // Masa odadaki Game Center penceresinde açılır; oda sesi (LiveKit) etkilenmez.
+        showRoomGameCenter(context, roomId: widget.roomId, canManage: _canSeatManage, onOpenDock: (t) => _tekDockKey.currentState?.openPanel(type: t));
+      });
       return;
     }
     // Sesli oda içi PK: durum (başladı / skor / bitti) ve 2 sn'de bir süre-skor güncellemesi.

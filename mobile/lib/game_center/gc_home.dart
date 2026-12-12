@@ -393,7 +393,14 @@ class GcCoverCard extends StatelessWidget {
                   ]),
                 ),
                 const SizedBox(width: 6),
-                Container(
+                if (g.maintenance)
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                    decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(14), border: Border.all(color: const Color(0xFFFFB020))),
+                    child: Text(tx('Bakımda'), style: const TextStyle(color: Color(0xFFFFB020), fontSize: 11, fontWeight: FontWeight.w900)),
+                  )
+                else
+                  Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                   decoration: BoxDecoration(gradient: _goldGradient, borderRadius: BorderRadius.circular(14)),
                   child: Text(tx('Oyna'), style: const TextStyle(color: Pal.onBright, fontSize: 12, fontWeight: FontWeight.w900)),
@@ -567,10 +574,13 @@ class GcHomeView extends StatelessWidget {
   final VoidCallback? onHistory;
   final Future<void> Function()? onRefresh;
 
+  /// Vitrinin üstünde gösterilen bildirim (ör. bekleyen masa davetleri). Yoksa hiçbir şey çizilmez.
+  final Widget? notice;
+
   const GcHomeView({
     super.key, required this.user, required this.coins, required this.games, this.categories = const [], this.live = const GcLive(),
     this.category = '', this.onCategory, this.onGame, this.onRoom, this.onBack, this.onTopUp, this.onFriends, this.onRanking,
-    this.onHistory, this.onRefresh,
+    this.onHistory, this.onRefresh, this.notice,
   });
 
   @override
@@ -587,6 +597,7 @@ class GcHomeView extends StatelessWidget {
       SliverPadding(
         padding: const EdgeInsets.fromLTRB(14, 6, 14, 24),
         sliver: SliverList.list(children: [
+          if (notice != null) ...[notice!, const SizedBox(height: 12)],
           GcBanner(playing: totalPlaying),
           const SizedBox(height: 14),
           GcFriendsCard(avatars: avatars, onTap: onFriends),

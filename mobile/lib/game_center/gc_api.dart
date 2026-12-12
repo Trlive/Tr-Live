@@ -53,9 +53,45 @@ class GcApi {
   }
 
   static Future<GcSession> get(String id) => _s(Api.get('/api/game-center/sessions/$id'));
+
+  /// Yoklama: elimizdeki sürüm [rev] ise sunucu yalnız "değişmedi" der → null (oturum yeniden indirilmez).
+  static Future<GcSession?> getIfChanged(String id, int rev) async {
+    final r = await Api.get('/api/game-center/sessions/$id', query: rev > 0 ? {'rev': '$rev'} : null);
+    if (r['unchanged'] == true) return null;
+    return GcSession.fromJson(mapOf(r['session']) ?? const {});
+  }
+
   static Future<GcSession> join(String id) => _s(Api.post('/api/game-center/sessions/$id/join'));
   static Future<GcSession> leave(String id) => _s(Api.post('/api/game-center/sessions/$id/leave'));
-  static Future<GcSession> start(String id) => _s(Api.post('/api/game-center/sessions/$id/start'));
+
+  /// Başlat. [countdownSec] > 0: sunucu geri sayımı (sunucu başlatır). [requireReady]: herkes hazır değilse sunucu
+  /// 409 `not_ready` döner; masa sahibi "yine de başlat" derse false gönderilir.
+  static Future<GcSession> start(String id, {int countdownSec = 0, bool requireReady = false}) => _s(Api.post(
+        '/api/game-center/sessions/$id/start',
+        {if (countdownSec > 0) 'countdownSec': countdownSec, if (requireReady) 'requireReady': true},
+      ));
+  static Future<GcSession> cancelCountdown(String id) => _s(Api.post('/api/game-center/sessions/$id/countdown/cancel'));
+  static Future<GcSession> ready(String id, bool ready) => _s(Api.post('/api/game-center/sessions/$id/ready', {'ready': ready}));
+  static Future<GcSession> kick(String id, String userId) => _s(Api.post('/api/game-center/sessions/$id/kick', {'userId': userId}));
+
+  /// Bekleyen davetlerim (süresi dolmamış, masası hâlâ beklemede).
+  static Future<List<GcInvite>> invites() async => [for (final x in listOf((await Api.get('/api/game-center/invites'))['items'])) GcInvite.fromJson(x)];
+  static Future<GcSession> acceptInvite(String inviteId) => _s(Api.post('/api/game-center/invites/$inviteId/accept'));
+  static Future<void> declineInvite(String inviteId) => Api.post('/api/game-center/invites/$inviteId/decline');
+
+  /// Davet edilebilecek kişiler: oda masasında odadaki üyeler, eşleştirme lobisinde arkadaşlar. Sunucu ayrıca süzer
+  /// (engel, zaten masada, çıkarılmış); bu liste yalnız seçim içindir.
+  static Future<List<({String id, String name, String avatar})>> inviteCandidates(GcSession s) async {
+    if (s.roomId != null) {
+      final r = await Api.get('/api/rooms/${s.roomId}/members');
+      return [
+        for (final m in listOf(r['members']))
+          (id: '${m['userId']}', name: '${mapOf(m['user'])?['displayName'] ?? ''}', avatar: '${mapOf(m['user'])?['avatarUrl'] ?? ''}'),
+      ];
+    }
+    final r = await Api.get('/api/friends');
+    return [for (final u in listOf(r['users'])) (id: '${u['id']}', name: '${u['displayName'] ?? ''}', avatar: '${u['avatarUrl'] ?? ''}')];
+  }
   static Future<GcLaunch> launch(String id) async => GcLaunch.fromJson(mapOf((await Api.post('/api/game-center/sessions/$id/launch'))['launch']) ?? const {});
   static Future<int> invite(String id, List<String> userIds) async =>
       ((await Api.post('/api/game-center/sessions/$id/invite', {'userIds': userIds}))['invited'] as num?)?.toInt() ?? 0;

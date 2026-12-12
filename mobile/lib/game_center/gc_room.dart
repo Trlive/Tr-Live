@@ -6,9 +6,9 @@ import '../services/session.dart';
 import '../services/socket_service.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
-import 'game_center_screen.dart';
 import 'gc_api.dart';
 import 'gc_launcher.dart';
+import 'gc_lobby.dart';
 import 'gc_models.dart';
 
 /// Odadaki Game Center: masasız oyunlar (King, Kedi), odanın açık masası (varsa) ve oda yetkilisinin Ludo/TEK masası açması.
@@ -52,6 +52,9 @@ class _RoomGcState extends State<_RoomGc> {
   String? _error;
   StreamSubscription? _sub;
 
+  /// Odadaki açık masanın lobi denetleyicisi (hazır durumu, geri sayım, davet; sürümlü yoklama). Masa değişince yenilenir.
+  GcLobbyController? _lc;
+
   @override
   void initState() {
     super.initState();
@@ -67,7 +70,20 @@ class _RoomGcState extends State<_RoomGc> {
   @override
   void dispose() {
     _sub?.cancel();
+    _lc?.dispose();
     super.dispose();
+  }
+
+  /// Masa değiştiyse eski denetleyiciyi bırakır, yenisini başlatır. Masa yoksa denetleyici de yoktur.
+  void _bind(GcSession? s) {
+    if (s == null || !s.open) {
+      _lc?.dispose();
+      _lc = null;
+      return;
+    }
+    if (_lc?.sessionId == s.id) return;
+    _lc?.dispose();
+    _lc = GcLobbyController(s.id, initial: s)..start();
   }
 
   Future<void> _load() async {
@@ -84,6 +100,7 @@ class _RoomGcState extends State<_RoomGc> {
         _games = [for (final g in c.games) if (g.canRoom && !g.paid) g];
         _direct = [for (final g in c.games) if (g.canDirect) g];
         _session = s;
+        _bind(s);
         _loading = false;
         _error = null;
       });
@@ -98,7 +115,12 @@ class _RoomGcState extends State<_RoomGc> {
   Future<void> _reloadSession() async {
     try {
       final s = await GcApi.roomSession(widget.roomId);
-      if (mounted) setState(() => _session = s);
+      if (mounted) {
+        setState(() {
+          _session = s;
+          _bind(s);
+        });
+      }
     } catch (_) {}
   }
 
@@ -108,7 +130,12 @@ class _RoomGcState extends State<_RoomGc> {
     try {
       final s = await f();
       unawaited(Session.refresh().catchError((Object _) {}));
-      if (mounted) setState(() => _session = s.open ? s : null);
+      if (mounted) {
+        setState(() {
+          _session = s.open ? s : null;
+          _bind(_session);
+        });
+      }
       await _reloadSession();
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message, error: true);
@@ -124,11 +151,6 @@ class _RoomGcState extends State<_RoomGc> {
       tx('Bu masaya katılınca bakiyenden {c} Coin düşülecek. Oyun başlamadan çıkarsan ya da masa iptal olursa iade edilir.', {'c': gcCoins(s.entryCoins)}),
       action: tx('Katıl'),
     );
-  }
-
-  Future<void> _join(GcSession s) async {
-    if (!await _confirmEntry(s)) return;
-    await _act(() => GcApi.join(s.id));
   }
 
   Future<void> _open(GcSession s) async {
@@ -177,29 +199,62 @@ class _RoomGcState extends State<_RoomGc> {
         const SizedBox(height: 12),
       ]);
 
-  Widget _sessionBlock(GcSession s) {
-    final me = Session.id;
-    final host = s.isHost(me);
-    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      Text(s.gameTitle, style: const TextStyle(color: Pal.text, fontSize: 16, fontWeight: FontWeight.w800)),
-      const SizedBox(height: 8),
-      GcSessionCard(session: s),
-      const SizedBox(height: 10),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        if (s.status == 'waiting' && !s.joined && !s.full)
-          FilledButton(onPressed: _busy ? null : () => _join(s), child: Text(s.economy == 'free' ? tx('Katıl') : tx('{c} Coin ile katıl', {'c': gcCoins(s.entryCoins)}))),
-        if (s.status == 'waiting' && host)
-          FilledButton(onPressed: _busy || !s.canStart ? null : () => _act(() => GcApi.start(s.id)), child: Text(tx('Başlat'))),
-        if (s.status == 'waiting' && s.joined)
-          OutlinedButton(
-            onPressed: _busy ? null : () => _act(() => GcApi.leave(s.id)),
-            child: Text(host ? tx('Masayı kapat (girişler iade)') : tx('Masadan çık (giriş iade)')),
-          ),
-        if (s.status == 'playing' && s.joined) FilledButton(onPressed: () => _open(s), child: Text(tx('Oyunu aç'))),
-        if (s.status == 'playing' && !s.joined && s.providerKind == 'internal_room')
-          OutlinedButton(onPressed: () => _open(s), child: Text(tx('İzle'))),
-      ]),
-    ]);
+  Future<void> _lobbyAct(Future<GcSession?> Function() f) async {
+    try {
+      await f();
+      unawaited(Session.refresh().catchError((Object _) {}));
+      await _reloadSession();
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
+  }
+
+  Future<void> _invite(GcSession s) async {
+    final ids = await showGcInvitePicker(context, s);
+    if (ids == null || ids.isEmpty || !mounted) return;
+    try {
+      final n = await GcApi.invite(s.id, ids);
+      if (mounted) toast(context, n > 0 ? tx('{n} davet gönderildi', {'n': n}) : tx('Davet gönderilemedi (zaten davetli ya da davet edilemiyor).'));
+      await _lc?.refresh();
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
+  }
+
+  Future<void> _kick(GcPlayer p) async {
+    final ok = await confirm(context, tx('{u} masadan çıkarılsın mı? Girişi varsa iade edilir ve bu masaya yeniden oturamaz.', {'u': p.name}), action: tx('Çıkar'), destructive: true);
+    if (!ok || _lc == null) return;
+    await _lobbyAct(() => _lc!.kick(p.userId));
+  }
+
+  /// Odanın açık masası: ortak lobi görünümü (koltuklar, hazır, geri sayım, davet, çıkar). Oda sesi etkilenmez.
+  Widget _sessionBlock(GcSession initial) {
+    final c = _lc;
+    if (c == null) return const SizedBox.shrink();
+    return ListenableBuilder(
+      listenable: c,
+      builder: (context, _) {
+        final s = c.session ?? initial;
+        return GcLobbyView(
+          session: s,
+          meId: Session.id,
+          compact: true,
+          countdownLeft: c.countdownLeft,
+          busy: c.busy || _busy,
+          onJoin: () async {
+            if (!await _confirmEntry(s)) return;
+            await _lobbyAct(c.join);
+          },
+          onReady: (on) => _lobbyAct(() => c.setReady(on)),
+          onStart: () => gcStartWithConfirm(context, c),
+          onCancelCountdown: () => _lobbyAct(c.cancelCountdown),
+          onInvite: () => _invite(s),
+          onKick: _kick,
+          onLeave: () => _lobbyAct(c.leave),
+          onOpen: () => _open(s),
+        );
+      },
+    );
   }
 
   @override

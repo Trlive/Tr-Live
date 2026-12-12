@@ -33,6 +33,8 @@ import '../services/room_audio.dart';
 import '../hybrid/feature_flags/feature_flags.dart';
 import '../game_center/gc_models.dart';
 import '../game_center/gc_room.dart';
+import '../game_center/gc_lobby.dart';
+import '../game_center/gc_api.dart';
 import '../hybrid/asset_manager/asset_prefetch.dart';
 import '../services/effect_prefs.dart';
 import '../services/error_log.dart';
@@ -708,6 +710,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   bool _micInviteOpen = false;
+  bool _gcInviteOpen = false;
   bool _chatHidden = false;
   // Sayı tahtası oturumu (Yoho): süren sayım; _sbKnown: sunucu oturumları destekliyor (eski sunucuda eski davranış).
   Map<String, dynamic>? _sbSession;
