@@ -1,3 +1,20 @@
+## v2.171.0 — Yapay zekâ ses motoru: tek gürültü engelleme anahtarı, akıllı müzik koruma, 3D uzamsal ses
+
+- **Gürültü engelleme: AÇIK / KAPALI** (tek anahtar; eski Hafif/Dengeli/Güçlü seçicisinin yerine). AÇIK = yapay zekâ
+  (RNNoise) + otomatik sahne analizi; WebRTC NS ve telefonun yerleşik NS'si kapalı (tek NS). KAPALI = hiçbir NS yok; yankı
+  giderme ve otomatik ses düzeyi açık. Tercih kalıcı (oda değişimi/yeniden açılış), geçiş mikrofonu yeniden başlatmaz.
+  Eski 'Güçlü' kaydı AÇIK'a taşınır.
+- **Akıllı müzik koruma** (yerel sahne sınıflandırıcı: sessizlik/konuşma/müzik/gürültü/ani ses/karma; müzik sahnesinde RNNoise
+  kazancına alt sınır). Otomatik kısma (ducking) YOK; oda müziği hoparlörden çalıyorsa koruma devre dışı (yankı riski).
+  Sunucu bayrağı `trlive_smart_music_preservation` — **kapalı, %0**.
+- **3D uzamsal ses** (yalnız Android, yalnız kablolu/USB kulaklık): konuşanlar koltuk konumuna göre (2/5/8/9/12/15/20 düzen
+  değişmedi) yön ve mesafeyle duyulur; yalnız bu telefonda işlenir, karşı tarafa gönderilmez; çift çalma yok; hoparlör ve
+  Bluetooth'ta normal ses. Sunucu bayrağı `trlive_spatial_audio` — **kapalı, %0** + oda ayarında kullanıcı anahtarı
+  "3D ses (kulaklık)" (varsayılan kapalı).
+- Migration **143**: yalnız iki bayrak satırı (`ON CONFLICT DO NOTHING`). Geri alma: `tools/sql/geri_al_143_audio_engine_flags.sql`.
+- Yeni bağımlılık yok. iOS'ta davranış değişmedi (uygulanmadı). Gerçek cihazda doğrulanmadı.
+- Rapor: `docs/SES_MOTORU_TESLIM_2_171.md` (işleme sırası, model karşılaştırması, ölçümler, sınırlar, cihaz test listesi).
+
 ## v2.170.3 — Sözleşme onayı ve global şerit sorunlarına kalıcı güvence
 
 - Kullanım koşulları: sunucu onayı kaydedemese bile (ör. sürüm uyuşmazlığı) karar artık **kalıcı** saklanır; aynı sürüm için bir daha
