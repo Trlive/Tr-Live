@@ -92,7 +92,9 @@ jobs:
       # gerçek mTLS ile uçtan uca tek etki) GERÇEK PostgreSQL'de. Testler yalnız kendi etiketli satırlarını kullanır.
       # Game Center (migration 138): Coin düşme/iade/ödül, eşzamanlılık, tek kullanımlık bilet, imzalı sonuç, Ludo kancası.
       # Veritabanı performansı (v2.173.0): uygulama bağlantılarında JIT kapalı, migration 144 açık oda indeksi.
-      - run: node --test --test-force-exit test/event_prize_guard.test.js test/internal_api_pg.test.js test/game_center_pg.test.js test/db_jit_pg.test.js
+      # Game Center ortak lobi (migration 145): hazır durumu, geri sayım, oyuncu çıkarma + iade, kalıcı davetler, bakım modu,
+      # son koltuğa eşzamanlı kabul, sağlayıcı sağlık yoklaması imzası ve katalog doğrulaması.
+      - run: node --test --test-force-exit test/event_prize_guard.test.js test/internal_api_pg.test.js test/game_center_pg.test.js test/db_jit_pg.test.js test/game_center_lobby_pg.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test?sslmode=disable
       # Migration 134-137 provası (veri dolu e2e veritabanında): geri al → uygula → geri al → yeniden uygula; para ve

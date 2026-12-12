@@ -27,7 +27,7 @@ import { computePayouts } from './rules.js';
 import { chargeRoundEntry, refundRoundEntry, payRoundPrize, notifyWallets } from './coin_adapter.js';
 import { pidFor } from './tickets.js';
 import {
-  isDirect, sessionSnapshot, sessionView, launch, recordEvent, broadcastSession, onSweep,
+  isDirect, sessionSnapshot, sessionView, launch, recordEvent, broadcastSession, onSweep, assertNotMaintenance,
 } from './sessions.service.js';
 
 export const ROUND_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -57,6 +57,7 @@ export async function openDirect(user, { gameId, ctx = {} }) {
   if (!g) throw fail('Oyun bulunamadı ya da şu an açık değil.', 404);
   const { snap, version } = g;
   if (!directPlayable(snap)) throw fail('Bu oyun doğrudan açılmaz.', 400);
+  assertNotMaintenance(g);
   const sid = await tx(async (c) => {
     const u = await c.query(`SELECT id FROM users WHERE id = $1 AND account_status = 'active' FOR UPDATE`, [user.id]);
     if (!u.rowCount) throw fail('Hesap etkin değil.', 403);

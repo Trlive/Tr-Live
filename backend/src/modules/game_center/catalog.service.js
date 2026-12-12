@@ -5,6 +5,7 @@ import crypto from 'node:crypto';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { fail, text, oneOf, assetUrl, uuidArray } from '../../shared/errors/http.js';
 import { publishErrors, visibleTo, originOf, PLAY_MODES, TAGS, MAX_ENTRY } from './rules.js';
+import { capabilitiesOf } from './adapters.js';
 
 const SNAP_FIELDS = ['id', 'slug', 'provider_id', 'engine', 'title', 'subtitle', 'description', 'icon_url', 'cover_url', 'category_id',
   'tags', 'entry_url', 'allowed_origins', 'open_mode', 'orientation', 'play_modes', 'min_players', 'max_players', 'mechanic',
@@ -34,13 +35,14 @@ export function cardView(snap, version, extra = {}) {
     playModes: snap.play_modes ?? [], minPlayers: snap.min_players, maxPlayers: snap.max_players,
     economy: snap.economy, mechanic: snap.mechanic, entryOptions: (snap.entry_options ?? []).map(String),
     houseFeeBps: snap.house_fee_bps, payoutBps: snap.payout_bps ?? [], resultSource: snap.result_source,
-    featured: snap.featured === true, sortOrder: snap.sort_order ?? 0, version, ...extra,
+    featured: snap.featured === true, sortOrder: snap.sort_order ?? 0, version, capabilities: capabilitiesOf(snap), ...extra,
   };
 }
 
 /**
- * Kullanıcının oynayabileceği oyunlar: { snap, version } listesi. Yayınlanmış sürüm + (test listesindeyse) test taslağı.
- * Kapalı sağlayıcının oyunları görünmez.
+ * Kullanıcının oynayabileceği oyunlar: { snap, version, maintenance } listesi. Yayınlanmış sürüm + (test listesindeyse)
+ * test taslağı. Kapalı sağlayıcının oyunları görünmez. Bakımdaki oyun listede kalır (kartta "Bakımda" görünür) ama yeni
+ * oturum açılmaz, masaya katılınmaz (sessions.service.js assertNotMaintenance); süren oyunlar sürer.
  */
 export async function playableGames(userId, ctx = {}, run = query) {
   const r = await run(
@@ -61,7 +63,7 @@ export async function playableGames(userId, ctx = {}, run = query) {
       // Test listesinde olmayanlar, oyun yeniden teste alınmış olsa da son yayınlanmış sürümü görmeye devam eder.
       snap = row.snapshot; version = row.published_version;
     }
-    if (snap && visibleTo(snap, ctx)) out.push({ snap, version });
+    if (snap && visibleTo(snap, ctx)) out.push({ snap, version, maintenance: row.maintenance === true, maintenanceNote: row.maintenance_note ?? '' });
   }
   return out;
 }
@@ -81,7 +83,9 @@ export async function catalogFor(userId, ctx = {}) {
   )).rows : [];
   const last = new Map(recent.map((x) => [x.game_id, x.at]));
   const cards = games
-    .map(({ snap, version }) => cardView(snap, version, { favorite: fav.has(snap.id), lastPlayedAt: last.get(snap.id) ?? null }))
+    .map(({ snap, version, maintenance, maintenanceNote }) => cardView(snap, version, {
+      favorite: fav.has(snap.id), lastPlayedAt: last.get(snap.id) ?? null, ...(maintenance ? { maintenance: true, maintenanceNote } : {}),
+    }))
     .sort((a, b) => (b.featured - a.featured) || (a.sortOrder - b.sortOrder) || a.title.localeCompare(b.title, 'tr'));
   const usedCats = new Set(cards.map((c) => c.category));
   const body = {
@@ -181,6 +185,12 @@ export function normalizeGameInput(b = {}, partial = false) {
   if (has('platforms')) o.platforms = [...new Set(ARR(b.platforms, 'Platformlar', 2).map((p) => oneOf(p, ['android', 'ios'], 'Platform')))];
   if (has('featured')) o.featured = b.featured === true;
   if (has('testUserIds')) o.test_user_ids = uuidArray(b.testUserIds, 'Test kullanıcıları', 50);
+  if (has('externalId')) {
+    // Oyunun sağlayıcıdaki kimliği (sağlayıcı sözleşmesi: harici oyun kimliği eşlemesi). Boş = eşleme yok.
+    const s = String(b.externalId ?? '').trim();
+    if (s && !/^[A-Za-z0-9_.:-]{1,80}$/.test(s)) throw fail('Sağlayıcıdaki oyun kimliği geçersiz.');
+    o.external_id = s || null;
+  }
   return o;
 }
 
@@ -198,6 +208,7 @@ export function adminView(row, stats = null) {
     publishedRevision: row.published_revision ?? null,
     unpublishedChanges: row.published_version != null && row.published_revision != null && row.published_revision !== row.revision,
     publishErrors: publishErrors(row),
+    maintenance: row.maintenance === true, maintenanceNote: row.maintenance_note ?? '', externalId: row.external_id ?? null,
     createdAt: row.created_at, updatedAt: row.updated_at,
     ...(stats ? { stats } : {}),
   };
@@ -211,7 +222,13 @@ async function audit(run, { gameId = null, userId, type, payload }) {
 const COLS = ['slug', 'provider_id', 'engine', 'title', 'subtitle', 'description', 'icon_url', 'cover_url', 'category_id', 'tags', 'entry_url',
   'allowed_origins', 'open_mode', 'orientation', 'play_modes', 'min_players', 'max_players', 'mechanic', 'economy', 'entry_options',
   'house_fee_bps', 'payout_bps', 'result_source', 'max_minutes', 'min_app_version', 'countries', 'langs', 'platforms', 'sort_order',
-  'featured', 'test_user_ids'];
+  'featured', 'test_user_ids', 'external_id'];
+
+/** Aynı sağlayıcıda aynı harici oyun kimliği iki oyuna verilemez (uq_gc_games_external). */
+function uniqueExternal(e) {
+  if (e?.code === '23505' && String(e.constraint ?? '').includes('external')) throw fail('Bu sağlayıcıda bu oyun kimliği başka bir oyuna bağlı.', 409);
+  throw e;
+}
 
 async function assertRefs(run, o) {
   if (o.provider_id && !(await run(`SELECT 1 FROM gc_providers WHERE id = $1`, [o.provider_id])).rowCount) throw fail('Sağlayıcı bulunamadı.', 404);
@@ -228,7 +245,7 @@ export async function createGame(body, adminId) {
     const r = await run(
       `INSERT INTO gc_games(${keys.join(', ')}, created_by) VALUES(${keys.map((_, i) => `$${i + 1}`).join(', ')}, $${keys.length + 1}) RETURNING id`,
       [...keys.map((k) => o[k]), adminId],
-    );
+    ).catch(uniqueExternal);
     await audit(run, { gameId: r.rows[0].id, userId: adminId, type: 'admin.create', payload: { slug: o.slug } });
     return r.rows[0].id;
   });
@@ -247,7 +264,7 @@ export async function updateGame(id, body, adminId) {
     await run(
       `UPDATE gc_games SET ${keys.map((k, i) => `${k} = $${i + 2}`).join(', ')}, revision = revision + 1, updated_at = NOW() WHERE id = $1`,
       [id, ...keys.map((k) => o[k])],
-    );
+    ).catch(uniqueExternal);
     await audit(run, { gameId: id, userId: adminId, type: 'admin.update', payload: { fields: keys } });
   });
 }
@@ -259,6 +276,18 @@ export async function setStatus(id, status, adminId) {
   if (!r.rowCount) throw fail('Oyun bulunamadı.', 404);
   await audit(query, { gameId: id, userId: adminId, type: 'admin.status', payload: { status } });
   return status;
+}
+
+/**
+ * Bakım modu (yönetici): yayındaki oyun katalogda "Bakımda" görünür; yeni masa/eşleşme/açılış ve masaya katılma
+ * reddedilir, süren oyunlar sürer. Yayın sürümü değişmez (yeniden yayın gerekmez).
+ */
+export async function setMaintenance(id, on, note, adminId) {
+  const n = text(note, 'Bakım notu', { max: 160 }) ?? '';
+  const r = await query(`UPDATE gc_games SET maintenance = $2, maintenance_note = $3, updated_at = NOW() WHERE id = $1 RETURNING id`, [id, on === true, on === true ? n : '']);
+  if (!r.rowCount) throw fail('Oyun bulunamadı.', 404);
+  await audit(query, { gameId: id, userId: adminId, type: 'admin.maintenance', payload: { on: on === true, note: n } });
+  return on === true;
 }
 
 /** Owner yayını: denetimden geçen taslağın değişmez anlık görüntüsü yeni sürüm olur. */
@@ -321,7 +350,11 @@ export async function versions(id) {
 
 // Sağlayıcılar: gizli anahtar veritabanında DEĞİL, ortam değişkenindedir; burada yalnız değişkenin adı durur.
 export function providerView(p) {
-  return { id: p.id, name: p.name, kind: p.kind, secretEnv: p.secret_env, secretSet: Boolean(p.secret_env && process.env[p.secret_env]), enabled: p.enabled, note: p.note };
+  return {
+    id: p.id, name: p.name, kind: p.kind, secretEnv: p.secret_env, secretSet: Boolean(p.secret_env && process.env[p.secret_env]), enabled: p.enabled, note: p.note,
+    healthUrl: p.health_url ?? null, apiVersion: p.api_version ?? '1', healthStatus: p.health_status ?? 'unknown',
+    healthCheckedAt: p.health_checked_at ?? null, healthDetail: p.health_detail ?? '',
+  };
 }
 
 export async function upsertProvider(b, adminId) {
@@ -333,12 +366,19 @@ export async function upsertProvider(b, adminId) {
   if (secretEnv && !/^GC_[A-Z0-9_]{2,60}$/.test(secretEnv)) throw fail('Anahtar değişkeni GC_ ile başlayan büyük harfli bir ad olmalı (anahtarın kendisi buraya yazılmaz).');
   const note = text(b?.note, 'Not', { max: 500 }) ?? '';
   const enabled = b?.enabled !== false;
+  // Sağlayıcı sözleşmesi (provider_contract.js): sağlık adresi yalnız https; sözleşme sürümü sayı.
+  const healthUrl = b?.healthUrl ? String(b.healthUrl).trim() : null;
+  if (healthUrl && (!/^https:\/\/\S{4,}$/.test(healthUrl) || healthUrl.length > 300)) throw fail('Sağlık adresi https ile başlamalı.');
+  const apiVersion = b?.apiVersion === undefined || b?.apiVersion === null || b?.apiVersion === '' ? '1' : String(b.apiVersion);
+  if (!/^[0-9]{1,3}$/.test(apiVersion)) throw fail('Sözleşme sürümü geçersiz.');
   const builtIn = ['trlive_room', 'trlive_html5'].includes(id);
   if (builtIn) throw fail('Yerleşik sağlayıcı değiştirilemez.', 409);
   await query(
-    `INSERT INTO gc_providers(id, name, kind, secret_env, enabled, note) VALUES($1,$2,$3,$4,$5,$6)
-     ON CONFLICT (id) DO UPDATE SET name = $2, kind = $3, secret_env = $4, enabled = $5, note = $6, updated_at = NOW()`,
-    [id, name, kind, secretEnv, enabled, note],
+    `INSERT INTO gc_providers(id, name, kind, secret_env, enabled, note, health_url, api_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+     ON CONFLICT (id) DO UPDATE SET name = $2, kind = $3, secret_env = $4, enabled = $5, note = $6, health_url = $7, api_version = $8,
+       health_status = CASE WHEN gc_providers.health_url IS DISTINCT FROM $7 THEN 'unknown' ELSE gc_providers.health_status END,
+       updated_at = NOW()`,
+    [id, name, kind, secretEnv, enabled, note, healthUrl, apiVersion],
   );
   await audit(query, { userId: adminId, type: 'admin.provider', payload: { id, enabled } });
   return id;
