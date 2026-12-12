@@ -324,7 +324,13 @@ Yerel (bu ortamda, PostgreSQL 16):
 | Flutter hedefli | `webview_game_origin_test.dart`: 5/5 geçti. `flutter analyze` (değişen dosyalar): yeni uyarı yok (öncekiyle aynı 4 bilgi notu) |
 | Panel | `tsc --noEmit` geçti; değişen dosyada eslint temiz |
 
-CI: teslim mesajında (son commit'te bir kez çalıştırıldı).
+CI ilk çalıştırma (`ece80a7`): Backend iki dalda da **kaldı**. Testler çalışmadan önceki statik denetim
+(`npm run check`) uçtan uca testteki `api('GET', '/api/g/…')` çağrısını "sunucuda olmayan adres" diye işaretledi. Test o
+adresin bilerek kapalı olduğunu (404) doğruluyordu. Düzeltme: çağrı, bir üst satırdaki gibi doğrudan `fetch` ile yapılıyor;
+404 beklentisi aynen duruyor, test gevşetilmedi. Hatanın nedeni: `npm run check`'i bu satırı eklemeden önce çalıştırmıştım.
+Düzeltmeden sonra yerelde `npm run check` temiz, hedefli uçtan uca 2/2 geçti.
+
+CI son sonuç ve bağlantılar: teslim mesajında.
 
 APK: Resmî imza anahtarı yok. Depoda `.github/signing/upload.jks.enc` dosyası bulunmuyor ve `KEYSTORE_PASSWORD` gizli
 değeri boş; "APK (resmî imzalı, yalnız indirme)" iş akışı bu yüzden derlemeyi atlıyor. Hata ayıklama (debug) imzalı APK

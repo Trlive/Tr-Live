@@ -2464,7 +2464,9 @@ test('oyun paketi (v2.174.0): yalnız statik içerik; sunucu kodu ve db.sql çal
     assert.match(bad.body.error ?? '', /sunucu kodu/);
     assert.equal((await sql('SELECT to_regclass($1) AS t', [tbl])).rows[0].t, null, 'db.sql çalışmadı');
     status(await fetch(`${BASE}/g/${vid}/`), 404, 'sunucusu çalışmayan paketin sayfası sunulmaz');
-    status(await api('GET', `/api/g/${vid}/x`), 404, 'paket API\'si yok');
+    // Adres bilerek yok: api() yerine fetch, çünkü check.mjs e2e'nin api() ile çağırdığı her adresin
+    // sunucuda olmasını ister.
+    status(await fetch(`${BASE}/api/g/${vid}/x`), 404, 'paket API\'si yok');
     const listed = (await api('GET', '/api/admin/plugins', { token: U.d.token })).body.items.find((x) => x.id === vid);
     assert.equal(listed?.hasServer, true);
     assert.equal(listed?.running, false);
