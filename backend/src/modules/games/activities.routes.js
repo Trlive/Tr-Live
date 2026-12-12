@@ -11,7 +11,7 @@ import { hub } from '../../infrastructure/websocket/realtime.js';
 import { hasLegacyTerm, safeLabelPart } from '../../shared/legacy_terms.js';
 import { removeOrArchiveActivities } from './activity_archive.service.js';
 import { applyOn } from './activity_coins.service.js';
-import { installGame, removeGame, gameLink, getGameFile, gameInfo, SDK_JS, injectSdk, GAME_LIMITS } from './activity_games.service.js';
+import { installGame, removeGame, gameLink, getGameFile, gameInfo, SDK_JS, injectSdk, GAME_LIMITS, GAME_CSP } from './activity_games.service.js';
 import { isPluginLinkPlayable } from './plugins.service.js';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -255,7 +255,6 @@ playRouter.post('/:id/me', ipLimit('activity_play', 6000, 60e3), async (req, res
 // ---------------- Barındırılan oyunlar (herkese açık dosya sunumu) ----------------
 // /games/_sdk.js  → TRGame SDK;  /games/<etkinlik>/v<N>/<yol>  → zip'ten yüklenen oyun dosyaları.
 export const hostedGamesRouter = Router();
-const GAME_CSP = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
 
 hostedGamesRouter.get('/_sdk.js', (_req, res) => {
   res.set({ 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' }).send(SDK_JS);

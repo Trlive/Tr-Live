@@ -14,6 +14,13 @@ const MIME = {
 };
 export const gameMime = (p) => MIME[String(p).split('.').pop().toLowerCase()] ?? null;
 
+/**
+ * Barındırılan oyun sayfalarının (zip oyunlar /games/…, oyun paketleri /g/…) TEK içerik güvenlik politikası.
+ * Yalnız kendi kaynağından betik/stil/bağlantı; üçüncü taraf betik, çerçeve (iframe), eklenti ve form gönderimi yok.
+ * Görsel her https kaynaktan yüklenebilir (avatarlar). 'unsafe-eval' ve wasm: HTML5 oyun motorları (Cocos, Laya, Phaser) ister.
+ */
+export const GAME_CSP = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
+
 export const GAME_LIMITS = { files: 800, fileBytes: 15 * 1024 * 1024, totalBytes: 60 * 1024 * 1024 };
 
 /** Zip içindeki yolu güvenli, göreli yola çevirir; geçersizse null. (../, mutlak yol, gizli dosya, macOS artıkları reddedilir.) */
@@ -29,7 +36,7 @@ export function cleanPath(name) {
 /** Zip içeriğini denetler ve [{path, mime, data}] döndürür. Tek üst klasör varsa soyulur. */
 export function extractGame(buf) {
   let entries;
-  try { entries = readZip(buf); } catch (e) { throw fail(`Zip okunamadı: ${e.message}`); }
+  try { entries = readZip(buf, { maxEntries: GAME_LIMITS.files * 4, maxEntryBytes: GAME_LIMITS.fileBytes, maxTotalBytes: GAME_LIMITS.totalBytes }); } catch (e) { throw fail(`Zip okunamadı: ${e.message}`); }
   const cleaned = [];
   for (const [name, get] of entries) {
     const p = cleanPath(name);

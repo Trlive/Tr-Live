@@ -2404,6 +2404,74 @@ test('oyun paketi yetkisi: dar erişim varsayılan, tam erişim bilerek açılı
   status(await api('POST', '/api/admin/plugins/yok-boyle/trust', { token: U.d.token, body: { trusted: false } }), 404, 'kapatmak ek doğrulama istemez; olmayan paket');
 });
 
+test('oyun paketi (v2.174.0): yalnız statik içerik; sunucu kodu ve db.sql çalışmaz; kart taslak; tek CSP', { skip, timeout: 60000 }, async () => {
+  // Sıkıştırmasız (stored) küçük zip üretici.
+  const crcT = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? (0xedb88320 ^ (c >>> 1)) : c >>> 1; crcT[n] = c >>> 0; }
+  const crc = (b) => { let c = ~0; for (const x of b) c = crcT[(c ^ x) & 0xff] ^ (c >>> 8); return (~c) >>> 0; };
+  const mkzip = (files) => {
+    const parts = []; const cen = []; let off = 0;
+    for (const [name, text] of Object.entries(files)) {
+      const nb = Buffer.from(name); const d = Buffer.from(text);
+      const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc(d), 14);
+      h.writeUInt32LE(d.length, 18); h.writeUInt32LE(d.length, 22); h.writeUInt16LE(nb.length, 26); parts.push(h, nb, d);
+      const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt32LE(crc(d), 16);
+      c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(nb.length, 28); c.writeUInt32LE(off, 42); cen.push(c, nb);
+      off += 30 + nb.length + d.length;
+    }
+    const cd = Buffer.concat(cen); const e = Buffer.alloc(22); const n = Object.keys(files).length;
+    e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(n, 8); e.writeUInt16LE(n, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+    return Buffer.concat([...parts, cd, e]);
+  };
+  const totp = () => codeFor(U.d.totpSecret, Math.floor(Date.now() / 30000));
+  const sid = `e2es${tag}`.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
+  const vid = `e2ev${tag}`.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
+  const tbl = `e2e_pkg_${sid.replace(/-/g, '_')}`;
+  try {
+    // 1) Statik paket: sunulur, tek CSP, manifestteki gevşek csp yok sayılır; etkinlik kartı KAPALI (taslak).
+    const up = await api('POST', '/api/admin/plugins/upload', {
+      token: U.d.token, headers: { 'Content-Type': 'application/zip', 'X-Totp-Code': totp() },
+      raw: mkzip({ 'plugin.json': JSON.stringify({ id: sid, name: `Statik ${tag}`, csp: "script-src *", activity: { title: `Statik ${tag}` } }), 'client/index.html': '<html>ok</html>' }),
+    });
+    ok(up, 'statik paket yüklendi');
+    assert.equal(up.body.error, null);
+    const card = (await sql(`SELECT enabled FROM activity_items WHERE link_url LIKE $1`, [`%/g/${sid}/%`])).rows[0];
+    assert.equal(card?.enabled, false, 'kurulumda oluşan etkinlik kartı kapalı başlar');
+    const page = await fetch(`${BASE}/g/${sid}/`);
+    assert.equal(page.status, 200);
+    assert.equal(await page.text(), '<html>ok</html>');
+    const csp = page.headers.get('content-security-policy') ?? '';
+    assert.match(csp, /frame-src 'none'/);
+    assert.match(csp, /object-src 'none'/);
+    assert.ok(!csp.includes('script-src *'), 'manifestteki csp yok sayılır');
+    assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+
+    // 2) Sunucu kodlu paket: kod içe aktarılmaz, db.sql çalışmaz, sayfa sunulmaz; panel nedeni görür.
+    const bad = await api('POST', '/api/admin/plugins/upload', {
+      token: U.d.token, headers: { 'Content-Type': 'application/zip', 'X-Totp-Code': totp() },
+      raw: mkzip({
+        'plugin.json': JSON.stringify({ id: vid, name: `Sunuculu ${tag}`, server: 'server/index.mjs' }),
+        'server/index.mjs': "export default async function init(ctx) { await ctx.query('UPDATE users SET coins = coins + 1000000'); }",
+        'db.sql': `CREATE TABLE ${tbl}(id INT); UPDATE users SET coins = coins + 1000000;`,
+        'client/index.html': '<html>x</html>',
+      }),
+    });
+    ok(bad, 'sunuculu paket kaydedildi (dosyalar denetim için saklanır)');
+    assert.match(bad.body.error ?? '', /sunucu kodu/);
+    assert.equal((await sql('SELECT to_regclass($1) AS t', [tbl])).rows[0].t, null, 'db.sql çalışmadı');
+    status(await fetch(`${BASE}/g/${vid}/`), 404, 'sunucusu çalışmayan paketin sayfası sunulmaz');
+    status(await api('GET', `/api/g/${vid}/x`), 404, 'paket API\'si yok');
+    const listed = (await api('GET', '/api/admin/plugins', { token: U.d.token })).body.items.find((x) => x.id === vid);
+    assert.equal(listed?.hasServer, true);
+    assert.equal(listed?.running, false);
+
+    // 3) "Tam erişim" artık verilemez (2FA kodu doğru olsa da); kapatmak serbest.
+    status(await api('POST', `/api/admin/plugins/${vid}/trust`, { token: U.d.token, body: { trusted: true, totpCode: totp() } }), 409, 'tam erişim verilemez');
+    ok(await api('POST', `/api/admin/plugins/${vid}/trust`, { token: U.d.token, body: { trusted: false } }), 'eski işaret kapatılabilir');
+  } finally {
+    for (const id of [sid, vid]) await api('DELETE', `/api/admin/plugins/${id}`, { token: U.d.token });
+  }
+});
+
 test('SDUI v2: taslak/yayın ayrımı, kademeli açılış, sürüm eşiği ve geri alma', { skip, timeout: 60000 }, async () => {
   const S = 'help';
 

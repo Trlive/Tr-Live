@@ -370,8 +370,21 @@ export async function seedAssetPacks() {
 
 // ---------- Yönetimden zip ile yükleme ----------
 
-/** Zip dosyasının içindekileri listeler (sıkıştırmasız ya da deflate). Döner: [ad, () => Buffer][] */
-export function readZip(buf) {
+/** readZip varsayılan sınırları (çağıran daha dar sınır verebilir). Hediye paketi zip'i en çok 40 MB yüklenir. */
+export const ZIP_DEFAULTS = Object.freeze({ maxEntries: 5000, maxEntryBytes: 64 * 1024 * 1024, maxTotalBytes: 200 * 1024 * 1024 });
+
+/**
+ * Zip dosyasının içindekileri listeler (sıkıştırmasız ya da deflate). Döner: [ad, () => Buffer][]
+ *
+ * Güvenlik (zip bombası ve bozuk/kötü niyetli arşiv):
+ *  * Açılan boyut zip'in BİLDİRDİĞİ boyuta güvenilerek değil, sınırla açılır: kayıt başına [maxEntryBytes], tüm açılan
+ *    kayıtlar için [maxTotalBytes]. Bildirilenden büyük açılan kayıt yarıda kesilir (bellek şişmez).
+ *  * Açılan boyut bildirilene eşit olmalı; sıkıştırmasız kayıtta iki boyut aynı olmalı.
+ *  * Şifreli kayıt, ZIP64, sembolik bağlantı ve aynı adın iki kez geçmesi reddedilir.
+ *  * Yol temizliği (../, mutlak yol) çağırandadır: cleanPath (activity_games.service.js).
+ */
+export function readZip(buf, opts = {}) {
+  const lim = { ...ZIP_DEFAULTS, ...opts };
   if (!Buffer.isBuffer(buf) || buf.length < 22) throw new Error('Zip dosyası geçersiz.');
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) {
@@ -380,26 +393,51 @@ export function readZip(buf) {
   if (eocd < 0) throw new Error('Zip dosyası geçersiz (son kayıt bulunamadı).');
   const count = buf.readUInt16LE(eocd + 10);
   let p = buf.readUInt32LE(eocd + 16);
+  if (count === 0xffff || p === 0xffffffff) throw new Error('ZIP64 biçimi desteklenmiyor.');
+  if (count > lim.maxEntries) throw new Error(`Zip en fazla ${lim.maxEntries} kayıt içerebilir.`);
   const out = [];
+  const names = new Set();
+  let inflated = 0; // gerçekten açılan toplam bayt
   for (let n = 0; n < count; n++) {
     if (p + 46 > buf.length || buf.readUInt32LE(p) !== 0x02014b50) throw new Error('Zip dizini bozuk.');
     if (buf.readUInt16LE(p + 8) & 1) throw new Error('Şifreli zip desteklenmiyor.');
+    const madeBy = buf.readUInt16LE(p + 4) >> 8; // 3 = Unix
     const method = buf.readUInt16LE(p + 10);
     const csize = buf.readUInt32LE(p + 20);
     const usize = buf.readUInt32LE(p + 24);
     const nlen = buf.readUInt16LE(p + 28); const xlen = buf.readUInt16LE(p + 30); const clen = buf.readUInt16LE(p + 32);
+    const mode = buf.readUInt32LE(p + 38) >>> 16;
     const local = buf.readUInt32LE(p + 42);
     const name = buf.toString('utf8', p + 46, p + 46 + nlen);
     p += 46 + nlen + xlen + clen;
+    if (csize === 0xffffffff || usize === 0xffffffff || local === 0xffffffff) throw new Error('ZIP64 biçimi desteklenmiyor.');
+    if (madeBy === 3 && (mode & 0o170000) === 0o120000) throw new Error(`Zip içinde sembolik bağlantı var: ${name.slice(0, 80)}`);
     if (name.endsWith('/')) continue;
+    if (names.has(name)) throw new Error(`Zip içinde aynı dosya iki kez var: ${name.slice(0, 80)}`);
+    names.add(name);
     if (local + 30 > buf.length || buf.readUInt32LE(local) !== 0x04034b50) throw new Error('Zip kaydı bozuk.');
     const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
     if (start + csize > buf.length) throw new Error('Zip kaydı eksik.');
     out.push([name, () => {
+      if (usize > lim.maxEntryBytes) throw new Error(`dosya çok büyük (en fazla ${Math.round(lim.maxEntryBytes / 1048576)} MB)`);
+      if (inflated + usize > lim.maxTotalBytes) throw new Error(`zip açılınca en fazla ${Math.round(lim.maxTotalBytes / 1048576)} MB olabilir`);
       const data = buf.subarray(start, start + csize);
-      if (method === 0) return Buffer.from(data);
-      if (method === 8) return zlib.inflateRawSync(data, { maxOutputLength: Math.max(usize, 1) + 1024 });
-      throw new Error('Desteklenmeyen zip sıkıştırması.');
+      let res;
+      if (method === 0) {
+        if (csize !== usize) throw new Error('kayıt boyutu tutarsız');
+        res = Buffer.from(data);
+      } else if (method === 8) {
+        try {
+          res = zlib.inflateRawSync(data, { maxOutputLength: Math.max(usize, 1) });
+        } catch {
+          throw new Error('kayıt açılamadı ya da bildirilen boyuttan büyük');
+        }
+      } else {
+        throw new Error('Desteklenmeyen zip sıkıştırması.');
+      }
+      if (res.length !== usize) throw new Error('kayıt boyutu tutarsız');
+      inflated += res.length;
+      return res;
     }]);
   }
   return out;
