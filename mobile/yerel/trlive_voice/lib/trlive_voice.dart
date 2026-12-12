@@ -337,7 +337,8 @@ class SpatialStatus {
   /// 'wired' | 'wired_mono' (yalnız tek kanal bildiren kablolu/USB aygıt: uzamsal devreye girmez) | 'bluetooth' | 'speaker' | 'none'.
   final String route;
 
-  /// ok | off | route | webrtc | track_missing | output_init | write_* | library ...
+  /// ok | off | route | too_many (24'ten fazla kaynak: hiçbiri uzamsal değil) | webrtc | track_missing | output_init |
+  /// write_* | library ...
   final String? reason;
   final int wanted, sources, blocks, underruns, overflows, trims, clipped, badFormat, maxUs;
   final double avgUs;

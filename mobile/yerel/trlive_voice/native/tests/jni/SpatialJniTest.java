@@ -177,6 +177,25 @@ public final class SpatialJniTest {
     r.main.runPending(3); // yol yoklaması
     ok(Boolean.TRUE.equals(r.sp.status().get("engaged")) && a.volume == 0.0, "stereo bildiren aygıtta yeniden devrede");
 
+    System.out.println("\n6c) 24'ten fazla kaynak (30 koltuklu oda): hiçbiri uzamsal değil, hepsi WebRTC çıkışında");
+    List<SpatialPlayer.Want> over = new java.util.ArrayList<>();
+    List<org.webrtc.AudioTrack> manyTracks = new java.util.ArrayList<>();
+    for (int i = 0; i < SpatialPlayer.MAX_SOURCES + 1; i++) {
+      manyTracks.add(r.track("M" + i));
+      over.add(want("M" + i, 0, 1, true));
+    }
+    Map<String, Object> m6c = r.sp.set(true, over);
+    boolean allPlain = true;
+    for (org.webrtc.AudioTrack t : manyTracks) allPlain &= t.volume == 1.0 && t.sinks.isEmpty();
+    ok(Boolean.FALSE.equals(m6c.get("engaged")) && "too_many".equals(m6c.get("reason")) && allPlain
+        && a.volume == 1.0 && a.sinks.isEmpty(), "25 kaynak: devrede değil, neden too_many " + m6c.get("reason"));
+    m6c = r.sp.set(true, over.subList(0, SpatialPlayer.MAX_SOURCES));
+    ok(Boolean.TRUE.equals(m6c.get("engaged")) && ((Number) m6c.get("sources")).intValue() == SpatialPlayer.MAX_SOURCES,
+        "24 kaynak: yeniden devrede, 24 kaynak takılı");
+    r.sp.set(true, List.of(want("A", 0, 1, true)));
+    ok(manyTracks.get(0).volume == 1.0 && manyTracks.get(0).sinks.isEmpty() && a.volume == 0.0,
+        "liste küçülünce fazla izler WebRTC çıkışına döndü");
+
     System.out.println("\n7) İz flutter_webrtc tarafından bırakılmışsa (abonelik bitti) istisna sızmaz");
     a.dispose();
     s = r.sp.set(true, List.of());

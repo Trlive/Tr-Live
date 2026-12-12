@@ -158,6 +158,7 @@ final class SpatialPlayer {
 
   private boolean enabled;
   private boolean blocked; // çıkış bu oturumda başlatılamadı / bozuldu: anahtar kapatılıp açılana kadar denenmez
+  private boolean overLimit; // istenen kaynak sayısı MAX_SOURCES'u aşıyor: hiçbiri uzamsal işlenmez (tutarlı sahne)
   private final Map<String, Want> wants = new LinkedHashMap<>();
   private final Map<String, Slot> slots = new HashMap<>();
   private Output out;
@@ -181,9 +182,16 @@ final class SpatialPlayer {
   Map<String, Object> set(boolean on, List<Want> list) {
     enabled = on;
     wants.clear();
+    overLimit = false;
     if (on && list != null) {
       for (Want w : list) {
-        if (w.track != null && !w.track.isEmpty() && wants.size() < MAX_SOURCES) wants.put(w.track, w);
+        if (w.track != null && !w.track.isEmpty()) wants.put(w.track, w);
+      }
+      // 30 koltuklu odada 24'ten fazla konuşmacı olabilir. Fazlası eskiden WebRTC'nin düz çıkışında kalıyordu: kimi ses
+      // koltuğundan, kimi kafanın ortasından gelirdi. Artık sınır aşılınca hiçbiri uzamsal işlenmez (sayı düşünce döner).
+      if (wants.size() > MAX_SOURCES) {
+        overLimit = true;
+        wants.clear();
       }
     }
     if (!on) {
@@ -244,6 +252,10 @@ final class SpatialPlayer {
     route = currentRoute();
     if (!ROUTE_WIRED.equals(route)) {
       disengage("route");
+      return;
+    }
+    if (overLimit) {
+      disengage("too_many");
       return;
     }
     FlutterWebRTCPlugin p = FlutterWebRTCPlugin.sharedSingleton;
