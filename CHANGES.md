@@ -1,3 +1,24 @@
+## v2.172.0 — Gürültü engelleme: sabit kayıt yolu, hizalı AÇIK/KAPALI geçişi, gerçek motor durumu, motor karşılaştırması
+
+- **KAPALI → uygulamayı yeniden açma → AÇIK** artık yapay zekâyı çalıştırır (v2.171.1 raporu C.12). Önceden KAPALI seçimi bir
+  sonraki açılışta kaydı MIC + iki kanal yoluna alıyordu; AÇIK'a dönülünce RNNoise iki kanallı sesi işleyemeyip WebRTC NS'ye
+  düşüyordu. Kayıt yolu artık anahtarla DEĞİŞMEZ: her zaman tek kanallı standart sesli iletişim yolu ve yankı giderme (AEC3).
+  Eski tercih ilk açılışta silinir. Anahtar yalnız denetlenebilen NS'leri açar/kapatır; mikrofon ve ses izi yeniden başlamaz.
+- **Hizalı geçiş:** AÇIK/KAPALI değişiminde RNNoise'un 20 ms gecikmesi konuşmanın ortasında atlanmaz/tekrarlanmaz: işlenmiş ses
+  ile gecikmeli kuru ses arasında 10 ms çapraz geçiş; gecikme yalnız konuşmasız bir anda eklenir/kaldırılır (en geç 3 s).
+  KAPALI'da gecikme kalkınca RNNoise durur (ek gecikme yok). C testleri: 48/32/16 kHz hizalama, dört geçişin dördü de
+  aralarda, sürekli konuşmada en geç 3 s.
+- **Gerçek durum satırı:** oda ayarlarında gürültü engelleme anahtarının altında küçük bir satır: yapay zekâ çalışıyor /
+  başlatılıyor / standart (WebRTC) yedeği açık — motor hatası, desteklenmeyen ses biçimi ya da cihaz yetişemedi / kapalı.
+  Yedek motor gizlenmez. Tasarım değişmedi; ses ya da konuşma içeriği tutulmaz.
+- **Motor karşılaştırması** (aynı kayıt, aynı koşul; masaüstü): RNNoise, WebRTC NS (gerçek m150 APM), DeepFilterNet3 ve
+  bastırma sınırı denemesi. RNNoise korundu; DeepFilterNet3 eklenmedi (kalabalıkta hedef konuşmayı -12,5 dB kısıyor,
+  gecikme 40 ms). Sonuç: `tools/audio_eval/sonuclar/motor_karsilastirma_v2.172.0.json`.
+- **APK iş akışı** `apk_imzali.yml`: resmî yükleme anahtarıyla imzalı tek normal APK'yı (com.trlive.tr_live) yalnız Actions
+  çıktısı olarak üretir; Release oluşturamaz. Resmî anahtar depoda olmadığı için bu sürümde APK üretilmedi.
+- Müzik koruma ve 3D ses bayrakları kapalı; migration yok; yeni bağımlılık yok. Gerçek cihazda doğrulanmadı.
+  Rapor: `docs/SES_MOTORU_TESLIM_2_172.md`.
+
 ## v2.171.1 — Ses motoru denetimi: açılış kesintisi, ölçüm düzeltmesi, 3D ses güvenlik sınırları
 
 - Gürültü engelleme açılırken (oda girişi, anahtar, yedeğe dönüş sonrası) oluşan ~10 ms ses kesintisi giderildi: RNNoise'un

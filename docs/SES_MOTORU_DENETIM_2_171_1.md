@@ -157,7 +157,8 @@ SI-SDR/STOI/eSTOI v2.171.0 ile birebir aynıdır (düzeltmeler bu ölçüleri et
     (`RoomAudio` yalnız hediye/efekt seslerini kısar).
 11. **Kullanıcıya görünen tanı ekranı yok:** motor durumu (`AiNoiseState`, `VoiceEngineStats`, `spatialStatus`) hiçbir ekranda
     gösterilmiyor. Yönerge gereği yeni arayüz eklenmedi; cihaz testi bu yüzden dinlemeye dayanır (bölüm F).
-12. **KAPALI'dan sonraki açılış:** kayıt MIC + stereo yolunda başlar. Aynı oturumda AÇIK'a geçilirse APM kancaya stereo verirse
+12. **(v2.172.0'da kapatıldı: kayıt yolu artık anahtarla değişmez — `docs/SES_MOTORU_TESLIM_2_172.md`.)**
+    **KAPALI'dan sonraki açılış:** kayıt MIC + stereo yolunda başlar. Aynı oturumda AÇIK'a geçilirse APM kancaya stereo verirse
     motor `bad_format` ile WebRTC NS'ye döner (güvenli). APM'nin bu yolda tek kanala indirip indirmediği cihazda doğrulanmalı.
 
 ## D. Hedefli testlerin sonuçları (bu çalışmada, masaüstü)
