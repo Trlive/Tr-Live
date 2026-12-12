@@ -9,6 +9,8 @@ import androidx.annotation.NonNull;
 import com.cloudwebrtc.webrtc.FlutterWebRTCPlugin;
 import com.cloudwebrtc.webrtc.audio.AudioProcessingController;
 
+import org.webrtc.audio.JavaAudioDeviceModule;
+
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.security.MessageDigest;
@@ -32,7 +34,14 @@ import io.flutter.plugin.common.MethodChannel;
  *       ses değişmez, yalnız çerçeveler sayılır (kancanın gerçekten çağrıldığını kanıtlamak için).</li>
  *   <li>{@code setEnabled {enabled}}: kancada kalarak aç/kapat (10 ms yumuşak geçiş; iz yeniden başlatılmaz).</li>
  *   <li>{@code stop}: kancadan çıkarır ve belleği bırakır.</li>
- *   <li>{@code stats}: sayaçlar (işlenen/atlanan/biçim dışı çerçeve, ortalama/en uzun süre, otomatik kapanma...).</li>
+ *   <li>{@code stats}: sayaçlar (işlenen/atlanan/biçim dışı çerçeve, ortalama/en uzun süre, otomatik kapanma, sahne,
+ *       müzik koruma alt sınırı...).</li>
+ *   <li>{@code setMusicMode {mode}} / {@code setMusicBleed {on}}: akıllı müzik koruma (0 kapalı / 1 otomatik) ve "oda
+ *       müziği hoparlörden çalıyor" bilgisi. Değer eklentide saklanır; motor sonradan oluşturulsa da uygulanır.</li>
+ *   <li>{@code setPlatformNs {enabled}}: telefonun yerleşik gürültü bastırıcısı (android.media.audiofx.NoiseSuppressor,
+ *       flutter_webrtc ses aygıtı modülü). Yapay zekâ bastırma etkinken ve kullanıcı gürültü engellemeyi KAPALI
+ *       seçtiğinde kapatılır: görünmeyen ikinci bir NS kalmaz. Yakalama yeniden başlatılmaz (ses kesilmez).</li>
+ *   <li>{@code platformAudio}: telefonun yerleşik işleme durumu (AEC/NS/AGC: var mı, istendi mi, etkin mi).</li>
  * </ul>
  *
  * <p>Eşzamanlılık: start/setEnabled/stop tek iş parçacıklı bir kuyrukta SIRAYLA çalışır (başlat bitmeden durdur gelse
@@ -51,6 +60,9 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
     return t;
   });
   private final Handler main = new Handler(Looper.getMainLooper());
+  /** Akıllı müzik koruma isteği (motor yeniden oluşturulsa da korunur). */
+  private volatile int musicMode = 0;
+  private volatile boolean musicBleed = false;
 
   /**
    * Paketlenen model dosyalarının beklenen SHA-256 özetleri (bkz. MODEL_SHA256SUMS ve MODEL_PROVENANCE.md).
@@ -136,6 +148,35 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
         case "stats":
           result.success(statsMap());
           return;
+        case "setMusicMode": {
+          Integer mode = call.argument("mode");
+          final int md = mode != null && mode == 1 ? 1 : 0;
+          submit(result, () -> {
+            musicMode = md;
+            VoiceEngine e = engine;
+            if (e != null) e.setMusicMode(md);
+            return true;
+          });
+          return;
+        }
+        case "setMusicBleed": {
+          final boolean on = Boolean.TRUE.equals(call.argument("on"));
+          submit(result, () -> {
+            musicBleed = on;
+            VoiceEngine e = engine;
+            if (e != null) e.setMusicBleed(on);
+            return true;
+          });
+          return;
+        }
+        case "setPlatformNs": {
+          final boolean on = Boolean.TRUE.equals(call.argument("enabled"));
+          submit(result, () -> setPlatformNs(on));
+          return;
+        }
+        case "platformAudio":
+          submit(result, TrliveVoicePlugin::platformAudio);
+          return;
         default:
           result.notImplemented();
       }
@@ -188,6 +229,8 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
     VoiceEngine cur = engine;
     if (cur != null && cur.model.equals(model) && attachedTo == c) {
       cur.setBudget(budgetUs, limit);
+      cur.setMusicMode(musicMode);
+      cur.setMusicBleed(musicBleed);
       cur.clearAutoDisable();
       cur.setEnabled(enabled);
       return ok(model);
@@ -204,6 +247,8 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
       return fail("model_selftest_" + st);
     }
     e.setBudget(budgetUs, limit);
+    e.setMusicMode(musicMode);
+    e.setMusicBleed(musicBleed);
     e.setEnabled(enabled);
     stopEngine(); // eski motor (farklı model) önce kancadan çıkar, sonra bırakılır
     c.capturePostProcessing.addProcessor(e);
@@ -248,7 +293,78 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
     m.put("enabled", s[9] != 0);
     m.put("active", s[10] != 0);
     m.put("autoDisabled", s[11] != 0);
+    if (s.length >= 18) {
+      m.put("musicMode", s[12]);
+      m.put("musicBleed", s[13] != 0);
+      m.put("scene", s[14]);
+      m.put("musicFloor", s[15] / 1000.0);
+      m.put("meanGain", s[16] / 1000.0);
+      m.put("framesMusic", s[17]);
+    }
     return m;
+  }
+
+  /** flutter_webrtc'nin (LiveKit'in de kullandığı) ses aygıtı modülü; WebRTC başlatılmadıysa null. */
+  private static JavaAudioDeviceModule adm() {
+    try {
+      FlutterWebRTCPlugin p = FlutterWebRTCPlugin.sharedSingleton;
+      return p == null ? null : p.getAudioDeviceModule();
+    } catch (Throwable t) {
+      return null;
+    }
+  }
+
+  /**
+   * Telefonun yerleşik gürültü bastırıcısını çalışma anında açar/kapatır (yakalama yeniden başlamaz). Efekt yalnız
+   * kayıt sürerken vardır: mikrofon kapalıyken "applied=false" döner ve bir sonraki iz, yakalama ayarındaki
+   * noiseSuppression değeriyle başlar (uygulama bu yüzden her yeni izde yeniden uygular).
+   */
+  private static Map<String, Object> setPlatformNs(boolean on) {
+    Map<String, Object> m = new HashMap<>();
+    JavaAudioDeviceModule a = adm();
+    if (a == null) {
+      m.put("ok", false);
+      m.put("reason", "adm");
+      return m;
+    }
+    boolean supported = JavaAudioDeviceModule.isBuiltInNoiseSuppressorSupported();
+    boolean applied = supported && a.setNoiseSuppressorEnabled(on);
+    m.put("ok", true);
+    m.put("supported", supported);
+    m.put("applied", applied);
+    putComponent(m, "ns", platformState(a, 1));
+    return m;
+  }
+
+  private static Map<String, Object> platformAudio() {
+    Map<String, Object> m = new HashMap<>();
+    JavaAudioDeviceModule a = adm();
+    m.put("ok", a != null);
+    if (a == null) return m;
+    putComponent(m, "aec", platformState(a, 0));
+    putComponent(m, "ns", platformState(a, 1));
+    putComponent(m, "agc", platformState(a, 2));
+    return m;
+  }
+
+  /** 0 = AEC, 1 = NS, 2 = AGC; yoksa null. */
+  private static JavaAudioDeviceModule.PlatformAudioProcessingComponentState platformState(JavaAudioDeviceModule a, int which) {
+    try {
+      JavaAudioDeviceModule.PlatformAudioProcessingState st = a.getPlatformAudioProcessingState();
+      if (st == null) return null;
+      return which == 0 ? st.echoCancellation : which == 1 ? st.noiseSuppression : st.autoGainControl;
+    } catch (Throwable t) {
+      return null;
+    }
+  }
+
+  private static void putComponent(Map<String, Object> m, String key, JavaAudioDeviceModule.PlatformAudioProcessingComponentState c) {
+    if (c == null) return;
+    Map<String, Object> v = new HashMap<>();
+    v.put("available", c.isAvailable);
+    v.put("requested", c.isRequested);
+    v.put("active", c.isActive);
+    m.put(key, v);
   }
 
   static String sha256(byte[] data) {

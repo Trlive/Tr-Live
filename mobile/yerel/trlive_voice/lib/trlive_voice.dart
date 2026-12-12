@@ -84,6 +84,12 @@ class VoiceEngineStats {
     this.enabled = false,
     this.active = false,
     this.autoDisabled = false,
+    this.musicMode = 0,
+    this.musicBleed = false,
+    this.scene = -1,
+    this.musicFloor = 0,
+    this.meanGain = 0,
+    this.framesMusic = 0,
   });
 
   final bool running;
@@ -102,6 +108,30 @@ class VoiceEngineStats {
   final bool enabled;
   final bool active;
   final bool autoDisabled;
+
+  /// Akıllı müzik koruma: 0 kapalı, 1 otomatik.
+  final int musicMode;
+
+  /// Oda müziği hoparlörden çalıyor: koruma devre dışı (gürültü bastırma tam).
+  final bool musicBleed;
+
+  /// Sahne (yerel tv_scene_kind): -1 kapalı, 0 sessizlik, 1 konuşma, 2 müzik, 3 gürültü, 4 ani darbe, 5 karma.
+  final int scene;
+
+  /// Uygulanan bant kazancı alt sınırı (0 = tam bastırma; müzikte 0,50, karmada 0,32).
+  final double musicFloor;
+
+  /// Modelin son ortalama bant kazancı (0..1; tanı).
+  final double meanGain;
+
+  /// Müzik/karma sahnede geçen çerçeve sayısı.
+  final int framesMusic;
+
+  /// [scene] için okunur ad (tanı ekranı/telemetri; kişisel ses verisi içermez).
+  String get sceneName {
+    const names = ['sessizlik', 'konuşma', 'müzik', 'gürültü', 'ani darbe', 'karma'];
+    return scene >= 0 && scene < names.length ? names[scene] : 'kapalı';
+  }
 
   static const VoiceEngineStats none = VoiceEngineStats(running: false);
 
@@ -127,13 +157,20 @@ class VoiceEngineStats {
       enabled: b('enabled'),
       active: b('active'),
       autoDisabled: b('autoDisabled'),
+      musicMode: i('musicMode'),
+      musicBleed: b('musicBleed'),
+      scene: m.containsKey('scene') ? i('scene') : -1,
+      musicFloor: d('musicFloor'),
+      meanGain: d('meanGain'),
+      framesMusic: i('framesMusic'),
     );
   }
 
   @override
   String toString() => 'VoiceEngineStats(running: $running, model: $model, in: $framesIn, processed: $framesProcessed, '
       'bypassed: $framesBypassed, badFormat: $framesBadFormat, overruns: $overruns, avgUs: ${avgUs.toStringAsFixed(1)}, '
-      'maxUs: $maxUs, active: $active, autoDisabled: $autoDisabled)';
+      'maxUs: $maxUs, active: $active, autoDisabled: $autoDisabled, music: $musicMode/${musicFloor.toStringAsFixed(2)}, '
+      'scene: $sceneName)';
 }
 
 /// Başlatma sonucu: [ok] değilse [reason] (library, controller, model_asset, model_sha256, model_invalid,
@@ -186,6 +223,58 @@ class MethodChannelVoiceEngine implements VoiceEnginePlatform {
   @override
   Future<VoiceEngineStats> stats() async =>
       VoiceEngineStats.fromMap(await _ch.invokeMethod<Map<dynamic, dynamic>>('stats'));
+
+  /// Akıllı müzik koruma: true = otomatik (sahne sınıflandırıcı), false = kapalı (önceki davranışla aynı).
+  /// Eklentide saklanır: motor sonradan başlasa da uygulanır.
+  Future<bool> setMusicMode(bool auto) async => await _ch.invokeMethod<dynamic>('setMusicMode', {'mode': auto ? 1 : 0}) == true;
+
+  /// Oda müziği hoparlörden çalıyor (mikrofona sızar): koruma devre dışı kalır, gürültü bastırma tam çalışır.
+  Future<bool> setMusicBleed(bool on) async => await _ch.invokeMethod<dynamic>('setMusicBleed', {'on': on}) == true;
+
+  /// Telefonun yerleşik gürültü bastırıcısı (Android NoiseSuppressor efekti). Yakalama yeniden başlamaz.
+  Future<PlatformNsResult> setPlatformNs(bool enabled) async =>
+      PlatformNsResult.fromMap(await _ch.invokeMethod<Map<dynamic, dynamic>>('setPlatformNs', {'enabled': enabled}));
+
+  /// Telefonun yerleşik ses işleme durumu: {'aec'|'ns'|'agc': {available, requested, active}}.
+  Future<Map<String, Map<String, bool?>>> platformAudio() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('platformAudio');
+    final out = <String, Map<String, bool?>>{};
+    for (final k in const ['aec', 'ns', 'agc']) {
+      final v = m?[k];
+      if (v is Map) out[k] = {'available': v['available'] as bool?, 'requested': v['requested'] as bool?, 'active': v['active'] as bool?};
+    }
+    return out;
+  }
+}
+
+/// [MethodChannelVoiceEngine.setPlatformNs] sonucu.
+@immutable
+class PlatformNsResult {
+  const PlatformNsResult({required this.ok, this.supported = false, this.applied = false, this.active, this.reason});
+
+  /// Ses aygıtı modülüne ulaşıldı mı (WebRTC başlatılmadıysa false).
+  final bool ok;
+
+  /// Cihazda yerleşik gürültü bastırıcı var mı.
+  final bool supported;
+
+  /// İstek uygulandı mı. Mikrofon kapalıyken efekt yoktur (false); sonraki iz yakalama ayarıyla başlar.
+  final bool applied;
+
+  /// Efekt şu an etkin mi (bilinmiyorsa null).
+  final bool? active;
+  final String? reason;
+
+  factory PlatformNsResult.fromMap(Map<dynamic, dynamic>? m) {
+    final ns = m?['ns'];
+    return PlatformNsResult(
+      ok: m?['ok'] == true,
+      supported: m?['supported'] == true,
+      applied: m?['applied'] == true,
+      active: ns is Map ? ns['active'] as bool? : null,
+      reason: m?['reason'] as String?,
+    );
+  }
 }
 
 /// Denetleyici durumu.

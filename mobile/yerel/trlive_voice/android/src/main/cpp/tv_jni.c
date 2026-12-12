@@ -57,15 +57,31 @@ JNIEXPORT jint JNICALL FN(nativeProcess)(JNIEnv *env, jclass cls, jlong h, jint 
   return (jint)tv_process((tv_engine *)(intptr_t)h, (int)bands, (int)frames, buf, (int)(cap / (jlong)sizeof(float)));
 }
 
-/* [frames_in, processed, bypassed, bad_format, nonfinite, overruns, avg_us*1000, max_us, vad*1000, enabled, active, auto_disabled] */
+/* Akıllı müzik koruma: 0 kapalı (önceki davranışla bit düzeyinde aynı), 1 otomatik (sahne sınıflandırıcı). */
+JNIEXPORT void JNICALL FN(nativeSetMusicMode)(JNIEnv *env, jclass cls, jlong h, jint mode) {
+  (void)env; (void)cls;
+  tv_set_music_mode((tv_engine *)(intptr_t)h, (int)mode);
+}
+
+/* Oda müziği hoparlörden çalıyor (mikrofona sızıyor): koruma devre dışı, gürültü bastırma tam. */
+JNIEXPORT void JNICALL FN(nativeSetMusicBleed)(JNIEnv *env, jclass cls, jlong h, jboolean on) {
+  (void)env; (void)cls;
+  tv_set_music_bleed((tv_engine *)(intptr_t)h, on ? 1 : 0);
+}
+
+/* [frames_in, processed, bypassed, bad_format, nonfinite, overruns, avg_us*1000, max_us, vad*1000, enabled, active,
+ *  auto_disabled, music_mode, music_bleed, scene (-1 kapalı), music_floor*1000, mean_gain*1000, frames_music] */
+#define TV_STATS_LEN 18
 JNIEXPORT jlongArray JNICALL FN(nativeStats)(JNIEnv *env, jclass cls, jlong h) {
   (void)cls;
   tv_stats s = {0};
   tv_get_stats((tv_engine *)(intptr_t)h, &s);
-  jlong v[12] = {(jlong)s.frames_in, (jlong)s.frames_processed, (jlong)s.frames_bypassed, (jlong)s.frames_bad_format,
-                 (jlong)s.nonfinite_fixed, (jlong)s.overruns, (jlong)(s.avg_us * 1000.0), (jlong)s.max_us,
-                 (jlong)(s.vad * 1000.f), s.enabled, s.active, s.auto_disabled};
-  jlongArray out = (*env)->NewLongArray(env, 12);
-  if (out) (*env)->SetLongArrayRegion(env, out, 0, 12, v);
+  jlong v[TV_STATS_LEN] = {(jlong)s.frames_in, (jlong)s.frames_processed, (jlong)s.frames_bypassed,
+                           (jlong)s.frames_bad_format, (jlong)s.nonfinite_fixed, (jlong)s.overruns,
+                           (jlong)(s.avg_us * 1000.0), (jlong)s.max_us, (jlong)(s.vad * 1000.f), s.enabled, s.active,
+                           s.auto_disabled, s.music_mode, s.music_bleed, s.scene, (jlong)(s.music_floor * 1000.f),
+                           (jlong)(s.mean_gain * 1000.f), (jlong)s.frames_music};
+  jlongArray out = (*env)->NewLongArray(env, TV_STATS_LEN);
+  if (out) (*env)->SetLongArrayRegion(env, out, 0, TV_STATS_LEN, v);
   return out;
 }
