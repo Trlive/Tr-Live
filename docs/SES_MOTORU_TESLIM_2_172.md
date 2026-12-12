@@ -271,7 +271,22 @@ Yalnız değişen modüllerin hedefli testleri çalıştırıldı (yerel):
 - Ses ölçümü: `compare_engines.py` (+ bastırma sınırı deneyi). Tam `eval_audio.py` yeniden çalıştırılmadı: geçiş
   mantığı ilk 0,5 s dışında sürekli akıştaki RNNoise çıktısını değiştirmez (sessiz oda SI-SDR iki ölçümde de 12,48 dB).
 
-CI (son kod commit'i, tek çalıştırma): **bekleniyor** — sonuç bu bölüme eklenecek.
+CI (son kod commit'leri; her iş akışı bir kez, yinelenen dal çalıştırmaları iptal edildi):
+
+| İş akışı | Commit | Sonuç | Bağlantı |
+|---|---|---|---|
+| Voice Engine (RNNoise): native ctest, eklenti testleri, Android APK derleme + inceleme, emülatör kanca testi | `b866077` | **geçti** (2. deneme) | https://github.com/Trlive/Tr-Live/actions/runs/48962305146 |
+| Mobile: sürüm tutarlılığı, `flutter analyze`, tüm Flutter testleri | `df5f19e` | **geçti** | https://github.com/Trlive/Tr-Live/actions/runs/48962462343 |
+| Backend: birim (Node 20, 22) + uçtan uca | `df5f19e` | **geçti** | https://github.com/Trlive/Tr-Live/actions/runs/48962462348 |
+| APK (resmî imzalı, yalnız indirme): anahtar denetimi | `df5f19e` | **geçti**; anahtar yok → derleme atlandı | https://github.com/Trlive/Tr-Live/actions/runs/48962462357 |
+
+- Voice Engine 1. denemede yalnız Android işi düştü: Gradle, Maven Central'dan `kotlin-gradle-plugins-bom` indirirken
+  **HTTP 429 (Too Many Requests)** aldı (ağ kotası; kod hatası değil). Yalnız düşen iş bir kez yeniden çalıştırıldı ve
+  bütün işler geçti. `df5f19e` yalnız iş akışı dosyasını değiştirdiği için ses kodu `b866077` ile aynıdır.
+- `apk_imzali.yml`'in ilk iki çalıştırması (`91d217b`, 48962305254 ve 48962303471) iş akışı ayrıştırma hatasıyla hemen
+  düştü; `df5f19e` ile düzeltildi (bkz. 13. bölüm).
+- Kotayı korumak için `b866077`'nin Mobile/Backend çalıştırmaları ve `ccr-80e047e0-denetim` dalındaki aynı commit'lerin
+  kopya çalıştırmaları iptal edildi; aynı kod `df5f19e` çalıştırmalarında doğrulandı.
 
 ## 15. Dal, commit ve ZIP
 - Dal: `ccr-80e047e0-r0c4op` (ve `ccr-80e047e0-denetim`). Tam HEAD ve ZIP SHA-256 teslim mesajındadır (ZIP bu belgeyi de
