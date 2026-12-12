@@ -173,10 +173,23 @@ SI-SDR/STOI/eSTOI v2.171.0 ile birebir aynıdır (düzeltmeler bu ölçüleri et
 
 ## E. Son CI durumu
 
-Kod commit'i `fcb4cdb` için CI bir kez çalıştırıldı (Backend, Mobile, Voice Engine). Mobile: **başarılı** —
-https://github.com/Trlive/Tr-Live/actions/runs/48956405092. Backend: https://github.com/Trlive/Tr-Live/actions/runs/48956405176
-· Voice Engine: https://github.com/Trlive/Tr-Live/actions/runs/48956405087 — bu satır yazılırken sürüyordu; sonuç aşağıya
-eklenecek.
+Kod commit'i `fcb4cdbbb74bcd6125d30aba2bef815ca4c032f3` için CI **bir kez** çalıştırıldı; **üç iş akışı da başarılı**.
+Sonraki belge commit'leri `[skip ci]` ile gönderildi (aynı kodla CI tekrarlanmadı).
+
+| İş akışı | Sonuç | Bağlantı |
+|---|---|---|
+| Mobile (analyze + Flutter testleri) | başarılı | https://github.com/Trlive/Tr-Live/actions/runs/48956405092 |
+| Backend (unit Node 20 + 22, e2e) | başarılı | https://github.com/Trlive/Tr-Live/actions/runs/48956405176 |
+| Voice Engine (native, plugin, android, emulator) | başarılı | https://github.com/Trlive/Tr-Live/actions/runs/48956405087 |
+
+Voice Engine ayrıntısı (CI günlüklerinden):
+- **native:** ctest 6/6 (x86_64, aarch64 ve armv7 qemu'da), valgrind temiz, JNI testi "TÜMÜ GEÇTİ" (6b `wired_mono`, 6c
+  `too_many` dahil).
+- **android:** debug + release APK derlendi; arm64-v8a / armeabi-v7a / x86_64'te `libtrlive_voice.so` var, JNI 21/21, ELF ve
+  zip 16 KB hizalı, `SpatialPlayer` sınıfı APK'da. (CI APK'sı resmî anahtarla imzalanmaz, saklanmaz — bölüm L.)
+- **emulator (x86_64 Android emülatörü; telefon DEĞİL):** 480 s oda: 48007/48007 kare işlendi, süre aşımı 0, sonlu olmayan
+  örnek 0, bellek artışı 3,7 MB, kare ort. ≈ 0,22–0,26 ms (en uzun 2,0 ms); mikrofon aç/kapa sonrası durum `active`, WebRTC NS
+  kapalı / AEC3 + AGC + HPF yazılımda açık; süre bütçesi geri dönüşü `fallback/deadline` çalıştı.
 
 ## F. Gerçek cihazda doğrulanması gerekenler
 
@@ -274,7 +287,8 @@ Taşıma için teknik engeller:
 - Dallar: `ccr-80e047e0-r0c4op` ve `ccr-80e047e0-denetim` (ikisi aynı commit'te).
 - Bu çalışmanın commit'leri (eskiden yeniye): `81511a3` açılış kesintisi · `bdead0e` ölçüm formülleri · `af0fe77` mono
   kulaklık · `8e85809` NS belgeleri · `78ffccf` 24 kaynak sınırı · `fcb4cdb` sürüm 2.171.1+163 · bu raporun commit'i.
-- CI'dan geçen kod commit'i: `fcb4cdbbb74bcd6125d30aba2bef815ca4c032f3`. Tam HEAD (rapor dahil) teslim mesajındadır.
+- CI'dan geçen kod commit'i: `fcb4cdbbb74bcd6125d30aba2bef815ca4c032f3`. Sonraki commit'ler yalnız bu rapordur (`[skip ci]`);
+  tam HEAD teslim mesajındadır.
 
 ## L. APK ve ZIP teslim durumu
 
