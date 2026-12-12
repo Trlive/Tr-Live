@@ -192,6 +192,9 @@ paneli ve davet penceresi mevcut oda ekranının üstünde açılır. Oda ekran�
 sütun/tablo kalmadı) → yeniden uygula → bir daha çalıştır (değişiklik yok).
 
 - Geri almada davet kayıtları ve hazır/çıkarma zamanları silinir. Mali kayıtlar silinmez.
+- **Geri alma sırası:** 145, 139, 138. 145, 138'in tablolarına bağlıdır (`gc_invites` → `gc_sessions`).
+  `geri_al_138_game_center.sql` artık 145 geri alınmamışsa açık bir mesajla durur ve hiçbir şey değiştirmez. CI'daki
+  138 provası (`backend/tools/migration_rehearsal_138.mjs`) da bu sırayla çalışır; denetimleri gevşetilmedi.
 - Geri almadan önce uygulama 2.174.0 koduna dönmelidir. 2.175.0 kodu bu sütunları kullanır.
 
 **Canlı veritabanında çalıştırılmadı.** Sunucu olağan güncellemede kendisi kurar.

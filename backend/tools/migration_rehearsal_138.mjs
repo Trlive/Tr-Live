@@ -5,7 +5,9 @@
 // Kanıtlanan:
 //   1) Uygulama yalnız gc_* tablolarını, feature_flags ('game_center' AÇIK, %100), feature_flag_audit ve schema_migrations'ı değiştirir.
 //      Kullanıcı, bakiye, Coin, Diamond, Fasulye, WIP ve mali defter tabloları bayt bayt aynı kalır.
-//   2) tools/sql/geri_al_139_*.sql + geri_al_138_*.sql veritabanını uygulama öncesine birebir döndürür.
+//   2) tools/sql/geri_al_139_*.sql + geri_al_138_*.sql veritabanını uygulama öncesine birebir döndürür. 138'e bağlı sonraki
+//      Game Center migration'ları (145: gc_invites gc_sessions'a bağlı) önce, ters sırayla geri alınır; canlıdaki doğru
+//      geri alma sırası da budur (145 → 139 → 138).
 //   3) Açık oturum varken geri alma REDDEDİLİR (iade kaydı kaybolmasın) ve hiçbir şey değişmez.
 //   4) Yeniden uygulama aynı sonucu verir.
 //
@@ -25,7 +27,9 @@ if (!/(test|e2e|prova|rehearsal)/i.test(dbName)) {
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const GC_TABLES = ['gc_providers', 'gc_categories', 'gc_games', 'gc_game_versions', 'gc_sessions', 'gc_session_players',
-  'gc_launch_tickets', 'gc_events', 'gc_favorites'];
+  'gc_launch_tickets', 'gc_events', 'gc_favorites', 'gc_invites'];
+// 138'e bağlı sonraki Game Center migration'larının geri alma betikleri (ters sıra: en yenisi önce).
+const DEPENDENT_ROLLBACKS = ['geri_al_145_game_center_lobby.sql'];
 const EXPECTED_CHANGED = new Set(['feature_flags', 'feature_flag_audit', 'schema_migrations', ...GC_TABLES]);
 const MUST_NOT_CHANGE = ['users', 'wallet_transactions', 'gift_transactions', 'usd_transactions', 'usd_withdrawals',
   'dealer_accounts', 'dealer_transactions', 'payment_orders', 'user_wip', 'financial_audit_logs', 'activity_ledger',
@@ -52,6 +56,7 @@ async function snapshot() {
 
 const rollback138 = () => q(readFileSync(`${root}tools/sql/geri_al_138_game_center.sql`, 'utf8'));
 const rollback = async () => {
+  for (const f of DEPENDENT_ROLLBACKS) await q(readFileSync(`${root}tools/sql/${f}`, 'utf8'));
   await q(readFileSync(`${root}tools/sql/geri_al_139_game_center_default_on.sql`, 'utf8'));
   await rollback138();
 };

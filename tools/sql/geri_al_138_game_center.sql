@@ -12,6 +12,10 @@ BEGIN
      AND EXISTS (SELECT 1 FROM gc_sessions WHERE status IN ('waiting', 'playing', 'settling')) THEN
     RAISE EXCEPTION 'Açık Game Center oturumu var; önce kapatın (iade kuralı). Geri alma yapılmadı.';
   END IF;
+  -- 145 (ortak lobi) 138'in tablolarına bağlıdır: önce o geri alınmalı (sıra: 145 → 139 → 138).
+  IF to_regclass('public.gc_invites') IS NOT NULL THEN
+    RAISE EXCEPTION 'Önce tools/sql/geri_al_145_game_center_lobby.sql çalıştırın (sıra: 145, 139, 138). Geri alma yapılmadı.';
+  END IF;
 END $$;
 DROP TABLE IF EXISTS gc_favorites;
 DROP TABLE IF EXISTS gc_events;
