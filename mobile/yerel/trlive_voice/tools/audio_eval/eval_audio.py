@@ -6,11 +6,23 @@ Aynı kayıt üç koşulda işlenir: KAPALI (işleme yok), AI (RNNoise, müzik k
   - SI-SDR (dB): ölçek bağımsız sinyal/bozulma oranı, temiz kaynağa göre (Le Roux vd., 2019). RNNoise 0.2'nin
     20 ms (960 örnek) algoritmik gecikmesi hizalanır.
   - STOI / eSTOI: kısa süreli anlaşılırlık (Taal vd. 2011; Jensen & Taal 2016) — pystoi (MIT).
-  - Gürültü azaltma (dB): yalnız-gürültü bölümlerinde çıkış/giriş enerji oranı.
-  - Konuşma düzeyi değişimi (dB): temiz konuşmanın etkin olduğu bölümlerde.
+  - Duraklamada gürültü azaltma `nr_pause_db` (dB): konuşmalı karışımın konuşmasız bölümlerinde (temiz konuşmadan en az
+    50 ms uzak örnekler) çıkış/giriş enerji oranı. Gerçek sohbetteki aralara en yakın ölçüdür. Düzey ve gürültü
+    ölçülerinde ilk 0,5 s (açılış geçişi) atlanır.
+  - Yalnız-gürültü bastırma `nr_noise_only_db` (dB): AYNI gürültü konuşmasız, TEK BAŞINA işlendiğinde çıkış/giriş enerji
+    oranı. Model hiç konuşma görmediği için sohbetteki aralardan çok daha derin çıkar (ör. fan 5 dB: -69,1 dB'ye karşı
+    duraklamada -49,3 dB; sessiz oda: -56,7'ye karşı -18,6 dB); sohbet performansı diye SUNULMAMALIDIR. v2.171.0
+    raporundaki "gürültü azaltma" sütunu (fan -61,8 dB) buydu.
+  - Konuşma bileşeni kazancı `speech_gain_db` (dB): konuşma bölümlerinde çıkışın temiz konuşmaya izdüşüm katsayısı
+    (20·log10(<y,s>/<s,s>)); kaldırılan gürültü bu sayıya KARIŞMAZ. "Konuşma ne kadar kısıldı" sorusunun yanıtı budur.
+  - Konuşma bölgesi düzey farkı `level_change_speech_regions_db` (dB): konuşma bölümlerinde çıkış ile GÜRÜLTÜLÜ girişin
+    düzey farkı. Kaldırılan gürültü enerjisi de bu farka girer (düşük SNR'de konuşma kaybını abartır; ör. pembe 0 dB:
+    -6,4 dB'ye karşı konuşma bileşeni -2,5 dB). v2.171.0 raporundaki "konuşma düzeyi" sütunu buydu.
   - Müzik koruma: yalnız müzik kaydında SI-SDR (temiz müziğe göre) ve düzey kaybı.
   - Sahne sınıflandırıcı: kaynak türüne göre çerçeve oranları (yanlış "müzik" kararı özellikle izlenir).
 PESQ KULLANILMADI: ITU-T P.862 başvuru kodu lisans koşullarına tabidir; uygunluğu doğrulanmadan çalıştırılmadı.
+Ölçülen zincir YALNIZ uygulamanın kancasıdır (tv_engine: RNNoise + müzik koruma). Telefondaki WebRTC işlemesi (yüksek geçiren
+süzgeç, AEC3, otomatik kazanç) ve üretici ses işlemesi bu ölçümde YOKTUR; KAPALI = kancada işlem yok.
 
 Veri: LibriSpeech örnekleri (CC BY 4.0) ve Kevin MacLeod "Vibe Ace" (CC BY 3.0) — tools/agc_study/fetch_data.sh
 (SHA-256 doğrulamalı). Gürültüler bu betikte sentetik üretilir (beyaz, pembe, fan/klima, şebeke vızıltısı + fan
@@ -18,7 +30,7 @@ Veri: LibriSpeech örnekleri (CC BY 4.0) ve Kevin MacLeod "Vibe Ace" (CC BY 3.0)
 
 Kullanım: eval_audio.py <tv_eval> <model.bin> <veri_klasörü> <çıktı.json> [--quick]
   --quick: yalnız sahne sınıflandırıcı oranları (ayar sırasında hızlı yineleme).
-Son ölçüm: sonuclar/olcum_v2.171.0.json (masaüstü x86_64; telefon ölçümü DEĞİLDİR).
+Son ölçüm: sonuclar/olcum_v2.171.1.json (masaüstü x86_64; telefon ölçümü DEĞİLDİR).
 """
 import json
 import os
@@ -35,6 +47,9 @@ except Exception:  # pragma: no cover
 
 SR = 48000
 DELAY = 960  # RNNoise 0.2 algoritmik gecikmesi (ölçüldü: native/tests, gecikme hizalama)
+# Düzey/gürültü ölçülerinde ilk 0,5 s atlanır: açılışta 20 ms kuru sinyal + 10 ms geçiş verilir (kesinti olmasın diye) ve
+# -40 dB'nin altındaki bastırmalarda bu tek geçiş bile sonucu belirler (ölçüldü). Sürekli durum ölçülür.
+WARM = SR // 2
 SCENES = ["silence", "speech", "music", "noise", "transient", "mixed"]
 
 
@@ -150,6 +165,18 @@ def speech_mask(clean, frame=480):
     return np.concatenate([m, np.zeros(len(clean) - len(m), dtype=bool)])
 
 
+def pause_mask(mask, margin=5 * 480):
+    """Konuşmasız örnekler: temiz konuşmanın etkin olduğu her örnekten en az `margin` (50 ms) uzak olanlar."""
+    near = np.convolve(mask.astype(float), np.ones(2 * margin + 1), mode="same") > 0
+    return ~near
+
+
+def proj_gain_db(est, ref):
+    """Konuşma bileşeni kazancı: est'in ref'e izdüşüm katsayısı (dB). Ek gürültü bu sayıyı değiştirmez."""
+    g = np.dot(est, ref) / (np.dot(ref, ref) + 1e-12)
+    return 20 * np.log10(max(g, 1e-6))
+
+
 def db(x):
     return 10 * np.log10(x + 1e-12)
 
@@ -183,10 +210,14 @@ def main():
         "muzik_arka_plan_10dB": (np.resize(music, n), 10),
     }
     mask = speech_mask(clean)
+    pmask = pause_mask(mask)
     if quick:
         noises = {}
     results = {"meta": {"sample_rate": SR, "delay_samples": DELAY, "speech_seconds": round(n / SR, 1),
-                        "stoi": _stoi is not None, "pesq": "kullanılmadı (lisans)"}, "speech": {}, "music": {}, "scene": {}}
+                        "stoi": _stoi is not None, "pesq": "kullanılmadı (lisans)",
+                        "speech_fraction": round(float(mask.mean()), 2),
+                        "pause_seconds": round(float(pmask[WARM:].sum()) / SR, 1), "warmup_skipped_s": WARM / SR,
+                        "chain": "yalnız tv_engine kancası; WebRTC APM (HPF/AEC3/AGC) ve üretici işlemesi dahil değil"}, "speech": {}, "music": {}, "scene": {}}
     for name, (nz, snr) in noises.items():
         nz = scale_to_snr(clean, nz, snr)
         x = clean + nz
@@ -196,17 +227,25 @@ def main():
             m = min(len(y), n)
             ya = align(y, ns)[:m]
             ref = clean[:m]
-            # yalnız-gürültü: aynı gürültüyü tek başına işle (doğrusal olmayan sistemde yaklaşık; bilgi amaçlı)
+            mk_m, pm_m = mask[:m].copy(), pmask[:m].copy()
+            mk_m[:WARM] = False
+            pm_m[:WARM] = False
+            # duraklama: konuşmalı karışımın konuşmasız bölümlerinde gerçek artık gürültü
+            nr_pause = db(np.mean(ya[pm_m] ** 2)) - db(np.mean(x[:m][pm_m] ** 2))
+            # yalnız-gürültü: aynı gürültüyü tek başına işle (sohbet performansı DEĞİL; yalnız bilgi amaçlı)
             yn, _, _ = run_engine(tv_eval, model, nz.copy(), ns, mk)
             yna = align(yn, ns)[:m]
-            nr = db(np.mean(yna ** 2)) - db(np.mean(nz[:m] ** 2))
-            sp_lvl = db(np.mean(ya[mask[:m]] ** 2)) - db(np.mean(x[:m][mask[:m]] ** 2))
+            nr_only = db(np.mean(yna[WARM:] ** 2)) - db(np.mean(nz[WARM:m] ** 2))
+            sp_gain = proj_gain_db(ya[mk_m], ref[mk_m])
+            sp_lvl = db(np.mean(ya[mk_m] ** 2)) - db(np.mean(x[:m][mk_m] ** 2))
             row[label] = {
                 "si_sdr": round(si_sdr(ref, ya), 2),
                 "stoi": round(stoi_pair(ref, ya, False), 3) if _stoi else None,
                 "estoi": round(stoi_pair(ref, ya, True), 3) if _stoi else None,
-                "noise_reduction_db": round(nr, 1),
-                "speech_level_db": round(sp_lvl, 1),
+                "nr_pause_db": round(nr_pause, 1),
+                "nr_noise_only_db": round(nr_only, 1),
+                "speech_gain_db": round(sp_gain, 2),
+                "level_change_speech_regions_db": round(sp_lvl, 1),
                 "avg_us": float(st.get("avg_us", 0)),
                 "max_us": int(st.get("max_us", 0)),
                 "p95_us": int(st.get("p95_us", 0)),
