@@ -198,8 +198,9 @@ nonce istiyor ve her pencerede ileti boyutu sınırlı. AndroidX `WebMessageList
     API adresinde kalır.
   - `/api/app/config` artık `gameOrigin` alanını da döndürür. Uygulama bu adresi oyun penceresinde açar ama asla kendi
     kökeni saymaz.
-  - Sunucu panelinde `extra.env` dosyasına `GAME_DOMAIN=oyun.alanadi.com` yazılırsa o adres kullanılır (DNS kaydı
-    gerekir). `GAME_DOMAIN=off` yazılırsa ayrı köken kapanır ve davranış eskisine döner.
+  - Sunucudaki `/opt/trlive/env/extra.env` dosyasına `GAME_DOMAIN=oyun.alanadi.com` yazılırsa o adres kullanılır (DNS
+    kaydı gerekir). `GAME_DOMAIN=off` yazılırsa ayrı köken kapanır ve davranış eskisine döner. Sunucu panelinin ayar
+    ekranında bu alan **yok**: satırı eklemek terminal gerektirir. Sonra panelde "Kaydet" ayarı uygular (panel bu satırı korur).
   - Yeni sunucu, ücretli CDN ya da yeni servis yok.
 - Oyun dosyaları hâlâ PostgreSQL'de (bytea) duruyor. Nesne depolamaya taşıma, canlı veri taşıması gerektirdiği için
   yapılmadı. Sürüm numaralı dosyalar tarayıcıda bir yıl önbellekte kaldığı için tekrar indirme ve veritabanı yükü düşük.
@@ -330,7 +331,14 @@ adresin bilerek kapalı olduğunu (404) doğruluyordu. Düzeltme: çağrı, bir 
 404 beklentisi aynen duruyor, test gevşetilmedi. Hatanın nedeni: `npm run check`'i bu satırı eklemeden önce çalıştırmıştım.
 Düzeltmeden sonra yerelde `npm run check` temiz, hedefli uçtan uca 2/2 geçti.
 
-CI son sonuç ve bağlantılar: teslim mesajında.
+CI son sonuç (`852cb5d`, iki dalda da aynı):
+
+| İş akışı | Sonuç | Ayrıntı |
+|---|---|---|
+| Backend | ✅ geçti | Birim (Node 20 ve 22): 732 test, 709 geçti, 0 kaldı, 23 atlandı (CI'da veritabanı gerektirenler; aşağıdaki adımda çalışıyor). Uçtan uca: 75 test, 73 geçti, 0 kaldı, 2 atlandı. Gerçek PostgreSQL 18.7 adımı: 23/23 geçti. Migration provaları geçti. [denetim](https://github.com/Trlive/Tr-Live/actions/runs/48990613071) · [r0c4op](https://github.com/Trlive/Tr-Live/actions/runs/48990615272) |
+| Mobile | ✅ geçti | analyze ve Flutter testleri. [denetim](https://github.com/Trlive/Tr-Live/actions/runs/48990613074) · [r0c4op](https://github.com/Trlive/Tr-Live/actions/runs/48990615286) |
+| Voice Engine | ✅ geçti (`ece80a7`; bu iş akışının izlediği dosyalar sonra değişmedi) | [denetim](https://github.com/Trlive/Tr-Live/actions/runs/48990385355) · [r0c4op](https://github.com/Trlive/Tr-Live/actions/runs/48990388232) |
+| APK (resmî imzalı, yalnız indirme) | Anahtar kontrolü geçti; derleme **atlandı** (resmî anahtar yok) | [denetim](https://github.com/Trlive/Tr-Live/actions/runs/48990385358) |
 
 APK: Resmî imza anahtarı yok. Depoda `.github/signing/upload.jks.enc` dosyası bulunmuyor ve `KEYSTORE_PASSWORD` gizli
 değeri boş; "APK (resmî imzalı, yalnız indirme)" iş akışı bu yüzden derlemeyi atlıyor. Hata ayıklama (debug) imzalı APK
