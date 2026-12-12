@@ -43,6 +43,22 @@ static void vowel_sr(float *out, int n, float amp, int sr) {
 }
 static void vowel(float *out, int n, float amp) { vowel_sr(out, n, amp, TV_SAMPLE_RATE); }
 
+/* Hizalama ve geçiş testleri için durumu dışarıda tutulan, hafif titremeli (vibrato) ünlü: perde periyodu sabit
+ * olmadığı için çapraz ilinti tek bir gecikmede tepe yapar. amp = 0: yalnız durum ilerler (sessiz bölüm). */
+typedef struct { long t; float s[4]; } vstate;
+static void vowel_vib(float *out, int n, float amp, int sr, vstate *v) {
+  const float r = 0.97f, wa = 2.f * (float)M_PI * 700.f / sr, wb = 2.f * (float)M_PI * 1200.f / sr;
+  for (int i = 0; i < n; i++, v->t++) {
+    const long t = v->t;
+    const int per = (int)((sr / 120) * (1.f + 0.03f * sinf(2.f * (float)M_PI * 5.f * (float)t / sr)));
+    const float x = (t % per) == 0 ? 1.f : 0.f;
+    const float ya = x + 2.f * r * cosf(wa) * v->s[0] - r * r * v->s[1]; v->s[1] = v->s[0]; v->s[0] = ya;
+    const float yb = x + 2.f * r * cosf(wb) * v->s[2] - r * r * v->s[3]; v->s[3] = v->s[2]; v->s[2] = yb;
+    const float env = 0.6f + 0.4f * sinf(2.f * (float)M_PI * 3.f * (float)t / sr);
+    out[i] = amp * env * (ya + 0.7f * yb) * 0.05f * (48000.f / sr);
+  }
+}
+
 /* Goertzel: x içinde f frekansının genliği. */
 static double tone_amp(const float *x, int n, double f, double sr) {
   double w = 2.0 * M_PI * f / sr, c = 2.0 * cos(w), s1 = 0, s2 = 0;
@@ -188,16 +204,37 @@ int main(int argc, char **argv) {
   tv_get_stats(e, &st);
   CHECK(finite && st.nonfinite_fixed > 0, "çıktı sonlu ve 16 bit aralığında; düzeltilen örnek: %llu", (unsigned long long)st.nonfinite_fixed);
 
-  printf("[8] kapanışta yumuşak geçiş ve ardından dokunulmama\n");
-  tv_set_enabled(e, 0);
-  for (int i = 0; i < TV_FRAME; i++) ref[i] = buf[i] = 2500.f * sinf(2.f * (float)M_PI * 300.f * i / TV_SAMPLE_RATE);
-  r = tv_process(e, 3, TV_FRAME, buf, TV_FRAME);
-  float last_err = fabsf(buf[TV_FRAME - 1] - ref[TV_FRAME - 1]);
-  CHECK(r == 1 && last_err < 0.02f * 2500.f, "kapanış çerçevesi kuru sinyale yaklaştı (son örnek farkı %.1f)", last_err);
-  for (int i = 0; i < TV_FRAME; i++) ref[i] = buf[i] = 10.f * i;
-  r = tv_process(e, 3, TV_FRAME, buf, TV_FRAME);
-  tv_get_stats(e, &st);
-  CHECK(r == 0 && memcmp(buf, ref, sizeof buf) == 0 && st.active == 0, "kapandıktan sonra çerçeve dokunulmadan geçti");
+  printf("[8] kapanış: hizalı geçiş (atlama yok), gecikme konuşmasız anda kalkar, ardından dokunulmaz\n");
+  {
+    /* Kapanışta çıkış ıslaktan, ıslakla AYNI gecikmedeki kuru sinyale geçer: kapanıştan 2 çerçeve sonrasından itibaren
+     * çıkış, girişin tam `delay_samples` örnek gecikmiş kopyasıdır (hiçbir örnek atlanmaz). Konuşma sürerken gecikme
+     * kalkmaz; duraklama gelince kalkar ve motor yeniden hiç dokunmadan geçirir. */
+    enum { K = 60 };
+    static float xin[K * TV_FRAME], yout[K * TV_FRAME];
+    vstate vs = {0, {0}}; rng = 31u;
+    tv_set_enabled(e, 0);
+    int lifted = -1, exact = 1, delayed_ok = 1;
+    for (int f = 0; f < K; f++) {
+      const int speech = f < 30;
+      vowel_vib(xin + f * TV_FRAME, TV_FRAME, speech ? 6000.f : 0.f, TV_SAMPLE_RATE, &vs);
+      for (int i = 0; i < TV_FRAME; i++) xin[f * TV_FRAME + i] += 40.f * frand();
+      memcpy(yout + f * TV_FRAME, xin + f * TV_FRAME, sizeof(float) * TV_FRAME);
+      tv_process(e, 3, TV_FRAME, yout + f * TV_FRAME, TV_FRAME);
+      tv_get_stats(e, &st);
+      if (speech && f >= 2) {
+        if (!st.delayed || st.delay_samples != 960) delayed_ok = 0;
+        for (int i = 0; i < TV_FRAME; i++) if (yout[f * TV_FRAME + i] != xin[f * TV_FRAME + i - 960]) exact = 0;
+      }
+      if (!st.delayed && lifted < 0) lifted = f;
+    }
+    CHECK(delayed_ok && exact, "konuşma sürerken çıkış girişin birebir 960 örnek (20 ms) gecikmiş kopyası: atlama/tekrar yok");
+    CHECK(lifted >= 30 && lifted <= 36, "gecikme duraklamada kalktı (çerçeve %d; konuşma 0-29)", lifted);
+    for (int i = 0; i < TV_FRAME; i++) ref[i] = buf[i] = 10.f * frand();
+    r = tv_process(e, 3, TV_FRAME, buf, TV_FRAME);
+    tv_get_stats(e, &st);
+    CHECK(r == 0 && memcmp(buf, ref, sizeof buf) == 0 && st.active == 0 && st.delayed == 0,
+          "gecikme kalktıktan sonra çerçeve dokunulmadan geçti (ek gecikme yok, RNNoise durdu)");
+  }
 
   printf("[9] süre bütçesi aşılınca otomatik güvenli kapanma (sahte saat)\n");
   tv_set_clock(el, fake_clock); fake_step = 6000; /* her çerçeve 6 ms sürmüş gibi */
@@ -294,6 +331,89 @@ int main(int argc, char **argv) {
       printf("  BİLGİ: %d Hz yolu çerçeve başına %.1f µs (bu makine; mobil ölçüm DEĞİL)\n", sr, ((b0.tv_sec - a0.tv_sec) * 1e6 + (b0.tv_nsec - a0.tv_nsec) / 1e3) / 1000.0);
       tv_destroy(x);
     }
+  }
+
+  printf("[13] ıslak ve hizalı kuru sinyal zaman olarak hizalı (48/32/16 kHz)\n");
+  {
+    const int rates[3] = {48000, 32000, 16000};
+    for (int q = 0; q < 3; q++) {
+      const int sr = rates[q], n = sr / 100, bands = n == 480 ? 3 : (n == 320 ? 2 : 1), F = 300;
+      tv_engine *x = tv_create(bd, ld, err, sizeof err);
+      float *xi = calloc((size_t)(F * n), sizeof(float)), *yo = calloc((size_t)(F * n), sizeof(float));
+      if (!x || !xi || !yo) { CHECK(0, "bellek/motor"); tv_destroy(x); free(xi); free(yo); continue; }
+      tv_set_enabled(x, 1);
+      vstate vs = {0, {0}}; rng = 5u;
+      for (int f = 0; f < F; f++) {
+        vowel_vib(xi + f * n, n, 6000.f, sr, &vs);
+        for (int i = 0; i < n; i++) xi[f * n + i] += 30.f * frand();
+        memcpy(yo + f * n, xi + f * n, sizeof(float) * (size_t)n);
+        tv_process(x, bands, n, yo + f * n, n);
+      }
+      tv_get_stats(x, &st);
+      int best = 0; double bc = -1;
+      for (int lag = 2 * n - 40; lag <= 2 * n + 160; lag++) {
+        double c2 = 0, a2 = 0, d2 = 0;
+        for (int i = 100 * n; i < F * n; i++) { c2 += (double)yo[i] * xi[i - lag]; a2 += (double)yo[i] * yo[i]; d2 += (double)xi[i - lag] * xi[i - lag]; }
+        c2 /= sqrt(a2 * d2 + 1e-30);
+        if (c2 > bc) { bc = c2; best = lag; }
+      }
+      CHECK(st.delayed && abs(best - st.delay_samples) <= 1 && bc > 0.9,
+            "%d Hz: ıslak çıkışın gecikmesi %d örnek, kuru gecikme hattı %d örnek (ilinti %.3f)", sr, best, st.delay_samples, bc);
+      tv_destroy(x); free(xi); free(yo);
+    }
+  }
+
+  printf("[14] açılış/kapanış zaman kaydırması yalnız konuşmasız anda (konuşma atlanmaz/tekrarlanmaz)\n");
+  {
+    /* Konuşma: 0-49, 80-149, 180-249, 280-329; arası duraklama (hafif gürültü). AÇIK 30'da ve 200'de, KAPALI 100'de ve
+     * 300'de (hep konuşmanın ortasında) istenir. Kaydırmalar yalnız duraklamalarda olmalı. */
+    enum { F = 400 };
+    static float xi[F * TV_FRAME], yo[F * TV_FRAME];
+    tv_engine *x = tv_create(bd, ld, err, sizeof err);
+    vstate vs = {0, {0}}; rng = 77u;
+    int sh[8], nsh = 0, prevd = 0, dry_exact = 1, dd_exact = 1;
+    for (int f = 0; f < F && x; f++) {
+      const int speech = f < 50 || (f >= 80 && f < 150) || (f >= 180 && f < 250) || (f >= 280 && f < 330);
+      vowel_vib(xi + f * TV_FRAME, TV_FRAME, speech ? 6000.f : 0.f, TV_SAMPLE_RATE, &vs);
+      for (int i = 0; i < TV_FRAME; i++) xi[f * TV_FRAME + i] += 60.f * frand();
+      if (f == 30 || f == 200) tv_set_enabled(x, 1);
+      if (f == 100 || f == 300) tv_set_enabled(x, 0);
+      memcpy(yo + f * TV_FRAME, xi + f * TV_FRAME, sizeof(float) * TV_FRAME);
+      tv_process(x, 3, TV_FRAME, yo + f * TV_FRAME, TV_FRAME);
+      tv_get_stats(x, &st);
+      if (st.delayed != prevd) { if (nsh < 8) sh[nsh] = f; nsh++; prevd = st.delayed; }
+      /* AÇIK istendi ama kaydırma olmadı: çıkış giriş ile birebir aynı (kuru, gecikmesiz) */
+      if (f >= 30 && f < 50 && memcmp(yo + f * TV_FRAME, xi + f * TV_FRAME, sizeof(float) * TV_FRAME) != 0) dry_exact = 0;
+      /* KAPALI istendi, gecikme sürüyor: çıkış girişin 960 örnek gecikmiş kopyası */
+      if (f >= 102 && f < 150) for (int i = 0; i < TV_FRAME; i++) if (yo[f * TV_FRAME + i] != xi[f * TV_FRAME + i - 960]) dd_exact = 0;
+    }
+    tv_get_stats(x, &st);
+    const int in_pause = nsh == 4 && sh[0] >= 50 && sh[0] < 80 && sh[1] >= 150 && sh[1] < 180 && sh[2] >= 250 && sh[2] < 280 &&
+                         sh[3] >= 330 && sh[3] < 400;
+    CHECK(x && in_pause && st.shifts == 4 && st.shifts_forced == 0,
+          "4 kaydırmanın hepsi duraklamada (çerçeveler %d, %d, %d, %d; zorunlu %llu)", nsh > 0 ? sh[0] : -1, nsh > 1 ? sh[1] : -1,
+          nsh > 2 ? sh[2] : -1, nsh > 3 ? sh[3] : -1, (unsigned long long)st.shifts_forced);
+    CHECK(dry_exact, "AÇIK istendikten sonra konuşma sürerken ses birebir korunur (kesinti/tekrar yok)");
+    CHECK(dd_exact, "KAPALI istendikten sonra konuşma sürerken çıkış hizalı kuru sinyal (atlama yok)");
+    tv_destroy(x);
+  }
+
+  printf("[15] hiç duraklama yoksa kaydırma ertelenir (en erken 1 s, en geç 3 s)\n");
+  {
+    tv_engine *x = tv_create(bd, ld, err, sizeof err);
+    vstate vs = {0, {0}}; rng = 9u; int at = -1;
+    for (int f = 0; f < 420 && x; f++) {
+      if (f == 20) tv_set_enabled(x, 1);
+      vowel_vib(buf, TV_FRAME, 6000.f, TV_SAMPLE_RATE, &vs);
+      for (int i = 0; i < TV_FRAME; i++) buf[i] += 400.f * frand();
+      tv_process(x, 3, TV_FRAME, buf, TV_FRAME);
+      tv_get_stats(x, &st);
+      if (st.delayed && at < 0) at = f;
+    }
+    /* açma çerçevesi beklemenin 1. çerçevesidir: 1 s = 20 + 99, 3 s = 20 + 299 */
+    CHECK(x && at >= 20 + 99 && at <= 20 + 299, "sürekli konuşmada kaydırma %d. çerçevede (açma 20; sınırlar 119..319), zorunlu: %llu",
+          at, (unsigned long long)st.shifts_forced);
+    tv_destroy(x);
   }
 
   tv_destroy(e); tv_destroy(el); free(bd); free(bl);

@@ -90,6 +90,10 @@ class VoiceEngineStats {
     this.musicFloor = 0,
     this.meanGain = 0,
     this.framesMusic = 0,
+    this.delayed = false,
+    this.delaySamples = 0,
+    this.shifts = 0,
+    this.shiftsForced = 0,
   });
 
   final bool running;
@@ -127,6 +131,17 @@ class VoiceEngineStats {
   /// Müzik/karma sahnede geçen çerçeve sayısı.
   final int framesMusic;
 
+  /// Çıkış şu an RNNoise gecikmesinde mi (yapay zekâ çıkışı ya da ona hizalı kuru ses). Kapanışta bu gecikme ancak
+  /// konuşmasız bir anda kalkar; motor kancadan bu kalkınca çıkarılır (yoksa 20 ms ses atlanırdı).
+  final bool delayed;
+
+  /// O gecikme (örnek, kanca hızında; 48 kHz'de 960 = 20 ms). Gecikmesizken 0.
+  final int delaySamples;
+
+  /// Yapılan 20 ms zaman kaydırması (açılışta ekleme, kapanışta çıkarma) ve bunlardan konuşmasız an bulunamadığı için
+  /// 3 s sonunda zorunlu yapılanlar.
+  final int shifts, shiftsForced;
+
   /// [scene] için okunur ad (tanı ekranı/telemetri; kişisel ses verisi içermez).
   String get sceneName {
     const names = ['sessizlik', 'konuşma', 'müzik', 'gürültü', 'ani darbe', 'karma'];
@@ -163,6 +178,10 @@ class VoiceEngineStats {
       musicFloor: d('musicFloor'),
       meanGain: d('meanGain'),
       framesMusic: i('framesMusic'),
+      delayed: b('delayed'),
+      delaySamples: i('delaySamples'),
+      shifts: i('shifts'),
+      shiftsForced: i('shiftsForced'),
     );
   }
 
@@ -170,7 +189,7 @@ class VoiceEngineStats {
   String toString() => 'VoiceEngineStats(running: $running, model: $model, in: $framesIn, processed: $framesProcessed, '
       'bypassed: $framesBypassed, badFormat: $framesBadFormat, overruns: $overruns, avgUs: ${avgUs.toStringAsFixed(1)}, '
       'maxUs: $maxUs, active: $active, autoDisabled: $autoDisabled, music: $musicMode/${musicFloor.toStringAsFixed(2)}, '
-      'scene: $sceneName)';
+      'scene: $sceneName, delayed: $delayed/$delaySamples, shifts: $shifts/$shiftsForced)';
 }
 
 /// Başlatma sonucu: [ok] değilse [reason] (library, controller, model_asset, model_sha256, model_invalid,
@@ -435,6 +454,8 @@ class AiNoiseController {
     this.minFramesToVerify = 30,
     this.callTimeout = const Duration(seconds: 4),
     this.autoPoll = true,
+    this.drainPoll = const Duration(milliseconds: 40),
+    this.drainTimeout = const Duration(milliseconds: 3500),
   })  : _p = platform,
         _apply = applyProcessing;
 
@@ -457,6 +478,10 @@ class AiNoiseController {
 
   /// false: zamanlayıcı kurulmaz, [tick] elle çağrılır (testler).
   final bool autoPoll;
+
+  /// Kapanışta motor kancadan çıkarılmadan önce 20 ms'lik gecikmenin (konuşmasız anda) kalkması beklenir: yoklama
+  /// aralığı ve üst sınır. Yerel motor en geç 3 s'de gecikmeyi zorunlu kaldırır; ses akmıyorsa beklenmez.
+  final Duration drainPoll, drainTimeout;
 
   final ValueNotifier<AiNoiseState> state = ValueNotifier(AiNoiseState.off);
   String? lastReason;
@@ -602,9 +627,30 @@ class AiNoiseController {
       if (!await _safeApply(false)) await _safeApply(false);
       _nsReplaced = false;
     }
+    await _awaitUndelayed();
     try {
       await _t(_p.stop());
     } catch (_) {}
+  }
+
+  /// Motor kapanınca çıkış önce RNNoise'a hizalı (20 ms gecikmeli) kuru sese geçer; gecikme konuşmasız bir anda
+  /// kalkar. Kancadan bundan önce çıkarılırsa 20 ms ses atlanırdı: kalkana kadar (ya da ses akmıyorsa) beklenir.
+  /// Bu sırada çıkış işlenmemiş (kuru) sestir; NS gerekiyorsa WebRTC NS zaten geri açılmıştır (tek NS).
+  Future<void> _awaitUndelayed() async {
+    final end = DateTime.now().add(drainTimeout);
+    int? lastIn;
+    while (DateTime.now().isBefore(end)) {
+      VoiceEngineStats s;
+      try {
+        s = await _t(_p.stats());
+      } catch (_) {
+        return;
+      }
+      if (!s.running || !s.delayed) return;
+      if (lastIn != null && s.framesIn == lastIn) return; // kancaya ses gelmiyor: atlanacak ses de yok
+      lastIn = s.framesIn;
+      await Future<void>.delayed(drainPoll);
+    }
   }
 
   Future<void> _toFallback(String reason) async {

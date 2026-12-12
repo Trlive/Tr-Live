@@ -13,7 +13,26 @@
 #include "tv_scene.h"
 
 #define TV_MAX_IN TV_FRAME
-#define TV_PRIME_FRAMES 2 /* RNNoise 0.2 algoritmik gecikmesi: 960 örnek = 2 x 480 (denoise.c: pencere bindirme + bir çerçeve ileri bakış) */
+/* Kuru sinyal gecikme hattı (2'nin kuvveti; en büyük hizalama gecikmesi 960 + bir çerçeve 480 sığar). */
+#define TV_HIST 2048
+#define TV_HIST_MASK (TV_HIST - 1)
+/* Islak çıkışın geçerli sayılması için RNNoise'un sıfırlamadan sonra en az çalışması gereken çerçeve (çıkış girişin
+ * 2 çerçeve gerisindedir; 5 çerçeve = 50 ms, VAD de bu sürede oturur). */
+#define TV_MIN_WARM 5
+/* Zaman kaydırma (20 ms gecikme ekleme/çıkarma) yalnız konuşmasız anda yapılır: son 4 çerçeve hem enerji olarak
+ * sessiz (1 s'lik en düşük düzeyin en fazla 6 dB üstü veya -60 dBFS altı) hem RNNoise VAD < 0,3 olmalı. 1 s içinde
+ * böyle bir an gelmezse ölçütlerden biri yeter; 3 s'de zorunlu kaydırılır (sayılır: shifts_forced). */
+#define TV_SHIFT_BITS 0xFu
+#define TV_VAD_QUIET 0.3f
+#define TV_WAIT_RELAX 100
+#define TV_WAIT_FORCE 300
+#define TV_FLOOR_N 100
+#define TV_ABS_QUIET 1074.f /* -60 dBFS ortalama kare (16 bit ölçek: (32768 * 1e-3)^2) */
+
+/* Çıkış kipi. DRY0: kuru, gecikmesiz (yapay zekâ kapalı; ek gecikme yok). WET: RNNoise çıkışı (girişin `dly` örnek
+ * gerisinde). DRYD: kuru ama ıslakla aynı gecikmede (hizalı). WET <-> DRYD geçişi hizalı çapraz geçiştir (zaman kayması
+ * yok); DRY0 <-> WET/DRYD geçişi 20 ms'lik zaman kaydırmasıdır ve yalnız konuşmasız anda yapılır. */
+enum { TV_M_DRY0 = 0, TV_M_WET = 1, TV_M_DRYD = 2 };
 
 struct tv_engine {
   RNNModel *model;
@@ -36,14 +55,22 @@ struct tv_engine {
   float in48[TV_FRAME];
 
   /* Yalnız ses iş parçacığının dokunduğu durum */
-  int active;               /* yapay zekâ çıktısı veriliyor mu */
-  int fade;                 /* 0 yok, +1 açılış (kuru->ıslak), -1 kapanış (ıslak->kuru) */
-  int prime;                /* açılışta RNNoise gecikme hattı dolarken kuru sinyal verilecek çerçeve sayısı */
+  int mode;                 /* TV_M_DRY0 / TV_M_WET / TV_M_DRYD */
+  int rnn_on;               /* RNNoise şu an çalışıyor mu (durumu geçerli) */
+  int warm;                 /* sıfırlamadan beri RNNoise'un çalıştığı çerçeve */
+  int wait;                 /* bekleyen zaman kaydırması için geçen çerçeve */
+  int dly;                  /* bu hızda ıslak yolun gecikmesi (örnek): 48k 960; 32k/16k yeniden örnekleyici dahil */
   int auto_disabled;
   unsigned char ring[100];  /* son 100 çerçevenin bütçe aşımı (0/1) */
   int ring_pos, ring_sum;
   float dry[TV_MAX_IN];
   float wet[TV_MAX_IN];
+  float dd[TV_MAX_IN];      /* `dly` örnek geciktirilmiş kuru sinyal (ıslakla hizalı) */
+  float hist[TV_HIST];      /* kuru sinyal gecikme hattı */
+  unsigned hpos;
+  float e_ring[TV_FLOOR_N]; /* son 1 s çerçeve enerjileri (sessizlik tabanı) */
+  int e_pos, e_cnt;
+  unsigned q_bits, v_bits;  /* son çerçevelerin sessiz / konuşmasız bitleri (bit 0 = bu çerçeve) */
 
   /* Akıllı müzik koruma (yalnız ses iş parçacığı) */
   tv_scene scene;
@@ -54,6 +81,8 @@ struct tv_engine {
   tv_stats s;
   uint64_t (*now_us)(void);
 };
+
+static void reset_stream(tv_engine *e, int n);
 
 static uint64_t mono_us(void) {
   struct timespec ts;
@@ -95,6 +124,7 @@ tv_engine *tv_create(const void *blob, int blob_len, char *err, int err_len) {
   atomic_store(&e->music_bleed, 0);
   tv_scene_init(&e->scene);
   e->s.scene = -1;
+  reset_stream(e, 0);
   e->now_us = mono_us;
   return e;
 }
@@ -156,6 +186,55 @@ void tv_set_clock(tv_engine *e, uint64_t (*now_us)(void)) { if (e) e->now_us = n
 
 static inline float clamp16(float v) { return v > 32767.f ? 32767.f : (v < -32768.f ? -32768.f : v); }
 
+/* Bu hızda ıslak yolun toplam gecikmesi (örnek, giriş hızında): RNNoise 960 örnek @48k = 2 çerçeve; 32/16 kHz'de
+ * yükseltme + indirme süzgeçlerinin grup gecikmesi eklenir (tv_rs_delay_out; testte ölçülerek doğrulanır). */
+static int align_delay(tv_engine *e, int n) {
+  if (n == TV_FRAME) return 2 * TV_FRAME;
+  const tv_rs *up = n == 320 ? &e->up32 : &e->up16, *down = n == 320 ? &e->down32 : &e->down16;
+  const double d = 2.0 * n + tv_rs_delay_out(up) * (double)n / (double)TV_FRAME + tv_rs_delay_out(down);
+  return (int)d; /* 32 kHz'de 720,5 -> 720 (ölçülen en iyi hizalama 720; yarım örnek farkı ihmal edilebilir) */
+}
+
+/* Kuru gecikme hattı, sessizlik tabanı ve kip: biçim/hız değişiminde (ve oluşturulunca) temiz başlangıç. */
+static void reset_stream(tv_engine *e, int n) {
+  e->cur_frames = n;
+  e->mode = TV_M_DRY0;
+  e->rnn_on = 0;
+  e->warm = 0;
+  e->wait = 0;
+  memset(e->hist, 0, sizeof e->hist);
+  e->hpos = 0;
+  e->e_pos = e->e_cnt = 0;
+  e->q_bits = e->v_bits = 0;
+  e->dly = n > 0 ? align_delay(e, n) : 2 * TV_FRAME;
+}
+
+/* RNNoise (yeniden) başlar: model, yeniden örnekleyiciler ve müzik koruma temiz başlar (bellek ayırmadan). */
+static void rnn_start(tv_engine *e, int n) {
+  memcpy(e->st, e->pristine, (size_t)e->st_size);
+  if (n == 320) { tv_rs_reset(&e->up32); tv_rs_reset(&e->down32); }
+  if (n == 160) { tv_rs_reset(&e->up16); tv_rs_reset(&e->down16); }
+  e->floor_cur = 0.f;
+  if (e->scene_on) { tv_scene_reset(&e->scene); e->scene_on = 0; }
+  e->rnn_on = 1;
+  e->warm = 0;
+}
+
+/* Zaman kaydırması (20 ms ekleme/çıkarma) şimdi yapılabilir mi? Kaydırmada tekrarlanan / atlanan bölüm son 2 çerçeve
+ * (+32/16 kHz'de süzgeç gecikmesi) olduğu için son 4 çerçeveye bakılır. */
+static int shift_ok(tv_engine *e, int have_vad) {
+  const int q = (e->q_bits & TV_SHIFT_BITS) == TV_SHIFT_BITS;
+  const int v = have_vad && (e->v_bits & TV_SHIFT_BITS) == TV_SHIFT_BITS;
+  int ok = have_vad ? ((q && v) || (e->wait >= TV_WAIT_RELAX && (q || v))) : (q || e->wait >= TV_WAIT_RELAX);
+  if (!ok && e->wait >= TV_WAIT_FORCE) { ok = 1; e->s.shifts_forced++; }
+  if (ok) e->s.shifts++;
+  return ok;
+}
+
+static const float *src_of(const tv_engine *e, int mode) {
+  return mode == TV_M_WET ? e->wet : (mode == TV_M_DRYD ? e->dd : e->dry);
+}
+
 int tv_process(tv_engine *e, int num_bands, int num_frames, float *buf, int buf_len) {
   (void)num_bands;
   if (!e || !buf) return 0;
@@ -169,106 +248,130 @@ int tv_process(tv_engine *e, int num_bands, int num_frames, float *buf, int buf_
   const int want = atomic_load(&e->want_on) && !e->auto_disabled;
 
   /* Desteklenen biçimler: kanal 0, 10 ms, 48/32/16 kHz. Diğerleri (ör. 44.1 kHz'te 441 örnek, buffer_size 160)
-   * ve çok kanallı yakalama dokunulmadan geçer: yalnız kanal 0 verildiği için stereo'da kanallar tutarsızlaşırdı. */
+   * ve çok kanallı yakalama dokunulmadan geçer: kanca yalnız kanal 0'ı verir; yalnız onu işlemek kanalları
+   * tutarsızlaştırır (WebRTC sonra ortalama alarak tek kanala indirir: bastırma yarıya düşer). Stereo veri asla
+   * mono sayılmaz. */
   const int n = num_frames;
   const int ok_rate = (n == TV_FRAME || n == 320 || n == 160) && buf_len >= n;
   if (!ok_rate || atomic_load(&e->channels) != 1) {
     e->s.frames_bad_format++;
     e->s.frames_bypassed++;
-    if (e->active) { e->active = 0; e->fade = 0; }
-    e->cur_frames = 0;
+    if (e->cur_frames != 0 || e->mode != TV_M_DRY0) reset_stream(e, 0);
     return 0;
   }
-  if (n != e->cur_frames) {        /* hız değişti (WebRTC Reset): yeniden örnekleyiciler ve model temiz başlar */
-    e->cur_frames = n;
-    if (n == 320) { tv_rs_reset(&e->up32); tv_rs_reset(&e->down32); }
-    if (n == 160) { tv_rs_reset(&e->up16); tv_rs_reset(&e->down16); }
-    if (e->active) { e->active = 0; e->fade = 0; }
-  }
+  if (n != e->cur_frames) reset_stream(e, n); /* hız değişti (WebRTC Reset): her şey temiz başlar */
 
-  if (!e->active && !want) { e->s.frames_bypassed++; return 0; }
-
-  if (!e->active && want) {        /* açılış: durum sıfırlanır (bellek ayırmadan); 20 ms kuru, sonra 10 ms kuru->ıslak geçiş */
-    memcpy(e->st, e->pristine, (size_t)e->st_size);
-    if (n == 320) { tv_rs_reset(&e->up32); tv_rs_reset(&e->down32); }
-    if (n == 160) { tv_rs_reset(&e->up16); tv_rs_reset(&e->down16); }
-    e->floor_cur = 0.f;            /* müzik koruma da temiz başlar (sahne yeniden öğrenilir) */
-    if (e->scene_on) { tv_scene_reset(&e->scene); e->scene_on = 0; }
-    e->active = 1;
-    e->fade = +1;
-    /* RNNoise 0.2 çıkışı girişin 960 örnek (iki 10 ms çerçeve) gerisindedir: sıfırlanmış modelin ilk iki çıktısı
-     * neredeyse sessizdir. Hemen ıslak sese geçilseydi ~10 ms ses kesilirdi (ölçüldü: 2. çerçeve -30 dB). Bu iki
-     * çerçevede model girişle beslenir, çıkışa kuru sinyal verilir; geçiş üçüncü çerçevede yapılır. */
-    e->prime = TV_PRIME_FRAMES;
-  } else if (e->active && !want && e->prime > 0) {
-    e->active = 0;                 /* geçiş başlamadan kapatıldı: çıkış zaten kuruydu, doğrudan devre dışı */
-    e->fade = 0;
-    e->prime = 0;
-    e->s.frames_bypassed++;
-    return 0;
-  } else if (e->active && !want && e->fade != -1) {
-    e->fade = -1;                  /* kapanış: bu çerçevede ıslak->kuru geçiş, sonra devre dışı */
-  }
-
-  const uint64_t t0 = e->now_us();
+  /* 1) Kuru çerçeve: NaN/Inf temizliği, gecikme hattı, sessizlik ölçüsü (her çerçevede; ucuz). */
+  double es = 0;
   for (int i = 0; i < n; i++) {
     float v = buf[i];
     if (!isfinite(v)) { v = 0.f; e->s.nonfinite_fixed++; }
     e->dry[i] = v;
+    es += (double)v * v;
+    e->hist[(e->hpos + (unsigned)i) & TV_HIST_MASK] = v;
   }
-  float vad;
-  float mg = e->s.mean_gain;
-  /* Alt sınır bir önceki çerçevenin sahne kararından gelir (10 ms gecikme; geçiş zaten yumuşak). Müzik koruma
-   * kapalıyken floor_cur 0'dır ve rnnoise_process_frame_ex üst proje işleviyle birebir aynı çalışır. */
-  const float fl = e->floor_cur;
-  const float *x48;
-  if (n == TV_FRAME) {
-    vad = rnnoise_process_frame_ex(e->st, e->wet, e->dry, fl, &mg);
-    x48 = e->dry;
-  } else {
-    float out48[TV_FRAME];
-    tv_rs *up = n == 320 ? &e->up32 : &e->up16, *down = n == 320 ? &e->down32 : &e->down16;
-    tv_rs_run(up, e->dry, e->in48);
-    vad = rnnoise_process_frame_ex(e->st, out48, e->in48, fl, &mg);
-    tv_rs_run(down, out48, e->wet);
-    x48 = e->in48;
-  }
-  e->s.mean_gain = mg;
-  e->s.music_floor = fl;
-  music_floor_step(e, vad, x48);
+  for (int i = 0; i < n; i++) e->dd[i] = e->hist[(e->hpos + (unsigned)i - (unsigned)e->dly) & TV_HIST_MASK];
+  e->hpos = (e->hpos + (unsigned)n) & TV_HIST_MASK;
+  const float en = (float)(es / n);
+  e->e_ring[e->e_pos] = en;
+  e->e_pos = (e->e_pos + 1) % TV_FLOOR_N;
+  if (e->e_cnt < TV_FLOOR_N) e->e_cnt++;
+  float fl_e = en;
+  for (int i = 0; i < e->e_cnt; i++) if (e->e_ring[i] < fl_e) fl_e = e->e_ring[i];
+  e->q_bits = (e->q_bits << 1) | (unsigned)(en <= 4.f * fl_e || en < TV_ABS_QUIET);
 
-  if (e->prime > 0) {
-    e->prime--;                                       /* gecikme hattı doluyor: kuru sinyal (kesinti yok) */
-    for (int i = 0; i < n; i++) buf[i] = clamp16(e->dry[i]);
-  } else if (e->fade == 0) {
-    for (int i = 0; i < n; i++) buf[i] = clamp16(e->wet[i]);
+  /* 2) RNNoise gerekli mi: istenince, ıslak çıkış verilirken ve (normal) kapanışta gecikme kaldırılana kadar VAD için.
+   * Süre bütçesi aşıldıysa kapanışta RNNoise çalıştırılmaz (cihaz yetişemiyor); sessizlik ölçüsü yeter. */
+  const int need = want || e->mode == TV_M_WET || (e->mode == TV_M_DRYD && !e->auto_disabled);
+  if (!need) e->rnn_on = 0;
+  else if (!e->rnn_on) rnn_start(e, n);
+
+  if (e->mode == TV_M_DRY0 && want) e->wait++;
+  else if (e->mode == TV_M_DRYD && !want) e->wait++;
+  else e->wait = 0;
+
+  if (!e->rnn_on && e->mode == TV_M_DRY0) { e->v_bits <<= 1; e->s.frames_bypassed++; return 0; }
+
+  /* 3) RNNoise (gerekirse). */
+  const uint64_t t0 = e->now_us();
+  float vad = 0.f;
+  const int ran = e->rnn_on;
+  if (ran) {
+    float mg = e->s.mean_gain;
+    /* Alt sınır bir önceki çerçevenin sahne kararından gelir (10 ms gecikme; geçiş zaten yumuşak). Müzik koruma
+     * kapalıyken floor_cur 0'dır ve rnnoise_process_frame_ex üst proje işleviyle birebir aynı çalışır. */
+    const float fl = e->floor_cur;
+    const float *x48;
+    if (n == TV_FRAME) {
+      vad = rnnoise_process_frame_ex(e->st, e->wet, e->dry, fl, &mg);
+      x48 = e->dry;
+    } else {
+      float out48[TV_FRAME];
+      tv_rs *up = n == 320 ? &e->up32 : &e->up16, *down = n == 320 ? &e->down32 : &e->down16;
+      tv_rs_run(up, e->dry, e->in48);
+      vad = rnnoise_process_frame_ex(e->st, out48, e->in48, fl, &mg);
+      tv_rs_run(down, out48, e->wet);
+      x48 = e->in48;
+    }
+    e->s.mean_gain = mg;
+    e->s.music_floor = fl;
+    music_floor_step(e, vad, x48);
+    e->warm++;
+    e->s.frames_processed++;
+    e->s.vad = vad;
+  } else {
+    e->s.frames_bypassed++;
+  }
+  e->v_bits = (e->v_bits << 1) | (unsigned)(ran && vad < TV_VAD_QUIET);
+
+  /* 4) Kip geçişi. */
+  const int from = e->mode;
+  int instant = 0;
+  switch (e->mode) {
+    case TV_M_DRY0:
+      if (want && e->rnn_on) {
+        if (e->s.frames_in == 1) { e->mode = TV_M_WET; instant = 1; } /* akışın ilk çerçevesi: kaydırılacak geçmiş yok */
+        else if (e->warm >= TV_MIN_WARM && shift_ok(e, 1)) e->mode = TV_M_WET;
+      }
+      break;
+    case TV_M_WET:
+      if (!want) e->mode = TV_M_DRYD; /* hizalı: atlama/tekrar yok */
+      break;
+    case TV_M_DRYD:
+      if (want && e->rnn_on && e->warm >= TV_MIN_WARM) e->mode = TV_M_WET; /* hizalı */
+      else if (!want && shift_ok(e, e->rnn_on)) e->mode = TV_M_DRY0; /* konuşmasız anda 20 ms çıkarılır */
+      break;
+  }
+
+  /* 5) Çıkış: aynı kipte doğrudan; kip değiştiyse bir çerçevelik (10 ms) doğrusal çapraz geçiş. */
+  const float *a = src_of(e, from), *b = src_of(e, e->mode);
+  if (from == e->mode || instant) {
+    for (int i = 0; i < n; i++) buf[i] = clamp16(b[i]);
   } else {
     const float inv = 1.f / (float)n;
     for (int i = 0; i < n; i++) {
-      const float g = (float)i * inv;                 /* 0 -> 1 */
-      const float w = e->fade > 0 ? g : 1.f - g;      /* ıslak ağırlık */
-      buf[i] = clamp16(w * e->wet[i] + (1.f - w) * e->dry[i]);
+      const float g = (float)i * inv; /* 0 -> 1 */
+      buf[i] = clamp16(g * b[i] + (1.f - g) * a[i]);
     }
-    if (e->fade < 0) e->active = 0;
-    e->fade = 0;
   }
+  if (e->mode == TV_M_DRY0 && !want) e->rnn_on = 0; /* gecikme kaldırıldı: RNNoise durur */
   const uint64_t dt = e->now_us() - t0;
 
-  /* İstatistik + süre bütçesi denetimi */
-  e->s.frames_processed++;
-  e->s.vad = vad;
-  const uint32_t dtu = dt > 0xffffffffull ? 0xffffffffu : (uint32_t)dt;
-  if (dtu > e->s.max_us) e->s.max_us = dtu;
-  e->s.avg_us = e->s.frames_processed == 1 ? (double)dtu : e->s.avg_us * 0.99 + (double)dtu * 0.01;
-  const uint32_t budget = atomic_load(&e->budget_us);
-  if (budget) {
-    const unsigned char over = dtu > budget;
-    if (over) e->s.overruns++;
-    e->ring_sum += over - e->ring[e->ring_pos];
-    e->ring[e->ring_pos] = over;
-    e->ring_pos = (e->ring_pos + 1) % 100;
-    if (e->ring_sum > atomic_load(&e->overrun_limit) && e->active) {
-      e->auto_disabled = 1;       /* bir sonraki çerçevede yumuşak kapanış başlar */
+  /* İstatistik + süre bütçesi denetimi (yalnız RNNoise çalıştığında) */
+  if (ran) {
+    const uint32_t dtu = dt > 0xffffffffull ? 0xffffffffu : (uint32_t)dt;
+    if (dtu > e->s.max_us) e->s.max_us = dtu;
+    e->s.avg_us = e->s.frames_processed == 1 ? (double)dtu : e->s.avg_us * 0.99 + (double)dtu * 0.01;
+    const uint32_t budget = atomic_load(&e->budget_us);
+    if (budget) {
+      const unsigned char over = dtu > budget;
+      if (over) e->s.overruns++;
+      e->ring_sum += over - e->ring[e->ring_pos];
+      e->ring[e->ring_pos] = over;
+      e->ring_pos = (e->ring_pos + 1) % 100;
+      if (e->ring_sum > atomic_load(&e->overrun_limit)) {
+        e->auto_disabled = 1;       /* bir sonraki çerçevede hizalı kapanış başlar */
+      }
     }
   }
   return 1;
@@ -329,7 +432,9 @@ void tv_get_stats(tv_engine *e, tv_stats *out) {
   if (!e || !out) return;
   *out = e->s;
   out->enabled = atomic_load(&e->want_on);
-  out->active = e->active;
+  out->active = e->mode == TV_M_WET || (e->mode == TV_M_DRY0 && e->rnn_on);
+  out->delayed = e->mode != TV_M_DRY0;
+  out->delay_samples = e->mode != TV_M_DRY0 ? e->dly : 0;
   out->auto_disabled = e->auto_disabled;
   out->music_mode = atomic_load(&e->music_mode);
   out->music_bleed = atomic_load(&e->music_bleed);

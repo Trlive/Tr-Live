@@ -144,6 +144,8 @@ static double si_sdr(const float *ref, const float *y, int n, int d, int from) {
 
 static int argmax6(const int c[6]) { int b = 0; for (int i = 1; i < 6; i++) if (c[i] > c[b]) b = i; return b; }
 
+static const void *g_bd; /* model verisi (taze motor oluşturmak için) */
+static int g_ld;
 static void test_scene_and_music(tv_engine *e, tv_engine *e2) {
   int c[6];
   printf("[S1] sahne sınıflandırıcı (sentetik vekiller, son 2 s çoğunluk)\n");
@@ -204,23 +206,26 @@ static void test_scene_and_music(tv_engine *e, tv_engine *e2) {
   tv_stats st; tv_get_stats(e2, &st);
   CHECK(q1 > q0 + 1.5, "müzik koruma AÇIK: SI-SDR %.2f dB, KAPALI: %.2f dB (fark %+.2f dB; alt sınır %.2f, sahne %s)",
         q1, q0, q1 - q0, st.music_floor, tv_scene_name(st.scene));
+  /* Bit düzeyinde karşılaştırmalar aynı başlangıç durumundan yapılır: iki TAZE motor (müzik koruma kapalı / açık).
+   * (v2.172'den önce "kapat + bir çerçeve + aç" motoru sıfırlıyordu; artık hızlı kapat-aç RNNoise'u sıfırlamaz,
+   * hizalı devam eder — bkz. tv_set_enabled.) */
   {
     /* Oda müziği hoparlörden çalıyor (sızma riski): koruma uygulanmaz, çıktı KAPALI ile birebir aynı. */
-    tv_set_music_bleed(e2, 1);
-    tv_set_enabled(e2, 0); { float z[TV_FRAME] = {0}; tv_process(e2, 3, TV_FRAME, z, TV_FRAME); } tv_set_enabled(e2, 1);
-    tv_set_enabled(e, 0); { float z[TV_FRAME] = {0}; tv_process(e, 3, TV_FRAME, z, TV_FRAME); } tv_set_enabled(e, 1);
-    rng = 99u; run_engine(e, g_music_noise, NULL, 400, 1, c, y0);
-    rng = 99u; run_engine(e2, g_music_noise, NULL, 400, 1, c, y1);
-    CHECK(memcmp(y0, y1, sizeof(float) * 400 * TV_FRAME) == 0, "sızma riski (hoparlörden oda müziği): koruma yok, çıktı KAPALI ile bit düzeyinde aynı");
-    tv_set_music_bleed(e2, 0);
+    tv_engine *f0 = tv_create(g_bd, g_ld, NULL, 0), *f1 = tv_create(g_bd, g_ld, NULL, 0);
+    tv_set_music_mode(f1, 1); tv_set_music_bleed(f1, 1); tv_set_enabled(f0, 1); tv_set_enabled(f1, 1);
+    rng = 99u; run_engine(f0, g_music_noise, NULL, 400, 1, c, y0);
+    rng = 99u; run_engine(f1, g_music_noise, NULL, 400, 1, c, y1);
+    CHECK(f0 && f1 && memcmp(y0, y1, sizeof(float) * 400 * TV_FRAME) == 0, "sızma riski (hoparlörden oda müziği): koruma yok, çıktı KAPALI ile bit düzeyinde aynı");
+    tv_destroy(f0); tv_destroy(f1);
   }
   {
     /* Müzik koruma AÇIK ama sahne gürültü: alt sınır 0 kalır, çıktı KAPALI ile bit düzeyinde aynı. */
-    tv_set_enabled(e2, 0); { float z[TV_FRAME] = {0}; tv_process(e2, 3, TV_FRAME, z, TV_FRAME); } tv_set_enabled(e2, 1);
-    tv_set_enabled(e, 0); { float z[TV_FRAME] = {0}; tv_process(e, 3, TV_FRAME, z, TV_FRAME); } tv_set_enabled(e, 1);
-    rng = 7u; run_engine(e, g_noise, NULL, 300, 1, c, y0);
-    rng = 7u; run_engine(e2, g_noise, NULL, 300, 1, c, y1);
-    CHECK(memcmp(y0, y1, sizeof(float) * 300 * TV_FRAME) == 0, "gürültü sahnesinde müzik koruma AÇIK/KAPALI çıktısı bit düzeyinde aynı (gürültü bastırma zayıflamadı)");
+    tv_engine *f0 = tv_create(g_bd, g_ld, NULL, 0), *f1 = tv_create(g_bd, g_ld, NULL, 0);
+    tv_set_music_mode(f1, 1); tv_set_enabled(f0, 1); tv_set_enabled(f1, 1);
+    rng = 7u; run_engine(f0, g_noise, NULL, 300, 1, c, y0);
+    rng = 7u; run_engine(f1, g_noise, NULL, 300, 1, c, y1);
+    CHECK(f0 && f1 && memcmp(y0, y1, sizeof(float) * 300 * TV_FRAME) == 0, "gürültü sahnesinde müzik koruma AÇIK/KAPALI çıktısı bit düzeyinde aynı (gürültü bastırma zayıflamadı)");
+    tv_destroy(f0); tv_destroy(f1);
   }
   {
     /* Süre: sınıflandırıcının çerçeve başına ek maliyeti */
@@ -247,6 +252,7 @@ int main(int argc, char **argv) {
   tv_engine *e = bd ? tv_create(bd, ld, err, sizeof err) : NULL;
   tv_engine *e2 = bd ? tv_create(bd, ld, err, sizeof err) : NULL;
   if (!e || !e2) { printf("FAIL: model yüklenemedi %s\n", err); return 1; }
+  g_bd = bd; g_ld = ld;
   test_scene_and_music(e, e2);
   tv_destroy(e); tv_destroy(e2); free(bd);
   printf("SONUÇ: %s (%d hata)\n", fails ? "BAŞARISIZ" : "GEÇTİ", fails);

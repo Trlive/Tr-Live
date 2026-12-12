@@ -15,6 +15,12 @@ class FakeEngine implements VoiceEnginePlatform {
   bool throwOnStats = false;
   bool setEnabledResult = true;
 
+  /// Kapanışta yerel motorun 20 ms gecikmesi kaç stats okumasında kalkar (0 = hemen). [flowing] false ise kancaya ses
+  /// gelmiyormuş gibi framesIn ilerlemez.
+  int delayedPolls = 0;
+  bool flowing = true;
+  int statsCalls = 0;
+
   /// Mikrofon sesi akıyormuş gibi n çerçeve ilerlet (etkinse işlenir).
   void feed(int n, {bool process = true}) {
     framesIn += n;
@@ -52,6 +58,14 @@ class FakeEngine implements VoiceEnginePlatform {
   @override
   Future<VoiceEngineStats> stats() async {
     if (throwOnStats) throw Exception('kanal hatası');
+    statsCalls++;
+    var delayed = false;
+    if (running && !enabled && delayedPolls > 0) {
+      delayedPolls--;
+      delayed = true;
+      if (flowing) framesIn += 4;
+      log.add('stats(delayed)');
+    }
     return VoiceEngineStats(
       running: running,
       framesIn: framesIn,
@@ -60,6 +74,8 @@ class FakeEngine implements VoiceEnginePlatform {
       enabled: enabled,
       active: enabled,
       autoDisabled: autoDisabled,
+      delayed: delayed,
+      delaySamples: delayed ? 960 : 0,
     );
   }
 }
@@ -73,6 +89,7 @@ void main() {
   AiNoiseController make() => AiNoiseController(
         platform: eng,
         autoPoll: false,
+        drainPoll: const Duration(milliseconds: 1),
         applyProcessing: (ai) async {
           eng.log.add('applyWebRtc(aiActive=$ai)');
           applied.add('$ai');
@@ -217,6 +234,44 @@ void main() {
     expect(eng.log, ['setEnabled(false)', 'applyWebRtc(aiActive=false)', 'stop']);
     expect(c.state.value, AiNoiseState.off);
     expect(c.webRtcNsReplaced, isFalse);
+  });
+
+  test('kapanışta 20 ms gecikme kalkmadan motor kancadan çıkarılmaz (ses atlanmaz)', () async {
+    await toActive();
+    eng.log.clear();
+    eng.delayedPolls = 3;
+    await c.disable();
+    expect(eng.log, [
+      'setEnabled(false)',
+      'applyWebRtc(aiActive=false)',
+      'stats(delayed)',
+      'stats(delayed)',
+      'stats(delayed)',
+      'stop',
+    ]);
+    expect(c.state.value, AiNoiseState.off);
+  });
+
+  test('kapanışta kancaya ses gelmiyorsa gecikme beklenmez', () async {
+    await toActive();
+    eng.log.clear();
+    eng.delayedPolls = 100;
+    eng.flowing = false;
+    await c.disable();
+    expect(eng.log.where((l) => l == 'stats(delayed)').length, lessThanOrEqualTo(2));
+    expect(eng.log.last, 'stop');
+  });
+
+  test('VoiceEngineStats: gecikme ve kaydırma alanları okunur; eski köprüde varsayılan', () {
+    final s = VoiceEngineStats.fromMap(
+        {'running': true, 'delayed': true, 'delaySamples': 960, 'shifts': 3, 'shiftsForced': 1});
+    expect(s.delayed, isTrue);
+    expect(s.delaySamples, 960);
+    expect(s.shifts, 3);
+    expect(s.shiftsForced, 1);
+    final o = VoiceEngineStats.fromMap({'running': true});
+    expect(o.delayed, isFalse);
+    expect(o.delaySamples, 0);
   });
 
   test('beklemeden art arda aç/kapat (yarış): son istek kazanır, NS kapatılmaz', () async {

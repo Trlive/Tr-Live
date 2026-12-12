@@ -327,6 +327,12 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
       m.put("meanGain", s[16] / 1000.0);
       m.put("framesMusic", s[17]);
     }
+    if (s.length >= 22) {
+      m.put("delayed", s[18] != 0);
+      m.put("delaySamples", s[19]);
+      m.put("shifts", s[20]);
+      m.put("shiftsForced", s[21]);
+    }
     return m;
   }
 

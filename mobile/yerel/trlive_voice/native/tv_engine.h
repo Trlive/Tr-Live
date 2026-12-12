@@ -53,6 +53,11 @@ typedef struct {
   float music_floor;          /* uygulanan bant kazancı alt sınırı (0 = tam bastırma) */
   float mean_gain;            /* modelin son ortalama bant kazancı (0..1) */
   uint64_t frames_music;      /* müzik / karma sahnede geçen çerçeve */
+  /* Kuru/ıslak hizalama (bkz. tv_set_enabled) */
+  int delayed;                /* çıkış şu an RNNoise gecikmesinde mi (ıslak ya da hizalı kuru) */
+  int delay_samples;          /* o gecikme (örnek, giriş hızında; 48 kHz'de 960 = 20 ms); gecikmesizken 0 */
+  uint64_t shifts;            /* yapılan zaman kaydırması (20 ms ekleme/çıkarma) */
+  uint64_t shifts_forced;     /* konuşmasız an bulunamadığı için 3 s sonunda zorunlu yapılan kaydırma */
 } tv_stats;
 
 /* Akıllı müzik koruma: sahne MÜZİK iken bant kazancının alt sınırı (-6 dB) ve KARMA iken (-10 dB). */
@@ -69,8 +74,17 @@ void tv_destroy(tv_engine *e);
  * Model durumu çağrı sonunda ilk hâline döner. */
 int tv_selftest(tv_engine *e);
 
-/* Açık/kapalı (atomik; ses iş parçacığı bir sonraki çerçevede görür). Açılışta RNNoise gecikme hattı dolarken
- * 20 ms kuru sinyal verilir, sonra 10 ms yumuşak geçiş; kapanışta 10 ms yumuşak geçiş. */
+/* Açık/kapalı (atomik; ses iş parçacığı bir sonraki çerçevede görür).
+ *
+ * RNNoise çıkışı girişin 20 ms (48 kHz'de 960 örnek; 32/16 kHz'de yeniden örnekleyici gecikmesi eklenir) gerisindedir.
+ * Kuru sinyal ile ıslak sinyal arasında doğrudan çapraz geçiş yapılsaydı açılışta 20 ms ses tekrarlanır, kapanışta
+ * 20 ms atlanırdı. Bunun yerine:
+ *  - Kuru sinyal aynı gecikmeyle bir hatta tutulur ("hizalı kuru"). Islak <-> hizalı kuru geçişi 10 ms'lik çapraz
+ *    geçiştir ve iki sinyal zaman olarak hizalı olduğu için hiçbir örnek atlanmaz/tekrarlanmaz.
+ *  - 20 ms'lik gecikmenin eklenmesi (açılış) ve kaldırılması (kapanış) yalnız konuşmasız anda yapılır (son 40 ms
+ *    sessiz + RNNoise VAD düşük). 1 s içinde böyle an yoksa tek ölçüt yeter; 3 s'de zorunlu (shifts_forced).
+ *  - Kapalıyken (gecikme kaldırıldıktan sonra) ek gecikme yoktur ve RNNoise çalışmaz.
+ * Açılışta RNNoise en az 50 ms ısınır; o sürede ve konuşmasız an gelene kadar kuru (gecikmesiz) sinyal verilir. */
 void tv_set_enabled(tv_engine *e, int on);
 
 /* Süre bütçesi (mikrosaniye). Kayan pencerede (100 çerçeve = 1 s) bütçeyi aşan çerçeve sayısı limit'i geçerse motor

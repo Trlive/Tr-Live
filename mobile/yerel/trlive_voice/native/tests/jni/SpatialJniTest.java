@@ -77,7 +77,7 @@ public final class SpatialJniTest {
       System.exit(2);
     }
 
-    System.out.println("\n1) VoiceEngine JNI: model, öz sınama, işleme, sayaçlar (18 alan)");
+    System.out.println("\n1) VoiceEngine JNI: model, öz sınama, işleme, sayaçlar (22 alan)");
     byte[] blob = Files.readAllBytes(Paths.get(args[0]));
     VoiceEngine e = VoiceEngine.create(blob, "default");
     ok(e != null, "motor oluşturuldu");
@@ -92,9 +92,18 @@ public final class SpatialJniTest {
       e.process(1, 480, fb);
     }
     long[] st = e.stats();
-    ok(st != null && st.length == 18, "stats uzunluğu 18 (" + (st == null ? "null" : st.length) + ")");
+    ok(st != null && st.length == 22, "stats uzunluğu 22 (" + (st == null ? "null" : st.length) + ")");
     ok(st != null && st[0] == 50 && st[1] + st[2] == 50, "50 çerçeve geldi, hepsi işlendi/geçirildi: " + Arrays.toString(st));
     ok(st != null && st[12] == 1, "müzik koruma kipi yerelde 1");
+    ok(st != null && st[18] == 1 && st[19] == 960, "ıslak çıkış: gecikme alanları (gecikmeli=1, 960 örnek)");
+    e.setEnabled(false);
+    for (int k = 0; k < 20; k++) { // sessizlik (konuşmasız an): gecikme kısa sürede kalkar
+      fb.clear();
+      for (int i = 0; i < 480; i++) fb.putFloat(0f);
+      e.process(1, 480, fb);
+    }
+    st = e.stats();
+    ok(st != null && st[18] == 0 && st[19] == 0 && st[20] >= 1, "kapanışta gecikme kalktı (kaydırma " + (st == null ? -1 : st[20]) + ")");
     e.destroy();
     ok(e.stats() == null, "bırakıldıktan sonra stats güvenli (null)");
 
