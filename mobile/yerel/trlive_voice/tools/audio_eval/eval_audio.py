@@ -209,6 +209,7 @@ def main():
                 "speech_level_db": round(sp_lvl, 1),
                 "avg_us": float(st.get("avg_us", 0)),
                 "max_us": int(st.get("max_us", 0)),
+                "p95_us": int(st.get("p95_us", 0)),
             }
             if mk:
                 row[label]["scene"] = scene_hist(sc)

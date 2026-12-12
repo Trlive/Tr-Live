@@ -16,7 +16,8 @@
     "noise_reduction_db": 0.0,
     "speech_level_db": -0.0,
     "avg_us": 0.0,
-    "max_us": 0
+    "max_us": 0,
+    "p95_us": 0
    },
    "AI": {
     "si_sdr": 12.48,
@@ -24,8 +25,9 @@
     "estoi": 0.973,
     "noise_reduction_db": -42.1,
     "speech_level_db": -0.2,
-    "avg_us": 362.5,
-    "max_us": 2374
+    "avg_us": 304.8,
+    "max_us": 2588,
+    "p95_us": 400
    },
    "AI+MK": {
     "si_sdr": 12.48,
@@ -33,8 +35,9 @@
     "estoi": 0.973,
     "noise_reduction_db": -42.1,
     "speech_level_db": -0.2,
-    "avg_us": 381.1,
-    "max_us": 2547,
+    "avg_us": 357.6,
+    "max_us": 3250,
+    "p95_us": 438,
     "scene": {
      "silence": 0.0,
      "speech": 0.902,
@@ -54,7 +57,8 @@
     "noise_reduction_db": 0.0,
     "speech_level_db": -0.0,
     "avg_us": 0.0,
-    "max_us": 0
+    "max_us": 0,
+    "p95_us": 0
    },
    "AI": {
     "si_sdr": 6.33,
@@ -62,8 +66,9 @@
     "estoi": 0.714,
     "noise_reduction_db": -61.8,
     "speech_level_db": -3.6,
-    "avg_us": 358.7,
-    "max_us": 2824
+    "avg_us": 302.9,
+    "max_us": 3427,
+    "p95_us": 396
    },
    "AI+MK": {
     "si_sdr": 6.33,
@@ -71,8 +76,9 @@
     "estoi": 0.714,
     "noise_reduction_db": -61.8,
     "speech_level_db": -3.6,
-    "avg_us": 443.1,
-    "max_us": 2789,
+    "avg_us": 363.5,
+    "max_us": 2367,
+    "p95_us": 478,
     "scene": {
      "silence": 0.0,
      "speech": 0.828,
@@ -92,7 +98,8 @@
     "noise_reduction_db": 0.0,
     "speech_level_db": -0.0,
     "avg_us": 0.0,
-    "max_us": 0
+    "max_us": 0,
+    "p95_us": 0
    },
    "AI": {
     "si_sdr": 7.08,
@@ -100,8 +107,9 @@
     "estoi": 0.7,
     "noise_reduction_db": -25.2,
     "speech_level_db": -2.5,
-    "avg_us": 395.6,
-    "max_us": 1944
+    "avg_us": 305.4,
+    "max_us": 2765,
+    "p95_us": 394
    },
    "AI+MK": {
     "si_sdr": 7.08,
@@ -109,8 +117,9 @@
     "estoi": 0.7,
     "noise_reduction_db": -25.2,
     "speech_level_db": -2.5,
-    "avg_us": 423.6,
-    "max_us": 2362,
+    "avg_us": 439.2,
+    "max_us": 2678,
+    "p95_us": 478,
     "scene": {
      "silence": 0.0,
      "speech": 0.837,
@@ -130,7 +139,8 @@
     "noise_reduction_db": 0.0,
     "speech_level_db": -0.0,
     "avg_us": 0.0,
-    "max_us": 0
+    "max_us": 0,
+    "p95_us": 0
    },
    "AI": {
     "si_sdr": 5.23,
@@ -138,8 +148,9 @@
     "estoi": 0.494,
     "noise_reduction_db": -50.6,
     "speech_level_db": -6.4,
-    "avg_us": 356.9,
-    "max_us": 2740
+    "avg_us": 339.0,
+    "max_us": 1490,
+    "p95_us": 370
    },
    "AI+MK": {
     "si_sdr": 5.23,
@@ -147,8 +158,9 @@
     "estoi": 0.494,
     "noise_reduction_db": -50.6,
     "speech_level_db": -6.4,
-    "avg_us": 409.8,
-    "max_us": 1752,
+    "avg_us": 407.4,
+    "max_us": 2918,
+    "p95_us": 458,
     "scene": {
      "silence": 0.0,
      "speech": 0.853,
@@ -168,7 +180,8 @@
     "noise_reduction_db": 0.0,
     "speech_level_db": 0.0,
     "avg_us": 0.0,
-    "max_us": 0
+    "max_us": 0,
+    "p95_us": 0
    },
    "AI": {
     "si_sdr": 6.15,
@@ -176,8 +189,9 @@
     "estoi": 0.605,
     "noise_reduction_db": -3.7,
     "speech_level_db": -1.9,
-    "avg_us": 314.6,
-    "max_us": 3008
+    "avg_us": 338.8,
+    "max_us": 4254,
+    "p95_us": 410
    },
    "AI+MK": {
     "si_sdr": 6.15,
@@ -185,8 +199,9 @@
     "estoi": 0.605,
     "noise_reduction_db": -3.7,
     "speech_level_db": -1.9,
-    "avg_us": 401.5,
-    "max_us": 2631,
+    "avg_us": 347.2,
+    "max_us": 6240,
+    "p95_us": 449,
     "scene": {
      "silence": 0.0,
      "speech": 0.988,
@@ -206,7 +221,8 @@
     "noise_reduction_db": 0.0,
     "speech_level_db": 0.0,
     "avg_us": 0.0,
-    "max_us": 0
+    "max_us": 0,
+    "p95_us": 0
    },
    "AI": {
     "si_sdr": 10.68,
@@ -214,8 +230,9 @@
     "estoi": 0.857,
     "noise_reduction_db": -21.5,
     "speech_level_db": -1.2,
-    "avg_us": 289.6,
-    "max_us": 4498
+    "avg_us": 333.0,
+    "max_us": 4750,
+    "p95_us": 382
    },
    "AI+MK": {
     "si_sdr": 10.68,
@@ -223,8 +240,9 @@
     "estoi": 0.857,
     "noise_reduction_db": -21.5,
     "speech_level_db": -1.2,
-    "avg_us": 363.8,
-    "max_us": 2576,
+    "avg_us": 395.2,
+    "max_us": 2018,
+    "p95_us": 466,
     "scene": {
      "silence": 0.0,
      "speech": 0.579,
@@ -244,7 +262,8 @@
     "noise_reduction_db": 0.0,
     "speech_level_db": -0.0,
     "avg_us": 0.0,
-    "max_us": 0
+    "max_us": 0,
+    "p95_us": 0
    },
    "AI": {
     "si_sdr": 7.51,
@@ -252,8 +271,9 @@
     "estoi": 0.937,
     "noise_reduction_db": -26.7,
     "speech_level_db": -2.2,
-    "avg_us": 346.4,
-    "max_us": 2287
+    "avg_us": 305.3,
+    "max_us": 999,
+    "p95_us": 337
    },
    "AI+MK": {
     "si_sdr": 7.51,
@@ -261,8 +281,9 @@
     "estoi": 0.937,
     "noise_reduction_db": -26.7,
     "speech_level_db": -2.2,
-    "avg_us": 362.6,
-    "max_us": 1368,
+    "avg_us": 369.1,
+    "max_us": 3762,
+    "p95_us": 472,
     "scene": {
      "silence": 0.0,
      "speech": 0.789,
@@ -282,7 +303,8 @@
     "noise_reduction_db": -0.0,
     "speech_level_db": 0.0,
     "avg_us": 0.0,
-    "max_us": 0
+    "max_us": 0,
+    "p95_us": 0
    },
    "AI": {
     "si_sdr": 7.24,
@@ -290,8 +312,9 @@
     "estoi": 0.838,
     "noise_reduction_db": -7.8,
     "speech_level_db": -1.1,
-    "avg_us": 361.8,
-    "max_us": 3818
+    "avg_us": 322.8,
+    "max_us": 2155,
+    "p95_us": 395
    },
    "AI+MK": {
     "si_sdr": 7.19,
@@ -299,8 +322,9 @@
     "estoi": 0.837,
     "noise_reduction_db": -6.5,
     "speech_level_db": -1.1,
-    "avg_us": 390.3,
-    "max_us": 1564,
+    "avg_us": 367.0,
+    "max_us": 2501,
+    "p95_us": 463,
     "scene": {
      "silence": 0.0,
      "speech": 0.887,

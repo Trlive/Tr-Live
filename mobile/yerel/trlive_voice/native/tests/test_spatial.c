@@ -12,6 +12,11 @@
 
 #include "tv_spatial.h"
 
+static int cmp_u32(const void *a, const void *b) {
+  const uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+  return x < y ? -1 : x > y;
+}
+
 #ifndef M_PI
 #define M_PI 3.14159265358979323846
 #endif
@@ -190,17 +195,21 @@ static void test_spatial(void) {
     float x[480], out[960];
     int nan = 0;
     double tot = 0; uint32_t mx = 0;
+    static uint32_t dur[6000];
     for (int b = 0; b < 6000; b++) {
       for (int id = 0; id < 20; id++) { for (int i = 0; i < 480; i++) x[i] = 9000.f * frand(); push_block(sp, id, x, 480); }
       const uint64_t t0 = now_us();
       tv_sp_render_f(sp, out, 480);
       const uint32_t d = (uint32_t)(now_us() - t0);
       tot += d; if (d > mx && b > 10) mx = d;
+      dur[b] = d;
       for (int i = 0; i < 960; i++) if (!isfinite(out[i])) nan++;
       if (b % 500 == 0) for (int id = 0; id < 20; id++) tv_sp_set_source(sp, id, -170.f + ((id + b / 500) % 20) * 17.f, 1.f, 1.f);
     }
     tv_sp_stats st; tv_sp_get_stats(sp, &st);
     const double avg = tot / 6000.0;
+    qsort(dur, 6000, sizeof dur[0], cmp_u32);
+    printf("  BİLGİ: 20 kaynak blok süresi P50 %u µs, P95 %u µs, P99 %u µs (bu makine)\n", dur[2999], dur[5699], dur[5939]);
     CHECK(nan == 0, "60 s boyunca NaN/Inf yok");
     CHECK(st.underruns == st0.underruns && st.overflows == st0.overflows, "kopma/taşma yok (alt akış %llu, taşma %llu)", (unsigned long long)(st.underruns - st0.underruns), (unsigned long long)(st.overflows - st0.overflows));
     CHECK(st.clipped == st0.clipped && (st.softened - st0.softened) < 960ull * 60, "sınırlayıcı: 20 kaynakta sert kırpma yok (yumuşak doyuma giren örnek %llu / %d)", (unsigned long long)(st.softened - st0.softened), 6000 * 960);
