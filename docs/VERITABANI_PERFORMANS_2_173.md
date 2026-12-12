@@ -354,7 +354,11 @@ Ara commit'lerde CI bilerek atlandı (`[skip ci]`); CI yalnız son kod üzerinde
 
 1. **Canlıda JIT var mı?** Kazanç yalnız JIT destekli PostgreSQL derlemesinde olur. CI'da üretimle aynı `postgres:18` görüntüsünde
    (18.7) JIT var çıktı (§14); canlının bu görüntüyü kullandığı doğrulanmadı. Canlıda uygulama rolüyle:
-   `BEGIN; SET LOCAL jit = on; SELECT pg_jit_available(); COMMIT;` ve güncellemeden sonra `SHOW jit;` (beklenen: `off`).
+   `BEGIN; SET LOCAL jit = on; SELECT pg_jit_available(); COMMIT;`.
+   **Düzeltme (2026-12-12):** burada önerilen "güncellemeden sonra `SHOW jit;`" yanlış bir doğrulama. `SHOW` yalnız komutu
+   çalıştıran oturumun ayarını gösterir, uygulamanın bağlantılarını göremez. Doğru yöntem:
+   `docs/CANLI_GECIS_PLANI_DB_2_173.md` §3.B-1. Ayrıca `DB_JIT=on` geri dönüşü sunucu panelinin ayar ekranında yok; terminal
+   gerektirir (aynı belge §7.3).
 2. **Canlı tablo boyutu:** `SELECT count(*), count(*) FILTER (WHERE is_active) FROM rooms;`. Migration 144'ün kurulum süresi
    buna bağlı.
 3. **Canlı en pahalı sorgular:** `pg_stat_statements` canlıda etkin mi bilinmiyor; bu çalışmada canlıya bağlanılmadı.
@@ -365,7 +369,8 @@ Ara commit'lerde CI bilerek atlandı (`[skip ci]`); CI yalnız son kod üzerinde
    Gerçek oranlar farklı olabilir. Canlı için kazanç yüzdesi iddia edilmiyor.
 5. **Ayrı veritabanı sağlayıcısı / havuzlayıcı:** `database.js` yorumları veritabanının ayrı bir sunucuda (Aiven) olabileceğini
    söylüyor. Arada `SET` komutunu reddeden bir bağlantı havuzlayıcısı varsa hata yok sayılır ve JIT sunucu ayarında kalır. O
-   durumda bu sürümün JIT kazancı oluşmaz; indeks kazancı oluşur. Doğrulama: 1. maddedeki `SHOW jit;`.
+   durumda bu sürümün JIT kazancı oluşmaz; indeks kazancı oluşur. Doğrulama: `docs/CANLI_GECIS_PLANI_DB_2_173.md` §3.A-2 ve
+   §3.B-1 (bağlantı listesi).
 6. **Autovacuum:** `rooms` ve `room_members` sık güncellenen tablolar. Canlıda `pg_stat_user_tables` içinde `n_dead_tup` ve
    `last_autovacuum` incelenmeli. Yerelde sorun görülmedi.
 7. **Oracle sunucu kaynakları:** CPU, RAM ve disk G/Ç canlıda ölçülmedi; §13 yalnız yerel ve yük üreteci aynı makinedeydi.
