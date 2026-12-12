@@ -801,8 +801,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   bool get _isOwnerOrCohost => _myRole == 'owner' || _myRole == 'cohost';
 
   // ---------- Gürültü engelleme / ses profili ----------
-  /// Mikrofon ses işleme profili (Hafif / Dengeli / Güçlü). Merkezî tanım: [AudioProfiles].
-  /// Varsayılan Dengeli, eski tek anahtarın AÇIK durumuyla birebir aynıdır.
+  /// Gürültü engelleme anahtarı (AÇIK = Dengeli, KAPALI = Hafif). Merkezî tanım: [AudioProfiles].
+  /// Varsayılan AÇIK; kalıcıdır (oda değişse, uygulama kapanıp açılsa da korunur).
   static AudioProfile audioProfile = AudioProfile.balanced;
   bool _denoiseStarted = false; // bu oda için yapay zekâ gürültü azaltma bağlandı mı
   lk.EventsListener<lk.RoomEvent>? _lkListener;
@@ -810,12 +810,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
 
   static bool _noiseLoaded = false;
 
-  // Mikrofon yakalama ayarları artık seçili profile göre merkezden üretilir (bkz. [AudioProfiles]).
-  //  - Dengeli (varsayılan): eski "gürültü engelleme açık" düzeniyle BİREBİR aynı.
-  //  - Hafif: en az işleme (müzik / uzaktan konuşma).
-  //  - Güçlü: otomatik ses düzeyi kapalı + gürültü bastırma yazılım (WebRTC) moduna zorlu — kalabalık ortam.
-  // Yapay zekâ gürültü azaltma (Denoiser, özellik bayrağı) WebRTC NS'nin yerini aldıysa yeni iz NS kapalı başlar;
-  // bayrak kapalıyken webRtcNsReplaced hep false'tur ve sonuç öncekiyle birebir aynıdır.
+  // Mikrofon yakalama ayarları anahtara göre merkezden üretilir (bkz. [AudioProfiles]).
+  //  - AÇIK (varsayılan): eski "gürültü engelleme açık" düzeniyle BİREBİR aynı; yapay zekâ etkinken yalnız WebRTC NS
+  //    kapalıdır (tek gürültü bastırıcı).
+  //  - KAPALI: gürültü bastırma yok (yankı giderme + otomatik ses düzeyi açık).
+  // Yapay zekâ gürültü azaltma (Denoiser) WebRTC NS'nin yerini aldıysa yeni iz NS kapalı başlar; yapay zekâ
+  // çalışmıyorken webRtcNsReplaced hep false'tur ve sonuç öncekiyle birebir aynıdır.
   static lk.AudioCaptureOptions get _audioOptions =>
       AudioProfiles.capture(audioProfile, aiDenoise: Denoiser.webRtcNsReplaced);
 

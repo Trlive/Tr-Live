@@ -1,21 +1,21 @@
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Mikrofon ses işleme profili — tek merkezden, üç kademe. Önceki tek
-/// "Gürültü engelleme" anahtarının yerini alır; **Dengeli**, o anahtar
-/// açıkken uygulanan ayarların BİREBİR aynısıdır (geriye dönük uyum).
+/// Mikrofon ses işleme profili. v2.171.0'dan itibaren kullanıcıya TEK anahtar gösterilir:
+/// **Gürültü engelleme: AÇIK / KAPALI** (bkz. [AudioProfiles.isOn], [AudioProfiles.fromOn]).
 ///
-/// - **Hafif:** en az işleme. Yankı giderme + otomatik ses düzeyi açık;
-///   gürültü bastırma, süzgeç, tık/ses-izolasyonu kapalı. Müzik/şarkı ve
-///   telefondan uzakta konuşma için (eski anahtar KAPALI durumuyla aynı).
-/// - **Dengeli (varsayılan):** tüm bastırma açık (gürültü bastırma + yankı +
-///   otomatik ses düzeyi + düşük frekans süzgeci + tık bastırma + ses
-///   izolasyonu). Eski anahtar AÇIK durumuyla BİREBİR aynı.
-/// - **Güçlü:** en agresif. Dengeli'nin üstüne (a) otomatik ses düzeyi
-///   KAPALI — arka plandaki kalabalık sesini ~9 dB yükseltmesin, (b) gürültü
-///   bastırma **yazılım (WebRTC) moduna** zorlanır: her cihazda aynı, güçlü
-///   işleme. Donanım işlemesi zayıf cihazlarda belirgin fark için.
-enum AudioProfile { light, balanced, strong }
+/// - **AÇIK = Dengeli** ([AudioProfile.balanced], varsayılan): Android'de yapay zekâ gürültü engelleme (RNNoise,
+///   bkz. Denoiser) ve otomatik sahne analizi devrededir; yapay zekâ etkinken WebRTC gürültü bastırması ve telefonun
+///   yerleşik gürültü bastırıcısı KAPALIDIR (tek NS). Yapay zekâ çalışamazsa (yükleme hatası, cihaz yetişemedi...)
+///   bu profilin WebRTC ayarları devreye girer: gürültü bastırma + yankı + otomatik ses düzeyi + süzgeç + tık
+///   bastırma + ses izolasyonu (eski anahtar AÇIK durumuyla BİREBİR aynı).
+/// - **KAPALI = Hafif** ([AudioProfile.light]): yapay zekâ kapalı, WebRTC gürültü bastırması kapalı, telefonun yerleşik
+///   gürültü bastırıcısı kapalı (görünmeyen ikinci NS yok). Yankı giderme (AEC) ve otomatik ses düzeyi (AGC) AÇIK
+///   kalır. Müzik/şarkı ve telefondan uzakta konuşma için en doğal ses.
+///
+/// Eski üçüncü kademe "Güçlü" (AGC kapalı + yazılım NS) v2.171.0'da kaldırıldı: kayıtlı 'strong' değeri AÇIK'a
+/// (Dengeli) taşınır — güçlü bastırmayı artık yapay zekâ motoru sağlar.
+enum AudioProfile { light, balanced }
 
 class AudioProfiles {
   AudioProfiles._();
@@ -55,20 +55,6 @@ class AudioProfiles {
           typingNoiseDetection: true,
           voiceIsolation: true,
         );
-      case AudioProfile.strong:
-        return const lk.AudioCaptureOptions(
-          noiseSuppression: true,
-          echoCancellation: true,
-          autoGainControl: false, // kalabalık sesini yükseltmesin
-          highPassFilter: true,
-          typingNoiseDetection: true,
-          voiceIsolation: true,
-          // Gürültü bastırma yazılım (WebRTC APM) motoruna zorlanır — donanımdan
-          // bağımsız, her cihazda tutarlı ve güçlü. Yankı/süzgeç moduna
-          // dokunulmaz (otomatik): yankı hassas, cihaz donanımı daha iyidir.
-          // AudioProcessingMode bu SDK sürümünde deneysel; bilinçli kullanılıyor.
-          noiseSuppressionMode: lk.AudioProcessingMode.software, // ignore: experimental_member_use
-        );
     }
   }
 
@@ -76,13 +62,18 @@ class AudioProfiles {
     switch (s) {
       case 'light':
         return AudioProfile.light;
-      case 'strong':
-        return AudioProfile.strong;
+      case 'strong': // kaldırılan üçüncü kademe (v2.171.0): AÇIK'a taşınır
       case 'balanced':
       default:
         return AudioProfile.balanced;
     }
   }
+
+  /// Gürültü engelleme anahtarı açık mı (Dengeli = AÇIK, Hafif = KAPALI).
+  static bool isOn(AudioProfile p) => p != AudioProfile.light;
+
+  /// Anahtar değerinden profil.
+  static AudioProfile fromOn(bool on) => on ? AudioProfile.balanced : AudioProfile.light;
 
   /// Kayıtlı profili yükler. Yeni anahtar yoksa eski ikili ayardan geçiş:
   /// açık→Dengeli, kapalı→Hafif. Hiçbiri yoksa Dengeli (varsayılan).
@@ -107,25 +98,15 @@ class AudioProfiles {
     } catch (_) {}
   }
 
-  static String label(AudioProfile p) {
-    switch (p) {
-      case AudioProfile.light:
-        return 'Hafif';
-      case AudioProfile.balanced:
-        return 'Dengeli';
-      case AudioProfile.strong:
-        return 'Güçlü';
-    }
-  }
+  /// Anahtarın durum etiketi.
+  static String label(AudioProfile p) => isOn(p) ? 'AÇIK' : 'KAPALI';
 
   static String description(AudioProfile p) {
     switch (p) {
       case AudioProfile.light:
-        return 'En az işleme. Müzik/şarkı veya telefondan uzakta konuşma için; ses en doğal biçimde iletilir.';
+        return 'Gürültü engelleme kapalı: sesin doğal iletilir (müzik/şarkı için). Yankı giderme ve otomatik ses düzeyi açık kalır.';
       case AudioProfile.balanced:
-        return 'Dengeli (önerilen). Fan, klima, trafik, klavye gibi arka plan seslerini bastırır; çoğu oda için uygun.';
-      case AudioProfile.strong:
-        return 'En güçlü gürültü engelleme. Kalabalık/gürültülü ortam için; otomatik ses yükseltme kapanır, bastırma yazılım motoruna zorlanır. Ses biraz boğuklaşabilir.';
+        return 'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.';
     }
   }
 }

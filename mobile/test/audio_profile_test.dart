@@ -31,16 +31,25 @@ void main() {
     expect(o.voiceIsolation, false);
   });
 
-  test('Güçlü profili: otomatik ses düzeyi kapalı + gürültü bastırma yazılım modu', () {
-    final o = AudioProfiles.capture(AudioProfile.strong);
-    expect(o.noiseSuppression, true);
-    expect(o.autoGainControl, false, reason: 'arka plandaki kalabalık sesini yükseltmesin');
-    expect(o.noiseSuppressionMode, lk.AudioProcessingMode.software, reason: 'her cihazda tutarlı, güçlü işleme');
-    expect(o.echoCancellation, true);
-    expect(o.highPassFilter, true);
-    expect(o.voiceIsolation, true);
-    // Yankı/süzgeç moduna dokunulmaz (otomatik): yankı hassas.
-    expect(o.echoCancellationMode, lk.AudioProcessingMode.automatic);
+  test('tek anahtar: AÇIK = Dengeli, KAPALI = Hafif (ikisi arasında başka kademe yok)', () {
+    expect(AudioProfile.values, [AudioProfile.light, AudioProfile.balanced]);
+    expect(AudioProfiles.fromOn(true), AudioProfile.balanced);
+    expect(AudioProfiles.fromOn(false), AudioProfile.light);
+    expect(AudioProfiles.isOn(AudioProfile.balanced), isTrue);
+    expect(AudioProfiles.isOn(AudioProfile.light), isFalse);
+    expect(AudioProfiles.label(AudioProfile.balanced), 'AÇIK');
+    expect(AudioProfiles.label(AudioProfile.light), 'KAPALI');
+  });
+
+  test('KAPALI: gizli gürültü bastırma yok — NS, ses izolasyonu, tık bastırma kapalı; AEC ve AGC açık', () {
+    final o = AudioProfiles.capture(AudioProfiles.fromOn(false));
+    expect(o.noiseSuppression, isFalse);
+    expect(o.voiceIsolation, isFalse);
+    expect(o.typingNoiseDetection, isFalse);
+    expect(o.echoCancellation, isTrue);
+    expect(o.autoGainControl, isTrue);
+    // Yapay zekâ durumundan bağımsız: KAPALI'da da hiçbir NS açılmaz.
+    expect(AudioProfiles.capture(AudioProfile.light, aiDenoise: true).noiseSuppression, isFalse);
   });
 
   test('aiDenoise: yalnız WebRTC gürültü bastırma kapanır; AEC/AGC/süzgeç profildeki gibi kalır', () {
@@ -70,14 +79,24 @@ void main() {
   test('fromName eşlemesi ve bilinmeyen değerde varsayılan Dengeli', () {
     expect(AudioProfiles.fromName('light'), AudioProfile.light);
     expect(AudioProfiles.fromName('balanced'), AudioProfile.balanced);
-    expect(AudioProfiles.fromName('strong'), AudioProfile.strong);
+    expect(AudioProfiles.fromName('strong'), AudioProfile.balanced, reason: 'kaldırılan Güçlü kademesi AÇIK\'a taşınır');
     expect(AudioProfiles.fromName(null), AudioProfile.balanced);
     expect(AudioProfiles.fromName('xyz'), AudioProfile.balanced);
   });
 
   test('yükleme: yeni anahtar varsa onu kullanır', () async {
-    SharedPreferences.setMockInitialValues({'audio_profile': 'strong', 'noise_cancel': false});
-    expect(await AudioProfiles.load(), AudioProfile.strong, reason: 'yeni anahtar eski ikili ayarı ezer');
+    SharedPreferences.setMockInitialValues({'audio_profile': 'balanced', 'noise_cancel': false});
+    expect(await AudioProfiles.load(), AudioProfile.balanced, reason: 'yeni anahtar eski ikili ayarı ezer');
+    SharedPreferences.setMockInitialValues({'audio_profile': 'light', 'noise_cancel': true});
+    expect(await AudioProfiles.load(), AudioProfile.light);
+  });
+
+  test('yükleme: eski "Güçlü" kaydı AÇIK olarak yüklenir, kaydedilince yeni değer yazılır', () async {
+    SharedPreferences.setMockInitialValues({'audio_profile': 'strong'});
+    final p = await AudioProfiles.load();
+    expect(p, AudioProfile.balanced);
+    await AudioProfiles.save(p);
+    expect((await SharedPreferences.getInstance()).getString('audio_profile'), 'balanced');
   });
 
   test('yükleme: eski ikili ayardan geçiş (açık→Dengeli, kapalı→Hafif)', () async {
@@ -98,10 +117,10 @@ void main() {
     final sp = await SharedPreferences.getInstance();
     expect(sp.getString('audio_profile'), 'light');
     expect(sp.getBool('noise_cancel'), false, reason: 'Hafif = eski ayar kapalı');
-    await AudioProfiles.save(AudioProfile.strong);
+    await AudioProfiles.save(AudioProfile.balanced);
     final sp2 = await SharedPreferences.getInstance();
-    expect(sp2.getString('audio_profile'), 'strong');
-    expect(sp2.getBool('noise_cancel'), true, reason: 'Güçlü/Dengeli = eski ayar açık');
+    expect(sp2.getString('audio_profile'), 'balanced');
+    expect(sp2.getBool('noise_cancel'), true, reason: 'AÇIK (Dengeli) = eski ayar açık');
   });
 
   test('etiket ve açıklamalar boş değil', () {

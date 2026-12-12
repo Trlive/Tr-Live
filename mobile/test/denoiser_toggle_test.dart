@@ -1,0 +1,149 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:tr_live/hybrid/feature_flags/feature_flags.dart';
+import 'package:tr_live/services/denoiser.dart';
+import 'package:tr_live/services/headset_audio.dart';
+import 'package:tr_live/services/music_service.dart';
+import 'package:trlive_voice/trlive_voice.dart';
+
+/// Tek "Gürültü engelleme: AÇIK / KAPALI" anahtarı: gizli ikinci gürültü bastırıcı olmamalı, geçiş mikrofonu yeniden
+/// başlatmamalı (yalnız çalışma anı ayarları), akıllı müzik koruma sunucu bayrağı + sızıntı kuralına uymalı.
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  SharedPreferences.setMockInitialValues({});
+
+  const ch = MethodChannel('test/trlive_voice_toggle');
+  final calls = <MethodCall>[];
+
+  Future<void> settle() async {
+    for (var i = 0; i < 6; i++) {
+      await Future<void>.delayed(Duration.zero);
+    }
+  }
+
+  List<Object?> argsOf(String method, String key) =>
+      [for (final c in calls) if (c.method == method) (c.arguments as Map)[key]];
+
+  setUpAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, (c) async {
+      calls.add(c);
+      switch (c.method) {
+        case 'start':
+          return {'ok': true};
+        case 'stats':
+          return {'running': true, 'framesIn': 0};
+        case 'setPlatformNs':
+          final on = (c.arguments as Map)['enabled'] == true;
+          return {
+            'ok': true,
+            'supported': true,
+            'applied': true,
+            'ns': {'available': true, 'requested': on, 'active': on},
+          };
+        default:
+          return true;
+      }
+    });
+    Denoiser.channel = MethodChannelVoiceEngine(ch);
+  });
+
+  tearDownAll(() {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null);
+  });
+
+  setUp(calls.clear);
+
+  test('müzik sızıntısı: yalnız müzik çalıyor + sesi açık + kulaklık yok', () {
+    expect(Denoiser.musicBleeds(playing: true, muted: false, volume: 1, headset: false), isTrue);
+    expect(Denoiser.musicBleeds(playing: false, muted: false, volume: 1, headset: false), isFalse);
+    expect(Denoiser.musicBleeds(playing: true, muted: true, volume: 1, headset: false), isFalse);
+    expect(Denoiser.musicBleeds(playing: true, muted: false, volume: 0, headset: false), isFalse);
+    expect(Denoiser.musicBleeds(playing: true, muted: false, volume: 1, headset: true), isFalse);
+  });
+
+  test('KAPALI: yapay zekâ başlamaz, WebRTC NS kapalı, telefonun yerleşik NS kapalı', () async {
+    final applied = <bool>[];
+    await Denoiser.roomStarted(
+      applyProcessing: (ai) async {
+        applied.add(ai);
+        return true;
+      },
+      profileAllows: false,
+    );
+    await settle();
+    expect(calls.where((c) => c.method == 'start'), isEmpty, reason: 'KAPALI iken RNNoise başlatılmamalı');
+    expect(applied, isNotEmpty);
+    expect(applied.every((ai) => ai == false), isTrue);
+    expect(argsOf('setPlatformNs', 'enabled'), isNotEmpty);
+    expect(argsOf('setPlatformNs', 'enabled').every((v) => v == false), isTrue, reason: 'gizli donanım NS kalmamalı');
+    expect(Denoiser.webRtcNsReplaced, isFalse);
+    await Denoiser.roomStopped();
+    await settle();
+  });
+
+  test('AÇIK → KAPALI: yapay zekâ doğrulanana kadar WebRTC NS; KAPALI anında motor durur, NS açılmaz', () async {
+    final applied = <bool>[];
+    await Denoiser.roomStarted(
+      applyProcessing: (ai) async {
+        applied.add(ai);
+        return true;
+      },
+      profileAllows: true,
+    );
+    await settle();
+    // Motor NS kapalı başlar (kanca doğrulanana kadar WebRTC'nin kendi NS'si çalışır; iki NS üst üste binmez).
+    final start = calls.firstWhere((c) => c.method == 'start');
+    expect((start.arguments as Map)['enabled'], isFalse);
+    expect(Denoiser.state, AiNoiseState.verifying);
+    expect(argsOf('setPlatformNs', 'enabled').last, isTrue);
+    expect(applied.last, isFalse);
+
+    calls.clear();
+    applied.clear();
+    await Denoiser.profileChanged(profileAllows: false);
+    await Denoiser.applyNow();
+    await settle();
+    expect(calls.any((c) => c.method == 'stop'), isTrue, reason: 'RNNoise bırakılmalı');
+    expect(Denoiser.state, AiNoiseState.off);
+    expect(argsOf('setPlatformNs', 'enabled'), isNotEmpty);
+    expect(argsOf('setPlatformNs', 'enabled').every((v) => v == false), isTrue);
+    expect(applied.every((ai) => ai == false), isTrue);
+    await Denoiser.roomStopped();
+    await settle();
+  });
+
+  test('akıllı müzik koruma: bayrak kapalıyken kapalı; bayrak + AÇIK iken açık; sızıntı bildirilir', () async {
+    Flags.applyConfig({'flags': <String, bool>{}});
+    MusicService.instance.state.value = {'status': 'playing'};
+    HeadsetAudio.instance.connected.value = false;
+    addTearDown(() {
+      MusicService.instance.state.value = null;
+      HeadsetAudio.instance.connected.value = false;
+      Flags.applyConfig({'flags': <String, bool>{}});
+    });
+
+    await Denoiser.roomStarted(applyProcessing: (_) async => true, profileAllows: true);
+    await settle();
+    expect(Denoiser.musicWanted, isFalse);
+    expect(argsOf('setMusicMode', 'mode').where((m) => m == 1), isEmpty);
+    expect(argsOf('setMusicBleed', 'on').last, isTrue, reason: 'hoparlörden müzik mikrofona sızar');
+
+    Flags.applyConfig({'flags': {Denoiser.musicFlag: true}});
+    await settle();
+    expect(Denoiser.musicWanted, isTrue);
+    expect(argsOf('setMusicMode', 'mode').last, 1);
+
+    HeadsetAudio.instance.connected.value = true; // kulaklıkta sızıntı yok
+    await settle();
+    expect(argsOf('setMusicBleed', 'on').last, isFalse);
+
+    await Denoiser.profileChanged(profileAllows: false); // KAPALI: koruma da kapalı
+    await settle();
+    expect(argsOf('setMusicMode', 'mode').last, 0);
+
+    await Denoiser.roomStopped();
+    await settle();
+    expect(Denoiser.musicWanted, isFalse);
+  });
+}

@@ -221,7 +221,7 @@ extension _RoomLivekit on _RoomScreenState {
         _denoiseStarted = true;
         unawaited(Denoiser.roomStarted(
           applyProcessing: _applyAiProcessing,
-          profileAllows: _RoomScreenState.audioProfile != AudioProfile.light,
+          profileAllows: AudioProfiles.isOn(_RoomScreenState.audioProfile),
         ));
       }
     } catch (e) {
@@ -385,15 +385,27 @@ extension _RoomLivekit on _RoomScreenState {
   static Future<void> _loadNoisePref() async {
     if (_RoomScreenState._noiseLoaded) return;
     _RoomScreenState._noiseLoaded = true;
-    // Merkezî yükleme + eski ikili ayardan geçiş (açık→Dengeli, kapalı→Hafif).
+    // Merkezî yükleme + eski ayarlardan geçiş (eski ikili anahtar ve kaldırılan "Güçlü" kademe; bkz. AudioProfiles.load).
     _RoomScreenState.audioProfile = await AudioProfiles.load();
   }
 
-  /// Ses profilini uygular, kaydeder ve mikrofon izini yeni ayarla yeniden başlatır.
-  Future<void> _setAudioProfile(AudioProfile p) async {
+  /// Gürültü engelleme anahtarı (AÇIK / KAPALI): tercihi kaydeder ve yayındaki mikrofona uygular.
+  ///
+  /// Android: mikrofon izi YENİDEN BAŞLATILMAZ (ses kesilmez). WebRTC işleme ayarı çalışma anında değişir
+  /// ([_applyAiProcessing]), telefonun yerleşik gürültü bastırıcısı açılır/kapanır, yapay zekâ motoru başlar/durur
+  /// (bkz. Denoiser). Diğer platformlarda yerel motor yoktur: iz yeni ayarla yeniden başlatılır (önceki davranış).
+  /// Telefonun ses işleme yöntemi tercihi (AudioProcessing) önceki sürümlerdeki gibi anahtarla eşleşir; o tercih
+  /// uygulama yeniden açılınca geçerli olur.
+  Future<void> _setNoiseSuppression(bool on) async {
+    final p = AudioProfiles.fromOn(on);
     _RoomScreenState.audioProfile = p;
     await AudioProfiles.save(p);
-    // Mikrofon izi yeni ayarla yeniden başlatılır (ses kısa bir an kesilir).
+    if (AudioProcessing.supported && AudioProcessing.platform != on) unawaited(AudioProcessing.setPlatform(on));
+    if (Denoiser.supported) {
+      await Denoiser.profileChanged(profileAllows: on);
+      await Denoiser.applyNow();
+      return;
+    }
     final track = _lk?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.microphone)?.track;
     if (track is lk.LocalAudioTrack) {
       try {
@@ -401,8 +413,6 @@ extension _RoomLivekit on _RoomScreenState {
         if (track.muted) await track.disable(); // kapalı mikrofon yeniden başlatınca açılmasın
       } catch (_) {/* sonraki açılışta yeni ayar geçerli olur */}
     }
-    // Yapay zekâ gürültü azaltma: Hafif profilde kapalı; diğerlerinde yeni ize geçerli işleme yeniden uygulanır.
-    unawaited(Denoiser.profileChanged(profileAllows: p != AudioProfile.light).then((_) => Denoiser.trackRecreated()));
   }
 
   /// Yapay zekâ gürültü azaltma (Denoiser) için WebRTC işleme ayarını yayındaki mikrofon izine uygular:
