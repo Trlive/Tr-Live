@@ -10,7 +10,6 @@ import { router as micRouter } from './rooms_mic.routes.js';
 import { router as moderationRouter } from './rooms_moderation.routes.js';
 import { router as scoreboardRouter } from './rooms_scoreboard.routes.js';
 import { router as mediaRouter } from './rooms_media.routes.js';
-import { invalidateRoomList, roomListCache, roomListKey } from './room_list_cache.js';
 
 export const router = Router();
 
@@ -40,38 +39,6 @@ router.get('/', optionalAuth, async (req, res) => {
   if ((region === 'friends' || region === 'near') && !req.user) throw fail('Arkadaşları görmek için giriş yapın.', 401);
   // "Yeni yayıncı" süzgeci (Yoho): hesabı son 30 günde açılmış kişilerin odaları.
   const fresh = req.query.fresh === '1' || req.query.fresh === 'true';
-  // Arama, "takip ettiklerim / yakındakiler" ve gizli odası olan görüntüleyici dışındaki liste herkes için aynıdır: kısa ömürlü
-  // ortak önbellekten gelir (room_list_cache.js). Gizli oda görünürlüğü ($3) tek ucuz sorguyla denetlenir; görüyorsa eskisi gibi
-  // kişiye özel sorgu çalışır.
-  const shared = !q && region !== 'friends' && region !== 'near' && !(req.user && (await seesHiddenRoom(req.user.id)));
-  const top = shared
-    ? await roomListCache.get(roomListKey({ type, tag, region, fresh, country }), () => loadRoomList([type, tag, null, null, region, fresh, null, country]))
-    : await loadRoomList([type, tag, req.user?.id ?? null, like, region, fresh, idq, country]);
-  // Kullanıcı sütunlarındaki "id" (= sahip kimliği) oda kimliğiyle karışmasın diye oda alanları takma adla alınır.
-  res.json({
-    rooms: top.map(({ x, hot }) => ({
-      id: x.room_id, roomNumber: x.room_number ?? null, coverUrl: x.cover_url ?? null, bagCount: x.bag_count, name: x.room_name, roomType: x.room_type, layout: x.room_layout === 'live' ? 'live' : 'grid', seatCount: x.seat_count, ownerId: x.owner_id, createdAt: x.room_created_at,
-      memberCount: x.member_count, micCount: x.mic_count, tags: x.tags ?? [], locked: x.locked, theme: x.theme ?? 'default', themeImageUrl: x.theme_image_url ?? null,
-      avatars: Array.isArray(x.avatars) ? x.avatars : [],
-      inPk: x.in_pk === true, hot, recentGiftCoins: String(x.gifts_30m ?? 0),
-      // Oda kartı oda bağlamıdır: gizli sahip "Gizli Kullanıcı" görünür.
-      owner: roomUser(x, req.user?.id ?? null),
-    })),
-  });
-});
-
-/** Görüntüleyici şu an gizli bir odanın sahibi ya da üyesi mi (o odayı listede yalnızca o görür). */
-async function seesHiddenRoom(userId) {
-  const r = await query(
-    `SELECT 1 FROM rooms r WHERE r.is_active = TRUE AND r.is_hidden = TRUE
-       AND (r.owner_id = $1 OR EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = r.id AND m.user_id = $1)) LIMIT 1`,
-    [userId],
-  );
-  return r.rowCount > 0;
-}
-
-/** Liste sorgusu + puanlama; en iyi 100 oda (ham satır + "yükseliyor"). Parametreler eski sırayla ($1..$8). */
-async function loadRoomList(params) {
   const r = await query(
     `SELECT r.id AS room_id, r.room_number, r.cover_url, r.announcement, r.theme_image_url,
        (SELECT COUNT(*)::int FROM lucky_bags lb WHERE lb.room_id = r.id AND lb.status = 'open' AND lb.expires_at > NOW()) AS bag_count, r.name AS room_name, r.room_type, r.layout AS room_layout, r.seat_count, r.owner_id, r.created_at AS room_created_at, r.tags,
@@ -109,7 +76,7 @@ async function loadRoomList(params) {
        AND ($6::boolean IS FALSE OR u.created_at > NOW() - INTERVAL '30 days')
        AND ($8::text IS NULL OR upper(COALESCE(u.country_code, '')) = $8)
      ORDER BY member_count DESC, r.created_at DESC LIMIT 300`,
-    params,
+    [type, tag, req.user?.id ?? null, like, region, fresh, idq, country],
   );
   // Odalar puana göre sıralanır: kişi sayısı, mikrofondakiler, son 30 dakikadaki hediyeler ve PK; son 5 dakikada büyük
   // hediye atılan oda "yükseliyor" olur ve anında en üste çıkar.
@@ -120,8 +87,18 @@ async function loadRoomList(params) {
     return { x, hot, score };
   });
   scored.sort((a, b) => b.score - a.score || new Date(b.x.room_created_at) - new Date(a.x.room_created_at));
-  return scored.slice(0, 100).map(({ x, hot }) => ({ x, hot }));
-}
+  // Kullanıcı sütunlarındaki "id" (= sahip kimliği) oda kimliğiyle karışmasın diye oda alanları takma adla alınır.
+  res.json({
+    rooms: scored.slice(0, 100).map(({ x, hot }) => ({
+      id: x.room_id, roomNumber: x.room_number ?? null, coverUrl: x.cover_url ?? null, bagCount: x.bag_count, name: x.room_name, roomType: x.room_type, layout: x.room_layout === 'live' ? 'live' : 'grid', seatCount: x.seat_count, ownerId: x.owner_id, createdAt: x.room_created_at,
+      memberCount: x.member_count, micCount: x.mic_count, tags: x.tags ?? [], locked: x.locked, theme: x.theme ?? 'default', themeImageUrl: x.theme_image_url ?? null,
+      avatars: Array.isArray(x.avatars) ? x.avatars : [],
+      inPk: x.in_pk === true, hot, recentGiftCoins: String(x.gifts_30m ?? 0),
+      // Oda kartı oda bağlamıdır: gizli sahip "Gizli Kullanıcı" görünür.
+      owner: roomUser(x, req.user?.id ?? null),
+    })),
+  });
+});
 
 // ---------- Kalıcı oda ----------
 // Kullanıcı sesli ve görüntülü için birer kez oda kurar (ad, etiketler, koltuk düzeni, tema). Sonraki "oda aç"lar bu bilgilerle
@@ -528,7 +505,6 @@ router.patch('/:roomId', requireAuth, userLimit('room_settings', 20, 60e3), asyn
     }
     return (await c.query(`UPDATE rooms SET ${sets.join(', ')} WHERE id = $${values.length} RETURNING *`, values)).rows[0];
   });
-  invalidateRoomList(); // ad, şifre, gizlilik, tema... ana sayfa kartında görünür; gizlenen oda listeden hemen düşer
   // Kalıcı oda bilgisi: oda içindeki tüm ayarlar bir sonraki açılış için saklanır.
   await syncProfile(r);
   // Koltuk sayısı azaldıysa taşan koltuklardakiler dinleyiciye iner (mikrofonları kapanır).
@@ -568,7 +544,6 @@ router.put('/:roomId/cover', requireAuth, userLimit('room_cover', 10, 10 * 60e3)
   if (!me || !['owner', 'cohost'].includes(me.role)) throw fail('Kapak fotoğrafını yalnızca oda sahibi ve yardımcı sahip değiştirebilir.', 403);
   const url = await saveUpload(req, 'room_cover');
   await query(`UPDATE rooms SET cover_url = $2 WHERE id = $1`, [roomId, url]);
-  invalidateRoomList();
   await query(`UPDATE room_profiles SET cover_url = $3, updated_at = NOW() WHERE owner_id = $1 AND room_type = $2`, [before.owner_id, before.room_type, url]);
   await removeUpload(before.cover_url);
   hub.broadcastRoom(roomId, { type: 'room_settings', roomId, name: before.name, tags: before.tags, locked: Boolean(before.password_hash), chatEnabled: before.chat_enabled,

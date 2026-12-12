@@ -7,7 +7,6 @@ import { Router } from 'express';
 import { requireSuperAdmin } from '../../middleware/authentication/auth.js';
 import { snapshot } from '../../infrastructure/observability/metrics.js';
 import { poolStats } from '../../infrastructure/database/database.js';
-import { readCacheStats } from '../../infrastructure/cache/read_cache.js';
 import { ackAlert, listAlerts, runAlertChecks } from '../notifications/alerts.service.js';
 import { fail } from '../../shared/errors/http.js';
 
@@ -18,8 +17,7 @@ export const router = Router();
 router.get('/metrics', requireSuperAdmin, async (req, res) => {
   const limit = Math.min(Math.max(Number(req.query.limit) || 40, 1), 200);
   const sortBy = ['p95', 'count', 'errors'].includes(req.query.sortBy) ? req.query.sortBy : 'p95';
-  // caches: süreç içi okuma önbellekleri (isabet / ıska / birleşen istek / atılan eski yazım). Yeni alan; eski alanlar aynı.
-  res.json({ ...snapshot({ limit, sortBy }), pool: poolStats(), caches: readCacheStats() });
+  res.json({ ...snapshot({ limit, sortBy }), pool: poolStats() });
 });
 
 router.get('/alerts', requireSuperAdmin, async (req, res) => {

@@ -20,7 +20,6 @@ import { refreshGhost } from './ghost.service.js';
 import { loadPublicRow, loadPublicRows, activeEntranceEffect } from '../users/users.service.js';
 import { leaveRoom, leaveOtherRooms, leaveStaleRooms, closeRoom, noteKick, recentlyKicked, SUPPORTED_SEATS } from './rooms.service.js';
 import { openMicSession, closeMicSessions } from './mic.service.js';
-import { invalidateRoomList } from './room_list_cache.js';
 import { scoreboardOf, activeSession, startSession, endSession, sessionHistory, sessionView, SCOREBOARD_DURATIONS } from './scoreboard.service.js';
 import { queueOf, broadcastQueue, removeFromQueue, notifyNext, grantMicInvite, hasMicInvite, consumeMicInvite, isQueued } from './micqueue.service.js';
 import { cleanPublic } from '../../middleware/security/safe_text.js';
@@ -142,7 +141,7 @@ export async function profileOf(userId, roomType, run = query) {
 /** Profilden oda açar. Aynı türde zaten açık odası varsa onu döndürür (yeni oda açılmaz). */
 
 export async function openFromProfile(userId, profile, hidden) {
-  const out = await tx(async (c) => {
+  return tx(async (c) => {
     await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId]); // eşzamanlı açmayı sıraya sokar
     const existing = (await c.query(`SELECT * FROM rooms WHERE owner_id = $1 AND room_type = $2 AND is_active = TRUE ORDER BY created_at DESC LIMIT 1`, [userId, profile.room_type])).rows[0];
     if (existing) return { room: existing, created: false };
@@ -166,8 +165,6 @@ export async function openFromProfile(userId, profile, hidden) {
     await openMicSession(userId, r.id, (t, p) => c.query(t, p));
     return { room: r, created: true };
   });
-  if (out.created) invalidateRoomList(); // işlem kaydedildikten sonra: yeni oda listede hemen görünür
-  return out;
 }
 
 // Kayıtlı odalarım ve şu an açık olanlar.

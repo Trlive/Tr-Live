@@ -1,17 +1,17 @@
-## v2.173.0 — Veritabanı: JIT kapalı, açık oda indeksi, oda listesi için kısa ömürlü güvenli önbellek
+## v2.173.0 — Veritabanı: uygulama bağlantılarında JIT kapalı, açık oda indeksi
 
-- **JIT kapalı (uygulama bağlantılarında):** PostgreSQL girişli kullanıcının ana sayfa oda listesini her istekte ~1,9 sn JIT ile derliyordu
-  (sorgunun kendisi ~20 ms). Uygulamanın her yeni veritabanı bağlantısı `SET jit = off` ile açılır; sunucu ayarı değişmez.
-  `DB_JIT=on` eski davranışa döndürür.
+- **JIT kapalı (uygulama bağlantılarında):** PostgreSQL girişli kullanıcının ana sayfa oda listesini her istekte ~1,9 sn JIT
+  ile derliyordu (sorgunun kendisi ~20 ms); gizli kullanıcı temizleyicisinde 4,9 sn. Uygulamanın her yeni veritabanı bağlantısı
+  `SET jit = off` ile açılır (bağlantı isteğe verilmeden önce); sunucu ayarı değişmez. `DB_JIT=on` eski davranışa döndürür.
 - **Migration 144:** açık odalar için kısmi indeks (`idx_rooms_active_created`). Kapanan odalar silinmediği için oda listesi ve
   oda temizleyici tüm `rooms` tablosunu tarıyordu. Kurulurken `rooms` yazmaları kısa süre bekler (yerelde 100 bin satırda 24 ms).
   Geri alma: `tools/sql/geri_al_144_rooms_active_index.sql`.
-- **Oda listesi önbelleği (3 sn ± %15, süreç içi):** herkese açık liste aynı süzgeç için birkaç saniye paylaşılır; aynı anda
-  gelen istekler tek veritabanı okuması bekler; oda açılınca / kapanınca / ayarı değişince hemen boşalır; eski okuma önbelleğe
-  geri yazılamaz. Arama, "takip ettiklerim / yakındakiler" ve gizli odası olan görüntüleyici her zaman eskisi gibi kişiye özel
-  sorguyu alır. Bakiye, cüzdan, ödeme, hediye finansı, kazanç, maaş, yetki ve oturum önbelleğe alınmaz.
-- Yönetim > Ölçümler yanıtına `caches` alanı eklendi (isabet / ıska / birleşen istek). Redis kurulmadı; yeni bağımlılık yok.
-- Ölçümler yalnız yerel PostgreSQL ve yapay veriyle; canlıda doğrulanmadı. Rapor: `docs/VERITABANI_PERFORMANS_2_173.md`.
+- Yerel yük ölçümünde (yapay veri, 1500 ana sayfa kullanıcısı): önce istekler zaman aşımına uğruyordu (oda listesi p50 27,5 sn,
+  isteklerin %96'sı hata); sonra hata yok, oda listesi p95 54,5 ms. Canlıda doğrulanmadı.
+- Oda listesi için 3 sn'lik yanıt önbelleği denendi ve ölçüldü (veritabanı süresi ayrıca ~%90 düştü) ama **eklenmedi**: gizlenen
+  kullanıcının oda kartından hemen kalkması gerekiyor (mevcut test) ve önbellek bunu 3 sn geciktiriyordu. Redis kurulmadı;
+  önbellek eklenmedi; yeni bağımlılık yok. Finans, bakiye, yetki, oturum kodu değişmedi.
+- Rapor: `docs/VERITABANI_PERFORMANS_2_173.md`.
 
 ## v2.172.0 — Gürültü engelleme: sabit kayıt yolu, hizalı AÇIK/KAPALI geçişi, gerçek motor durumu, motor karşılaştırması
 
