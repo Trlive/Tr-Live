@@ -13,8 +13,8 @@ import 'music_service.dart';
 /// ## Kullanıcı arayüzü
 /// Tek anahtar: **Gürültü engelleme: AÇIK / KAPALI** (kalıcı tercih [AudioProfiles] içinde; oda değişse ve uygulama
 /// kapanıp açılsa da korunur). AÇIK = yapay zekâ motoru + otomatik sahne analizi; KAPALI = yapay zekâ kapalı, WebRTC
-/// gürültü bastırması kapalı, telefonun yerleşik gürültü bastırıcısı kapalı; yankı giderme (AEC) ve otomatik ses
-/// düzeyi (AGC) açık. Geçiş mikrofon izini yeniden başlatmaz (ses kesilmez).
+/// gürültü bastırması kapalı, WebRTC'nin denetleyebildiği yerleşik NS efekti kapalı; yankı giderme (AEC) ve otomatik
+/// ses düzeyi (AGC) açık. Geçiş mikrofon izini yeniden başlatmaz (ses kesilmez).
 ///
 /// ## Nerede çalışır (Android)
 /// LiveKit'in kullandığı flutter_webrtc örneğinin mikrofon "işleme sonrası" kancasında: WebRTC ses işleme modülünün
@@ -23,10 +23,20 @@ import 'music_service.dart';
 /// ve oda müziği (just_audio medya yolu) bu bastırıcıdan GEÇMEZ.
 ///
 /// ## Tek gürültü bastırıcı (gizli zincir yok)
-/// - Yapay zekâ etkin: WebRTC NS KAPALI + telefonun yerleşik NS'si KAPALI (setPlatformNs). Yalnız RNNoise.
+/// - Yapay zekâ etkin: WebRTC NS KAPALI + WebRTC'nin denetleyebildiği yerleşik NS efekti KAPALI (setPlatformNs).
+///   Uygulamanın açtığı tek NS RNNoise'tur (üreticinin ses katmanı için aşağıdaki sınıra bakın).
 /// - AÇIK ama yapay zekâ çalışamıyor (yükleme hatası, cihaz yetişemedi, doğrulanıyor): WebRTC'nin kendi NS'si (cihaz
 ///   destekliyorsa yerleşik, değilse yazılım — WebRTC ikisinden birini seçer). Önceki "Dengeli" davranışı.
-/// - KAPALI: hiçbir NS.
+/// - KAPALI: uygulamanın açtığı hiçbir NS yok (üreticinin ses katmanı için aşağıdaki sınıra bakın).
+///
+/// ## Sınır: telefonun kendi ses işlemesi
+/// Uygulama yalnız WebRTC'nin gördüğü Android NoiseSuppressor efektini kapatabilir. WebRTC (m150, WebRtcAudioEffects)
+/// AOSP'nin yazılım NS'sini "desteklenmiyor" sayar ve hiç oluşturmaz; üreticinin ses donanım katmanının (HAL) görüşme
+/// kaydına (VOICE_COMMUNICATION) kendiliğinden uyguladığı işleme de uygulamalara gösterilmez. Bu yüzden "telefonda hiçbir
+/// NS yok" GARANTİ EDİLMEZ: `setPlatformNs` sonucundaki `supported=false` / `active=false` yalnız WebRTC'nin gördüğü
+/// efekti anlatır. KAPALI seçilince uygulama bir sonraki açılışta telefonun ses işlemesini istemeyen kayıt yoluyla
+/// başlar ([AudioProcessing]: MIC kaynağı, donanım AEC/NS istenmez); çoğu cihazda üretici NS'si bu yolda uygulanmaz,
+/// ama bu da cihaza bağlıdır. Gerçek durum ancak cihazda dinlenerek doğrulanır.
 /// - [AiNoiseController] NS'yi ancak kancadan gerçekten mikrofon sesi geçtiği doğrulandıktan sonra kapatır; herhangi
 ///   bir hata/gecikmede RNNoise bırakılır ve WebRTC NS geri açılır; mikrofon kesilmez.
 ///

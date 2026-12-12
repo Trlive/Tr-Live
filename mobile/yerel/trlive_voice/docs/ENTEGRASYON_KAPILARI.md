@@ -74,15 +74,21 @@ Sonuçlar:
 | RNNoise etkin, doğrulandı | **kapalı** (`setAudioProcessingOptions(noiseSuppression:false)`) | açık | profil (değişmez) | profil (değişmez) |
 | Herhangi bir hata | profil ayarına **geri** | bırakılır (önce geçirgen, sonra kancadan çıkar) | profil | profil |
 
-**v2.171.0 güncellemesi:** kullanıcıya tek anahtar gösterilir — "Gürültü engelleme: AÇIK / KAPALI". KAPALI'da RNNoise, WebRTC NS
-ve telefonun yerleşik NS'si (`setPlatformNs(false)`, `JavaAudioDeviceModule.setNoiseSuppressorEnabled`) kapalıdır; AEC ve AGC
-açık kalır. Yapay zekâ etkinken yerleşik NS de kapatılır. Akıllı müzik koruma ve 3D uzamsal ses için bkz.
-`docs/SES_MOTORU_TESLIM_2_171.md` (depo kökü).
+**v2.171.0 güncellemesi:** kullanıcıya tek anahtar gösterilir — "Gürültü engelleme: AÇIK / KAPALI". KAPALI'da RNNoise ve WebRTC
+NS kapalıdır, WebRTC'nin denetleyebildiği yerleşik NS efekti (`setPlatformNs(false)`,
+`JavaAudioDeviceModule.setNoiseSuppressorEnabled`) kapatılır; AEC ve AGC açık kalır. Yapay zekâ etkinken bu efekt de kapatılır.
+Akıllı müzik koruma ve 3D uzamsal ses için bkz. `docs/SES_MOTORU_TESLIM_2_171.md` (depo kökü).
+
+**v2.171.1 düzeltmesi (sınır):** WebRTC m150 (`WebRtcAudioEffects`) AOSP'nin yazılım NS'sini "desteklenmiyor" sayar ve hiç
+oluşturmaz; üreticinin ses donanım katmanının (HAL) görüşme kaydına kendiliğinden uyguladığı işleme uygulamaya görünmez. Bu
+yüzden yukarıdaki "kapatılır" yalnız WebRTC'nin gördüğü efekt içindir; "telefonda hiçbir NS yok" garanti edilmez ve
+`setPlatformNs` sonucundaki `active=false` bunu kanıtlamaz. Ayrıntı: `docs/SES_MOTORU_DENETIM_2_171_1.md`.
 
 Sıra (iki NS'nin aynı anda kapalı ya da açık kalmaması için):
 1. Motor kancaya **geçirgen** takılır (ses değişmez). Kancadan ≥30 çerçeve geçtiği görülmeden NS'ye dokunulmaz.
 2. NS kapatılır; başarılı olmazsa RNNoise açılmaz ve NS yeniden istenir.
-3. RNNoise açılır (10 ms çapraz geçiş).
+3. RNNoise açılır: model gecikme hattını doldururken 20 ms kuru sinyal, sonra 10 ms çapraz geçiş (v2.171.1; önceden ikinci
+   10 ms çerçeve -30 dB'ye düşüyordu).
 Kapatma ve geri dönüş: RNNoise geçirgen → NS geri → kancadan çıkar.
 
 Geri dönüş nedenleri (her biri birim testli, `test/ai_noise_controller_test.dart`): `library`, `controller`,

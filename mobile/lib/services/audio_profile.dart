@@ -5,13 +5,14 @@ import 'package:shared_preferences/shared_preferences.dart';
 /// **Gürültü engelleme: AÇIK / KAPALI** (bkz. [AudioProfiles.isOn], [AudioProfiles.fromOn]).
 ///
 /// - **AÇIK = Dengeli** ([AudioProfile.balanced], varsayılan): Android'de yapay zekâ gürültü engelleme (RNNoise,
-///   bkz. Denoiser) ve otomatik sahne analizi devrededir; yapay zekâ etkinken WebRTC gürültü bastırması ve telefonun
-///   yerleşik gürültü bastırıcısı KAPALIDIR (tek NS). Yapay zekâ çalışamazsa (yükleme hatası, cihaz yetişemedi...)
+///   bkz. Denoiser) ve otomatik sahne analizi devrededir; yapay zekâ etkinken WebRTC gürültü bastırması ve WebRTC'nin
+///   denetleyebildiği yerleşik NS efekti KAPALIDIR (uygulamanın açtığı tek NS RNNoise'tur). Yapay zekâ çalışamazsa (yükleme hatası, cihaz yetişemedi...)
 ///   bu profilin WebRTC ayarları devreye girer: gürültü bastırma + yankı + otomatik ses düzeyi + süzgeç + tık
 ///   bastırma + ses izolasyonu (eski anahtar AÇIK durumuyla BİREBİR aynı).
-/// - **KAPALI = Hafif** ([AudioProfile.light]): yapay zekâ kapalı, WebRTC gürültü bastırması kapalı, telefonun yerleşik
-///   gürültü bastırıcısı kapalı (görünmeyen ikinci NS yok). Yankı giderme (AEC) ve otomatik ses düzeyi (AGC) AÇIK
-///   kalır. Müzik/şarkı ve telefondan uzakta konuşma için en doğal ses.
+/// - **KAPALI = Hafif** ([AudioProfile.light]): yapay zekâ kapalı, WebRTC gürültü bastırması kapalı, WebRTC'nin
+///   denetleyebildiği yerleşik NS efekti kapalı. Yankı giderme (AEC) ve otomatik ses düzeyi (AGC) AÇIK kalır.
+///   Müzik/şarkı ve telefondan uzakta konuşma için en doğal ses. Üreticinin ses katmanının (HAL) kendiliğinden
+///   uyguladığı işleme uygulamaya görünmez; "telefonda hiçbir NS yok" garanti edilmez (bkz. Denoiser, "Sınır").
 ///
 /// Eski üçüncü kademe "Güçlü" (AGC kapalı + yazılım NS) v2.171.0'da kaldırıldı: kayıtlı 'strong' değeri AÇIK'a
 /// (Dengeli) taşınır — güçlü bastırmayı artık yapay zekâ motoru sağlar.

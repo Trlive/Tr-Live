@@ -353,6 +353,10 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
    * Telefonun yerleşik gürültü bastırıcısını çalışma anında açar/kapatır (yakalama yeniden başlamaz). Efekt yalnız
    * kayıt sürerken vardır: mikrofon kapalıyken "applied=false" döner ve bir sonraki iz, yakalama ayarındaki
    * noiseSuppression değeriyle başlar (uygulama bu yüzden her yeni izde yeniden uygular).
+   *
+   * <p>Sınır: WebRTC (m150, WebRtcAudioEffects) yalnız AOSP dışı NoiseSuppressor efektini görür; AOSP yazılım NS'si
+   * "desteklenmiyor" sayılır ve oluşturulmaz, üreticinin ses donanım katmanının (HAL) görüşme kaydına kendiliğinden
+   * uyguladığı işleme hiç görünmez. "active=false" telefonda hiç NS olmadığı anlamına GELMEZ.
    */
   private static Map<String, Object> setPlatformNs(boolean on) {
     Map<String, Object> m = new HashMap<>();

@@ -232,6 +232,8 @@ class MethodChannelVoiceEngine implements VoiceEnginePlatform {
   Future<bool> setMusicBleed(bool on) async => await _ch.invokeMethod<dynamic>('setMusicBleed', {'on': on}) == true;
 
   /// Telefonun yerleşik gürültü bastırıcısı (Android NoiseSuppressor efekti). Yakalama yeniden başlamaz.
+  /// Yalnız WebRTC'nin gördüğü (AOSP dışı) efekti denetler: `active=false` telefonda hiç NS olmadığı anlamına GELMEZ
+  /// (üreticinin ses katmanının kendiliğinden uyguladığı işleme uygulamaya görünmez).
   Future<PlatformNsResult> setPlatformNs(bool enabled) async =>
       PlatformNsResult.fromMap(await _ch.invokeMethod<Map<dynamic, dynamic>>('setPlatformNs', {'enabled': enabled}));
 

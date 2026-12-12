@@ -398,7 +398,7 @@ extension _RoomLivekit on _RoomScreenState {
   /// Gürültü engelleme anahtarı (AÇIK / KAPALI): tercihi kaydeder ve yayındaki mikrofona uygular.
   ///
   /// Android: mikrofon izi YENİDEN BAŞLATILMAZ (ses kesilmez). WebRTC işleme ayarı çalışma anında değişir
-  /// ([_applyAiProcessing]), telefonun yerleşik gürültü bastırıcısı açılır/kapanır, yapay zekâ motoru başlar/durur
+  /// ([_applyAiProcessing]), WebRTC'nin denetleyebildiği yerleşik NS efekti açılır/kapanır, yapay zekâ motoru başlar/durur
   /// (bkz. Denoiser). Diğer platformlarda yerel motor yoktur: iz yeni ayarla yeniden başlatılır (önceki davranış).
   /// Telefonun ses işleme yöntemi tercihi (AudioProcessing) önceki sürümlerdeki gibi anahtarla eşleşir; o tercih
   /// uygulama yeniden açılınca geçerli olur.

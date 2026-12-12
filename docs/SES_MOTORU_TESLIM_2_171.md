@@ -1,5 +1,12 @@
 # TR Live v2.171.0 — Yapay zekâ ses motoru ve 3D uzamsal ses: teslim raporu
 
+> **v2.171.1 düzeltme notu.** Bu raporun üç noktası denetimde yanlış ya da eksik bulundu ve düzeltildi; güncel değerler
+> `docs/SES_MOTORU_DENETIM_2_171_1.md` içindedir: (1) §8.1 "Gürültü azaltma" sütunu konuşmalı kaydın aralarından değil,
+> gürültünün tek başına işlenmesinden ölçülmüştü (ör. fan −61.8 dB; konuşma aralarında gerçek değer −49.3 dB);
+> (2) "Konuşma düzeyi" sütunu kaldırılan gürültüyü de konuşma kaybı gibi sayıyordu (pembe 0 dB: −6.4 dB; konuşmanın kendi
+> kaybı −2.5 dB); (3) "telefonun yerleşik NS'si kapalı" yalnız WebRTC'nin görebildiği efekt için geçerlidir, üreticinin
+> ses katmanının (HAL) uyguladığı işleme uygulamaya görünmez.
+
 Bu rapor yalnız **çalıştırılmış testlere ve kaynak koduna** dayanır. Gerçek telefonda hiçbir ölçüm yapılmadı; bu yüzden
 hiçbir özellik "CİHAZDA DOĞRULANDI" (DEVICE VERIFIED) olarak işaretlenmedi. Masaüstü ve emülatör sonuçları telefon sonucu
 yerine geçmez.
@@ -115,9 +122,12 @@ kanıtlanmadan yeni bağımlılık ekleme" kuralı gereği eklenmedi. Gerçek ci
 
 | Durum | Yapay zekâ (RNNoise) | WebRTC NS | Telefonun yerleşik NS'si | AEC | AGC |
 |---|---|---|---|---|---|
-| **AÇIK**, yapay zekâ doğrulandı | açık (+ sahne analizi) | **kapalı** | **kapalı** | açık | açık |
+| **AÇIK**, yapay zekâ doğrulandı | açık (+ sahne analizi) | **kapalı** | **kapatılır\*** | açık | açık |
 | AÇIK, yapay zekâ çalışamıyor (yükleme/doğrulama hatası, cihaz yetişemedi) | kapalı | açık (yedek) | WebRTC'nin seçimi | açık | açık |
-| **KAPALI** | kapalı | **kapalı** | **kapalı** | açık | açık |
+| **KAPALI** | kapalı | **kapalı** | **kapatılır\*** | açık | açık |
+
+\* Yalnız WebRTC'nin görebildiği NoiseSuppressor efekti. Üreticinin ses katmanının (HAL) kendiliğinden uyguladığı işleme
+uygulamaya görünmez ve kapatılamaz; "telefonda hiçbir NS yok" garanti edilmez (v2.171.1 denetimi).
 
 - Tek gürültü bastırıcı ilkesi: iki NS hiçbir durumda üst üste çalışmaz (ölçümle de kötü: kapılar belgesi §6.1 "G").
 - Kalıcılık: tercih `SharedPreferences` (`audio_profile`); oda değişse ve uygulama kapanıp açılsa da korunur. Eski 3 kademeli
@@ -219,7 +229,7 @@ işlenir: KAPALI / AI / AI+MK). PESQ **kullanılmadı** (ITU-T P.862 başvuru ko
 
 ### 8.1 Gürültü engelleme: aynı kayıt, KAPALI ve AÇIK
 
-| Senaryo | SI-SDR KAPALI → AÇIK | STOI KAPALI → AÇIK | eSTOI KAPALI → AÇIK | Gürültü azaltma | Konuşma düzeyi | Kare süresi P95 |
+| Senaryo | SI-SDR KAPALI → AÇIK | STOI KAPALI → AÇIK | eSTOI KAPALI → AÇIK | Yalnız-gürültü bastırma (sohbet değeri DEĞİL) | Konuşma bölgesi düzey farkı (gürültü dahil) | Kare süresi P95 |
 |---|---|---|---|---|---|---|
 | Fan/klima, 5 dB | 0.36 → **6.33** | 0.832 → 0.865 | 0.608 → 0.714 | −61.8 dB | −3.6 dB | 396 µs |
 | Vızıltı + fan ıslığı, 10 dB | 5.40 → 7.08 | 0.871 → 0.860 | 0.691 → 0.700 | −25.2 dB | −2.5 dB | 394 µs |
