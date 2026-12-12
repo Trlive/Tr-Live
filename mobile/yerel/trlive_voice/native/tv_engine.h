@@ -69,7 +69,8 @@ void tv_destroy(tv_engine *e);
  * Model durumu çağrı sonunda ilk hâline döner. */
 int tv_selftest(tv_engine *e);
 
-/* Açık/kapalı (atomik; ses iş parçacığı bir sonraki çerçevede görür). Geçişte 10 ms yumuşak geçiş yapılır. */
+/* Açık/kapalı (atomik; ses iş parçacığı bir sonraki çerçevede görür). Açılışta RNNoise gecikme hattı dolarken
+ * 20 ms kuru sinyal verilir, sonra 10 ms yumuşak geçiş; kapanışta 10 ms yumuşak geçiş. */
 void tv_set_enabled(tv_engine *e, int on);
 
 /* Süre bütçesi (mikrosaniye). Kayan pencerede (100 çerçeve = 1 s) bütçeyi aşan çerçeve sayısı limit'i geçerse motor

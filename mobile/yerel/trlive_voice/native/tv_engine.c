@@ -13,6 +13,7 @@
 #include "tv_scene.h"
 
 #define TV_MAX_IN TV_FRAME
+#define TV_PRIME_FRAMES 2 /* RNNoise 0.2 algoritmik gecikmesi: 960 örnek = 2 x 480 (denoise.c: pencere bindirme + bir çerçeve ileri bakış) */
 
 struct tv_engine {
   RNNModel *model;
@@ -37,6 +38,7 @@ struct tv_engine {
   /* Yalnız ses iş parçacığının dokunduğu durum */
   int active;               /* yapay zekâ çıktısı veriliyor mu */
   int fade;                 /* 0 yok, +1 açılış (kuru->ıslak), -1 kapanış (ıslak->kuru) */
+  int prime;                /* açılışta RNNoise gecikme hattı dolarken kuru sinyal verilecek çerçeve sayısı */
   int auto_disabled;
   unsigned char ring[100];  /* son 100 çerçevenin bütçe aşımı (0/1) */
   int ring_pos, ring_sum;
@@ -186,7 +188,7 @@ int tv_process(tv_engine *e, int num_bands, int num_frames, float *buf, int buf_
 
   if (!e->active && !want) { e->s.frames_bypassed++; return 0; }
 
-  if (!e->active && want) {        /* açılış: durum sıfırlanır (bellek ayırmadan), 10 ms kuru->ıslak geçiş */
+  if (!e->active && want) {        /* açılış: durum sıfırlanır (bellek ayırmadan); 20 ms kuru, sonra 10 ms kuru->ıslak geçiş */
     memcpy(e->st, e->pristine, (size_t)e->st_size);
     if (n == 320) { tv_rs_reset(&e->up32); tv_rs_reset(&e->down32); }
     if (n == 160) { tv_rs_reset(&e->up16); tv_rs_reset(&e->down16); }
@@ -194,6 +196,16 @@ int tv_process(tv_engine *e, int num_bands, int num_frames, float *buf, int buf_
     if (e->scene_on) { tv_scene_reset(&e->scene); e->scene_on = 0; }
     e->active = 1;
     e->fade = +1;
+    /* RNNoise 0.2 çıkışı girişin 960 örnek (iki 10 ms çerçeve) gerisindedir: sıfırlanmış modelin ilk iki çıktısı
+     * neredeyse sessizdir. Hemen ıslak sese geçilseydi ~10 ms ses kesilirdi (ölçüldü: 2. çerçeve -30 dB). Bu iki
+     * çerçevede model girişle beslenir, çıkışa kuru sinyal verilir; geçiş üçüncü çerçevede yapılır. */
+    e->prime = TV_PRIME_FRAMES;
+  } else if (e->active && !want && e->prime > 0) {
+    e->active = 0;                 /* geçiş başlamadan kapatıldı: çıkış zaten kuruydu, doğrudan devre dışı */
+    e->fade = 0;
+    e->prime = 0;
+    e->s.frames_bypassed++;
+    return 0;
   } else if (e->active && !want && e->fade != -1) {
     e->fade = -1;                  /* kapanış: bu çerçevede ıslak->kuru geçiş, sonra devre dışı */
   }
@@ -225,7 +237,10 @@ int tv_process(tv_engine *e, int num_bands, int num_frames, float *buf, int buf_
   e->s.music_floor = fl;
   music_floor_step(e, vad, x48);
 
-  if (e->fade == 0) {
+  if (e->prime > 0) {
+    e->prime--;                                       /* gecikme hattı doluyor: kuru sinyal (kesinti yok) */
+    for (int i = 0; i < n; i++) buf[i] = clamp16(e->dry[i]);
+  } else if (e->fade == 0) {
     for (int i = 0; i < n; i++) buf[i] = clamp16(e->wet[i]);
   } else {
     const float inv = 1.f / (float)n;

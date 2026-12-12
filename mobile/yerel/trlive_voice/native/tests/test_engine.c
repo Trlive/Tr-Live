@@ -135,6 +135,22 @@ int main(int argc, char **argv) {
   r = tv_process(e, 3, TV_FRAME, buf, TV_FRAME);
   CHECK(r == 1 && fabsf(buf[0] - ref[0]) < 1e-3f, "ilk işlenen çerçeve kuru sinyalden başladı (atlama yok)");
 
+  printf("[4b] açılışta ses kesintisi yok (RNNoise gecikme hattı dolarken kuru sinyal)\n");
+  {
+    tv_engine *g = tv_create(bd, ld, err, sizeof err);
+    float vb[TV_FRAME]; float worst = 0.f; int ok = g != NULL;
+    for (int f = 0; f < 30 && ok; f++) {
+      if (f == 10) tv_set_enabled(g, 1);
+      vowel(vb, TV_FRAME, 6000.f);
+      const float a = rms(vb, TV_FRAME);
+      tv_process(g, 3, TV_FRAME, vb, TV_FRAME);
+      const float d = db(rms(vb, TV_FRAME), a);
+      if (f >= 10 && f < 16 && d < worst) worst = d;
+    }
+    CHECK(ok && worst > -10.f, "açılıştan sonraki ilk 6 çerçevede en düşük düzey %.1f dB (eşik > -10 dB; düzeltme öncesi -30 dB)", worst);
+    if (g) tv_destroy(g);
+  }
+
   printf("[5] beyaz gürültü bastırma (2 s)\n");
   tv_engine *engines[2] = {e, el}; const char *names[2] = {"varsayılan", "little"};
   for (int k = 0; k < 2; k++) {
