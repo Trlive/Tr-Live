@@ -112,7 +112,7 @@ function Games({ owner, live }: { owner: boolean; live: Live[] }) {
           <li><b>Havuzlu</b> oyun ve <b>şanslı ücretli</b> oyun, owner&apos;ın hukuk ve mağaza uygunluk kaydı olmadan yayınlanamaz. <b>Şans + havuz</b> kapalıdır.</li>
           <li>Havuzlu oyunda sonuç yalnız oyun motorundan ya da imzalı sağlayıcı bildiriminden gelir; oyun sayfasının beyanı Coin dağıtmaz.</li>
           <li>Oyunu <b>Kapat</b>: yeni oyuncu giremez, süren oturumlar kurala göre biter (sonuç gelmezse iade).</li>
-          <li><b>Bakım modu</b>: oyun katalogda &quot;Bakımda&quot; görünür, yeni masa açılmaz ve bekleyen masalar iade edilerek kapanır; süren oyunlar biter. Yayın ve sürüm değişmez.</li>
+          <li><b>Bakım modu</b>: oyun katalogda &quot;Bakımda&quot; görünür; yeni masa açılmaz, bekleyen masaya katılınamaz ve masa başlatılamaz. Bekleyen masa süresi dolunca (ya da geri sayım bitince) girişler iade edilerek kapanır; süren oyunlar sürer. Yayın ve sürüm değişmez.</li>
         </ul>
       </Card>
       {data?.games.length === 0 && <Empty title="Henüz oyun yok." note="Aşağıdan ilk oyunu ekleyin (ör. odada Ludo)." />}
@@ -196,8 +196,8 @@ function GameRow({ g, owner, onDone, live }: { g: Game; owner: boolean; onDone: 
           })}>Bakımı bitir</button>
         ) : (
           <span className="inline-flex flex-wrap items-center gap-2">
-            <input className={`${inputCls} w-56`} value={note} maxLength={200} placeholder="Bakım notu (kullanıcı görür, isteğe bağlı)" onChange={(e) => setNote(e.target.value)} />
-            <button type="button" disabled={busy} className={btnDangerOutline} onClick={() => run("Bakıma alındı; bekleyen masalar iade edilerek kapandı.", async () => {
+            <input className={`${inputCls} w-56`} value={note} maxLength={160} placeholder="Bakım notu (kullanıcı görür, isteğe bağlı)" onChange={(e) => setNote(e.target.value)} />
+            <button type="button" disabled={busy} className={btnDangerOutline} onClick={() => run("Bakıma alındı; yeni masa açılmaz.", async () => {
               await api(`/api/admin/game-center/games/${g.id}/maintenance`, { method: "POST", body: { on: true, note } }); onDone();
             })}>Bakıma al</button>
           </span>

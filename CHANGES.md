@@ -1,3 +1,22 @@
+## v2.175.0 — Game Center: ortak lobi ve oturum motoru (yeni oyun yok)
+
+- **Yeni oyun eklenmedi.** Katalog kaydı ya da sağlayıcı eklenmedi. Ludo ve TEK ortak lobiye bağlandı; kuralları değişmedi.
+  King ve Kedi'nin kaynağı depoda yok (KAYNAK EKSİKLİĞİ NEDENİYLE BEKLİYOR).
+- **Lobi:** hazır durumu (masa sahibi hep hazır); "herkes hazır" kapısı ve "yine de başlat"; sunucu geri sayımı (en çok 10 sn,
+  masa sahibi durdurur; oyuncu en azın altına düşerse durur); masa sahibinin oyuncu çıkarması (giriş iadesi, yeniden oturamaz);
+  oturum durum sürümü (`rev`): eski güncelleme yenisini ezmez, değişmeyen oturum yeniden indirilmez.
+- **Davet:** odada oda üyelerine, lobide onaylı arkadaşlara; engel, tekrar ve 5 dk süre denetimi. Odada Katıl/Reddet
+  penceresi açılır (oda sesi ve mikrofon etkilenmez); Game Center ana ekranında bekleyen davetler. Kabul normal katılma
+  kurallarıyla (Coin girişi dahil) yapılır.
+- **Bakım modu:** oyun "Bakımda" görünür; yeni masa, katılma ve başlatma kapalı (`code: maintenance`); süren oyun sürer.
+- **Sağlayıcı sözleşmesi (gelecek için):** sözleşme sürümü, imzalı sağlık yoklaması, harici oyun kimliği, yalnız denetleyen
+  katalog doğrulaması. Bugün tanımlı harici sağlayıcı yok.
+- **Panel:** bakım, şu an bekleyen/süren masa, oturum ayrıntısı (oyuncular, çıkarılanlar, davetler, olaylar), olay süzgeçleri,
+  sağlayıcı sağlığı. Olay türü süzgecinde `_` artık joker değil.
+- **Migration 145** (yalnız ekleme). Geri alma: `tools/sql/geri_al_145_game_center_lobby.sql`. Canlıda çalıştırılmadı.
+- `.github/workflows/backend.yml` değişti (yeni PostgreSQL testi); ayrıca yüklenmeli. Yeni bağımlılık yok. Finans, bakiye,
+  yetki kodu değişmedi. Cihazda doğrulanmadı. Rapor: `docs/GAME_CENTER_GLOBAL_2_175.md`.
+
 ## v2.174.0 — Oyun platformu: yalnız statik oyun paketleri, ayrı oyun kökeni, güvenli oyun penceresi
 
 - **Oyun paketleri yalnız statik içerik:** eski "Etkinlik" paketlerinin sunucu kodu ana API sürecinde artık hiçbir koşulda
