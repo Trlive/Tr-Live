@@ -113,6 +113,34 @@ void main() {
     await settle();
   });
 
+  test('durum satırı: oda yokken gösterilmez; KAPALI -> kapalı; AÇIK doğrulanırken -> başlatılıyor', () async {
+    expect(Denoiser.status.value, isNull);
+    await Denoiser.roomStarted(applyProcessing: (_) async => true, profileAllows: false);
+    await settle();
+    expect(Denoiser.status.value, NsStatus.off);
+    await Denoiser.profileChanged(profileAllows: true);
+    await settle();
+    expect(Denoiser.state, AiNoiseState.verifying);
+    expect(Denoiser.status.value, NsStatus.aiStarting);
+    expect(Denoiser.statusText(NsStatus.aiStarting), contains('standart gürültü engelleme açık'));
+    await Denoiser.profileChanged(profileAllows: false);
+    await settle();
+    expect(Denoiser.status.value, NsStatus.off);
+    await Denoiser.roomStopped();
+    await settle();
+    expect(Denoiser.status.value, isNull);
+  });
+
+  test('durum metinleri: yedek motor açıkça yazılır', () {
+    for (final st in NsStatus.values) {
+      final t = Denoiser.statusText(st);
+      expect(t, startsWith('Durum: '));
+      if (st == NsStatus.webRtcFallback || st == NsStatus.unsupportedFormat || st == NsStatus.devicePerformance) {
+        expect(t, contains('(WebRTC)'));
+      }
+    }
+  });
+
   test('akıllı müzik koruma: bayrak kapalıyken kapalı; bayrak + AÇIK iken açık; sızıntı bildirilir', () async {
     Flags.applyConfig({'flags': <String, bool>{}});
     MusicService.instance.state.value = {'status': 'playing'};

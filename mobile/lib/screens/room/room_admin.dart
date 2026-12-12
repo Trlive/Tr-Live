@@ -73,11 +73,16 @@ extension _RoomAdmin on _RoomScreenState {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
                 child: Align(alignment: Alignment.centerLeft, child: Text(t, style: const TextStyle(color: Colors.white54, fontSize: 14))),
               );
-          Widget sw(String title, bool value, ValueChanged<bool> onChanged, {String? note}) => Column(mainAxisSize: MainAxisSize.min, children: [
+          Widget sw(String title, bool value, ValueChanged<bool> onChanged, {String? note, Widget? status}) => Column(mainAxisSize: MainAxisSize.min, children: [
                 SwitchListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 20),
                   title: Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
-                  subtitle: note == null ? null : Text(note, style: const TextStyle(color: Color(0xFFFFB020), fontSize: 12.5)),
+                  subtitle: status == null
+                      ? (note == null ? null : Text(note, style: const TextStyle(color: Color(0xFFFFB020), fontSize: 12.5)))
+                      : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          if (note != null) Text(note, style: const TextStyle(color: Color(0xFFFFB020), fontSize: 12.5)),
+                          status,
+                        ]),
                   value: value,
                   activeTrackColor: const Color(0xFF12C84A),
                   onChanged: (v) {
@@ -110,7 +115,22 @@ extension _RoomAdmin on _RoomScreenState {
                   sw('${tx('Gürültü engelleme')}: ${tx(AudioProfiles.label(AudioProfiles.fromOn(nsOn)))}', nsOn, (v) {
                     setS(() => nsOn = v);
                     unawaited(_setNoiseSuppression(v));
-                  }, note: tx(AudioProfiles.description(AudioProfiles.fromOn(nsOn)))),
+                  },
+                      note: tx(AudioProfiles.description(AudioProfiles.fromOn(nsOn))),
+                      // Gerçek durum (hangi motor çalışıyor; yedek gizlenmez). Yalnız Android'de.
+                      status: Denoiser.supported
+                          ? ValueListenableBuilder<NsStatus?>(
+                              valueListenable: Denoiser.status,
+                              builder: (context, st, _) => st == null
+                                  ? const SizedBox.shrink()
+                                  : Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(tx(Denoiser.statusText(st)),
+                                          style: TextStyle(
+                                              color: st == NsStatus.aiActive ? const Color(0xFF12C84A) : Colors.white60, fontSize: 12)),
+                                    ),
+                            )
+                          : null),
                   // 3D ses: sunucu bayrağı açıkken ve yalnız sesli odada gösterilir (varsayılan kapalı).
                   if (SpatialAudio.available && !_isVideo)
                     sw(tx('3D ses (kulaklık)'), SpatialAudio.userOn.value, (v) => unawaited(SpatialAudio.setUserOn(v)),

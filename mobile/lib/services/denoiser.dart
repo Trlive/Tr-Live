@@ -34,11 +34,14 @@ import 'music_service.dart';
 /// AOSP'nin yazılım NS'sini "desteklenmiyor" sayar ve hiç oluşturmaz; üreticinin ses donanım katmanının (HAL) görüşme
 /// kaydına (VOICE_COMMUNICATION) kendiliğinden uyguladığı işleme de uygulamalara gösterilmez. Bu yüzden "telefonda hiçbir
 /// NS yok" GARANTİ EDİLMEZ: `setPlatformNs` sonucundaki `supported=false` / `active=false` yalnız WebRTC'nin gördüğü
-/// efekti anlatır. KAPALI seçilince uygulama bir sonraki açılışta telefonun ses işlemesini istemeyen kayıt yoluyla
-/// başlar ([AudioProcessing]: MIC kaynağı, donanım AEC/NS istenmez); çoğu cihazda üretici NS'si bu yolda uygulanmaz,
-/// ama bu da cihaza bağlıdır. Gerçek durum ancak cihazda dinlenerek doğrulanır.
+/// efekti anlatır. Kayıt yolu anahtarla DEĞİŞMEZ (v2.172.0; bkz. AudioProcessing): her zaman tek kanallı standart
+/// sesli iletişim yolu ve AEC. Gerçek durum ancak cihazda dinlenerek doğrulanır.
 /// - [AiNoiseController] NS'yi ancak kancadan gerçekten mikrofon sesi geçtiği doğrulandıktan sonra kapatır; herhangi
 ///   bir hata/gecikmede RNNoise bırakılır ve WebRTC NS geri açılır; mikrofon kesilmez.
+///
+/// ## Kullanıcıya gösterilen durum ([status])
+/// Anahtarın altında tek satır: yapay zekâ çalışıyor / başlatılıyor / yedek WebRTC NS (motor hatası, desteklenmeyen
+/// ses biçimi, cihaz yetişemedi) / kapalı. Yedek motor gizlenmez. Ses ya da konuşma içeriği tutulmaz.
 ///
 /// ## Akıllı müzik koruma (sunucu bayrağı `trlive_smart_music_preservation`, varsayılan KAPALI)
 /// Açıkken yerel sahne sınıflandırıcı müzik/karma sahnede RNNoise bant kazancına alt sınır koyar (müzik daha az
@@ -48,6 +51,27 @@ import 'music_service.dart';
 /// ## Derleme anahtarları (acil durum; varsayılan açık)
 /// `--dart-define=TRLIVE_AI_NOISE_SUPPRESSION=false`: yapay zekâ motoru hiç başlatılmaz (AÇIK = WebRTC NS).
 /// `--dart-define=TRLIVE_SMART_MUSIC_PRESERVATION=false`: müzik koruma sunucu bayrağından bağımsız kapalı.
+/// Gürültü engellemenin gerçek durumu (kullanıcıya gösterilir).
+enum NsStatus {
+  /// Anahtar KAPALI: uygulamanın denetleyebildiği NS'lerin hepsi kapalı.
+  off,
+
+  /// Yapay zekâ (RNNoise) çalışıyor; WebRTC NS kapalı.
+  aiActive,
+
+  /// Yapay zekâ başlatılıyor / doğrulanıyor; bu sırada WebRTC NS açık.
+  aiStarting,
+
+  /// Yapay zekâ çalışamadı (yükleme, kanca, hata); WebRTC NS açık.
+  webRtcFallback,
+
+  /// Mikrofon sesi yapay zekânın işleyemediği biçimde (ör. iki kanal); WebRTC NS açık.
+  unsupportedFormat,
+
+  /// Cihaz gerçek zamanda yetişemedi; WebRTC NS açık.
+  devicePerformance,
+}
+
 class Denoiser {
   Denoiser._();
 
@@ -79,6 +103,52 @@ class Denoiser {
   static String? get lastReason => _ctl?.lastReason;
   static VoiceEngineStats get lastStats => _ctl?.lastStats ?? VoiceEngineStats.none;
 
+  /// Kullanıcıya gösterilecek durum; null = gösterilmez (Android dışı / derleme anahtarı kapalı / oda yok).
+  static final ValueNotifier<NsStatus?> status = ValueNotifier<NsStatus?>(null);
+
+  /// Durum satırı metni (Türkçe kaynak; arayüz tx() ile çevirir).
+  static String statusText(NsStatus s) {
+    switch (s) {
+      case NsStatus.off:
+        return 'Durum: gürültü engelleme kapalı';
+      case NsStatus.aiActive:
+        return 'Durum: yapay zekâ gürültü engelleme çalışıyor';
+      case NsStatus.aiStarting:
+        return 'Durum: yapay zekâ başlatılıyor (bu sırada standart gürültü engelleme açık)';
+      case NsStatus.webRtcFallback:
+        return 'Durum: yapay zekâ çalışmıyor, standart gürültü engelleme (WebRTC) açık';
+      case NsStatus.unsupportedFormat:
+        return 'Durum: ses biçimi desteklenmiyor, standart gürültü engelleme (WebRTC) açık';
+      case NsStatus.devicePerformance:
+        return 'Durum: cihaz yetişemedi, standart gürültü engelleme (WebRTC) açık';
+    }
+  }
+
+  /// Şu anki gerçek durum (saf hesap; [status] bununla güncellenir).
+  @visibleForTesting
+  static NsStatus? computeStatus() {
+    if (!supported || _users == 0) return null;
+    if (!_profileAllows) return NsStatus.off;
+    if (_deadlineStrikes >= 2) return NsStatus.devicePerformance;
+    final c = _ctl;
+    if (!enabled || c == null) return NsStatus.webRtcFallback;
+    switch (c.state.value) {
+      case AiNoiseState.active:
+        return NsStatus.aiActive;
+      case AiNoiseState.off:
+      case AiNoiseState.starting:
+      case AiNoiseState.verifying:
+        return NsStatus.aiStarting;
+      case AiNoiseState.fallback:
+        final r = c.lastReason ?? '';
+        if (r == 'deadline') return NsStatus.devicePerformance;
+        if (r == 'format') return NsStatus.unsupportedFormat;
+        return NsStatus.webRtcFallback;
+    }
+  }
+
+  static void _refreshStatus() => status.value = computeStatus();
+
   /// Lisans kaydı (kütüphane APK içinde).
   static void registerLicenses() => registerTrliveVoiceLicenses();
 
@@ -95,6 +165,7 @@ class Denoiser {
     _listen(true);
     await _sync(retry: true); // yeni oda: önceki odada geri dönülmüş olsa da bir kez yeniden denenir
     await applyNow();
+    _refreshStatus();
   }
 
   /// Oda kapanınca çağrılır.
@@ -105,6 +176,7 @@ class Denoiser {
       _apply = null;
       _listen(false);
     }
+    _refreshStatus();
   }
 
   static Future<void> setEnabled(bool v) async {
@@ -157,6 +229,14 @@ class Denoiser {
 
   static Future<void> _sync({bool retry = false}) async {
     if (!supported) return;
+    try {
+      await _syncInner(retry: retry);
+    } finally {
+      _refreshStatus();
+    }
+  }
+
+  static Future<void> _syncInner({required bool retry}) async {
     final want = enabled && _profileAllows && _users > 0 && _deadlineStrikes < 2;
     unawaited(_syncMusic());
     var c = _ctl;
@@ -167,15 +247,19 @@ class Denoiser {
     if (c != null && c.state.value == AiNoiseState.fallback && c.lastReason == 'deadline') {
       // Cihaz bu modelle yetişemedi: bir sonraki denemede daha hafif model (ikinci kez olursa bu oturumda denenmez).
       _deadlineStrikes++;
+      _ctl = null;
       await c.dispose();
-      _ctl = c = null;
+      c = null;
       if (_deadlineStrikes >= 2) return;
     }
-    c ??= _ctl = AiNoiseController(
-      platform: _ch,
-      applyProcessing: _applyCurrent,
-      model: _model(),
-    );
+    if (c == null) {
+      c = _ctl = AiNoiseController(
+        platform: _ch,
+        applyProcessing: _applyCurrent,
+        model: _model(),
+      );
+      c.state.addListener(_refreshStatus); // doğrulama -> etkin / geri dönüş anında satır güncellenir
+    }
     final st = c.state.value;
     if (st == AiNoiseState.off || (retry && st == AiNoiseState.fallback)) await c.enable();
   }
