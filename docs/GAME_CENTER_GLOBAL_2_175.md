@@ -327,4 +327,13 @@ Bu sürümdeki uygulama değişikliklerinin **hepsi GERÇEK CİHAZDA DOĞRULANMA
   - `f46e258`: rakip analizine APK imza bulgusu (yalnız belge, CI çalıştırılmadı).
   - Son commit: 138 provasının önceki testlerden kalan Ludo/TEK oturumunu hesaba katması. Üçüncü ve son CI bunun
     üzerinde çalıştı.
-- CI sonucu: teslim mesajında bağlantılarıyla birlikte verilir.
+- Son kod commit'i: `7cd23ac`. Üçüncü CI'ın bütün işleri iki dalda da geçti:
+  - Backend (birim Node 20 ve 22; uçtan uca, `test:pg`, gerçek PostgreSQL testleri, migration provası 134 ve 138):
+    https://github.com/Trlive/Tr-Live/actions/runs/49021765808 (denetim) ·
+    https://github.com/Trlive/Tr-Live/actions/runs/49021767652 (r0c4op)
+  - Mobile (analyze, sürüm tutarlılığı, bütün Flutter testleri):
+    https://github.com/Trlive/Tr-Live/actions/runs/49021765857 (denetim) ·
+    https://github.com/Trlive/Tr-Live/actions/runs/49021767714 (r0c4op)
+  - CI'daki 138 provası yeni denetimi de çalıştırdı: "Ludo/TEK oturum kaydı varken (1) 139 geri alma reddedildi".
+  - Voice Engine bu sürümde değişmedi; son çalıştırması `3db727c` üzerinde geçti.
+- Bu rapor güncellemesi yalnız belge olduğu için `[skip ci]` ile gönderildi.
