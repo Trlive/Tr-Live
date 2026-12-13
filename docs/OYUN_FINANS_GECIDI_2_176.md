@@ -288,7 +288,15 @@ Yerel ortam: PostgreSQL 16 (canlı 18), Node 22, Flutter (depodaki sürüm). Tes
   karıştırdı ve "yanlış argüman sayısı" verdi. Yardımcının adı `moveCoin` yapıldı (davranış aynı, denetim gevşetilmedi).
   Bu denetimi CI'dan önce yerelde çalıştırmamıştım; eksiğimdi. Voice Engine'in Android derlemesi bir dalda Maven Central
   "429 Too Many Requests" yüzünden kaldı (kod değil; aynı commit öbür dalda geçti).
-- **Son CI:** sonuç ve bağlantılar teslim mesajında.
+- **Son CI (commit `1f4fecb`), iki dalda da bütün işler geçti:**
+  - Backend (birim Node 20 ve 22, uçtan uca, gerçek PostgreSQL 18 testleri, migration provaları):
+    [denetim](https://github.com/Trlive/Tr-Live/actions/runs/49060756807) ·
+    [r0c4op](https://github.com/Trlive/Tr-Live/actions/runs/49060758596)
+  - Mobile (analyze, sürüm tutarlılığı, Flutter testleri):
+    [denetim](https://github.com/Trlive/Tr-Live/actions/runs/49060756756) ·
+    [r0c4op](https://github.com/Trlive/Tr-Live/actions/runs/49060758616)
+  - Voice Engine bu turda ses koduna dokunulmadığı için son commit'te tetiklenmedi. `83bf28d`'de denetim dalında geçti
+    ([bağlantı](https://github.com/Trlive/Tr-Live/actions/runs/49058447610)); r0c4op dalındaki kalma Maven 429'du.
 - **Migration 146** canlıda çalıştırılmadı. Sunucu olağan güncellemede kendisi kurar; yalnız ekleme yapar, mevcut satır
   değiştirmez. Geçit bütün sağlayıcılar için kapalı başlar; katalogda model B oyunu yoktur.
 - **Geri alma:** `tools/sql/geri_al_146_game_wallet_gateway.sql`. Geçitten en az bir işlem geçtiyse ya da model B oyun/oturum
