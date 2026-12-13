@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFile } from 'node:child_process';
-import { codeFor } from '../src/modules/auth/totp.service.js';
+import { codeFor } from '../src/modules/users/totp.service.js';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import fs from 'node:fs';

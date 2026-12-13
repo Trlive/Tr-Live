@@ -13,7 +13,7 @@ import { getConfig } from '../system/app_config.service.js';
 import { addFamilyContrib } from '../families/family.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { notifyUser } from '../notifications/notify.service.js';
-import { loadPackages } from '../dealers/dealer_topup.service.js';
+import { loadPackages } from './dealer_packages.js';
 import {
   newOrderNo, tryToKurus, kurusToTry, microToUsdt, usdtAmountMicro, tierFor, nextTier, quoteBonus,
 } from './payments.rules.js';

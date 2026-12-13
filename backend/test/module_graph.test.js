@@ -9,7 +9,10 @@ import { moduleGraph, cycles } from '../tools/module_graph.mjs';
 // notifications, sdui, music, media, assets, admin, gifts, relations kümeden çıktı; dealers <-> payments ayrı ikili).
 // K3: saf kural dosyaları taşındı (maaş tablosu → payroll, yetki/ban kuralları ve cihaz doğrulayıcısı → shared/rules);
 // 10'lu küme 7'li (auth, events, families, games, moderation, rooms, users) ve agencies <-> wallet ikilisine bölündü,
-// contracts kümeden çıktı. Ayrıntı: docs/MODUL_BAGIMLILIK_HARITASI.md
+// contracts kümeden çıktı. v2.178 (EK4): maaş hesap dosyaları payroll'a, toptan paket kataloğu payments'a, 2FA servisi
+// users'a, etkinlik işlem türleri shared/rules'a taşındı → agencies <-> wallet ve dealers <-> payments ikilileri bitti,
+// auth kümeden çıktı; tek küme kaldı (6: events, families, games, moderation, rooms, users).
+// Ayrıntı: docs/MODUL_BAGIMLILIK_HARITASI.md
 // Bu test kalan durumu "doğru" ilan etmez; yalnızca
 // KÖTÜLEŞMESİNİ engeller: yeni bir modüller arası import ancak bilerek (anlık görüntü yenilenerek)
 // eklenir. Bir kenar kaldırıldığında test de kırmızı yanar ki iyileşme kayda geçsin.
@@ -28,18 +31,21 @@ test('modüller arası yeni bağımlılık eklenmedi / kaldırılan kayda geçti
 test('döngüsel küme büyümedi', () => {
   const g = moduleGraph();
   const biggest = Math.max(0, ...cycles(g).map((c) => c.length));
-  assert.ok(biggest <= 7, `döngüsel küme ${biggest} modüle çıktı (önce 21, sonra 10, şimdi en çok 7)`);
+  assert.ok(biggest <= 6, `döngüsel küme ${biggest} modüle çıktı (önce 21, sonra 10, 7; v2.178'den beri en çok 6)`);
+  assert.ok(cycles(g).length <= 1, `birden çok döngüsel küme var: ${JSON.stringify(cycles(g))}`);
 });
 
 test('temel modüller döngüden çıktı ve geri girmiyor (system yalnız altyapıya bağlı)', () => {
   const g = moduleGraph();
   const inCycle = new Set(cycles(g).flat());
-  for (const m of ['system', 'notifications', 'sdui', 'media', 'assets', 'music', 'admin', 'contracts', 'payroll']) {
+  for (const m of ['system', 'notifications', 'sdui', 'media', 'assets', 'music', 'admin', 'contracts', 'payroll',
+    'auth', 'agencies', 'wallet', 'dealers', 'payments']) {
     assert.ok(!inCycle.has(m), `${m} yeniden döngüsel kümeye girdi`);
   }
   const fromSystem = g.edges.filter((e) => e.startsWith('system -> '));
   assert.deepEqual(fromSystem, [], `system başka modüle bağımlı olmamalı: ${fromSystem.join(', ')}`);
-  // Maaş tablosu kuralları saftır: hiçbir modüle (ve veritabanına) bağlanmaz; ajans, cüzdan ve admin onu kullanır.
+  // Maaş katmanı (tablo kuralları, dönem, ajans/yayıncı metrikleri, seviye ödülleri, avans defteri) en alttadır: hiçbir
+  // modüle bağlanmaz (yalnız altyapı); ajans, cüzdan, hediye, kullanıcı ve admin onu kullanır.
   const fromPayroll = g.edges.filter((e) => e.startsWith('payroll -> '));
   assert.deepEqual(fromPayroll, [], `payroll başka modüle bağımlı olmamalı: ${fromPayroll.join(', ')}`);
 });

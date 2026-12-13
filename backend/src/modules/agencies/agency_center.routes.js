@@ -11,7 +11,7 @@ import { periodBounds, previousPeriod } from '../payroll/settlement.service.js';
 import { loadConfig, agencyStatementJson, assistantStatementJson, referralStatementJson } from '../wallet/payouts.service.js';
 import {
   estimateHosts, agencyGiftRows, agencyPrimSummary, agencyRanking, dayIndex, dayKey, totalBefore, gradesJson,
-} from './agency_metrics.service.js';
+} from '../payroll/agency_metrics.service.js';
 import { agencyAccess, requireOwner, expireAssistantInvites, ASSISTANT_INVITE_DAYS } from './agency_ops.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import { payLevelJson, gradeFor, agencyPrim, BADGE_NAMES } from '../payroll/paytable.rules.js';

@@ -12,7 +12,7 @@
 import { query, tx } from '../../infrastructure/database/database.js';
 import { log } from '../../infrastructure/observability/log.js';
 import { periodBounds } from '../payroll/settlement.service.js';
-import { loadPayConfig, estimateHosts } from '../agencies/agency_metrics.service.js';
+import { loadPayConfig, estimateHosts } from '../payroll/agency_metrics.service.js';
 import { creditUsd, SALARY_PAYABLE_SQL } from './usd_wallet.service.js';
 import { advanceDue } from './instant_salary.rules.js';
 

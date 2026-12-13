@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cappedSelf, scaleSelfDays, segmentOf, SELF_GIFT_CAP_BPS } from '../src/modules/agencies/salary_rules.js';
+import { cappedSelf, scaleSelfDays, segmentOf, SELF_GIFT_CAP_BPS } from '../src/modules/payroll/salary_rules.js';
 
 test('sınır: sayılan kendine hediye, sayılan toplamın en çok %20si', () => {
   assert.equal(SELF_GIFT_CAP_BPS, 2000);

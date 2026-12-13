@@ -10,7 +10,7 @@ import { fail, uuid, text, httpsUrl } from '../../shared/errors/http.js';
 import crypto from 'node:crypto';
 import { periodBounds, parsePeriodKey } from '../payroll/settlement.service.js';
 import { loadConfig, configJson, hostProgress, hostStatementJson, agencyStatementJson, assistantStatementJson } from '../wallet/payouts.service.js';
-import { estimateHosts, agencyGiftRows, agencyPrimSummary } from './agency_metrics.service.js';
+import { estimateHosts, agencyGiftRows, agencyPrimSummary } from '../payroll/agency_metrics.service.js';
 import { salaryStatus } from '../wallet/instant_salary.service.js';
 import { agencyAccess, requireOwner, logTransfer, applyTransfer, notifyTransferResult, ESCALATE_DAYS } from './agency_ops.service.js';
 import { notifyUser } from '../notifications/notify.service.js';

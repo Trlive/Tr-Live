@@ -4,7 +4,7 @@
 // + yardımcı admin izin listesi); yalnızca yöneticiye açık uçlar ayrıca requireSuperAdmin taşır.
 import { query } from '../../infrastructure/database/database.js';
 import { hiddenTxTypes } from '../wallet/coin_budgets.service.js';
-import { ACTIVITY_TX_TYPES } from '../games/activity_coins.service.js';
+import { ACTIVITY_TX_TYPES } from '../../shared/rules/activity_tx.rules.js';
 import { requireSuperAdmin } from '../../middleware/authentication/auth.js';
 import { fail, uuid, oneOf, text } from '../../shared/errors/http.js';
 import { normalizePhone } from '../auth/auth.routes.js';

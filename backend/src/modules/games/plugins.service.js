@@ -23,7 +23,7 @@ import { userLimit } from '../../middleware/security/firewall.js';
 import { readZip } from '../assets/asset_packs.service.js';
 import { cleanPath, gameMime, GAME_CSP } from './activity_games.service.js';
 import { log } from '../../infrastructure/observability/log.js';
-import { isEnabled as twoFactorOn, verifyLogin as verifyTotp } from '../auth/two_factor.service.js';
+import { isEnabled as twoFactorOn, verifyLogin as verifyTotp } from '../users/two_factor.service.js';
 
 const LIMITS = { files: 1500, totalBytes: 80 * 1024 * 1024 };
 const ID_RE = /^[a-z][a-z0-9-]{1,30}$/;

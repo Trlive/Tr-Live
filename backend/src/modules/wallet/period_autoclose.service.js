@@ -8,7 +8,7 @@
 import { log } from '../../infrastructure/observability/log.js';
 import { query } from '../../infrastructure/database/database.js';
 import { previousPeriod } from '../payroll/settlement.service.js';
-import { loadPayConfig } from '../agencies/agency_metrics.service.js';
+import { loadPayConfig } from '../payroll/agency_metrics.service.js';
 import { closePeriod } from './payouts.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
 

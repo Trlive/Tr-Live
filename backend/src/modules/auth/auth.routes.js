@@ -3,7 +3,7 @@ import {
   statusOf as twoFactorStatus, isEnabled as twoFactorEnabled, beginSetup as beginTotpSetup,
   confirmSetup as confirmTotpSetup, verifyLogin as verifyTotpLogin, disable as disableTotp,
   regenerateRecovery as regenerateTotpRecovery,
-} from './two_factor.service.js';
+} from '../users/two_factor.service.js';
 import { cleanPublic } from '../../middleware/security/safe_text.js';
 import { Router } from 'express';
 import { query } from '../../infrastructure/database/database.js';

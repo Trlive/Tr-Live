@@ -20,7 +20,7 @@ import {
   loadConfig, configJson, closePeriod, hostStatementJson, agencyStatementJson, assistantStatementJson, referralStatementJson,
 } from '../wallet/payouts.service.js';
 import { validatePayLevels, validateGrades, DEFAULT_PAY_LEVELS, BADGES, SPECIAL_ID_RE } from '../payroll/paytable.rules.js';
-import { grantSpecialId, grantBadge } from '../agencies/agency_rewards.service.js';
+import { grantSpecialId, grantBadge } from '../payroll/agency_rewards.service.js';
 import { applyTransfer, notifyTransferResult, logTransfer } from '../agencies/agency_ops.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import { chargeBudget, listBudgets, periodKey, hiddenTxTypes, invalidateHidden } from '../wallet/coin_budgets.service.js';

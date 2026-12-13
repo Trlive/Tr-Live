@@ -2,12 +2,12 @@
 import { query, tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
 import { periodBounds, parsePeriodKey, commissionFor, nextCommissionTier } from '../payroll/settlement.service.js';
-import { loadPayConfig, gradesJson, hostPeriodMetrics, agencyGiftRows, eventCounts, estimateHosts, evaluateHost, videoRules } from '../agencies/agency_metrics.service.js';
+import { loadPayConfig, gradesJson, hostPeriodMetrics, agencyGiftRows, eventCounts, estimateHosts, evaluateHost, videoRules } from '../payroll/agency_metrics.service.js';
 import { evaluatePay, agencyPrim, payLevelJson } from '../payroll/paytable.rules.js';
-import { grantLevelRewards } from '../agencies/agency_rewards.service.js';
+import { grantLevelRewards } from '../payroll/agency_rewards.service.js';
 import { creditPeriod } from './usd_wallet.service.js';
 import { getConfig } from '../system/app_config.service.js';
-import { evaluateWeightedSalary, weightedJson } from './salary_weights.rules.js';
+import { evaluateWeightedSalary, weightedJson } from '../payroll/salary_weights.rules.js';
 import { netOfAdvance } from './instant_salary.rules.js';
 
 export const loadConfig = loadPayConfig;

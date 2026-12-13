@@ -1,4 +1,4 @@
-import { salaryGiftSql, cappedSelf } from '../agencies/salary_rules.js';
+import { salaryGiftSql, cappedSelf } from '../payroll/salary_rules.js';
 import { Router } from 'express';
 import { hiddenTxTypes } from '../wallet/coin_budgets.service.js';
 import crypto from 'node:crypto';
@@ -25,7 +25,7 @@ import { familyDailyLogin } from '../families/family.service.js';
 import { TERMS_VERSION } from '../system/legal.service.js';
 import { deleteAccount } from './account_delete.service.js';
 import { cleanLedgerText } from '../../shared/legacy_terms.js';
-import { ACTIVITY_TX_TYPES } from '../games/activity_coins.service.js';
+import { ACTIVITY_TX_TYPES } from '../../shared/rules/activity_tx.rules.js';
 
 /** "YYYY-MM-DD" doğum tarihi bugün itibarıyla en az [years] yaşını doldurmuş mu (takvim günüyle, UTC). */
 export function isAdultBirthDate(iso, years = 18) {

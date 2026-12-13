@@ -21,7 +21,8 @@ const AUDIT_ACTION = { spend: 'activity_spend', win: 'activity_win', refund: 'ac
 // Etkinlik turlarının wallet_transactions'taki ESKİ tür adları (bu sürüm öncesi yazılmış satırlar). Yeni turlar artık
 // `activity_ledger`'a yazılır; bu türler normal Mali Kayıtlar / cüzdan ekranlarında GÖSTERİLMEZ (ayrı Etkinlik İşlemleri
 // ekranında görünür). Satırlar DURUR; yalnızca gösterimde ayrıştırılır.
-export const ACTIVITY_TX_TYPES = ['activity_spend', 'activity_win', 'activity_bet', 'activity_refund', 'activity_cancel'];
+// İşlem türleri ortak kural dosyasında (v2.178 döngü ayrımı); aynı adla dışa verilir.
+export { ACTIVITY_TX_TYPES } from '../../shared/rules/activity_tx.rules.js';
 
 /** Tek Coin bakiyesi (etkinlikler bu bakiyeyi kullanır; ayrı etkinlik bakiyesi YOKTUR). */
 export async function coinBalance(userId) {

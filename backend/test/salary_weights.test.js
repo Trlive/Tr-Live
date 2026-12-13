@@ -6,7 +6,7 @@ delete process.env.DATABASE_URL;
 const {
   evaluateWeightedSalary, validateWeights, weightedJson,
   DEFAULT_WEIGHTS, WEIGHT_KEYS, TOTAL_BPS,
-} = await import('../src/modules/wallet/salary_weights.rules.js');
+} = await import('../src/modules/payroll/salary_weights.rules.js');
 
 // Kademe 1'in gerçek değerleri (DEFAULT_PAY_LEVELS): 22 gün, 80 saat, 200.000 elmas, 10,00 $.
 const TIER = { level: 1, days: 22, hours: 80, diamonds: 200000n, salary1Cents: 1000n };
