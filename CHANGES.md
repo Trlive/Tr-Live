@@ -1,3 +1,25 @@
+## v2.177.0 — Game Center ortak görünürlük, iki oyun modelinin ayrımı, paket güvenliği
+
+- **Merkezi görünürlük:** her oyun için yayın durumu (mevcut `status`), görünürlük modu (`all_users` / `min_level` /
+  `selected_users`), en az seviye ve ilişkisel seçili kullanıcı listesi (`gc_game_access`). Karar tek modülde
+  (`game_center/access.js`) ve yalnız sunucuda; liste, ayrıntı, favori, oturum oluşturma, hızlı eşleşme, katılma, başlatma,
+  açılış bileti/yeniden bağlanma, davet, masasız açılış, tur girişi ve geçit harcamasında uygulanır. Önbellek yok.
+- **Güvenli varsayılan:** yeni oyun seçili kullanıcı + boş listeyle başlar (owner açmadan kimse görmez). Ludo ve TEK herkese
+  açık kalır. Politikayı yalnız owner değiştirir; sürüm kilidi (409) ve `owner.access` denetim kaydı. Seçili kullanıcı yalnız
+  sistem kimliğiyle eklenir; seviye ve kimlik istemciden alınmaz.
+- **Gizlenen oyunda Coin yarım kalmaz:** yeni harcama durur; süren turun kazanç, iade, kapanış ve zamanlayıcı işlemleri sürer.
+- **İki model ayrı kaldı:** TR Live oyunlarında sonuç ve havuz sunucuda; sağlayıcı oyunlarında sağlayıcının sonuç mekanizması,
+  adaptör ve geçit değişmedi. Coin yine yalnız `activity_coins.applyOn` ile yazılır.
+- **Panel:** oyun listesinde tür, çalışma modeli ve görünürlük rozeti; oyun ayrıntısında Erişim bölümü (mod, seviye, seçili
+  kullanıcılar, geçmiş). **Mobil:** erişimi kalkan oyuna dokunulunca liste yenilenir.
+- **Paket güvenliği:** `.map` kaynak haritaları saklanmaz ve sunulmaz. İmzalı APK iş akışına isteğe bağlı Flutter karartması
+  (semboller ayrı artifact). Karartma güvenlik sınırı sayılmaz.
+- King ve Kedi paketleri hâlâ bekleniyor; Kedi Çarkı eski Etkinlik ucunda, değişmedi (geçiş planı raporda).
+- **Migration 147** (yalnız ekleme). Canlıda çalıştırılmadı. Geri alma: `tools/sql/geri_al_147_game_center_access.sql`;
+  sıra 147 → 146 → 145 → 139 → 138.
+- `.github/workflows/backend.yml` ve `.github/workflows/apk_imzali.yml` değişti; ayrıca yüklenmeli. Yeni bağımlılık yok.
+  Cihazda doğrulanmadı. Rapor: `docs/GAME_CENTER_ERISIM_2_177.md`.
+
 ## v2.176.0 — Ortak Coin geçidi (Seamless Wallet): tek Coin, sağlayıcı adaptörleri, mutabakat
 
 - **Yeni cüzdan ya da Coin yok.** Bütün oyun Coin hareketleri yine yalnız `activity_coins.applyOn` ile yazılır. Yeni

@@ -1,6 +1,8 @@
 import 'dart:math';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tr_live/game_center/gc_api.dart';
 import 'package:tr_live/game_center/gc_models.dart';
+import 'package:tr_live/services/api.dart' show ApiException;
 
 void main() {
   group('GcOriginPolicy: oyun penceresi yalnız izinli kökenlere gider', () {
@@ -184,6 +186,19 @@ void main() {
       expect(const GcLive().playing(ludo), 0);
       expect(gcCoverAsset('ludo'), 'assets/images/gc_cover_ludo.webp');
       expect(gcCoverAsset('kedi'), isNull);
+    });
+  });
+
+  group('GcApi.accessLost: erişim kararı sunucuda; uygulama yalnız liste önbelleğini boşaltır', () {
+    test('erişim reddi (game_access) ve bulunamadı (404) erişim kaybıdır', () {
+      expect(GcApi.accessLost(ApiException('Bu oyun sana açık değil.', 403, 'game_access')), isTrue);
+      expect(GcApi.accessLost(ApiException('Oyun bulunamadı ya da şu an açık değil.', 404)), isTrue);
+    });
+    test('diğer hatalar (bakiye, bakım, ağ) erişim kaybı sayılmaz', () {
+      expect(GcApi.accessLost(ApiException('Yetersiz bakiye.', 402)), isFalse);
+      expect(GcApi.accessLost(ApiException('Bakımda.', 409, 'maintenance')), isFalse);
+      expect(GcApi.accessLost(ApiException('Sunucuya ulaşılamadı.')), isFalse);
+      expect(GcApi.accessLost(StateError('x')), isFalse);
     });
   });
 }

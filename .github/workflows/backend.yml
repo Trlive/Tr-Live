@@ -96,7 +96,7 @@ jobs:
       # son koltuğa eşzamanlı kabul, sağlayıcı sağlık yoklaması imzası ve katalog doğrulaması.
       # Ortak Coin geçidi (migration 146): tekrar/çakışma, eşzamanlı harcama, mezar taşı geri alma, sınırlar, askıdaki hesap,
       # iki sağlayıcı, havuz eşlemesi, owner telafisi, mutabakat, HTTP imza/zaman/ikinci anahtar.
-      - run: node --test --test-force-exit test/event_prize_guard.test.js test/internal_api_pg.test.js test/game_center_pg.test.js test/db_jit_pg.test.js test/game_center_lobby_pg.test.js test/game_wallet_gateway_pg.test.js
+      - run: node --test --test-force-exit test/event_prize_guard.test.js test/internal_api_pg.test.js test/game_center_pg.test.js test/db_jit_pg.test.js test/game_center_lobby_pg.test.js test/game_wallet_gateway_pg.test.js test/game_center_access_pg.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test?sslmode=disable
       # Migration 134-137 provası (veri dolu e2e veritabanında): geri al → uygula → geri al → yeniden uygula; para ve

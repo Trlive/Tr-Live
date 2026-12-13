@@ -3762,7 +3762,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
   // v2.177 merkezi görünürlük: yeni oyun gizli başlar (seçili kullanıcı, boş liste). Karar sunucuda verilir;
   // politikayı yalnız owner değiştirir, kullanıcı adıyla eşleştirme yapılmaz, istemcinin gönderdiği seviye yok sayılır.
   {
-    const inCat = async (u, q = '') => (await api('GET', `/api/game-center/catalog${q}`, { token: u.token })).body.games.some((x) => x.id === gid);
+    const inCat = async (u) => (await api('GET', '/api/game-center/catalog', { token: u.token })).body.games.some((x) => x.id === gid);
     assert.equal(await inCat(U.b), false, 'yayınlanmış ama kimse seçilmemiş oyun katalogda yok');
     status(await api('POST', '/api/game-center/sessions', { token: U.b.token, body: { gameId: gid, mode: 'solo', entry: '50' } }), 404, 'gizli oyun kimliğiyle doğrudan başlatılamaz');
     const av0 = await api('GET', `/api/admin/game-center/games/${gid}/access`, { token: adm.token });
