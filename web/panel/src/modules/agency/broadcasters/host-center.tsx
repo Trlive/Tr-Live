@@ -8,6 +8,7 @@ import { Badge, Empty, ErrorBox, Loading, Notice } from "@/shared/components/ui"
 import { MemberRow, Section, Tile, btn, btnGreen, btnRed, dateText, durationText, periodText } from "@/modules/agency/shell/common";
 import { kindText, transferStatus } from "@/modules/agency/family/agency-team";
 import { useConfirm } from "@/shared/components/confirm";
+import { DisputeForm, MyDisputes } from "@/modules/agency/family/disputes";
 
 type Side = { seconds: number; validDays: number; diamonds: string; level: number | null; cents: string; shortfall?: boolean };
 type Progress = {
@@ -278,8 +279,26 @@ function AgencyActions({ b, busy, run }: { b: NonNullable<Me["broadcaster"]>; bu
         </button>
       )}
       <HostTransfers />
+      {b.agency && <HostDispute agencyId={b.agency.id} />}
       {confirmNode}
     </Section>
+  );
+}
+
+/** Ajansla anlaşmazlığı platforma bildirme (form kapalı başlar; tasarım değişmez, yalnız bir düğme eklenir). */
+function HostDispute({ agencyId }: { agencyId: string }) {
+  const [open, setOpen] = useState(false);
+  const [k, setK] = useState(0);
+  return (
+    <div className="mt-3">
+      {!open && (
+        <button type="button" className={btn} onClick={() => setOpen(true)}>
+          {t("Ajansımla ilgili sorun bildir")}
+        </button>
+      )}
+      {open && <DisputeForm agencyId={agencyId} onDone={() => { setOpen(false); setK((x) => x + 1); }} onCancel={() => setOpen(false)} />}
+      <MyDisputes reloadKey={k} />
+    </div>
   );
 }
 

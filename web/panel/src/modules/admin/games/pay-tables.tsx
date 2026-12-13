@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import { Calculator, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { api, fmtMoney } from "@/core/api/api";
 import { Card, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
 import { ActionMsg, Tabs, btnGhost, btnSmall, useAction } from "@/shared/components/kit";
@@ -59,26 +59,32 @@ function Editor({ kind, levels, currency, onSaved }: { kind: "audio" | "video"; 
   const dirty = JSON.stringify(rows) !== JSON.stringify(levels.map(toRow));
   const set = (i: number, k: keyof Row, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
 
+  /** Düzenleyicideki satırları sunucu biçimine çevirir (geçersizse hata). Kaydet ve önizleme aynı denetimi kullanır. */
+  function parseRows() {
+    const out = rows.map((r, i) => {
+      const n = i + 1;
+      const int = (v: string, label: string) => {
+        if (!/^\d+$/.test(v.trim())) throw new Error(`${n}. seviye ${label}: tam sayı olmalı.`);
+        return Number(v.trim());
+      };
+      if (!/^\d+$/.test(r.diamonds.trim())) throw new Error(`${n}. seviye elmas kotası geçersiz.`);
+      return {
+        days: int(r.days, "gün"), hours: int(r.hours, "saat"), gameHours: int(r.gameHours || "0", "oyun saati"), diamonds: r.diamonds.trim(),
+        salary1Cents: textToCents(r.salary1, `${n}. seviye Maaş 1`), salary2Cents: textToCents(r.salary2, `${n}. seviye Maaş 2`),
+        agencyCents: textToCents(r.agency, `${n}. seviye ajans primi`),
+        vipLevel: r.vipLevel.trim() ? int(r.vipLevel, "WIP") : null, vipDays: r.vipLevel.trim() ? int(r.vipDays || "0", "WIP günü") : 0,
+        badge: r.badge || null, specialIdDays: int(r.specialIdDays || "0", "özel ID günü"), specialIdCount: int(r.specialIdCount || "1", "özel ID adedi"),
+      };
+    });
+    for (let i = 1; i < out.length; i++) {
+      if (BigInt(out[i].diamonds) <= BigInt(out[i - 1].diamonds)) throw new Error(`${i + 1}. seviyenin elmas kotası bir öncekinden büyük olmalı.`);
+    }
+    return out;
+  }
+
   function save() {
     run("Maaş tablosu kaydedildi.", async () => {
-      const out = rows.map((r, i) => {
-        const n = i + 1;
-        const int = (v: string, label: string) => {
-          if (!/^\d+$/.test(v.trim())) throw new Error(`${n}. seviye ${label}: tam sayı olmalı.`);
-          return Number(v.trim());
-        };
-        if (!/^\d+$/.test(r.diamonds.trim())) throw new Error(`${n}. seviye elmas kotası geçersiz.`);
-        return {
-          days: int(r.days, "gün"), hours: int(r.hours, "saat"), gameHours: int(r.gameHours || "0", "oyun saati"), diamonds: r.diamonds.trim(),
-          salary1Cents: textToCents(r.salary1, `${n}. seviye Maaş 1`), salary2Cents: textToCents(r.salary2, `${n}. seviye Maaş 2`),
-          agencyCents: textToCents(r.agency, `${n}. seviye ajans primi`),
-          vipLevel: r.vipLevel.trim() ? int(r.vipLevel, "WIP") : null, vipDays: r.vipLevel.trim() ? int(r.vipDays || "0", "WIP günü") : 0,
-          badge: r.badge || null, specialIdDays: int(r.specialIdDays || "0", "özel ID günü"), specialIdCount: int(r.specialIdCount || "1", "özel ID adedi"),
-        };
-      });
-      for (let i = 1; i < out.length; i++) {
-        if (BigInt(out[i].diamonds) <= BigInt(out[i - 1].diamonds)) throw new Error(`${i + 1}. seviyenin elmas kotası bir öncekinden büyük olmalı.`);
-      }
+      const out = parseRows();
       if (!window.confirm(`${kind === "audio" ? "Sesli" : "Görüntülü"} maaş tablosu (${out.length} seviye) kaydedilsin mi?`)) return false;
       await api("/api/admin/pay-levels", { method: "PUT", body: { kind, levels: out } });
       onSaved();
@@ -90,6 +96,15 @@ function Editor({ kind, levels, currency, onSaved }: { kind: "audio" | "video"; 
       if (!confirmTyped(`${kind === "audio" ? "Sesli" : "Görüntülü"} maaş tablosu varsayılana dönecek.`, "SIFIRLA")) return false;
       await api(`/api/admin/pay-levels/reset?kind=${kind}`, { method: "POST", body: { kind } });
       onSaved();
+    });
+  }
+
+  const [preview, setPreview] = useState<Preview | null>(null);
+  function showPreview() {
+    run("", async () => {
+      const body = { kind, levels: dirty ? parseRows() : null };
+      setPreview(await api<Preview>("/api/admin/pay-levels/preview", { method: "POST", body }));
+      return false;
     });
   }
 
@@ -161,8 +176,108 @@ function Editor({ kind, levels, currency, onSaved }: { kind: "audio" | "video"; 
         <button type="button" className={btnGhost} disabled={busy} onClick={reset}>
           <RefreshCw size={15} /> Varsayılana dön
         </button>
+        <button type="button" className={btnGhost} disabled={busy} onClick={showPreview}>
+          <Calculator size={15} /> Geri dönüş önizlemesi
+        </button>
       </div>
       <ActionMsg msg={msg} />
+      {preview && <PaybackPreview data={preview} />}
+    </div>
+  );
+}
+
+type PreviewRow = { level: number; diamonds: string; grossCents: string; netCents: string; hostCents: string; agencyCents: string; payoutBps: number | null };
+type PreviewScenario = { key: string; label: string; coinsPerUsd: number; storeFeeBps: number; summary: { minBps: number | null; maxBps: number | null; medianBps: number | null }; rows: PreviewRow[] };
+type Preview = { kind: string; usdTryKurus: string; current: PreviewScenario[]; proposed: PreviewScenario[] | null };
+
+const pct = (b: number | null) => (b === null ? "—" : `%${(b / 100).toFixed(1)}`);
+const usd = (c: string) => fmtMoney(c, "USD");
+
+/**
+ * Kullanıcının ödediği paranın yüzde kaçı yayıncı + ajansa döner (yalnız hesap; hiçbir oran değişmez).
+ * Düzenlenen tablo kaydedilmeden karşılaştırılır.
+ */
+function PaybackPreview({ data }: { data: Preview }) {
+  const [key, setKey] = useState(data.current[0]?.key ?? "");
+  const [side, setSide] = useState<"current" | "proposed">(data.proposed ? "proposed" : "current");
+  const list = side === "proposed" && data.proposed ? data.proposed : data.current;
+  const sc = list.find((s) => s.key === key) ?? list[0];
+  const range = (s?: PreviewScenario) => (s ? `${pct(s.summary.minBps)} – ${pct(s.summary.maxBps)} (ortanca ${pct(s.summary.medianBps)})` : "—");
+  return (
+    <div className="space-y-3 rounded-xl border border-[#2a2419] p-3">
+      <p className="text-xs text-gray-400">
+        Yalnız hesaplanır; tablo, kur ve oranlar değişmez. Oran = (en yüksek maaş sütunu + ajans primi) ÷ platformun net geliri. 1 $ = {(Number(data.usdTryKurus) / 100).toFixed(2)} TL (ödeme ayarlarındaki USDT kuru). Kendine hediye, şans hediyesi ve geçici kampanyalar dahil değildir.
+      </p>
+      <div className={tableWrap}>
+        <table className={tableCls}>
+          <thead>
+            <tr>
+              <th className={thCls}>Satış kanalı</th>
+              <th className={thCls}>1 $ = Coin</th>
+              <th className={thCls}>Kayıtlı tablo</th>
+              {data.proposed && <th className={thCls}>Düzenlenen tablo</th>}
+            </tr>
+          </thead>
+          <tbody>
+            {data.current.map((s) => (
+              <tr key={s.key} className={s.key === sc?.key ? "bg-[#1a160f]" : ""} onClick={() => setKey(s.key)}>
+                <td className={tdCls}>{s.label}</td>
+                <td className={tdCls}>{s.coinsPerUsd.toLocaleString("tr-TR")}</td>
+                <td className={tdCls}>{range(s)}</td>
+                {data.proposed && <td className={tdCls}>{range(data.proposed.find((p) => p.key === s.key))}</td>}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {sc && (
+        <>
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="text-gray-400">Seviye ayrıntısı:</span>
+            <select className={`${inputCls} w-auto px-2 py-1 text-xs`} value={sc.key} onChange={(e) => setKey(e.target.value)}>
+              {data.current.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.label}
+                </option>
+              ))}
+            </select>
+            {data.proposed && (
+              <select className={`${inputCls} w-auto px-2 py-1 text-xs`} value={side} onChange={(e) => setSide(e.target.value as "current" | "proposed")}>
+                <option value="current">Kayıtlı tablo</option>
+                <option value="proposed">Düzenlenen tablo</option>
+              </select>
+            )}
+          </div>
+          <div className={tableWrap}>
+            <table className={tableCls}>
+              <thead>
+                <tr>
+                  <th className={thCls}>Sv.</th>
+                  <th className={thCls}>Elmas</th>
+                  <th className={thCls}>Kullanıcının ödediği</th>
+                  <th className={thCls}>Net gelir</th>
+                  <th className={thCls}>Yayıncı</th>
+                  <th className={thCls}>Ajans</th>
+                  <th className={thCls}>Geri dönüş</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sc.rows.map((r) => (
+                  <tr key={r.level}>
+                    <td className={tdCls}>{r.level}</td>
+                    <td className={tdCls}>{Number(r.diamonds).toLocaleString("tr-TR")}</td>
+                    <td className={tdCls}>{usd(r.grossCents)}</td>
+                    <td className={tdCls}>{usd(r.netCents)}</td>
+                    <td className={tdCls}>{usd(r.hostCents)}</td>
+                    <td className={tdCls}>{usd(r.agencyCents)}</td>
+                    <td className={`${tdCls} ${r.payoutBps !== null && r.payoutBps > 6000 ? "text-amber-400" : ""}`}>{pct(r.payoutBps)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
     </div>
   );
 }

@@ -1,9 +1,11 @@
 // Yönetici paneli — ajans ve yayıncı.
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
-import { DEFAULT_PAY_LEVELS, SETTING_COLUMNS, TRANSFER_SELECT, agencyDupError, agencyIdByCode, auditStaff, applyTransfer, cleanPublic, config, configJson, createAgency, ensureAgencyCode, fail, hub, loadConfig, logTransfer, notifyTransferResult, notifyUser, oneOf, positiveInt, query, requireSuperAdmin, savePayLevels, text, transferJson, tx, uuid, validateAgencyConfig, validateGrades, validatePayLevels } from './admin.shared.js';
+import { DEFAULT_PAY_LEVELS, SETTING_COLUMNS, getConfig, TRANSFER_SELECT, agencyDupError, agencyIdByCode, auditStaff, applyTransfer, cleanPublic, config, configJson, createAgency, ensureAgencyCode, fail, hub, loadConfig, logTransfer, notifyTransferResult, notifyUser, oneOf, positiveInt, query, requireSuperAdmin, savePayLevels, text, transferJson, tx, uuid, validateAgencyConfig, validateGrades, validatePayLevels } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { assertNoSalaryLoop } from '../agencies/salary_loop_guard.service.js';
+import { paybackPreview } from '../payroll/paytable.rules.js';
+import { adminList as listDisputes, adminDecide as decideDispute } from '../agencies/agency_disputes.service.js';
 
 export const router = Router();
 
@@ -190,6 +192,87 @@ router.put('/pay-levels', requireSuperAdmin, requireOwner, async (req, res) => {
   res.json({ config: configJson(await loadConfig()) });
 });
 
+// ---------------------------------------------------------------- Maaş tablosu geri dönüş önizlemesi
+// Kayıtlı ya da panelde düzenlenen (KAYDEDİLMEMİŞ) tablo için, satış kanalı senaryolarında kullanıcının ödediği paranın
+// yüzde kaçının yayıncı + ajansa döndüğünü hesaplar. YALNIZ OKUR: tablo, kur ve hiçbir oran değişmez, kayıt yazılmaz.
+// Kanal fiyatları kayıtlı paketlerden okunur; TL → $ dönüşümü ödeme ayarlarındaki USDT kuruyla (payUsdtRateKurus) yapılır.
+const PREVIEW_MAX_CUSTOM = 6;
+
+async function previewScenarios(custom) {
+  const cfg = await getConfig();
+  const usdTryKurus = BigInt(Math.max(1, Math.trunc(Number(cfg.payUsdtRateKurus)) || 4200));
+  const usdCents = (kurus) => (BigInt(kurus) * 100n) / usdTryKurus;
+  const kurusOf = (v) => BigInt(Math.round(Number(v) * 100));
+  const out = [];
+  const dealer = (await query(
+    `SELECT code, coins, bonus_coins, price_try FROM dealer_packages WHERE active AND price_try > 0`,
+  )).rows;
+  const maxTier = Number((await query(`SELECT COALESCE(MAX(bonus_bps), 0)::int AS b FROM dealer_tiers`)).rows[0].b);
+  if (dealer.length) {
+    const per = (r, tier) => {
+      const c = BigInt(r.coins);
+      return c + BigInt(r.bonus_coins ?? 0) + (c * BigInt(Math.min(6000, Math.max(0, tier)))) / 10000n;
+    };
+    const score = (r, tier) => Number(per(r, tier)) / Number(r.price_try);
+    const best = dealer.reduce((a, b) => (score(b, maxTier) > score(a, maxTier) ? b : a));
+    const worst = dealer.reduce((a, b) => (score(b, 0) < score(a, 0) ? b : a));
+    out.push({ key: 'dealer_low', label: `Bayi toptan — ${worst.code} (kademe bonusu yok)`, coins: per(worst, 0), priceCents: usdCents(kurusOf(worst.price_try)), storeFeeBps: 0 });
+    out.push({ key: 'dealer_high', label: `Bayi toptan — ${best.code} + en yüksek kademe (%${(maxTier / 100).toFixed(1)})`, coins: per(best, maxTier), priceCents: usdCents(kurusOf(best.price_try)), storeFeeBps: 0 });
+  }
+  const pk = (await query(
+    `SELECT coins, COALESCE(bonus_coins, 0) AS bonus, price_cents, currency, play_product_id FROM coin_packages
+     WHERE is_active AND price_cents > 0 AND currency = 'TRY'`,
+  )).rows;
+  const generous = (list) => list.reduce((a, b) => ((Number(b.coins) + Number(b.bonus)) / Number(b.price_cents) > (Number(a.coins) + Number(a.bonus)) / Number(a.price_cents) ? b : a));
+  if (pk.length) {
+    const w = generous(pk);
+    out.push({ key: 'web', label: 'Web yükleme — en cömert paket (ödeme kuruluşu komisyonu hariç)', coins: BigInt(w.coins) + BigInt(w.bonus), priceCents: usdCents(w.price_cents), storeFeeBps: 0 });
+  }
+  const play = pk.filter((r) => r.play_product_id);
+  if (play.length) {
+    const g = generous(play);
+    out.push({ key: 'play', label: 'Google Play — en cömert paket, %15 mağaza payı (fiyat panel kaydından)', coins: BigInt(g.coins) + BigInt(g.bonus), priceCents: usdCents(g.price_cents), storeFeeBps: 1500 });
+  }
+  if (custom !== undefined && custom !== null) {
+    if (!Array.isArray(custom) || custom.length > PREVIEW_MAX_CUSTOM) throw fail(`Özel senaryo listesi en çok ${PREVIEW_MAX_CUSTOM} öğe olmalı.`);
+    custom.forEach((x, i) => {
+      const n = (v, label, min, max) => {
+        const t = typeof v === 'number' ? v : Number(String(v ?? '').trim());
+        if (!Number.isSafeInteger(t) || t < min || t > max) throw fail(`Özel senaryo ${i + 1}: ${label} ${min}-${max} arasında tam sayı olmalı.`);
+        return t;
+      };
+      out.push({
+        key: `custom${i + 1}`, label: text(x?.label, `Özel senaryo ${i + 1} adı`, { max: 60 }) ?? `Özel senaryo ${i + 1}`,
+        coins: BigInt(n(x?.coins, 'Coin', 1, 1e12)), priceCents: BigInt(n(x?.priceCents, 'fiyat (sent)', 1, 1e11)),
+        storeFeeBps: n(x?.storeFeeBps ?? 0, 'mağaza payı (baz puan)', 0, 9900),
+      });
+    });
+  }
+  return { usdTryKurus, list: out };
+}
+
+router.post('/pay-levels/preview', requireSuperAdmin, async (req, res) => {
+  const kind = req.body?.kind === 'video' ? 'video' : 'audio';
+  const current = await loadConfig();
+  const saved = kind === 'video' ? current.videoLevels : current.levels;
+  const proposed = req.body?.levels === undefined || req.body?.levels === null ? null : validatePayLevels(req.body.levels);
+  const { usdTryKurus, list } = await previewScenarios(req.body?.scenarios);
+  const run = (levels) => list.map((s) => {
+    const r = paybackPreview(levels, s);
+    return {
+      key: s.key, label: s.label, coins: String(s.coins), priceCents: String(s.priceCents), storeFeeBps: s.storeFeeBps,
+      coinsPerUsd: Math.round((Number(s.coins) * 100) / Number(s.priceCents)),
+      summary: r.summary,
+      rows: r.rows.map((x) => ({
+        level: x.level, diamonds: String(x.diamonds), grossCents: String(x.grossCents), netCents: String(x.netCents),
+        hostCents: String(x.hostCents), agencyCents: String(x.agencyCents), payoutCents: String(x.payoutCents),
+        payoutBps: x.payoutBps, method1Bps: x.method1Bps, method2Bps: x.method2Bps,
+      })),
+    };
+  });
+  res.json({ kind, usdTryKurus: String(usdTryKurus), current: run(saved), proposed: proposed ? run(proposed) : null });
+});
+
 router.post('/pay-levels/reset', requireSuperAdmin, requireOwner, async (req, res) => {
   await tx(async (c) => {
     const kind = req.body?.kind === 'video' || req.query.kind === 'video' ? 'video' : 'audio';
@@ -262,7 +345,15 @@ router.post('/agency-transfers/:id/decide', requireSuperAdmin, async (req, res) 
   res.json({ ok: true, applied: r.res.ok, note: r.res.note ?? null });
 });
 
-// ---------------- Ajans başvuruları (Davet Merkezi önerileri) ----------------
+// ---------------- Ajans ↔ yayıncı uyuşmazlıkları ----------------
+// Kayıt ve takip; karar yalnız yazılı sonuçtur (otomatik para / ajans hareketi yok). Karar denetim kaydına yazılır.
+router.get('/agency-disputes', async (req, res) => {
+  res.json({ disputes: await listDisputes(req.query.status ? String(req.query.status) : undefined) });
+});
+
+router.post('/agency-disputes/:id/decide', requireSuperAdmin, async (req, res) => {
+  res.json(await decideDispute(req.user.id, req.params.id, req.body));
+});
 
 // ---------------- Ajans başvuruları (Davet Merkezi önerileri) ----------------
 router.get('/agency-applications', async (req, res) => {

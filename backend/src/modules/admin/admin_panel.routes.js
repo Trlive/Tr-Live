@@ -529,6 +529,7 @@ export function mountPanelRoutes(router) {
       `SELECT (SELECT COUNT(*)::int FROM reports WHERE status = 'open') AS reports,
               (SELECT COUNT(*)::int FROM users WHERE kyc_status = 'pending') AS kyc,
               (SELECT COUNT(*)::int FROM agency_transfers WHERE status = 'pending_platform') AS transfers,
+              (SELECT COUNT(*)::int FROM agency_disputes WHERE status = 'open') AS disputes,
               (SELECT COUNT(*)::int FROM agency_applications WHERE status = 'pending') AS applications,
               (SELECT COUNT(*)::int FROM broadcasters WHERE status = 'pending') AS broadcasters,
               (SELECT COUNT(*)::int FROM client_errors WHERE created_at > NOW() - INTERVAL '24 hours') AS errors`,
