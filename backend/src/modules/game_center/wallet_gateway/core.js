@@ -15,14 +15,14 @@
 //
 // Ekonomi modeline göre yönlendirme (oturumun yayınlanmış sürümünden):
 //   pool / fee → direct.service.providerOpOn (havuzu ve dağıtımı TR Live hesaplar; sağlayıcı tutar bildiremez)
-//   wager      → wager.js (sağlayıcı sonuçlu tur; yayınlanmış sınırlarla)
+//   outcome    → outcome.js (sağlayıcı sonuçlu tur; yayınlanmış sınırlarla)
 import crypto from 'node:crypto';
 import { query, tx } from '../../../infrastructure/database/database.js';
 import { notifyWallets } from '../coin_adapter.js';
 import { recordEvent, broadcastSession } from '../sessions.service.js';
 import { providerOpOn } from '../direct.service.js';
-import { gw, runOf, lockTx, sessionFor, playerOf, wagerRoundClosed } from './common.js';
-import * as wager from './wager.js';
+import { gw, runOf, lockTx, sessionFor, playerOf, outcomeRoundClosed } from './common.js';
+import * as outcome from './outcome.js';
 
 export const WRITE_OPS = Object.freeze(['debit', 'credit', 'rollback', 'refund', 'settle']);
 const BUSINESS = new Set([400, 402, 403, 404, 409, 422]);
@@ -107,7 +107,7 @@ async function rollback(c, P, req, row) {
   }
   if (ref.http_status !== 200) return { body: { ok: true, txId: req.txId, refTxId: req.refTxId, noop: true, reason: 'ref_not_applied' }, wallets: [] };
   if (ref.op !== 'debit') throw gw('NOT_REVERSIBLE', 'Yalnız harcama (debit) geri alınabilir.', 409);
-  if (ref.model === 'wager') return wager.rollbackDebit(c, P, req, row, ref);
+  if (ref.model === 'outcome') return outcome.rollbackDebit(c, P, req, row, ref);
   // Havuzlu tur girişi: o oyuncunun girişi iade edilir (tur kapanmışsa reddedilir).
   const pid = (await run(`SELECT pid FROM gc_session_players WHERE session_id = $1 AND user_id = $2`, [ref.session_id, ref.user_id])).rows[0]?.pid;
   if (!pid) throw gw('PLAYER_NOT_FOUND', 'Oyuncu bulunamadı.', 404);
@@ -122,11 +122,11 @@ async function rollback(c, P, req, row) {
 async function dispatch(c, P, req, row) {
   if (req.op === 'rollback') return rollback(c, P, req, row);
   const ctx = await sessionFor(runOf(c), P.id, req.sessionId);
-  const model = ['pool', 'fee', 'wager'].includes(ctx.s.economy) ? ctx.s.economy : null; // ücretsiz oyunun Coin modeli yok
+  const model = ['pool', 'fee', 'outcome'].includes(ctx.s.economy) ? ctx.s.economy : null; // ücretsiz oyunun Coin modeli yok
   Object.assign(row, { gameId: ctx.snap.id, sessionId: ctx.s.id, roundId: req.round ?? null, model });
-  if (ctx.s.economy === 'wager') {
+  if (ctx.s.economy === 'outcome') {
     if (!P.wallet_enabled && req.op === 'debit') throw gw('WALLET_DISABLED', 'Bu sağlayıcının Coin bağlantısı kapalı; yeni harcama alınmıyor.', 403);
-    return wager[req.op](c, P, req, row, ctx);
+    return outcome[req.op](c, P, req, row, ctx);
   }
   if (ctx.s.economy === 'pool' || ctx.s.economy === 'fee') {
     if (!P.wallet_enabled && req.op === 'debit') throw gw('WALLET_DISABLED', 'Bu sağlayıcının Coin bağlantısı kapalı; yeni giriş alınmıyor.', 403);
@@ -198,6 +198,6 @@ export async function execute(P, req, { keySlot = 'current' } = {}) {
 }
 
 /** Açık turu var mı (panel uyarısı için yardımcı; Coin hareketi yapmaz). */
-export async function wagerRoundOpen(gameId, round) {
-  return !(await wagerRoundClosed(query, gameId, round));
+export async function outcomeRoundOpen(gameId, round) {
+  return !(await outcomeRoundClosed(query, gameId, round));
 }

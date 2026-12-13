@@ -104,19 +104,19 @@ void main() {
 
   test('sağlayıcı sonuçlu oyun: harcama aralığı katalogdan okunur; ücretli sayılır', () {
     final w = GcGame.fromJson({
-      'id': 'w1', 'slug': 'w', 'title': 'W', 'providerKind': 'external', 'playModes': ['direct'], 'economy': 'wager',
-      'betRange': {'min': '10', 'max': '500'},
+      'id': 'w1', 'slug': 'w', 'title': 'W', 'providerKind': 'external', 'playModes': ['direct'], 'economy': 'outcome',
+      'spendRange': {'min': '10', 'max': '500'},
     });
-    expect(w.wager, isTrue);
+    expect(w.outcome, isTrue);
     expect(w.paid, isTrue);
-    expect(w.betMin, '10');
-    expect(w.betMax, '500');
-    expect(king.wager, isFalse);
-    expect(GcGame.fromJson({'id': 'x', 'slug': 'x', 'title': 'X'}).betMin, '');
+    expect(w.spendMin, '10');
+    expect(w.spendMax, '500');
+    expect(king.outcome, isFalse);
+    expect(GcGame.fromJson({'id': 'x', 'slug': 'x', 'title': 'X'}).spendMin, '');
   });
 
   testWidgets('sağlayıcı sonuçlu oyun: açılıştan önce açık onay; vazgeçince hiçbir istek gitmez', (tester) async {
-    const w = GcGame(id: 'w1', slug: 'w', title: 'W', providerKind: 'external', playModes: ['direct'], economy: 'wager', betMin: '10', betMax: '500');
+    const w = GcGame(id: 'w1', slug: 'w', title: 'W', providerKind: 'external', playModes: ['direct'], economy: 'outcome', spendMin: '10', spendMax: '500');
     await _pump(tester, Builder(builder: (c) => TextButton(onPressed: () => openGcDirect(c, w, inRoom: false), child: const Text('aç'))));
     await tester.tap(find.text('aç'));
     await tester.pumpAndSettle();

@@ -16,7 +16,7 @@ process.env.GC_TEST_GW_KEY = 'gw-test-secret-current';
 process.env.GC_TEST_GW_KEY_NEXT = 'gw-test-secret-next';
 process.env.GC_TEST_GW2_KEY = 'gw-test-secret-two';
 const rnd = () => Math.random().toString(36).slice(2, 10);
-const LIMITS = { minBet: 10, maxBet: 500, maxWinPerRound: 5000, maxMultiplier: 20, maxSessionDebit: 2000, maxDailyDebitPerUser: 3000 };
+const LIMITS = { minSpend: 10, maxSpend: 500, maxWinPerRound: 5000, maxMultiplier: 20, maxSessionDebit: 2000, maxDailyDebitPerUser: 3000 };
 
 describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
   let db; let cat; let ses; let tickets; let direct; let core; let recon; let native;
@@ -33,17 +33,17 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
   };
   const coins = async (u) => Number((await db.query(`SELECT coins FROM users WHERE id = $1`, [u.id ?? u])).rows[0].coins);
   const prov = async (id) => (await db.query(`SELECT * FROM gc_providers WHERE id = $1`, [id])).rows[0];
-  const mkWager = async (providerId, over = {}) => {
+  const mkOutcome = async (providerId, over = {}) => {
     const id = await cat.createGame({
       slug: 'gwt-' + rnd(), categoryId: 'casual', title: 'Geçit test oyunu', providerId, engine: 'html5', playModes: ['direct'],
       minPlayers: 1, maxPlayers: 1, entryUrl: 'https://games.test.example/w/index.html', allowedOrigins: ['https://games.test.example'],
-      economy: 'wager', mechanic: 'chance', resultSource: 'provider_signed', wagerLimits: LIMITS, ...over,
+      economy: 'outcome', mechanic: 'chance', resultSource: 'provider_signed', outcomeLimits: LIMITS, ...over,
     }, owner.id);
     gameIds.push(id);
     return id;
   };
-  const approve = (gid, wagerAck = true) => cat.setCompliance(gid, {
-    approved: true, legalRef: 'test görüşü', storeNote: 'test', ...(wagerAck ? { wagerAck: true, wagerNote: 'test değerlendirmesi' } : {}),
+  const approve = (gid, outcomeAck = true) => cat.setCompliance(gid, {
+    approved: true, legalRef: 'test görüşü', storeNote: 'test', ...(outcomeAck ? { outcomeAck: true, outcomeNote: 'test değerlendirmesi' } : {}),
   }, owner.id);
   const open = async (u, gid) => {
     const o = await direct.openDirect(u, { gameId: gid });
@@ -74,10 +74,10 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
              ('gwt_ext2', 'Geçit test 2', 'external', 'GC_TEST_GW2_KEY', NULL, 'native', TRUE, '{}')
        ON CONFLICT (id) DO NOTHING`,
     );
-    gA = await mkWager('gwt_ext');
+    gA = await mkOutcome('gwt_ext');
     await approve(gA);
     await cat.publish(gA, owner.id);
-    gB = await mkWager('gwt_ext2');
+    gB = await mkOutcome('gwt_ext2');
     await approve(gB);
     await cat.publish(gB, owner.id);
   });
@@ -99,22 +99,22 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
     await db.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [ids]).catch(() => {});
   });
 
-  test('yayın kapısı: ayrı onay (wagerAck) ve eksiksiz sınırlar olmadan sağlayıcı sonuçlu oyun yayınlanmaz; geçit kapalıysa oyun açılmaz', async () => {
-    const noAck = await mkWager('gwt_ext');
+  test('yayın kapısı: ayrı onay (outcomeAck) ve eksiksiz sınırlar olmadan sağlayıcı sonuçlu oyun yayınlanmaz; geçit kapalıysa oyun açılmaz', async () => {
+    const noAck = await mkOutcome('gwt_ext');
     await approve(noAck, false);
     const e1 = await cat.publish(noAck, owner.id).then(() => null, (e) => e);
     assert.equal(e1?.status, 409);
     assert.ok(e1.errors.some((x) => /ayrı değerlendirme onayı/.test(x)), e1.errors.join(' | '));
-    const noLimits = await mkWager('gwt_ext', { wagerLimits: { minBet: 10 } });
+    const noLimits = await mkOutcome('gwt_ext', { outcomeLimits: { minSpend: 10 } });
     await approve(noLimits);
     const e2 = await cat.publish(noLimits, owner.id).then(() => null, (e) => e);
     assert.ok(e2?.errors.some((x) => /Tur sınırları eksik/.test(x)));
-    const lobby = await mkWager('gwt_ext', { playModes: ['lobby'], minPlayers: 2, maxPlayers: 2 });
+    const lobby = await mkOutcome('gwt_ext', { playModes: ['lobby'], minPlayers: 2, maxPlayers: 2 });
     await approve(lobby);
     const e3 = await cat.publish(lobby, owner.id).then(() => null, (e) => e);
     assert.ok(e3?.errors.some((x) => /yalnız masasız/.test(x)));
     const card = (await cat.adminGame(gA));
-    assert.equal(card.economy, 'wager');
+    assert.equal(card.economy, 'outcome');
 
     await db.query(`UPDATE gc_providers SET wallet_enabled = FALSE WHERE id = 'gwt_ext2'`);
     const u = await mkUser(100);
@@ -130,7 +130,7 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
     const A = await open(u, gA);
     assert.equal(await coins(u), 1000, 'açılışta Coin hareketi yok');
     const bal = await core.balance(await prov('gwt_ext'), { sessionId: A.sid, pid: A.pid });
-    assert.equal(bal.balance, '1000'); assert.equal(bal.economy, 'wager'); assert.equal(bal.active, true);
+    assert.equal(bal.balance, '1000'); assert.equal(bal.economy, 'outcome'); assert.equal(bal.active, true);
 
     const t1 = tid('d');
     const d1 = await ex('gwt_ext', { op: 'debit', txId: t1, sessionId: A.sid, pid: A.pid, round: 'R1', amount: '100' });
@@ -138,7 +138,7 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
     assert.equal(d1.body.balance, '900');
     assert.equal(await coins(u), 900);
     const l1 = await ledgerOf(`gw:gwt_ext:${t1}`);
-    assert.equal(l1.length, 1); assert.equal(l1[0].amount, -100); assert.equal(l1[0].type, 'spend'); assert.equal(l1[0].metadata.kind, 'wager_debit');
+    assert.equal(l1.length, 1); assert.equal(l1[0].amount, -100); assert.equal(l1[0].type, 'spend'); assert.equal(l1[0].metadata.kind, 'outcome_debit');
     const audit = (await db.query(`SELECT action FROM financial_audit_logs WHERE user_id = $1 ORDER BY created_at`, [u.id])).rows.map((r) => r.action);
     assert.deepEqual(audit, ['activity_spend']);
 
@@ -243,7 +243,7 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
     assert.equal(nr.body.error, 'NOT_REVERSIBLE');
     // Uygulanmamış (reddedilmiş) harcamanın geri alınması Coin yazmaz.
     const rej = tid('d');
-    await ex('gwt_ext', { op: 'debit', txId: rej, sessionId: A.sid, pid: A.pid, round: 'G5', amount: '5' }); // BET_TOO_LOW
+    await ex('gwt_ext', { op: 'debit', txId: rej, sessionId: A.sid, pid: A.pid, round: 'G5', amount: '5' }); // SPEND_TOO_LOW
     const nr2 = await ex('gwt_ext', { op: 'rollback', txId: tid('rb'), refTxId: rej });
     assert.equal(nr2.status, 200); assert.equal(nr2.body.noop, true);
     assert.equal(await coins(u), 1000 - 100 + 150 - 100 + 50);
@@ -253,8 +253,8 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
     const u = await mkUser(10000);
     const A = await open(u, gA);
     const d = (round, amount) => ex('gwt_ext', { op: 'debit', txId: tid('d'), sessionId: A.sid, pid: A.pid, round, amount: String(amount) });
-    assert.equal((await d('L1', 5)).body.error, 'BET_TOO_LOW');
-    assert.equal((await d('L1', 501)).body.error, 'BET_TOO_HIGH');
+    assert.equal((await d('L1', 5)).body.error, 'SPEND_TOO_LOW');
+    assert.equal((await d('L1', 501)).body.error, 'SPEND_TOO_HIGH');
     assert.equal((await d('L1', 500)).status, 200);
     // Kazanç: tur kazancı ≤ min(harcama × 20, 5000).
     const w = await ex('gwt_ext', { op: 'credit', txId: tid('c'), sessionId: A.sid, pid: A.pid, round: 'L1', amount: '5001', final: false });
@@ -265,7 +265,7 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
     const small = await d('L2', 10);
     assert.equal(small.status, 200);
     assert.equal((await ex('gwt_ext', { op: 'credit', txId: tid('c'), sessionId: A.sid, pid: A.pid, round: 'L2', amount: '201' })).body.error, 'WIN_LIMIT', '10 × 20 = 200');
-    assert.equal((await ex('gwt_ext', { op: 'credit', txId: tid('c'), sessionId: A.sid, pid: A.pid, round: 'L-yok', amount: '10' })).body.error, 'NO_STAKE');
+    assert.equal((await ex('gwt_ext', { op: 'credit', txId: tid('c'), sessionId: A.sid, pid: A.pid, round: 'L-yok', amount: '10' })).body.error, 'NO_SPEND');
     // Oturum sınırı 2000: 500 + 10 harcandı → 1490 daha.
     for (const r of ['L3', 'L4']) assert.equal((await d(r, 500)).status, 200);
     assert.equal((await d('L5', 491)).body.error, 'SESSION_LIMIT');
@@ -276,13 +276,13 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
     assert.notEqual(B.sid, A.sid);
     assert.equal((await ex('gwt_ext', { op: 'debit', txId: tid('d'), sessionId: B.sid, pid: B.pid, round: 'L6', amount: '500' })).status, 200);
     assert.equal((await ex('gwt_ext', { op: 'debit', txId: tid('d'), sessionId: B.sid, pid: B.pid, round: 'L7', amount: '500' })).status, 200);
-    assert.equal((await ex('gwt_ext', { op: 'debit', txId: tid('d'), sessionId: B.sid, pid: B.pid, round: 'L8', amount: '1' })).body.error, 'BET_TOO_LOW');
+    assert.equal((await ex('gwt_ext', { op: 'debit', txId: tid('d'), sessionId: B.sid, pid: B.pid, round: 'L8', amount: '1' })).body.error, 'SPEND_TOO_LOW');
     assert.equal((await ex('gwt_ext', { op: 'debit', txId: tid('d'), sessionId: B.sid, pid: B.pid, round: 'L8', amount: '10' })).body.error, 'DAILY_LIMIT');
     // Sağlayıcı günlük sınırı (bütün oyunlar): 100000 → 2500'e düşür.
     await db.query(`UPDATE gc_providers SET limits = '{"maxDailyDebitPerUser": 3500}' WHERE id = 'gwt_ext'`);
     const v = await mkUser(10000);
     const V = await open(v, gA);
-    const gA2 = await mkWager('gwt_ext');
+    const gA2 = await mkOutcome('gwt_ext');
     await approve(gA2);
     await cat.publish(gA2, owner.id);
     const V2 = await open(v, gA2);
@@ -475,7 +475,7 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
     assert.ok(rep.missingAtProvider.includes(d1));
     const ra = await recon.alerts({ days: 1, staleMinutes: 5 });
     assert.ok(ra.events.some((e) => e.type === 'owner.wallet_adjust'));
-    assert.ok(ra.rejections.some((r) => r.provider_id === 'gwt_ext' && r.code === 'BET_TOO_LOW'));
+    assert.ok(ra.rejections.some((r) => r.provider_id === 'gwt_ext' && r.code === 'SPEND_TOO_LOW'));
     const list = await recon.listTx({ providerId: 'gwt_ext', txId: d1 });
     assert.equal(list.length, 1); assert.equal(list[0].op, 'debit');
   });

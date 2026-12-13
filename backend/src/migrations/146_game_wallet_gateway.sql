@@ -2,8 +2,8 @@
 --
 -- Yeni cüzdan, yeni Coin ya da paralel bakiye defteri YOKTUR. Coin yine yalnız activity_coins.applyOn ile hareket eder
 -- (users.coins + activity_ledger + financial_audit_logs). Bu migration yalnız şunları ekler:
---   1) Oyun ekonomisi 'wager': sonucu sağlayıcının belirlediği tur (slot, fishing benzeri). Harcama ve kazanç TR Live
---      finans çekirdeğinde, oyunun yayınlanmış limitleriyle (gc_games.wager_limits) denetlenerek işlenir.
+--   1) Oyun ekonomisi 'outcome': sonucu sağlayıcının belirlediği tur (slot, fishing benzeri). Harcama ve kazanç TR Live
+--      finans çekirdeğinde, oyunun yayınlanmış limitleriyle (gc_games.outcome_limits) denetlenerek işlenir.
 --   2) Sağlayıcı ayarları: protokol adaptörü, ikinci (geçiş) anahtar değişkeni, sağlayıcı sınırları ve geçidin sağlayıcı
 --      başına AÇIK/KAPALI anahtarı (varsayılan KAPALI; owner açar).
 --   3) gc_wallet_tx: sağlayıcı işlem kimliği ↔ TR Live defter kaydı eşlemesi. Tekrar koruması (aynı kimlik → ilk yanıt),
@@ -12,13 +12,13 @@
 -- Mevcut satırlar DEĞİŞMEZ: mevcut ekonomiler ('free', 'fee', 'pool') ve sağlayıcılar aynen kalır.
 
 ALTER TABLE gc_games DROP CONSTRAINT IF EXISTS gc_games_economy_check;
-ALTER TABLE gc_games ADD CONSTRAINT gc_games_economy_check CHECK (economy IN ('free', 'fee', 'pool', 'wager'));
+ALTER TABLE gc_games ADD CONSTRAINT gc_games_economy_check CHECK (economy IN ('free', 'fee', 'pool', 'outcome'));
 ALTER TABLE gc_sessions DROP CONSTRAINT IF EXISTS gc_sessions_economy_check;
-ALTER TABLE gc_sessions ADD CONSTRAINT gc_sessions_economy_check CHECK (economy IN ('free', 'fee', 'pool', 'wager'));
+ALTER TABLE gc_sessions ADD CONSTRAINT gc_sessions_economy_check CHECK (economy IN ('free', 'fee', 'pool', 'outcome'));
 
 -- Sağlayıcı sonuçlu turun sınırları (yayınlanan sürümün anlık görüntüsüne girer; değişiklik owner yayını ister):
--- { minBet, maxBet, maxWinPerRound, maxMultiplier, maxSessionDebit, maxDailyDebitPerUser } — tamsayı Coin / kat.
-ALTER TABLE gc_games ADD COLUMN IF NOT EXISTS wager_limits JSONB NOT NULL DEFAULT '{}'::jsonb;
+-- { minSpend, maxSpend, maxWinPerRound, maxMultiplier, maxSessionDebit, maxDailyDebitPerUser } — tamsayı Coin / kat.
+ALTER TABLE gc_games ADD COLUMN IF NOT EXISTS outcome_limits JSONB NOT NULL DEFAULT '{}'::jsonb;
 
 ALTER TABLE gc_providers ADD COLUMN IF NOT EXISTS adapter TEXT NOT NULL DEFAULT 'native';
 ALTER TABLE gc_providers ADD COLUMN IF NOT EXISTS secret_env_next TEXT;
@@ -41,7 +41,7 @@ CREATE TABLE IF NOT EXISTS gc_wallet_tx (
   provider_id     TEXT NOT NULL REFERENCES gc_providers(id),
   provider_tx_id  TEXT NOT NULL CHECK (provider_tx_id ~ '^[A-Za-z0-9_.:-]{1,100}$'),
   op              TEXT NOT NULL CHECK (op IN ('debit', 'credit', 'rollback', 'refund', 'settle')),
-  model           TEXT CHECK (model IS NULL OR model IN ('pool', 'fee', 'wager')),  -- boş: oturumu çözülemeyen ret ya da mezar taşı
+  model           TEXT CHECK (model IS NULL OR model IN ('pool', 'fee', 'outcome')),  -- boş: oturumu çözülemeyen ret ya da mezar taşı
   game_id         UUID,                                   -- oyun silinmez (gc_games ON DELETE RESTRICT); kayıt ondan bağımsız kalır
   session_id      UUID,
   user_id         UUID,                                   -- tek oyunculu işlemde oyuncu; tur iptali/sonucunda boş
@@ -66,4 +66,4 @@ CREATE INDEX IF NOT EXISTS idx_gc_wallet_tx_ledger ON gc_wallet_tx(ledger_tx_id)
 COMMENT ON TABLE gc_wallet_tx IS 'Oyun Coin geçidi: sağlayıcı işlem kimliği → TR Live defter kaydı. Bakiye değil; para activity_ledger''dadır. Yalnız eklenir.';
 COMMENT ON COLUMN gc_providers.wallet_enabled IS 'Ortak Coin geçidi bu sağlayıcı için açık mı (owner). Kapalıyken yeni harcama ve bakiye sorgusu 403; açık turların kazancı/iadesi/kapanışı sürer.';
 COMMENT ON COLUMN gc_providers.secret_env_next IS 'Anahtar değişimi: geçiş süresince ikinci imza anahtarının ortam değişkeni adı (anahtarın kendisi değil).';
-COMMENT ON COLUMN gc_games.wager_limits IS 'Sağlayıcı sonuçlu turun sınırları (minBet, maxBet, maxWinPerRound, maxMultiplier, maxSessionDebit, maxDailyDebitPerUser).';
+COMMENT ON COLUMN gc_games.outcome_limits IS 'Sağlayıcı sonuçlu turun sınırları (minSpend, maxSpend, maxWinPerRound, maxMultiplier, maxSessionDebit, maxDailyDebitPerUser).';

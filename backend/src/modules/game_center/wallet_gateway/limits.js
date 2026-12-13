@@ -3,12 +3,12 @@
 // İki ayrı ekonomi modeli vardır ve karıştırılmaz:
 //   pool  (A) — girişler havuzda toplanır; platform payı ve kazanan dağıtımını TR Live hesaplar (direct.service.js).
 //               Sağlayıcı yalnız sıralama bildirir; tutar bildiremez. Bu dosyadaki sınırlar pool'a UYGULANMAZ.
-//   wager (B) — sonucu sağlayıcının belirlediği tur (slot, fishing benzeri). Harcama (debit) ve kazanç (credit) TR Live
+//   outcome (B) — sonucu sağlayıcının belirlediği tur (slot, fishing benzeri). Harcama (debit) ve kazanç (credit) TR Live
 //               finans çekirdeğinde işlenir; aşağıdaki sınırlar her işlemde sunucuda denetlenir. Sınırlar oyunun YAYINLANMIŞ
-//               sürümünden (gc_game_versions.snapshot.wager_limits) okunur: değişiklik owner yayını ister.
+//               sürümünden (gc_game_versions.snapshot.outcome_limits) okunur: değişiklik owner yayını ister.
 //
-// Oyun sınırları (gc_games.wager_limits, hepsi zorunlu, tam sayı Coin):
-//   minBet / maxBet           tek harcama işleminin alt / üst sınırı
+// Oyun sınırları (gc_games.outcome_limits, hepsi zorunlu, tam sayı Coin):
+//   minSpend / maxSpend           tek harcama işleminin alt / üst sınırı
 //   maxWinPerRound            bir turda yazılabilecek toplam kazanç
 //   maxMultiplier             bir turdaki toplam kazanç ≤ o turun net harcaması × kat
 //   maxSessionDebit           bir oyun ziyaretinde (oturum) toplam net harcama
@@ -18,7 +18,7 @@
 //   maxDailyDebitPerUser      bir oyuncunun bu sağlayıcının tüm oyunlarında son 24 saatteki net harcaması
 import { MAX_ENTRY } from '../rules.js';
 
-export const WAGER_LIMIT_KEYS = Object.freeze(['minBet', 'maxBet', 'maxWinPerRound', 'maxMultiplier', 'maxSessionDebit', 'maxDailyDebitPerUser']);
+export const OUTCOME_LIMIT_KEYS = Object.freeze(['minSpend', 'maxSpend', 'maxWinPerRound', 'maxMultiplier', 'maxSessionDebit', 'maxDailyDebitPerUser']);
 export const PROVIDER_LIMIT_KEYS = Object.freeze(['maxInFlight', 'maxDailyDebitPerUser']);
 export const MAX_MULTIPLIER = 10_000;
 export const DEFAULT_MAX_IN_FLIGHT = 8;
@@ -40,8 +40,8 @@ function pickInts(v, keys, field) {
   return o;
 }
 
-/** Panelden gelen oyun sınırları → saklanacak nesne (yalnız biçim; tutarlılığı wagerLimitErrors denetler). */
-export const normalizeWagerLimits = (v) => pickInts(v, WAGER_LIMIT_KEYS, 'Tur sınırları');
+/** Panelden gelen oyun sınırları → saklanacak nesne (yalnız biçim; tutarlılığı outcomeLimitErrors denetler). */
+export const normalizeOutcomeLimits = (v) => pickInts(v, OUTCOME_LIMIT_KEYS, 'Tur sınırları');
 
 /** Panelden gelen sağlayıcı sınırları → saklanacak nesne. */
 export function normalizeProviderLimits(v) {
@@ -51,20 +51,20 @@ export function normalizeProviderLimits(v) {
 }
 
 /** Yayın denetimi: sağlayıcı sonuçlu oyunun sınırları eksiksiz ve tutarlı mı. Boş dizi = geçerli. */
-export function wagerLimitErrors(l) {
+export function outcomeLimitErrors(l) {
   const e = [];
   const x = l ?? {};
-  const missing = WAGER_LIMIT_KEYS.filter((k) => x[k] === undefined);
+  const missing = OUTCOME_LIMIT_KEYS.filter((k) => x[k] === undefined);
   if (missing.length) return [`Tur sınırları eksik: ${missing.join(', ')}.`];
-  for (const k of WAGER_LIMIT_KEYS) {
+  for (const k of OUTCOME_LIMIT_KEYS) {
     const hi = k === 'maxMultiplier' ? MAX_MULTIPLIER : MAX_ENTRY;
     if (!intOk(x[k], 1, hi)) e.push(`Tur sınırı ${k} 1–${hi} arasında tam sayı olmalı.`);
   }
   if (e.length) return e;
-  if (x.minBet > x.maxBet) e.push('En düşük harcama en yüksek harcamadan büyük olamaz.');
-  if (x.maxBet > x.maxSessionDebit) e.push('Tek harcama, oturum harcama sınırını aşamaz.');
+  if (x.minSpend > x.maxSpend) e.push('En düşük harcama en yüksek harcamadan büyük olamaz.');
+  if (x.maxSpend > x.maxSessionDebit) e.push('Tek harcama, oturum harcama sınırını aşamaz.');
   if (x.maxSessionDebit > x.maxDailyDebitPerUser) e.push('Oturum harcama sınırı günlük sınırı aşamaz.');
-  if (x.maxWinPerRound < x.maxBet) e.push('Tur kazanç sınırı en yüksek harcamadan küçük olamaz.');
+  if (x.maxWinPerRound < x.maxSpend) e.push('Tur kazanç sınırı en yüksek harcamadan küçük olamaz.');
   return e;
 }
 
@@ -75,9 +75,9 @@ export function wagerLimitErrors(l) {
 export function debitCheck({ limits, providerLimits = {}, amount, sessionNet = 0n, dailyNet = 0n, providerDailyNet = 0n }) {
   const a = BigInt(amount);
   const l = limits ?? {};
-  if (wagerLimitErrors(l).length) return { code: 'LIMITS_MISSING', message: 'Oyunun tur sınırları yayınlanmamış.' };
-  if (a < BigInt(l.minBet)) return { code: 'BET_TOO_LOW', message: `Harcama en az ${l.minBet} Coin olmalı.` };
-  if (a > BigInt(l.maxBet)) return { code: 'BET_TOO_HIGH', message: `Harcama en çok ${l.maxBet} Coin olabilir.` };
+  if (outcomeLimitErrors(l).length) return { code: 'LIMITS_MISSING', message: 'Oyunun tur sınırları yayınlanmamış.' };
+  if (a < BigInt(l.minSpend)) return { code: 'SPEND_TOO_LOW', message: `Harcama en az ${l.minSpend} Coin olmalı.` };
+  if (a > BigInt(l.maxSpend)) return { code: 'SPEND_TOO_HIGH', message: `Harcama en çok ${l.maxSpend} Coin olabilir.` };
   if (BigInt(sessionNet) + a > BigInt(l.maxSessionDebit)) return { code: 'SESSION_LIMIT', message: 'Bu oyun ziyaretinin harcama sınırına ulaşıldı.' };
   if (BigInt(dailyNet) + a > BigInt(l.maxDailyDebitPerUser)) return { code: 'DAILY_LIMIT', message: 'Bu oyunun günlük harcama sınırına ulaşıldı.' };
   const pd = providerLimits?.maxDailyDebitPerUser;
@@ -86,16 +86,16 @@ export function debitCheck({ limits, providerLimits = {}, amount, sessionNet = 0
 }
 
 /**
- * Kazanç denetimi (saf). stake: turun net harcaması (harcama − iade). credited: turda daha önce yazılan kazanç.
- * Turdaki toplam kazanç ≤ min(stake × maxMultiplier, maxWinPerRound).
+ * Kazanç denetimi (saf). spent: turun net harcaması (harcama − iade). credited: turda daha önce yazılan kazanç.
+ * Turdaki toplam kazanç ≤ min(spent × maxMultiplier, maxWinPerRound).
  */
-export function creditCheck({ limits, stake, credited = 0n, amount }) {
+export function creditCheck({ limits, spent, credited = 0n, amount }) {
   const a = BigInt(amount);
   const l = limits ?? {};
-  if (wagerLimitErrors(l).length) return { code: 'LIMITS_MISSING', message: 'Oyunun tur sınırları yayınlanmamış.' };
+  if (outcomeLimitErrors(l).length) return { code: 'LIMITS_MISSING', message: 'Oyunun tur sınırları yayınlanmamış.' };
   if (a < 0n) return { code: 'BAD_AMOUNT', message: 'Kazanç eksi olamaz.' };
-  const s = BigInt(stake);
-  if (s <= 0n) return { code: 'NO_STAKE', message: 'Bu turda bu oyuncunun harcaması yok; kazanç yazılamaz.' };
+  const s = BigInt(spent);
+  if (s <= 0n) return { code: 'NO_SPEND', message: 'Bu turda bu oyuncunun harcaması yok; kazanç yazılamaz.' };
   const cap = [s * BigInt(l.maxMultiplier), BigInt(l.maxWinPerRound)].reduce((m, v) => (v < m ? v : m));
   if (BigInt(credited) + a > cap) return { code: 'WIN_LIMIT', message: `Turdaki toplam kazanç ${cap} Coin sınırını aşamaz.` };
   return null;

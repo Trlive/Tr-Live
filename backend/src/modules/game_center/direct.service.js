@@ -58,7 +58,7 @@ export async function openDirect(user, { gameId, ctx = {} }) {
   const { snap, version } = g;
   if (!directPlayable(snap)) throw fail('Bu oyun doğrudan açılmaz.', 400);
   assertNotMaintenance(g);
-  if (snap.economy === 'wager') {
+  if (snap.economy === 'outcome') {
     // Sağlayıcı sonuçlu oyun: Coin hareketi ortak Coin geçidinden geçer; geçit bu sağlayıcı için kapalıysa oyun açılmaz.
     const pv = (await query(`SELECT wallet_enabled FROM gc_providers WHERE id = $1`, [snap.provider_id])).rows[0];
     if (!pv?.wallet_enabled) throw Object.assign(fail('Bu oyunun Coin bağlantısı şu an kapalı.', 409), { appCode: 'wallet_disabled' });

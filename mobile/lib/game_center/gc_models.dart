@@ -56,13 +56,13 @@ class GcGame {
   final List<String> playModes; // room | lobby | solo | direct
   final int minPlayers;
   final int maxPlayers;
-  final String economy; // free | fee | pool | wager
+  final String economy; // free | fee | pool | outcome
   final String mechanic;
   final List<String> entryOptions;
 
-  /// Sağlayıcı sonuçlu (wager) oyunda tek harcamanın sunucuda denetlenen aralığı (Coin). Diğer oyunlarda boş.
-  final String betMin;
-  final String betMax;
+  /// Sağlayıcı sonuçlu (outcome) oyunda tek harcamanın sunucuda denetlenen aralığı (Coin). Diğer oyunlarda boş.
+  final String spendMin;
+  final String spendMax;
   final int houseFeeBps;
   final List<int> payoutBps;
   final bool featured;
@@ -79,7 +79,7 @@ class GcGame {
     this.cover = '', this.category = '', this.tags = const [], this.engine = '', this.providerKind = 'internal_html5',
     this.openMode = 'overlay', this.orientation = 'portrait', this.playModes = const [], this.minPlayers = 1, this.maxPlayers = 1,
     this.economy = 'free', this.mechanic = 'skill', this.entryOptions = const [], this.houseFeeBps = 0, this.payoutBps = const [10000],
-    this.betMin = '', this.betMax = '', this.featured = false, this.favorite = false, this.version = 0, this.maintenance = false, this.maintenanceNote = '', this.caps = GcCaps.none,
+    this.spendMin = '', this.spendMax = '', this.featured = false, this.favorite = false, this.version = 0, this.maintenance = false, this.maintenanceNote = '', this.caps = GcCaps.none,
   });
 
   factory GcGame.fromJson(Map<String, dynamic> j) => GcGame(
@@ -90,7 +90,7 @@ class GcGame {
         orientation: '${j['orientation'] ?? 'portrait'}', playModes: _strs(j['playModes']), minPlayers: _int(j['minPlayers'], 1),
         maxPlayers: _int(j['maxPlayers'], 1), economy: '${j['economy'] ?? 'free'}', mechanic: '${j['mechanic'] ?? 'skill'}',
         entryOptions: _strs(j['entryOptions']), houseFeeBps: _int(j['houseFeeBps']),
-        betMin: '${_map(j['betRange'])?['min'] ?? ''}', betMax: '${_map(j['betRange'])?['max'] ?? ''}',
+        spendMin: '${_map(j['spendRange'])?['min'] ?? ''}', spendMax: '${_map(j['spendRange'])?['max'] ?? ''}',
         payoutBps: j['payoutBps'] is List ? [for (final x in j['payoutBps'] as List) _int(x)] : const [10000],
         featured: j['featured'] == true, favorite: j['favorite'] == true, version: _int(j['version']),
         maintenance: j['maintenance'] == true, maintenanceNote: '${j['maintenanceNote'] ?? ''}', caps: GcCaps.fromJson(_map(j['capabilities'])),
@@ -100,7 +100,7 @@ class GcGame {
   bool get paid => economy != 'free';
 
   /// Sonucu sağlayıcının belirlediği tur (slot, fishing benzeri): harcama ve kazanç oyun içinde, TR Live Coin geçidinden.
-  bool get wager => economy == 'wager';
+  bool get outcome => economy == 'outcome';
   bool get canRoom => playModes.contains('room');
   bool get canLobby => playModes.contains('lobby');
   bool get canSolo => playModes.contains('solo');

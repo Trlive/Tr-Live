@@ -9,35 +9,35 @@ const { adapterFor, ADAPTER_IDS } = await import('../src/modules/game_center/wal
 const { requestHash } = await import('../src/modules/game_center/wallet_gateway/core.js');
 const { publishErrors } = await import('../src/modules/game_center/rules.js');
 
-const LIM = { minBet: 10, maxBet: 500, maxWinPerRound: 5000, maxMultiplier: 20, maxSessionDebit: 2000, maxDailyDebitPerUser: 3000 };
+const LIM = { minSpend: 10, maxSpend: 500, maxWinPerRound: 5000, maxMultiplier: 20, maxSessionDebit: 2000, maxDailyDebitPerUser: 3000 };
 
 test('sınır biçimi: bilinmeyen alan, eksi/kesirli değer reddedilir; metin sayı kabul; boş alan atlanır', () => {
-  assert.deepEqual(L.normalizeWagerLimits({ minBet: '10', maxBet: 500, maxWinPerRound: '' }), { minBet: 10, maxBet: 500 });
-  assert.throws(() => L.normalizeWagerLimits({ maxPayout: 1 }), /bilinmeyen alan/);
-  assert.throws(() => L.normalizeWagerLimits({ minBet: -1 }), /pozitif tam sayı/);
-  assert.throws(() => L.normalizeWagerLimits({ minBet: 1.5 }), /pozitif tam sayı/);
-  assert.throws(() => L.normalizeWagerLimits([1]), /geçersiz/);
-  assert.deepEqual(L.normalizeWagerLimits(null), {});
+  assert.deepEqual(L.normalizeOutcomeLimits({ minSpend: '10', maxSpend: 500, maxWinPerRound: '' }), { minSpend: 10, maxSpend: 500 });
+  assert.throws(() => L.normalizeOutcomeLimits({ maxPayout: 1 }), /bilinmeyen alan/);
+  assert.throws(() => L.normalizeOutcomeLimits({ minSpend: -1 }), /pozitif tam sayı/);
+  assert.throws(() => L.normalizeOutcomeLimits({ minSpend: 1.5 }), /pozitif tam sayı/);
+  assert.throws(() => L.normalizeOutcomeLimits([1]), /geçersiz/);
+  assert.deepEqual(L.normalizeOutcomeLimits(null), {});
   assert.throws(() => L.normalizeProviderLimits({ maxInFlight: 201 }), /en çok 200/);
   assert.deepEqual(L.normalizeProviderLimits({ maxInFlight: 4 }), { maxInFlight: 4 });
 });
 
 test('sınır tutarlılığı: eksik, aralık dışı ve çelişen sınırlar yayın hatası verir', () => {
-  assert.deepEqual(L.wagerLimitErrors(LIM), []);
-  assert.match(L.wagerLimitErrors({ minBet: 1 })[0], /eksik/);
-  assert.ok(L.wagerLimitErrors({ ...LIM, maxMultiplier: L.MAX_MULTIPLIER + 1 }).some((e) => /maxMultiplier/.test(e)));
-  assert.ok(L.wagerLimitErrors({ ...LIM, minBet: 600 }).some((e) => /En düşük/.test(e)));
-  assert.ok(L.wagerLimitErrors({ ...LIM, maxSessionDebit: 400 }).some((e) => /oturum harcama/.test(e)));
-  assert.ok(L.wagerLimitErrors({ ...LIM, maxDailyDebitPerUser: 1000 }).some((e) => /günlük/.test(e)));
-  assert.ok(L.wagerLimitErrors({ ...LIM, maxWinPerRound: 100 }).some((e) => /kazanç sınırı/.test(e)));
+  assert.deepEqual(L.outcomeLimitErrors(LIM), []);
+  assert.match(L.outcomeLimitErrors({ minSpend: 1 })[0], /eksik/);
+  assert.ok(L.outcomeLimitErrors({ ...LIM, maxMultiplier: L.MAX_MULTIPLIER + 1 }).some((e) => /maxMultiplier/.test(e)));
+  assert.ok(L.outcomeLimitErrors({ ...LIM, minSpend: 600 }).some((e) => /En düşük/.test(e)));
+  assert.ok(L.outcomeLimitErrors({ ...LIM, maxSessionDebit: 400 }).some((e) => /oturum harcama/.test(e)));
+  assert.ok(L.outcomeLimitErrors({ ...LIM, maxDailyDebitPerUser: 1000 }).some((e) => /günlük/.test(e)));
+  assert.ok(L.outcomeLimitErrors({ ...LIM, maxWinPerRound: 100 }).some((e) => /kazanç sınırı/.test(e)));
 });
 
 test('harcama denetimi: alt/üst, oturum, günlük, sağlayıcı günlük; sınırı tam dolduran harcama geçer', () => {
   const c = (o) => L.debitCheck({ limits: LIM, amount: 100n, ...o })?.code ?? null;
   assert.equal(c({}), null);
   assert.equal(c({ limits: {} }), 'LIMITS_MISSING');
-  assert.equal(c({ amount: 9n }), 'BET_TOO_LOW');
-  assert.equal(c({ amount: 501n }), 'BET_TOO_HIGH');
+  assert.equal(c({ amount: 9n }), 'SPEND_TOO_LOW');
+  assert.equal(c({ amount: 501n }), 'SPEND_TOO_HIGH');
   assert.equal(c({ sessionNet: 1900n }), null);
   assert.equal(c({ sessionNet: 1901n }), 'SESSION_LIMIT');
   assert.equal(c({ dailyNet: 2901n }), 'DAILY_LIMIT');
@@ -46,13 +46,13 @@ test('harcama denetimi: alt/üst, oturum, günlük, sağlayıcı günlük; sın�
 });
 
 test('kazanç denetimi: harcamasız kazanç yok; tur kazancı ≤ min(harcama × kat, tur sınırı); önceki kazanç sayılır', () => {
-  const c = (o) => L.creditCheck({ limits: LIM, stake: 100n, amount: 100n, ...o })?.code ?? null;
+  const c = (o) => L.creditCheck({ limits: LIM, spent: 100n, amount: 100n, ...o })?.code ?? null;
   assert.equal(c({}), null);
-  assert.equal(c({ stake: 0n }), 'NO_STAKE');
+  assert.equal(c({ spent: 0n }), 'NO_SPEND');
   assert.equal(c({ amount: 2000n }), null, '100 × 20');
   assert.equal(c({ amount: 2001n }), 'WIN_LIMIT');
-  assert.equal(c({ stake: 500n, amount: 5000n }), null, 'tur sınırı 5000 (500 × 20 = 10000)');
-  assert.equal(c({ stake: 500n, amount: 5001n }), 'WIN_LIMIT');
+  assert.equal(c({ spent: 500n, amount: 5000n }), null, 'tur sınırı 5000 (500 × 20 = 10000)');
+  assert.equal(c({ spent: 500n, amount: 5001n }), 'WIN_LIMIT');
   assert.equal(c({ credited: 1950n, amount: 51n }), 'WIN_LIMIT');
   assert.equal(c({ amount: -1n }), 'BAD_AMOUNT');
 });
@@ -118,8 +118,8 @@ test('istek özeti: aynı içerik aynı özet; tutar, tur, oyuncu ya da işlem t
 test('yayın kuralı: sağlayıcı sonuçlu oyun yalnız imzalı harici + masasız + sınırlar + iki onay; havuz kuralları karışmaz', () => {
   const g = {
     title: 'Test', provider_kind: 'external', provider_secret_env: 'GC_X', engine: 'html5', play_modes: ['direct'], min_players: 1, max_players: 1,
-    entry_url: 'https://g.example/i.html', allowed_origins: ['https://g.example'], result_source: 'provider_signed', economy: 'wager',
-    mechanic: 'chance', entry_options: [], wager_limits: LIM, compliance: { approved: true, wagerAck: true }, payout_bps: [10000], house_fee_bps: 0,
+    entry_url: 'https://g.example/i.html', allowed_origins: ['https://g.example'], result_source: 'provider_signed', economy: 'outcome',
+    mechanic: 'chance', entry_options: [], outcome_limits: LIM, compliance: { approved: true, outcomeAck: true }, payout_bps: [10000], house_fee_bps: 0,
   };
   const env = { GC_X: 'k' };
   assert.deepEqual(publishErrors(g, env), []);
@@ -127,5 +127,5 @@ test('yayın kuralı: sağlayıcı sonuçlu oyun yalnız imzalı harici + masas�
   assert.ok(publishErrors({ ...g, entry_options: [100] }, env).some((e) => /sabit giriş/.test(e)));
   assert.ok(publishErrors({ ...g, play_modes: ['solo'] }, env).some((e) => /masasız/.test(e)));
   assert.ok(publishErrors({ ...g, result_source: 'client' }, env).length > 0);
-  assert.ok(publishErrors({ ...g, wager_limits: {} }, env).some((e) => /eksik/.test(e)));
+  assert.ok(publishErrors({ ...g, outcome_limits: {} }, env).some((e) => /eksik/.test(e)));
 });

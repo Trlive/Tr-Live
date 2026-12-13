@@ -106,7 +106,7 @@ app.use('/livekit/webhook', livekitWebhookRouter);
 // Ortak oyun Coin geçidi imzayı HAM gövde baytları üzerinden doğrular: ayrıştırıcı bu yol için ham gövdeyi de saklar.
 app.use(express.json({
   limit: '100kb',
-  verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/game-center/wallet/')) req.rawBody = Buffer.from(buf); },
+  verify: (req, res, buf) => { if (req.url.startsWith('/api/game-center/wallet/')) req.rawBody = Buffer.from(buf); }, // uygulama düzeyi: req.url tam yoldur
 }));
 app.use(bodyGuard()); // derin/dev JSON ve prototype pollution anahtarlarını reddeder
 app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });

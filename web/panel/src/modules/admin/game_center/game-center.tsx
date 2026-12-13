@@ -17,11 +17,11 @@ type Game = {
   orientation: string; playModes: string[]; minPlayers: number; maxPlayers: number; mechanic: string; economy: string; entryOptions: string[];
   houseFeeBps: number; payoutBps: number[]; resultSource: string; maxMinutes: number; minAppVersion: string; countries: string[];
   langs: string[]; platforms: string[]; sortOrder: number; featured: boolean; status: string; testUserIds: string[];
-  compliance: { approved?: boolean; legalRef?: string; storeNote?: string; wagerAck?: boolean; wagerNote?: string; at?: string }; revision: number; publishedVersion: number | null;
+  compliance: { approved?: boolean; legalRef?: string; storeNote?: string; outcomeAck?: boolean; outcomeNote?: string; at?: string }; revision: number; publishedVersion: number | null;
   unpublishedChanges: boolean; publishErrors: string[]; maintenance: boolean; maintenanceNote: string; externalId: string | null;
-  wagerLimits: Partial<Record<WagerKey, number>>;
+  outcomeLimits: Partial<Record<OutcomeKey, number>>;
 };
-type WagerKey = "minBet" | "maxBet" | "maxWinPerRound" | "maxMultiplier" | "maxSessionDebit" | "maxDailyDebitPerUser";
+type OutcomeKey = "minSpend" | "maxSpend" | "maxWinPerRound" | "maxMultiplier" | "maxSessionDebit" | "maxDailyDebitPerUser";
 type Provider = {
   id: string; name: string; kind: string; secretEnv: string | null; secretSet: boolean; enabled: boolean; note: string;
   healthUrl: string | null; apiVersion: string; healthStatus: string; healthCheckedAt: string | null; healthDetail: string;
@@ -53,10 +53,10 @@ const STATUS: Record<string, [string, "gray" | "gold" | "green" | "red" | "blue"
 };
 const ECONOMY: Record<string, string> = {
   free: "Ücretsiz", fee: "Ücretli (Coin harcaması, ödül yok)", pool: "Havuzlu (doğrulanmış sonuca göre dağıtım)",
-  wager: "Sağlayıcı sonuçlu (slot/fishing benzeri; harcama ve kazanç Coin geçidinden)",
+  outcome: "Sağlayıcı sonuçlu (slot/fishing benzeri; harcama ve kazanç Coin geçidinden)",
 };
-const WAGER_FIELDS: [WagerKey, string, string][] = [
-  ["minBet", "En düşük harcama", "tek harcama işlemi (Coin)"], ["maxBet", "En yüksek harcama", "tek harcama işlemi (Coin)"],
+const OUTCOME_FIELDS: [OutcomeKey, string, string][] = [
+  ["minSpend", "En düşük harcama", "tek harcama işlemi (Coin)"], ["maxSpend", "En yüksek harcama", "tek harcama işlemi (Coin)"],
   ["maxWinPerRound", "Tur kazanç sınırı", "bir turda yazılabilecek toplam kazanç"], ["maxMultiplier", "En yüksek kat", "tur kazancı ≤ turun harcaması × kat (en çok 10000)"],
   ["maxSessionDebit", "Ziyaret harcama sınırı", "bir oyun açılışında toplam net harcama"], ["maxDailyDebitPerUser", "Günlük harcama sınırı", "oyuncu başına son 24 saat"],
 ];
@@ -186,7 +186,7 @@ function GameRow({ g, owner, onDone, live }: { g: Game; owner: boolean; onDone: 
         {g.publishedVersion != null && <Badge tone="gray">Sürüm {g.publishedVersion}</Badge>}
         {g.unpublishedChanges && <Badge tone="gold">Yayınlanmamış değişiklik</Badge>}
         <Badge tone="gray">{KIND[g.providerKind] ?? g.providerKind}</Badge>
-        <Badge tone={g.economy === "wager" ? "red" : g.economy === "pool" ? "gold" : "gray"}>{ECONOMY[g.economy]?.split(" (")[0]}</Badge>
+        <Badge tone={g.economy === "outcome" ? "red" : g.economy === "pool" ? "gold" : "gray"}>{ECONOMY[g.economy]?.split(" (")[0]}</Badge>
         {g.compliance?.approved && <Badge tone="green">Uygunluk kaydı var</Badge>}
         {g.maintenance && <Badge tone="gold">Bakımda</Badge>}
         {g.externalId && <Badge tone="gray">Sağlayıcı kimliği: {g.externalId}</Badge>}
@@ -238,7 +238,7 @@ function GameEditor({ g, owner, onDone }: { g: Game; owner: boolean; onDone: () 
     testUserIds: g.testUserIds.join(", "),
   });
   const set = (k: keyof typeof f, v: string | boolean) => setF((p) => ({ ...p, [k]: v }));
-  const [wl, setWl] = useState<Record<WagerKey, string>>(() => Object.fromEntries(WAGER_FIELDS.map(([k]) => [k, g.wagerLimits?.[k] !== undefined ? String(g.wagerLimits[k]) : ""])) as Record<WagerKey, string>);
+  const [wl, setWl] = useState<Record<OutcomeKey, string>>(() => Object.fromEntries(OUTCOME_FIELDS.map(([k]) => [k, g.outcomeLimits?.[k] !== undefined ? String(g.outcomeLimits[k]) : ""])) as Record<OutcomeKey, string>);
   const { busy, msg, run } = useAction();
   const save = () => run("Taslak kaydedildi (yayın için owner onayı gerekir).", async () => {
     await api(`/api/admin/game-center/games/${g.id}`, { method: "PATCH", body: {
@@ -248,7 +248,7 @@ function GameEditor({ g, owner, onDone }: { g: Game; owner: boolean; onDone: () 
       entryOptions: csv(f.entryOptions).map(Number), houseFeeBps: Number(f.houseFeeBps), payoutBps: csv(f.payoutBps).map(Number),
       resultSource: f.resultSource, maxMinutes: Number(f.maxMinutes), minAppVersion: f.minAppVersion, countries: csv(f.countries),
       langs: csv(f.langs), platforms: csv(f.platforms), sortOrder: Number(f.sortOrder), featured: f.featured, testUserIds: csv(f.testUserIds),
-      ...(f.economy === "wager" || Object.keys(g.wagerLimits ?? {}).length ? { wagerLimits: Object.fromEntries(Object.entries(wl).filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, v.trim()])) } : {}),
+      ...(f.economy === "outcome" || Object.keys(g.outcomeLimits ?? {}).length ? { outcomeLimits: Object.fromEntries(Object.entries(wl).filter(([, v]) => v.trim() !== "").map(([k, v]) => [k, v.trim()])) } : {}),
     } });
     onDone();
   });
@@ -291,10 +291,10 @@ function GameEditor({ g, owner, onDone }: { g: Game; owner: boolean; onDone: () 
         <Field label="Platformlar" hint="boş = hepsi; android, ios"><input className={inputCls} value={f.platforms} onChange={(e) => set("platforms", e.target.value)} /></Field>
         <Field label="Test kullanıcıları (kimlik)" hint="virgülle; Test durumunda yalnız bunlar görür"><input className={inputCls} value={f.testUserIds} onChange={(e) => set("testUserIds", e.target.value)} /></Field>
       </div>
-      {f.economy === "wager" && (
+      {f.economy === "outcome" && (
         <Card title="Tur sınırları (sağlayıcı sonuçlu oyun)" subtitle="Hepsi zorunlu, tam sayı. Coin geçidi her harcama ve kazancı yayınlanmış sınırlarla sunucuda denetler; sağlayıcı bunları aşamaz. Değişiklik yeni yayın ister.">
           <div className="grid gap-3 md:grid-cols-3">
-            {WAGER_FIELDS.map(([k, label, hint]) => (
+            {OUTCOME_FIELDS.map(([k, label, hint]) => (
               <Field key={k} label={label} hint={hint}><input className={inputCls} inputMode="numeric" value={wl[k]} onChange={(e) => setWl({ ...wl, [k]: e.target.value.replace(/\D/g, "") })} /></Field>
             ))}
           </div>
@@ -314,9 +314,9 @@ function OwnerTools({ g, onDone }: { g: Game; onDone: () => void }) {
   const versions = useApi<{ versions: { version: number; published_at: string; revision: string }[] }>(`/api/admin/game-center/games/${g.id}/versions`);
   const [c, setC] = useState({
     approved: g.compliance?.approved === true, legalRef: g.compliance?.legalRef ?? "", storeNote: g.compliance?.storeNote ?? "",
-    wagerAck: g.compliance?.wagerAck === true, wagerNote: g.compliance?.wagerNote ?? "",
+    outcomeAck: g.compliance?.outcomeAck === true, outcomeNote: g.compliance?.outcomeNote ?? "",
   });
-  const wager = g.economy === "wager";
+  const outcome = g.economy === "outcome";
   const { busy, msg, run } = useAction();
   return (
     <Card title="Owner işlemleri" subtitle="Hukuk/mağaza uygunluk kaydı ve sürüm geri alma">
@@ -325,15 +325,15 @@ function OwnerTools({ g, onDone }: { g: Game; onDone: () => void }) {
         <Field label="Mağaza politikası notu" hint="Google Play / App Store değerlendirmesi"><input className={inputCls} value={c.storeNote} onChange={(e) => setC({ ...c, storeNote: e.target.value })} /></Field>
       </div>
       <label className="mt-2 flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" checked={c.approved} onChange={(e) => setC({ ...c, approved: e.target.checked })} /> Bu oyun modeli hukuken ve mağaza politikasına göre uygundur</label>
-      {wager && (
+      {outcome && (
         <div className="mt-3 space-y-2 rounded border border-red-900/60 p-3">
           <div className="text-sm text-red-300">Sağlayıcı sonuçlu oyun: oyuncu satın alınmış Coin&apos;le sonucu sağlayıcının belirlediği tura girer; kazandığı Coin hediye → elmas → ödeme zinciriyle nakde yaklaşabilir. Bu, birçok ülkede gerçek parayla şans oyunu sayılabilir ve mağaza politikalarına takılabilir.</div>
-          <Field label="Değerlendirme notu" hint="hangi ülke, hangi mağaza kuralı, hangi hukuki görüş"><input className={inputCls} value={c.wagerNote} maxLength={600} onChange={(e) => setC({ ...c, wagerNote: e.target.value })} /></Field>
-          <label className="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" checked={c.wagerAck} disabled={!c.approved} onChange={(e) => setC({ ...c, wagerAck: e.target.checked })} /> Bu riski ayrıca değerlendirdim; bu oyunun yayınına onay veriyorum</label>
+          <Field label="Değerlendirme notu" hint="hangi ülke, hangi mağaza kuralı, hangi hukuki görüş"><input className={inputCls} value={c.outcomeNote} maxLength={600} onChange={(e) => setC({ ...c, outcomeNote: e.target.value })} /></Field>
+          <label className="flex items-center gap-2 text-sm text-gray-300"><input type="checkbox" checked={c.outcomeAck} disabled={!c.approved} onChange={(e) => setC({ ...c, outcomeAck: e.target.checked })} /> Bu riski ayrıca değerlendirdim; bu oyunun yayınına onay veriyorum</label>
         </div>
       )}
       <button type="button" disabled={busy} className={`${btnSmall} mt-2`} onClick={() => run("Uygunluk kaydı yazıldı.", async () => {
-        await api(`/api/admin/game-center/games/${g.id}/compliance`, { method: "PUT", body: wager ? c : { approved: c.approved, legalRef: c.legalRef, storeNote: c.storeNote } }); onDone();
+        await api(`/api/admin/game-center/games/${g.id}/compliance`, { method: "PUT", body: outcome ? c : { approved: c.approved, legalRef: c.legalRef, storeNote: c.storeNote } }); onDone();
       })}>Uygunluk kaydını kaydet</button>
       <div className="mt-4 text-sm text-gray-400">Yayınlanmış sürümler</div>
       <div className="mt-2 flex flex-wrap gap-2">
@@ -678,7 +678,7 @@ function Providers({ owner }: { owner: boolean }) {
 
 // ------------------------------------------------------------------ ortak Coin geçidi
 
-type WalletContract = { protocol: string; adapters: string[]; ops: string[]; path: string; headers: string[]; signature: string; wagerLimits: string[]; providerLimits: string[] };
+type WalletContract = { protocol: string; adapters: string[]; ops: string[]; path: string; headers: string[]; signature: string; outcomeLimits: string[]; providerLimits: string[] };
 type WalletTx = {
   id: string; provider_id: string; provider_tx_id: string; op: string; model: string | null; game_id: string | null; title: string | null; session_id: string | null;
   user_id: string | null; display_name: string | null; public_id: string | null; round_id: string | null; ref_tx_id: string | null; amount: string;
@@ -693,7 +693,7 @@ type ProviderRecon = {
   missingAtProvider: string[]; mismatched: { txId: string; provider: { op: string; amount: string }; trlive: { op: string; amount: string } }[];
 };
 const OP: Record<string, string> = { debit: "Harcama", credit: "Kazanç", rollback: "Geri alma", refund: "Tur iadesi", settle: "Tur kapanışı" };
-const MODEL: Record<string, string> = { pool: "Havuzlu", fee: "Ücretli", wager: "Sağlayıcı sonuçlu" };
+const MODEL: Record<string, string> = { pool: "Havuzlu", fee: "Ücretli", outcome: "Sağlayıcı sonuçlu" };
 
 /**
  * Ortak Coin geçidi: sağlayıcı işlemleri (gc_wallet_tx), uyarılar, iç mutabakat (geçit ↔ Coin defteri), sağlayıcı raporu karşılaştırması
@@ -705,7 +705,7 @@ function Wallet({ owner }: { owner: boolean }) {
   const external = (providers.data?.providers ?? []).filter((p) => p.kind === "external");
   const summary = useApi<{ items: { provider_id: string; model: string | null; op: string; applied: boolean; n: number; sum: string; last_at: string }[] }>(`/api/admin/game-center/wallet/summary?days=${days}`);
   const alerts = useApi<{ events: { id: string; type: string; source: string; payload: unknown; created_at: string }[];
-    staleRounds: { provider_id: string; game_id: string; round_id: string; first_at: string; stake: string; credited: string }[];
+    staleRounds: { provider_id: string; game_id: string; round_id: string; first_at: string; spent: string; credited: string }[];
     rejections: { provider_id: string; code: string; n: number }[] }>(`/api/admin/game-center/wallet/alerts?days=${days}`);
   return (
     <div className="space-y-4">
@@ -743,7 +743,7 @@ function Wallet({ owner }: { owner: boolean }) {
               <div>
                 <div className="mb-1 text-amber-300 text-xs">30 dakikadan uzun açık kalan sağlayıcı turları (sağlayıcıya sorun; gerekirse owner telafisi)</div>
                 {alerts.data.staleRounds.map((r) => (
-                  <div key={`${r.provider_id}:${r.game_id}:${r.round_id}`} className="font-mono text-xs text-gray-300">{r.provider_id} · tur {r.round_id} · harcama {fmtNumber(r.stake ?? "0")} · kazanç {fmtNumber(r.credited)} · {fmtDate(r.first_at)}</div>
+                  <div key={`${r.provider_id}:${r.game_id}:${r.round_id}`} className="font-mono text-xs text-gray-300">{r.provider_id} · tur {r.round_id} · harcama {fmtNumber(r.spent ?? "0")} · kazanç {fmtNumber(r.credited)} · {fmtDate(r.first_at)}</div>
                 ))}
               </div>
             )}

@@ -15,7 +15,7 @@ import { recordEvent } from '../sessions.service.js';
 import { adapterFor, ADAPTER_IDS } from './adapters/index.js';
 import { OPS as NATIVE_OPS, PROTOCOL } from './adapters/native.js';
 import { gw } from './common.js';
-import { makeSemaphore, DEFAULT_MAX_IN_FLIGHT, WAGER_LIMIT_KEYS, PROVIDER_LIMIT_KEYS } from './limits.js';
+import { makeSemaphore, DEFAULT_MAX_IN_FLIGHT, OUTCOME_LIMIT_KEYS, PROVIDER_LIMIT_KEYS } from './limits.js';
 import * as core from './core.js';
 import * as recon from './reconcile.js';
 
@@ -76,7 +76,7 @@ export function mountWalletAdmin(adminRouter) {
     res.json({
       protocol: PROTOCOL, adapters: ADAPTER_IDS, ops: NATIVE_OPS, path: '/api/game-center/wallet/:providerId/v2/:op',
       headers: ['X-TRLive-Ts', 'X-TRLive-Sign'], signature: 'hex HMAC-SHA256(anahtar, "v2\\n<providerId>\\n<op>\\n<ts>\\n" + ham gövde)',
-      wagerLimits: WAGER_LIMIT_KEYS, providerLimits: PROVIDER_LIMIT_KEYS,
+      outcomeLimits: OUTCOME_LIMIT_KEYS, providerLimits: PROVIDER_LIMIT_KEYS,
     });
   });
   adminRouter.get('/wallet/summary', async (req, res) => {

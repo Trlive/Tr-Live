@@ -59,25 +59,25 @@ export const refundLedgerId = (providerId, debitTxId) => `gw:${providerId}:${deb
 export const cancelLedgerId = (providerId, creditTxId) => `gw:${providerId}:${creditTxId}:cancel`;
 
 /** Sağlayıcı sonuçlu tur kapanış anahtarı (havuzlu masasız turun "round:" anahtarından ayrı). */
-export const wagerCloseKey = (round) => `wround:${round}`;
+export const outcomeCloseKey = (round) => `oround:${round}`;
 
-export async function wagerRoundClosed(run, gameId, round) {
-  return (await run(`SELECT type, payload FROM gc_events WHERE game_id = $1 AND source = 'provider' AND event_key = $2`, [gameId, wagerCloseKey(round)])).rows[0] ?? null;
+export async function outcomeRoundClosed(run, gameId, round) {
+  return (await run(`SELECT type, payload FROM gc_events WHERE game_id = $1 AND source = 'provider' AND event_key = $2`, [gameId, outcomeCloseKey(round)])).rows[0] ?? null;
 }
 
-export async function closeWagerRound(run, gameId, sessionId, round, type, payload) {
-  const ok = await recordEvent(run, { gameId, sessionId, source: 'provider', type, key: wagerCloseKey(round), payload });
+export async function closeOutcomeRound(run, gameId, sessionId, round, type, payload) {
+  const ok = await recordEvent(run, { gameId, sessionId, source: 'provider', type, key: outcomeCloseKey(round), payload });
   if (!ok) throw gw('ROUND_CLOSED', 'Tur kapanmış.', 409);
 }
 
 /**
  * Sağlayıcı sonuçlu turun durumu (gc_wallet_tx uygulanan işlemleri + defterdeki iadeler).
- * Dönen: { sessionId, userId, debits:[{txId, amount}], stake, credited, refundedIds:Set }
+ * Dönen: { sessionId, userId, debits:[{txId, amount}], spent, credited, refundedIds:Set }
  */
-export async function wagerRound(run, providerId, gameId, round) {
+export async function outcomeRound(run, providerId, gameId, round) {
   const rows = (await run(
     `SELECT op, provider_tx_id, amount, session_id, user_id FROM gc_wallet_tx
-      WHERE provider_id = $1 AND game_id = $2 AND round_id = $3 AND model = 'wager' AND http_status = 200 ORDER BY id`, [providerId, gameId, round],
+      WHERE provider_id = $1 AND game_id = $2 AND round_id = $3 AND model = 'outcome' AND http_status = 200 ORDER BY id`, [providerId, gameId, round],
   )).rows;
   const debits = rows.filter((r) => r.op === 'debit').map((r) => ({ txId: r.provider_tx_id, amount: -BigInt(r.amount) }));
   const refundIds = debits.map((d) => refundLedgerId(providerId, d.txId));
@@ -89,5 +89,5 @@ export async function wagerRound(run, providerId, gameId, round) {
   const back = debits.filter((d) => refundedIds.has(d.txId)).reduce((a, d) => a + d.amount, 0n);
   const credited = rows.filter((r) => r.op === 'credit').reduce((a, r) => a + BigInt(r.amount), 0n);
   const first = rows.find((r) => r.op === 'debit');
-  return { sessionId: first?.session_id ?? null, userId: first?.user_id ?? null, debits, stake: gross - back, credited, refundedIds };
+  return { sessionId: first?.session_id ?? null, userId: first?.user_id ?? null, debits, spent: gross - back, credited, refundedIds };
 }

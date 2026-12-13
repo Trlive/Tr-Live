@@ -8,7 +8,7 @@
 import { query, tx } from '../../../infrastructure/database/database.js';
 import { notifyWallets } from '../coin_adapter.js';
 import { recordEvent } from '../sessions.service.js';
-import { gw, runOf, lockTx, lockRound, lockUser, coin, refundLedgerId, cancelLedgerId, wagerRound, wagerCloseKey } from './common.js';
+import { gw, runOf, lockTx, lockRound, lockUser, coin, refundLedgerId, cancelLedgerId, outcomeRound, outcomeCloseKey } from './common.js';
 
 const WINDOW = (days) => Math.min(Math.max(Number(days) || 7, 1), 90);
 
@@ -34,14 +34,14 @@ export async function internalReconcile({ days = 7, providerId = null } = {}) {
   //   harcama/kazanç → aynı defter kimlikli işlem; iade → iade edilen harcama (tutar = −harcama); kazanç geri alma → kazanç.
   const orphans = (await query(
     `SELECT l.tx_id, l.amount::text, l.metadata->>'kind' AS kind, l.created_at FROM activity_ledger l
-      WHERE l.activity = 'game_center' AND l.metadata->>'kind' IN ('wager_debit', 'wager_credit', 'wager_refund', 'wager_adjust_cancel')
+      WHERE l.activity = 'game_center' AND l.metadata->>'kind' IN ('outcome_debit', 'outcome_credit', 'outcome_refund', 'outcome_adjust_cancel')
         AND l.created_at > NOW() - make_interval(days => $1)
         AND NOT (
-          (l.metadata->>'kind' IN ('wager_debit', 'wager_credit') AND EXISTS (
+          (l.metadata->>'kind' IN ('outcome_debit', 'outcome_credit') AND EXISTS (
              SELECT 1 FROM gc_wallet_tx w WHERE w.ledger_tx_id = l.tx_id AND w.http_status = 200 AND w.amount = l.amount))
-          OR (l.metadata->>'kind' = 'wager_refund' AND l.tx_id LIKE '%:refund' AND EXISTS (
+          OR (l.metadata->>'kind' = 'outcome_refund' AND l.tx_id LIKE '%:refund' AND EXISTS (
              SELECT 1 FROM gc_wallet_tx w WHERE w.ledger_tx_id = left(l.tx_id, -7) AND w.op = 'debit' AND w.http_status = 200 AND w.amount = -l.amount))
-          OR (l.metadata->>'kind' = 'wager_adjust_cancel' AND l.tx_id LIKE '%:cancel' AND EXISTS (
+          OR (l.metadata->>'kind' = 'outcome_adjust_cancel' AND l.tx_id LIKE '%:cancel' AND EXISTS (
              SELECT 1 FROM gc_wallet_tx w WHERE w.ledger_tx_id = left(l.tx_id, -7) AND w.op = 'credit' AND w.http_status = 200 AND w.amount = -l.amount)))
       ORDER BY l.id LIMIT 200`, [d],
   )).rows;
@@ -113,13 +113,13 @@ export async function alerts({ days = 7, staleMinutes = 30 } = {}) {
   const staleRounds = (await query(
     `SELECT x.* FROM (
        SELECT w.provider_id, w.game_id, w.round_id, MIN(w.created_at) AS first_at, MAX(w.session_id::text) AS session_id,
-              (-SUM(w.amount) FILTER (WHERE w.op IN ('debit', 'rollback', 'refund')))::text AS stake,
+              (-SUM(w.amount) FILTER (WHERE w.op IN ('debit', 'rollback', 'refund')))::text AS spent,
               COALESCE(SUM(w.amount) FILTER (WHERE w.op = 'credit'), 0)::text AS credited
          FROM gc_wallet_tx w
-        WHERE w.model = 'wager' AND w.http_status = 200 AND w.round_id IS NOT NULL AND w.created_at > NOW() - make_interval(days => $1)
+        WHERE w.model = 'outcome' AND w.http_status = 200 AND w.round_id IS NOT NULL AND w.created_at > NOW() - make_interval(days => $1)
         GROUP BY 1, 2, 3) x
       WHERE x.first_at < NOW() - make_interval(mins => $2)
-        AND NOT EXISTS (SELECT 1 FROM gc_events e WHERE e.game_id = x.game_id AND e.source = 'provider' AND e.event_key = 'wround:' || x.round_id)
+        AND NOT EXISTS (SELECT 1 FROM gc_events e WHERE e.game_id = x.game_id AND e.source = 'provider' AND e.event_key = 'oround:' || x.round_id)
       ORDER BY x.first_at LIMIT 200`, [d, Math.min(Math.max(Number(staleMinutes) || 30, 5), 1440)],
   )).rows;
   const rejections = (await query(
@@ -169,7 +169,7 @@ export async function adjust({ providerId, txId, action, reason }, ownerId) {
     await lockTx(c, providerId, txId);
     const ref = (await run(`SELECT * FROM gc_wallet_tx WHERE provider_id = $1 AND provider_tx_id = $2`, [providerId, txId])).rows[0];
     if (!ref) throw gw('NOT_FOUND', 'İşlem bulunamadı.', 404);
-    if (ref.model !== 'wager') throw gw('NOT_ALLOWED', 'Yalnız sağlayıcı sonuçlu tur işlemi bu yolla düzeltilir.', 409);
+    if (ref.model !== 'outcome') throw gw('NOT_ALLOWED', 'Yalnız sağlayıcı sonuçlu tur işlemi bu yolla düzeltilir.', 409);
     if (ref.http_status !== 200) throw gw('NOT_APPLIED', 'Bu işlem uygulanmamış; düzeltilecek Coin hareketi yok.', 409);
     if (action === 'refund' && ref.op !== 'debit') throw gw('NOT_ALLOWED', 'İade yalnız harcamaya (debit) yapılır.', 409);
     if (action === 'cancel' && ref.op !== 'credit') throw gw('NOT_ALLOWED', 'Geri alma yalnız kazanca (credit) yapılır.', 409);
@@ -177,7 +177,7 @@ export async function adjust({ providerId, txId, action, reason }, ownerId) {
     if (amount <= 0n) throw gw('NOT_ALLOWED', 'Bu işlemde Coin hareketi yok.', 409);
     await lockRound(c, ref.game_id, ref.round_id);
     if (action === 'refund') {
-      const st = await wagerRound(run, providerId, ref.game_id, ref.round_id);
+      const st = await outcomeRound(run, providerId, ref.game_id, ref.round_id);
       if (st.refundedIds.has(ref.provider_tx_id)) throw gw('ALREADY', 'Bu harcama zaten iade edilmiş.', 409);
     }
     await lockUser(c, ref.user_id);
@@ -186,14 +186,14 @@ export async function adjust({ providerId, txId, action, reason }, ownerId) {
     const w = await coin(c, ref.user_id, {
       allowInactive: action === 'refund', provider: slug, type: action === 'refund' ? 'refund' : 'cancel',
       delta: action === 'refund' ? Number(amount) : -Number(amount), txId: ledgerTxId, roundId: ref.session_id,
-      meta: { game: slug, kind: action === 'refund' ? 'wager_refund' : 'wager_adjust_cancel', round: `${ref.game_id}:${ref.round_id}`, providerTx: ref.provider_tx_id, adjustedBy: ownerId, reason: why.slice(0, 120) },
+      meta: { game: slug, kind: action === 'refund' ? 'outcome_refund' : 'outcome_adjust_cancel', round: `${ref.game_id}:${ref.round_id}`, providerTx: ref.provider_tx_id, adjustedBy: ownerId, reason: why.slice(0, 120) },
     });
     if (w.dup) throw gw('ALREADY', 'Bu düzeltme daha önce yapılmış.', 409);
     wallets = [w];
     const col = action === 'refund' ? 'refunded = refunded +' : 'payout = payout -';
     await run(`UPDATE gc_session_players SET ${col} $3 WHERE session_id = $1 AND user_id = $2`, [ref.session_id, ref.user_id, amount.toString()]);
     // Tur kapanır (açıksa): düzeltilen tura sağlayıcı sonradan harcama/kazanç yazamaz.
-    await recordEvent(run, { gameId: ref.game_id, sessionId: ref.session_id, source: 'provider', type: 'round.adjusted', key: wagerCloseKey(ref.round_id), payload: { by: 'owner', txId } });
+    await recordEvent(run, { gameId: ref.game_id, sessionId: ref.session_id, source: 'provider', type: 'round.adjusted', key: outcomeCloseKey(ref.round_id), payload: { by: 'owner', txId } });
     await recordEvent(run, {
       gameId: ref.game_id, sessionId: ref.session_id, userId: ownerId, source: 'server', type: 'owner.wallet_adjust',
       payload: { providerId, txId, action, amount: amount.toString(), ledgerTxId, reason: why },

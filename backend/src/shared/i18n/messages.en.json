@@ -1,4 +1,12 @@
 {
+"İkinci anahtar değişkeni GC_ ile başlayan büyük harfli bir ad olmalı.": "The second key variable must be an uppercase name starting with GC_.",
+"İkinci anahtar değişkeni birincisiyle aynı olamaz.": "The second key variable cannot be the same as the first.",
+"Bu oyunun Coin bağlantısı şu an kapalı.": "This game's Coin connection is currently off.",
+"Bu işlem kimliği daha önce farklı içerikle kullanıldı.": "This transaction ID was already used with different content.",
+"Tutar gerekli.": "Amount is required.",
+"Oturum geçersiz.": "Invalid session.",
+"final true/false olmalı.": "final must be true or false.",
+"Coin geçidi yalnız harici sağlayıcı için.": "The Coin gateway is only for external providers.",
 "Paket sunucu kodu ana API sürecinde çalıştırılmaz; tam erişim artık verilemez. Sunucu tarafı gereken oyun ayrı oyun sunucusunda Game Center sağlayıcısı olarak bağlanır.": "Package server code does not run in the main API process; full access can no longer be granted. A game that needs server logic must run on a separate game server and be connected as a Game Center provider.",
 "Paketin yönetim ekranı yok: paket sunucu kodu çalıştırılmaz.": "This package has no admin screen: package server code is not run.",
 "Bu oturum masasız oyun oturumu değil.": "This is not a direct-play game session.",
