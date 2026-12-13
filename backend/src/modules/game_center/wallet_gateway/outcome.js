@@ -11,7 +11,7 @@
 //   rollback (core.js) tek harcamanın geri alınması; kazançlı ya da kapanmış turda reddedilir.
 // Bir tur tek oturuma (tek oyuncuya) bağlıdır: ilk harcama turu o oturuma bağlar.
 import {
-  gw, runOf, lockRound, lockUser, playerOf, coin, ledgerId, refundLedgerId, outcomeRound, outcomeRoundClosed, closeOutcomeRound,
+  gw, runOf, lockRound, lockUser, playerOf, moveCoin, ledgerId, refundLedgerId, outcomeRound, outcomeRoundClosed, closeOutcomeRound,
 } from './common.js';
 import { debitCheck, creditCheck } from './limits.js';
 
@@ -54,7 +54,7 @@ export async function debit(c, P, req, row, { s, snap }) {
   const providerDailyNet = await netDebits(run, `user_id = $1 AND provider_id = $2 AND created_at > NOW() - INTERVAL '24 hours'`, [p.user_id, P.id]);
   const bad = debitCheck({ limits: snap.outcome_limits, providerLimits: P.limits ?? {}, amount: amt, sessionNet, dailyNet, providerDailyNet });
   if (bad) throw gw(bad.code, bad.message, 422);
-  const w = await coin(c, p.user_id, {
+  const w = await moveCoin(c, p.user_id, {
     provider: snap.slug, type: 'spend', delta: -Number(amt), txId: ledgerId(P.id, req.txId), roundId: s.id,
     meta: meta(snap, 'outcome_debit', req.round, req.pid, req.txId),
   });
@@ -81,7 +81,7 @@ export async function credit(c, P, req, row, { s, snap }) {
   }
   let w = null;
   if (amt > 0n) {
-    w = await coin(c, p.user_id, {
+    w = await moveCoin(c, p.user_id, {
       allowInactive: true, provider: snap.slug, type: 'win', delta: Number(amt), txId: ledgerId(P.id, req.txId), roundId: s.id,
       meta: meta(snap, 'outcome_credit', req.round, req.pid, req.txId),
     });
@@ -101,7 +101,7 @@ async function refundDebits(c, P, snap, s, round, pid, st, userId, debits) {
   let total = 0n;
   for (const d of debits) {
     if (st.refundedIds.has(d.txId)) continue;
-    wallets.push(await coin(c, userId, {
+    wallets.push(await moveCoin(c, userId, {
       allowInactive: true, provider: snap.slug, type: 'refund', delta: Number(d.amount), txId: refundLedgerId(P.id, d.txId), roundId: s.id,
       meta: meta(snap, 'outcome_refund', round, pid, d.txId),
     }));

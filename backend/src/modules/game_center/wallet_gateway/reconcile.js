@@ -8,7 +8,7 @@
 import { query, tx } from '../../../infrastructure/database/database.js';
 import { notifyWallets } from '../coin_adapter.js';
 import { recordEvent } from '../sessions.service.js';
-import { gw, runOf, lockTx, lockRound, lockUser, coin, refundLedgerId, cancelLedgerId, outcomeRound, outcomeCloseKey } from './common.js';
+import { gw, runOf, lockTx, lockRound, lockUser, moveCoin, refundLedgerId, cancelLedgerId, outcomeRound, outcomeCloseKey } from './common.js';
 
 const WINDOW = (days) => Math.min(Math.max(Number(days) || 7, 1), 90);
 
@@ -183,7 +183,7 @@ export async function adjust({ providerId, txId, action, reason }, ownerId) {
     await lockUser(c, ref.user_id);
     const slug = (await run(`SELECT slug FROM gc_games WHERE id = $1`, [ref.game_id])).rows[0]?.slug ?? 'game';
     const ledgerTxId = action === 'refund' ? refundLedgerId(providerId, ref.provider_tx_id) : cancelLedgerId(providerId, ref.provider_tx_id);
-    const w = await coin(c, ref.user_id, {
+    const w = await moveCoin(c, ref.user_id, {
       allowInactive: action === 'refund', provider: slug, type: action === 'refund' ? 'refund' : 'cancel',
       delta: action === 'refund' ? Number(amount) : -Number(amount), txId: ledgerTxId, roundId: ref.session_id,
       meta: { game: slug, kind: action === 'refund' ? 'outcome_refund' : 'outcome_adjust_cancel', round: `${ref.game_id}:${ref.round_id}`, providerTx: ref.provider_tx_id, adjustedBy: ownerId, reason: why.slice(0, 120) },

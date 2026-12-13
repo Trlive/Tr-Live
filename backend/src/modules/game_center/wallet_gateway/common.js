@@ -44,7 +44,7 @@ const ERR = {
 };
 
 /** Tek Coin yazma yolu: activity_coins.applyOn (users.coins + activity_ledger + financial_audit_logs). */
-export async function coin(c, userId, opts) {
+export async function moveCoin(c, userId, opts) {
   const out = await applyOn(c, userId, { activity: GC_ACTIVITY, ...opts });
   if (!out.ok) {
     const [msg, status] = ERR[out.error] ?? ['Coin işlemi yapılamadı.', 500];

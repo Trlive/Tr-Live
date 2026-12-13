@@ -44,7 +44,7 @@ Ayrıntılı analiz Faz 1 raporundadır (`docs/OYUN_FINANS_GECIDI_FAZ1.md` §1�
   Aynı transaction içinde `users.coins`, `activity_ledger` ve `financial_audit_logs` yazılır. `(activity, tx_id)` tekildir.
   Aynı kimlik aynı içerikle gelirse ilk sonuç döner; farklı kullanıcı, tür ya da tutarla gelirse `TXID_CONFLICT` (`:54`).
 - **Game Center Coin adaptörü:** `game_center/coin_adapter.js` her Coin hareketini `applyOn`'a yönlendirir; yeni geçit de
-  yalnız bunu kullanır (`wallet_gateway/common.js:47` `coin()`).
+  yalnız bunu kullanır (`wallet_gateway/common.js:47` `moveCoin()`).
 - **Masasız sağlayıcı oyunu (v2.175):** `game_center/direct.service.js:182` `providerOp` / `:201` `providerOpOn`. Havuzlu tur
   girişi, iadesi ve sıralamayla kapanışı burada; geçit model A için bunu çağırır, ikinci bir havuz yazmaz.
 - **Olay kaydı:** `gc_events` (değiştirilemez olay geçmişi; tur kapanışı `event_key` ile tekil).
