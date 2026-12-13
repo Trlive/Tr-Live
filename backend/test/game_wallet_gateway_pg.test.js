@@ -478,6 +478,15 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
     assert.ok(ra.rejections.some((r) => r.provider_id === 'gwt_ext' && r.code === 'SPEND_TOO_LOW'));
     const list = await recon.listTx({ providerId: 'gwt_ext', txId: d1 });
     assert.equal(list.length, 1); assert.equal(list[0].op, 'debit');
+    // Sağlayıcı turu kapatmadan sustu: açık kalan tur panel uyarısına düşer; kapanınca uyarıdan çıkar.
+    const d4 = tid('d');
+    await ex('gwt_ext', { op: 'debit', txId: d4, sessionId: A.sid, pid: A.pid, round: 'J4', amount: '20' });
+    await db.query(`UPDATE gc_wallet_tx SET created_at = NOW() - INTERVAL '10 minutes' WHERE provider_id = 'gwt_ext' AND provider_tx_id = $1`, [d4]);
+    const stale = (await recon.alerts({ days: 1, staleMinutes: 5 })).staleRounds.find((r) => r.provider_id === 'gwt_ext' && r.round_id === 'J4');
+    assert.ok(stale, 'açık kalan tur uyarıda yok');
+    assert.equal(stale.spent, '20'); assert.equal(stale.credited, '0');
+    assert.equal((await ex('gwt_ext', { op: 'settle', txId: tid('s'), sessionId: A.sid, round: 'J4' })).status, 200);
+    assert.ok(!(await recon.alerts({ days: 1, staleMinutes: 5 })).staleRounds.some((r) => r.round_id === 'J4'), 'kapanan tur hâlâ uyarıda');
   });
 
   test('HTTP: imza (geçerli, yanlış, eski zaman, ikinci anahtar), bilinmeyen sağlayıcı, biçim hatası, geçit kapalı', async () => {

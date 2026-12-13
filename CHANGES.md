@@ -1,3 +1,28 @@
+## v2.176.0 — Ortak Coin geçidi (Seamless Wallet): tek Coin, sağlayıcı adaptörleri, mutabakat
+
+- **Yeni cüzdan ya da Coin yok.** Bütün oyun Coin hareketleri yine yalnız `activity_coins.applyOn` ile yazılır. Yeni
+  `gc_wallet_tx` tablosu yalnız sağlayıcı işlem kaydıdır (bakiye değildir); Coin hareketi, defter ve kayıt tek COMMIT'tedir.
+- **Geçit:** `POST /api/game-center/wallet/:providerId/v2/:op` — balance, debit, credit, rollback, refund, settle, status.
+  HMAC imza + zaman damgası (±300 sn), ikinci anahtarla kesintisiz anahtar yenileme, anahtar değeri veritabanında tutulmaz.
+  Aynı işlem kimliği aynı içerikle → ilk yanıt; farklı içerikle → 409 + güvenlik olayı. Sağlayıcı başına eşzamanlı istek sınırı.
+- **İki model ayrı:** havuzlu/ücretli oyunda giriş ve dağıtımı TR Live hesaplar (sağlayıcı kazanç tutarı bildiremez);
+  sonucu sağlayıcının belirlediği oyunda (slot/fishing benzeri, ekonomi `outcome`) her harcama ve kazanç yayınlanmış tur
+  sınırlarıyla sunucuda denetlenir.
+- **Varsayılan kapalı:** geçit her sağlayıcı için owner açana kadar kapalı. Sağlayıcı sonuçlu oyun owner'ın uygunluk kaydı ve
+  ayrı onayı olmadan yayınlanamaz. Katalogda böyle bir oyun ve gerçek bir sağlayıcı yok.
+- **Panel "Coin geçidi":** işlem özeti ve listesi, uyarılar (çakışan tekrar, imza hatası, kapanmamış tur, sınır retleri),
+  iç mutabakat, sağlayıcı raporu karşılaştırması, owner telafisi (tek seferlik, gerekçeli). Sağlayıcıda geçit anahtarı,
+  adaptör, ikinci anahtar ve limitler; oyunda tur sınırları.
+- **Mobil:** sağlayıcı sonuçlu oyun açılmadan önce bir kez açık onay; kartta tur başına harcama aralığı.
+- **Faz 0 (Faz 1 raporunun üç sorunu):** zamanlayıcıda bir kaydın hatası diğer iadeleri durdurmuyor; askıdaki hesaba başlamış
+  turun iadesi yazılıyor (harcama yok); aynı işlem kimliği farklı tutarla gelince `TXID_CONFLICT`. Eski Etkinlik ucunun davranışı
+  değişmedi; çakışan tekrar yalnız kaydediliyor (sınırsız tutar ve düz metin anahtar riski raporda, karar ürün sahibinde).
+- Eski bahis terimi koruması gevşetilmedi: geçit adları tarafsız (`outcome`, `minSpend`, `spent`).
+- **Migration 146** (yalnız ekleme). Canlıda çalıştırılmadı. Geri alma: `tools/sql/geri_al_146_game_wallet_gateway.sql`;
+  sıra 146 → 145 → 139 → 138.
+- `.github/workflows/backend.yml` değişti (yeni PostgreSQL testi); ayrıca yüklenmeli. Yeni bağımlılık yok. Ludo ve TEK
+  değişmedi; King ve Kedi paketleri bekleniyor. Cihazda doğrulanmadı. Rapor: `docs/OYUN_FINANS_GECIDI_2_176.md`.
+
 ## v2.175.0 — Game Center: ortak lobi ve oturum motoru (yeni oyun yok)
 
 - **Yeni oyun eklenmedi.** Katalog kaydı ya da sağlayıcı eklenmedi. Ludo ve TEK ortak lobiye bağlandı; kuralları değişmedi.

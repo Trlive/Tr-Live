@@ -129,3 +129,14 @@ test('yayın kuralı: sağlayıcı sonuçlu oyun yalnız imzalı harici + masas�
   assert.ok(publishErrors({ ...g, result_source: 'client' }, env).length > 0);
   assert.ok(publishErrors({ ...g, outcome_limits: {} }, env).some((e) => /eksik/.test(e)));
 });
+
+test('yönetim uçları: Coin hareketi yapan ya da geçidi açan uçlar yalnız owner; okuma uçları yönetici', async () => {
+  const { mountWalletAdmin } = await import('../src/modules/game_center/wallet_gateway/routes.js');
+  const { requireOwner } = await import('../src/middleware/authentication/privilege.js');
+  const routes = [];
+  const fake = Object.fromEntries(['get', 'post', 'put', 'delete'].map((m) => [m, (path, ...h) => routes.push({ key: `${m.toUpperCase()} ${path}`, owner: h.includes(requireOwner) })]));
+  mountWalletAdmin(fake);
+  const owner = routes.filter((r) => r.owner).map((r) => r.key).sort();
+  assert.deepEqual(owner, ['POST /providers/:id/wallet', 'POST /wallet/adjust', 'POST /wallet/reconcile/provider']);
+  assert.ok(routes.filter((r) => !r.owner).every((r) => r.key.startsWith('GET ')), 'owner kilidi olmayan yazma ucu var');
+});
