@@ -33,7 +33,7 @@
 import { tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
 import { creditPeriod } from './usd_wallet.service.js';
-import { loadPayConfig } from '../agencies/agency_metrics.service.js';
+import { loadPayConfig } from '../payroll/agency_metrics.service.js';
 import { log } from '../../infrastructure/observability/log.js';
 
 /** Ayın kaçıncı günündeyiz (yerel değil, UTC — sunucu saat dilimi değişse de aynı davransın). */

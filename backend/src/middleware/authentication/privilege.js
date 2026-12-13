@@ -10,7 +10,7 @@
 //   2) istek, kod girilerek açılmış (ya da 2FA'nın kurulduğu) bir oturumdan geliyorsa (user_sessions.mfa_at)
 // yapılabilir. Google / Facebook ile ya da eski cihazsız token ile açılan oturumlar bu şartı sağlamaz.
 import { query } from '../../infrastructure/database/database.js';
-import { isEnabled as twoFactorEnabled } from '../../modules/auth/two_factor.service.js';
+import { isEnabled as twoFactorEnabled } from '../../modules/users/two_factor.service.js';
 import { log } from '../../infrastructure/observability/log.js';
 import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
 

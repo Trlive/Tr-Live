@@ -8,7 +8,7 @@
 //
 // Kalan sınır: auth, me, users, dealer, broadcaster gibi uygulamayla ORTAK yollarda başlık hâlâ kapıyı atlatır; panelin giriş yapabilmesi için gerekli.
 export const WEB_PANEL_PREFIXES = Object.freeze([
-  'admin', 'agency-center', 'agencies', 'agency-requests', 'agency-transfers', 'announcements',
+  'admin', 'agency-center', 'agencies', 'agency-disputes', 'agency-requests', 'agency-transfers', 'announcements',
   'auth', 'broadcaster', 'dealer', 'me', 'users', 'wip',
 ]);
 
@@ -17,4 +17,19 @@ export function isWebPanelRequest(xClientHeader, path) {
   if (xClientHeader !== 'web-panel') return false;
   const first = String(path ?? '').split('/')[1] ?? '';
   return WEB_PANEL_PREFIXES.includes(first);
+}
+
+// Uygulama OLMAYAN istemcilerin yolları: oyun sağlayıcısı sunucuları (sunucu → sunucu, imzalı) ve ayrı kökende açılan oyun
+// sayfaları (kısa ömürlü oyun bileti). Bunlar uygulama sürüm başlığı göndermez; oyun sayfaları CORS kuralı gereği
+// gönderemez de (izinli başlıklar yalnız Content-Type ve Authorization). Zorunlu güncelleme bunlara uygulanırsa panelde
+// "en düşük sürüm" ayarlandığı anda bütün sağlayıcı bildirimleri ve oyun sayfaları 426 alır (Coin girişi, sonuç, iade dahil).
+// Uygulamanın kendi oyun yolları (/game-center/catalog, /game-center/launch …) bu listede DEĞİL: onlar kapıdan geçmeye devam eder.
+export const NON_APP_PREFIXES = Object.freeze([
+  '/activity-provider/', '/activity-play/', '/game-center/play/', '/game-center/providers/', '/game-center/wallet/',
+]);
+
+/** path: /api altındaki yol (req.path). Önek tam parça olarak eşleşmelidir ('/game-center/players' eşleşmez). */
+export function isNonAppPath(path) {
+  const p = String(path ?? '');
+  return NON_APP_PREFIXES.some((x) => p.startsWith(x));
 }

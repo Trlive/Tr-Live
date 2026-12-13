@@ -13,6 +13,7 @@ import 'gc_api.dart';
 import 'gc_detail.dart';
 import 'gc_home.dart';
 import 'gc_launcher.dart';
+import 'gc_lobby.dart';
 import 'gc_models.dart';
 
 /// Game Center ana ekranı: profil + Coin, vitrin, "Arkadaşlarınla oyna", oyun kapakları ve şu an oyun oynanan odalar.
@@ -29,6 +30,9 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
   Future<({List<GcCategory> categories, List<GcGame> games, List<String> recent})>? _f;
   GcLive _live = const GcLive();
   List<GcGame> _acts = const [];
+  List<GcInvite> _invites = const [];
+  String? _inviteBusy;
+  StreamSubscription? _sub;
 
   @override
   void initState() {
@@ -36,7 +40,62 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
     _f = GcApi.catalog();
     _loadActs();
     _loadLive();
+    _loadInvites();
     _refreshMe();
+    // Yeni davet gelince liste tazelenir (oda masası davetleri odada da açılır; burada eşleşme davetleri de görünür).
+    _sub = SocketService.instance.events.listen((e) {
+      if (e['type'] == 'gc_invite' || e['type'] == 'gc_session') _loadInvites();
+    });
+  }
+
+  @override
+  void dispose() {
+    _sub?.cancel();
+    super.dispose();
+  }
+
+  /// Bekleyen davetler ek bilgidir: alınamazsa liste boş kalır.
+  Future<void> _loadInvites() async {
+    try {
+      final l = await GcApi.invites();
+      if (mounted) setState(() => _invites = [for (final i in l) if (!i.expired(DateTime.now())) i]);
+    } catch (_) {}
+  }
+
+  Future<void> _respond(GcInvite inv, bool accept) async {
+    if (_inviteBusy != null) return;
+    setState(() => _inviteBusy = inv.id);
+    try {
+      if (!accept) {
+        await GcApi.declineInvite(inv.id);
+      } else {
+        final s = await gcAcceptInvite(context, inv);
+        if (s != null && mounted) {
+          _refreshMe();
+          if (s.roomId != null) {
+            // Oda masası: odaya girilir; masa odadaki Game Center penceresinde görünür (oda sesi orada sürer).
+            await openRoom(context, RoomRequest(roomId: s.roomId!, name: tx('Oda')));
+          } else {
+            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => GcLobbyScreen(sessionId: s.id, initial: s)));
+          }
+        }
+      }
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    } finally {
+      if (mounted) setState(() => _inviteBusy = null);
+      await _loadInvites();
+    }
+  }
+
+  Widget? _invitesNotice() {
+    if (_invites.isEmpty) return null;
+    return Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final i in _invites.take(3)) ...[
+        GcInviteCard(invite: i, busy: _inviteBusy == i.id, onAccept: () => _respond(i, true), onDecline: () => _respond(i, false)),
+        const SizedBox(height: 8),
+      ],
+    ]);
   }
 
   /// Canlı odalar ek bilgidir: alınamazsa ekran yine açılır (boş liste).
@@ -57,7 +116,7 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
 
   Future<void> _reload() async {
     setState(() => _f = GcApi.catalog(force: true));
-    await Future.wait([_f!, _loadLive(), _loadActs()]);
+    await Future.wait([_f!, _loadLive(), _loadActs(), _loadInvites()]);
   }
 
   void _push(Widget page) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => page));
@@ -90,6 +149,7 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
               onRanking: () => _push(Scaffold(backgroundColor: Pal.bg, appBar: AppBar(backgroundColor: Pal.bg, title: Text(tx('Sıralama'))), body: const GcLeaderboardView())),
               onHistory: () => _push(Scaffold(backgroundColor: Pal.bg, appBar: AppBar(backgroundColor: Pal.bg, title: Text(tx('Geçmiş'))), body: const GcHistoryView())),
               onRefresh: _reload,
+              notice: _invitesNotice(),
             ),
           );
         },
@@ -98,7 +158,7 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
   }
 
   /// Masasız oyun dokununca doğrudan tam ekran açılır; diğerleri (Ludo/TEK) ayrıntı sayfasına gider.
-  void _open(GcGame g) => g.isActivity ? openGcActivity(context, g) : g.canDirect ? openGcDirect(context, g, inRoom: false) : showGcGameDetail(context, g, live: _live, onChanged: () => setState(() => _f = GcApi.catalog(force: true)));
+  void _open(GcGame g) => g.isActivity ? openGcActivity(context, g) : g.canDirect ? openGcDirect(context, g, inRoom: false, onAccessLost: () { if (mounted) _reload(); }) : showGcGameDetail(context, g, live: _live, onChanged: () => setState(() => _f = GcApi.catalog(force: true)));
 }
 
 /// Bakiye gösterimini tazeler (hata yutulur; bir sonraki açılışta zaten tazelenir).
@@ -159,6 +219,7 @@ class _GcGameDetailScreenState extends State<GcGameDetailScreen> {
       await Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => GcLobbyScreen(sessionId: s.id, initial: s)));
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message, error: true);
+      if (GcApi.accessLost(e)) widget.onChanged?.call();
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -202,8 +263,8 @@ class _GcGameDetailScreenState extends State<GcGameDetailScreen> {
   }
 }
 
-/// Bekleme / oyun durumu ekranı (lobi ve tek kişilik). Gerçek zamanlı 'gc_session' olayıyla güncellenir;
-/// oyun başlayınca başlatıcı açılır. Bağlantı koparsa 4 sn'de bir sunucudan durum okunur.
+/// Bekleme / oyun durumu ekranı (lobi ve tek kişilik). Durumu [GcLobbyController] güncel tutar (gerçek zamanlı olay +
+/// sürümlü yoklama + uygulama öne gelince tazeleme); oyun başlayınca başlatıcı açılır.
 class GcLobbyScreen extends StatefulWidget {
   final String sessionId;
   final GcSession? initial;
@@ -214,43 +275,35 @@ class GcLobbyScreen extends StatefulWidget {
 }
 
 class _GcLobbyScreenState extends State<GcLobbyScreen> {
-  GcSession? _s;
-  StreamSubscription? _sub;
-  Timer? _poll;
+  late final GcLobbyController _c = GcLobbyController(widget.sessionId, initial: widget.initial)..start();
   bool _launched = false;
+  bool _kickNoticed = false;
 
   @override
   void initState() {
     super.initState();
-    _s = widget.initial;
-    _sub = SocketService.instance.events.listen((e) {
-      if (e['type'] != 'gc_session') return;
-      final m = mapOf(e['session']);
-      if (m == null || m['id'] != widget.sessionId) return;
-      _refresh(); // olay herkese aynı görünümü taşır; "me" alanı için kişisel görünüm alınır
-    });
-    _poll = Timer.periodic(const Duration(seconds: 4), (_) => _refresh());
-    _maybeLaunch();
+    _c.addListener(_changed);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeLaunch());
   }
 
   @override
   void dispose() {
-    _sub?.cancel();
-    _poll?.cancel();
+    _c.removeListener(_changed);
+    _c.dispose();
     super.dispose();
   }
 
-  Future<void> _refresh() async {
-    try {
-      final s = await GcApi.get(widget.sessionId);
-      if (!mounted) return;
-      setState(() => _s = s);
-      _maybeLaunch();
-    } catch (_) {}
+  void _changed() {
+    if (_c.kicked && !_kickNoticed && mounted) {
+      _kickNoticed = true;
+      toast(context, tx('Masa sahibi seni bu masadan çıkardı.'), error: true);
+      _refreshMe(); // giriş iade edildi
+    }
+    _maybeLaunch();
   }
 
   Future<void> _maybeLaunch() async {
-    final s = _s;
+    final s = _c.session;
     if (s == null || _launched || s.status != 'playing' || !s.joined || s.providerKind == 'internal_room') return;
     _launched = true;
     try {
@@ -258,41 +311,76 @@ class _GcLobbyScreenState extends State<GcLobbyScreen> {
       if (!mounted) return;
       await openGcLauncher(context, s, l, inRoom: false);
       _refreshMe();
-      await _refresh();
+      await _c.refresh();
     } on ApiException catch (e) {
       _launched = false;
       if (mounted) toast(context, e.message, error: true);
     }
   }
 
-  Future<void> _leave() async {
-    final s = _s;
-    if (s != null && s.status == 'waiting') {
-      try {
-        await GcApi.leave(s.id);
-        _refreshMe();
-      } catch (_) {}
+  Future<void> _act(Future<GcSession?> Function() f) async {
+    try {
+      await f();
+      _refreshMe();
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message, error: true);
     }
+  }
+
+  Future<void> _leave() async {
+    final s = _c.session;
+    if (s != null && s.status == 'waiting' && s.joined) await _act(_c.leave);
     if (mounted) Navigator.of(context).pop();
+  }
+
+  Future<void> _invite() async {
+    final s = _c.session;
+    if (s == null) return;
+    final ids = await showGcInvitePicker(context, s);
+    if (ids == null || ids.isEmpty || !mounted) return;
+    try {
+      final n = await GcApi.invite(s.id, ids);
+      if (mounted) toast(context, n > 0 ? tx('{n} davet gönderildi', {'n': n}) : tx('Davet gönderilemedi (zaten davetli ya da davet edilemiyor).'));
+      await _c.refresh();
+    } on ApiException catch (e) {
+      if (mounted) toast(context, e.message, error: true);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final s = _s;
     return Scaffold(
-      backgroundColor: Pal.bg,
-      appBar: AppBar(backgroundColor: Pal.bg, title: Text(s?.gameTitle ?? tx('Oyun'))),
-      body: s == null
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(padding: const EdgeInsets.all(16), children: [
-              GcSessionCard(session: s),
-              const SizedBox(height: 16),
-              if (s.status == 'waiting')
-                OutlinedButton(onPressed: _leave, child: Text(s.economy == 'free' ? tx('Masadan çık') : tx('Masadan çık (giriş iade edilir)'))),
-              if (s.status == 'playing' && s.providerKind != 'internal_room')
-                FilledButton(onPressed: () { _launched = false; _maybeLaunch(); }, child: Text(tx('Oyuna dön'))),
-              if (!s.open) FilledButton(onPressed: () => Navigator.of(context).pop(), child: Text(tx('Tamam'))),
-            ]),
+      backgroundColor: GcPal.bottom,
+      appBar: AppBar(backgroundColor: GcPal.bottom, foregroundColor: Colors.white, title: Text(_c.session?.gameTitle ?? tx('Oyun'))),
+      body: ListenableBuilder(
+        listenable: _c,
+        builder: (context, _) {
+          final s = _c.session;
+          if (s == null) return const Center(child: CircularProgressIndicator());
+          return ListView(padding: const EdgeInsets.all(16), children: [
+            GcLobbyView(
+              session: s,
+              meId: Session.id,
+              countdownLeft: _c.countdownLeft,
+              busy: _c.busy,
+              onReady: (on) => _act(() => _c.setReady(on)),
+              onStart: () => gcStartWithConfirm(context, _c),
+              onCancelCountdown: () => _act(_c.cancelCountdown),
+              onInvite: _invite,
+              onLeave: _leave,
+              onJoin: () => _act(_c.join),
+              onOpen: () {
+                _launched = false;
+                _maybeLaunch();
+              },
+            ),
+            if (!s.open) ...[
+              const SizedBox(height: 12),
+              FilledButton(onPressed: () => Navigator.of(context).pop(), child: Text(tx('Tamam'))),
+            ],
+          ]);
+        },
+      ),
     );
   }
 }

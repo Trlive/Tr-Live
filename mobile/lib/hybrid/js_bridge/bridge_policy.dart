@@ -41,7 +41,8 @@ class BridgePolicy {
   /// Bir komutun verilen kökenden çağrılmasına izin var mı.
   static bool allows(String origin, String type) {
     if (type.isEmpty || type.length > 40) return false;
-    final set = WebViewPolicy.isOwnOrigin(origin) ? _own : _external;
+    // Oyun dosyaları (/g/, /games/) kendi sunucumuzdan gelse de dış sayfa gibi değerlendirilir.
+    final set = WebViewPolicy.isTrustedPage(origin) ? _own : _external;
     return set.contains(type);
   }
 

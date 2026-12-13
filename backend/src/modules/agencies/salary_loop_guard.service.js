@@ -2,7 +2,7 @@
 // ajans ve oyun modüllerini içe aktarmasın diye (modül döngüsü azaltma, test/module_graph.test.js).
 import { getConfig, setSalaryLoopGuard } from '../system/app_config.service.js';
 import { fail } from '../../shared/errors/http.js';
-import { loadPayConfig } from './agency_metrics.service.js';
+import { loadPayConfig } from '../payroll/agency_metrics.service.js';
 import { cheapestDiamondsPerUsd, salaryLoopError } from '../payroll/paytable.rules.js';
 
 /**

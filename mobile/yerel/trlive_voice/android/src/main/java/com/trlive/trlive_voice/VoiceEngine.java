@@ -64,6 +64,16 @@ final class VoiceEngine implements AudioProcessingAdapter.ExternalAudioFrameProc
     synchronized (lock) { long h = handle; if (h != 0) nativeClearAutoDisable(h); }
   }
 
+  /** Akıllı müzik koruma: 0 kapalı (önceki davranış), 1 otomatik (sahne sınıflandırıcı + bant kazancı alt sınırı). */
+  void setMusicMode(int mode) {
+    synchronized (lock) { long h = handle; if (h != 0) nativeSetMusicMode(h, mode); }
+  }
+
+  /** Oda müziği hoparlörden çalıyor (mikrofona sızar): koruma devre dışı, gürültü bastırma tam. */
+  void setMusicBleed(boolean on) {
+    synchronized (lock) { long h = handle; if (h != 0) nativeSetMusicBleed(h, on); }
+  }
+
   long[] stats() {
     synchronized (lock) { long h = handle; return h == 0 ? null : nativeStats(h); }
   }
@@ -105,5 +115,7 @@ final class VoiceEngine implements AudioProcessingAdapter.ExternalAudioFrameProc
   private static native void nativeClearAutoDisable(long h);
   private static native void nativeSetChannels(long h, int channels);
   private static native int nativeProcess(long h, int bands, int frames, ByteBuffer buffer);
+  private static native void nativeSetMusicMode(long h, int mode);
+  private static native void nativeSetMusicBleed(long h, boolean on);
   private static native long[] nativeStats(long h);
 }

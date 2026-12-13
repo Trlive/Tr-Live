@@ -9,6 +9,7 @@ import '../services/room_dock.dart';
 import '../services/session.dart';
 import '../services/socket_service.dart';
 import 'anim_asset.dart';
+import 'gift_fusion.dart';
 import 'common.dart';
 import 'fig.dart';
 import 'room_rocket.dart';
@@ -143,8 +144,9 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
       final times = ((e['quantity'] as num?)?.toInt() ?? 1).clamp(1, _maxRepeats);
       // Mikte oynayan hediyeler (yumurta, domates) tam ekran oynamaz; oda ekranı alıcının dairesinde oynatır.
       if (EffectPrefs.giftAnim && g?['playMode'] != 'seat') {
+        final fusion = GiftFusionInfo.fromEvent(e, Api.absoluteUrl);
         Future.delayed(const Duration(milliseconds: 1300), () {
-          if (mounted) _enqueueAnim(g, times: times);
+          if (mounted) _enqueueAnim(g, times: times, fusion: fusion);
         });
       }
       if (EffectPrefs.giftRibbon && !_mergeCombo(e)) _enqueue(e);
@@ -158,7 +160,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     }
   }
 
-  void _enqueueAnim(Map<String, dynamic>? gift, {int times = 1}) {
+  void _enqueueAnim(Map<String, dynamic>? gift, {int times = 1, GiftFusionInfo? fusion}) {
     // Oda küçültülmüşken ya da bellek sıkışıkken tam ekran hediye animasyonları birikmesin.
     if (widget.roomId != null && RoomDock.minimized.value) return;
     if (!FxLoad.canDecorate) return;
@@ -181,6 +183,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
         'format': (gift['animationFormat'] ?? '').toString(),
         'icon': (gift['iconUrl'] ?? '').toString(),
         'sound': true,
+        'fusion': fusion,
       });
     }
     _pump();
@@ -231,6 +234,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
           fallbackUrl: a['icon'] as String?,
           key: ValueKey(seq),
           sound: a['sound'] == true,
+          fusion: a['fusion'] as GiftFusionInfo?,
           onDone: () => _animDone(seq),
           onFail: (m) {
             ErrorLog.add('Hediye animasyonu oynatılamadı', '$m ${a['url']}');

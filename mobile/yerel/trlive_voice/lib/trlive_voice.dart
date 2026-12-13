@@ -84,6 +84,17 @@ class VoiceEngineStats {
     this.enabled = false,
     this.active = false,
     this.autoDisabled = false,
+    this.musicMode = 0,
+    this.musicBleed = false,
+    this.scene = -1,
+    this.musicFloor = 0,
+    this.meanGain = 0,
+    this.framesMusic = 0,
+    this.delayed = false,
+    this.delaySamples = 0,
+    this.shifts = 0,
+    this.shiftsForced = 0,
+    this.makeupDb = 0,
   });
 
   final bool running;
@@ -102,6 +113,45 @@ class VoiceEngineStats {
   final bool enabled;
   final bool active;
   final bool autoDisabled;
+
+  /// Akıllı müzik koruma: 0 kapalı, 1 otomatik.
+  final int musicMode;
+
+  /// Oda müziği hoparlörden çalıyor: koruma devre dışı (gürültü bastırma tam).
+  final bool musicBleed;
+
+  /// Sahne (yerel tv_scene_kind): -1 kapalı, 0 sessizlik, 1 konuşma, 2 müzik, 3 gürültü, 4 ani darbe, 5 karma.
+  final int scene;
+
+  /// Uygulanan bant kazancı alt sınırı (0 = tam bastırma; müzikte 0,50, karmada 0,32).
+  final double musicFloor;
+
+  /// Modelin son ortalama bant kazancı (0..1; tanı).
+  final double meanGain;
+
+  /// Müzik/karma sahnede geçen çerçeve sayısı.
+  final int framesMusic;
+
+  /// Çıkış şu an RNNoise gecikmesinde mi (yapay zekâ çıkışı ya da ona hizalı kuru ses). Kapanışta bu gecikme ancak
+  /// konuşmasız bir anda kalkar; motor kancadan bu kalkınca çıkarılır (yoksa 20 ms ses atlanırdı).
+  final bool delayed;
+
+  /// O gecikme (örnek, kanca hızında; 48 kHz'de 960 = 20 ms). Gecikmesizken 0.
+  final int delaySamples;
+
+  /// Yapılan 20 ms zaman kaydırması (açılışta ekleme, kapanışta çıkarma) ve bunlardan konuşmasız an bulunamadığı için
+  /// 3 s sonunda zorunlu yapılanlar.
+  final int shifts, shiftsForced;
+
+  /// Konuşma düzeyi telafisi (dB, 0..3): RNNoise'un konuşmadan kıstığı düzeyin geri verilen kısmı. Yalnız konuşma
+  /// anlarından öğrenilir; gürültü tek başınayken 0 kalır.
+  final double makeupDb;
+
+  /// [scene] için okunur ad (tanı ekranı/telemetri; kişisel ses verisi içermez).
+  String get sceneName {
+    const names = ['sessizlik', 'konuşma', 'müzik', 'gürültü', 'ani darbe', 'karma'];
+    return scene >= 0 && scene < names.length ? names[scene] : 'kapalı';
+  }
 
   static const VoiceEngineStats none = VoiceEngineStats(running: false);
 
@@ -127,13 +177,25 @@ class VoiceEngineStats {
       enabled: b('enabled'),
       active: b('active'),
       autoDisabled: b('autoDisabled'),
+      musicMode: i('musicMode'),
+      musicBleed: b('musicBleed'),
+      scene: m.containsKey('scene') ? i('scene') : -1,
+      musicFloor: d('musicFloor'),
+      meanGain: d('meanGain'),
+      framesMusic: i('framesMusic'),
+      delayed: b('delayed'),
+      delaySamples: i('delaySamples'),
+      shifts: i('shifts'),
+      shiftsForced: i('shiftsForced'),
+      makeupDb: d('makeupDb'),
     );
   }
 
   @override
   String toString() => 'VoiceEngineStats(running: $running, model: $model, in: $framesIn, processed: $framesProcessed, '
       'bypassed: $framesBypassed, badFormat: $framesBadFormat, overruns: $overruns, avgUs: ${avgUs.toStringAsFixed(1)}, '
-      'maxUs: $maxUs, active: $active, autoDisabled: $autoDisabled)';
+      'maxUs: $maxUs, active: $active, autoDisabled: $autoDisabled, music: $musicMode/${musicFloor.toStringAsFixed(2)}, '
+      'scene: $sceneName, delayed: $delayed/$delaySamples, shifts: $shifts/$shiftsForced, makeup: ${makeupDb.toStringAsFixed(1)} dB)';
 }
 
 /// Başlatma sonucu: [ok] değilse [reason] (library, controller, model_asset, model_sha256, model_invalid,
@@ -186,6 +248,181 @@ class MethodChannelVoiceEngine implements VoiceEnginePlatform {
   @override
   Future<VoiceEngineStats> stats() async =>
       VoiceEngineStats.fromMap(await _ch.invokeMethod<Map<dynamic, dynamic>>('stats'));
+
+  /// Akıllı müzik koruma: true = otomatik (sahne sınıflandırıcı), false = kapalı (önceki davranışla aynı).
+  /// Eklentide saklanır: motor sonradan başlasa da uygulanır.
+  Future<bool> setMusicMode(bool auto) async => await _ch.invokeMethod<dynamic>('setMusicMode', {'mode': auto ? 1 : 0}) == true;
+
+  /// Oda müziği hoparlörden çalıyor (mikrofona sızar): koruma devre dışı kalır, gürültü bastırma tam çalışır.
+  Future<bool> setMusicBleed(bool on) async => await _ch.invokeMethod<dynamic>('setMusicBleed', {'on': on}) == true;
+
+  /// Telefonun yerleşik gürültü bastırıcısı (Android NoiseSuppressor efekti). Yakalama yeniden başlamaz.
+  /// Yalnız WebRTC'nin gördüğü (AOSP dışı) efekti denetler: `active=false` telefonda hiç NS olmadığı anlamına GELMEZ
+  /// (üreticinin ses katmanının kendiliğinden uyguladığı işleme uygulamaya görünmez).
+  Future<PlatformNsResult> setPlatformNs(bool enabled) async =>
+      PlatformNsResult.fromMap(await _ch.invokeMethod<Map<dynamic, dynamic>>('setPlatformNs', {'enabled': enabled}));
+
+  /// Telefonun yerleşik ses işleme durumu: {'aec'|'ns'|'agc': {available, requested, active}}.
+  Future<Map<String, Map<String, bool?>>> platformAudio() async {
+    final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('platformAudio');
+    final out = <String, Map<String, bool?>>{};
+    for (final k in const ['aec', 'ns', 'agc']) {
+      final v = m?[k];
+      if (v is Map) out[k] = {'available': v['available'] as bool?, 'requested': v['requested'] as bool?, 'active': v['active'] as bool?};
+    }
+    return out;
+  }
+
+  /// 3D uzamsal ses: istenen durumu ve kaynak listesini uygular (tekrar çağrılabilir; yerelde yalnız fark uygulanır).
+  /// Yerel taraf yalnız ses kablolu/USB kulaklığa gidiyorken devreye girer; aksi halde WebRTC'nin kendi çıkışı sürer.
+  Future<SpatialStatus> spatialSet(bool enabled, List<SpatialSource> sources) async => SpatialStatus.fromMap(
+        await _ch.invokeMethod<Map<dynamic, dynamic>>(
+          'spatialSet',
+          {'enabled': enabled, 'sources': [for (final s in sources) s.toMap()]},
+        ),
+      );
+
+  /// 3D uzamsal ses durumu ve sayaçları (kişisel ses verisi içermez).
+  Future<SpatialStatus> spatialStats() async =>
+      SpatialStatus.fromMap(await _ch.invokeMethod<Map<dynamic, dynamic>>('spatialStats'));
+}
+
+/// 3D uzamsal ses kaynağı: bir uzak katılımcının ses izi (WebRTC iz kimliği) ve dinleyiciye göre konumu.
+@immutable
+class SpatialSource {
+  const SpatialSource({required this.trackId, required this.azimuth, required this.distance, this.gain = 1.0, this.audible = true});
+
+  /// WebRTC ses izinin kimliği (LiveKit `RemoteAudioTrack.mediaStreamTrack.id`).
+  final String trackId;
+
+  /// Derece: 0 = tam ön, +90 = sağ, -90 = sol, ±180 = arka.
+  final double azimuth;
+
+  /// Metre (yerelde 0,2..50 arasına sıkıştırılır; 1 m altı yükseltme yapmaz).
+  final double distance;
+
+  /// 0..2 (1 = değişmez).
+  final double gain;
+
+  /// false: bu kişinin sesi bu cihazda kapalı (oda sesi kapalı / kişiyi sustur / telefon araması).
+  final bool audible;
+
+  Map<String, Object> toMap() => {'track': trackId, 'az': azimuth, 'dist': distance, 'gain': gain, 'audible': audible};
+
+  @override
+  bool operator ==(Object other) =>
+      other is SpatialSource &&
+      other.trackId == trackId &&
+      other.azimuth == azimuth &&
+      other.distance == distance &&
+      other.gain == gain &&
+      other.audible == audible;
+
+  @override
+  int get hashCode => Object.hash(trackId, azimuth, distance, gain, audible);
+
+  @override
+  String toString() => 'SpatialSource($trackId, az=${azimuth.toStringAsFixed(1)}, d=${distance.toStringAsFixed(2)}, '
+      'g=$gain, audible=$audible)';
+}
+
+/// [MethodChannelVoiceEngine.spatialSet] / [MethodChannelVoiceEngine.spatialStats] sonucu.
+@immutable
+class SpatialStatus {
+  const SpatialStatus({
+    required this.ok,
+    this.enabled = false,
+    this.engaged = false,
+    this.blocked = false,
+    this.route = 'none',
+    this.reason,
+    this.wanted = 0,
+    this.sources = 0,
+    this.blocks = 0,
+    this.underruns = 0,
+    this.overflows = 0,
+    this.trims = 0,
+    this.clipped = 0,
+    this.badFormat = 0,
+    this.avgUs = 0,
+    this.maxUs = 0,
+  });
+
+  final bool ok;
+
+  /// İstek açık mı.
+  final bool enabled;
+
+  /// Şu an uzamsal oynatıcı mı çalıyor (false: WebRTC'nin kendi çıkışı).
+  final bool engaged;
+
+  /// Çıkış bu oturumda bozuldu; anahtar kapatılıp açılana kadar denenmez.
+  final bool blocked;
+
+  /// 'wired' | 'wired_mono' (yalnız tek kanal bildiren kablolu/USB aygıt: uzamsal devreye girmez) | 'bluetooth' | 'speaker' | 'none'.
+  final String route;
+
+  /// ok | off | route | too_many (24'ten fazla kaynak: hiçbiri uzamsal değil) | webrtc | track_missing | output_init |
+  /// write_* | library ...
+  final String? reason;
+  final int wanted, sources, blocks, underruns, overflows, trims, clipped, badFormat, maxUs;
+  final double avgUs;
+
+  static int _i(Object? v) => v is num ? v.toInt() : 0;
+
+  factory SpatialStatus.fromMap(Map<dynamic, dynamic>? m) => SpatialStatus(
+        ok: m?['ok'] == true,
+        enabled: m?['enabled'] == true,
+        engaged: m?['engaged'] == true,
+        blocked: m?['blocked'] == true,
+        route: (m?['route'] as String?) ?? 'none',
+        reason: m?['reason'] as String?,
+        wanted: _i(m?['wanted']),
+        sources: _i(m?['sources']),
+        blocks: _i(m?['blocks']),
+        underruns: _i(m?['underruns']),
+        overflows: _i(m?['overflows']),
+        trims: _i(m?['trims']),
+        clipped: _i(m?['clipped']),
+        badFormat: _i(m?['badFormat']),
+        avgUs: (m?['avgUs'] as num?)?.toDouble() ?? 0,
+        maxUs: _i(m?['maxUs']),
+      );
+
+  @override
+  String toString() => 'SpatialStatus(engaged=$engaged, route=$route, reason=$reason, sources=$sources/$wanted, '
+      'blocks=$blocks, underruns=$underruns, overflows=$overflows, trims=$trims, clipped=$clipped, '
+      'avgUs=${avgUs.toStringAsFixed(1)}, maxUs=$maxUs)';
+}
+
+/// [MethodChannelVoiceEngine.setPlatformNs] sonucu.
+@immutable
+class PlatformNsResult {
+  const PlatformNsResult({required this.ok, this.supported = false, this.applied = false, this.active, this.reason});
+
+  /// Ses aygıtı modülüne ulaşıldı mı (WebRTC başlatılmadıysa false).
+  final bool ok;
+
+  /// Cihazda yerleşik gürültü bastırıcı var mı.
+  final bool supported;
+
+  /// İstek uygulandı mı. Mikrofon kapalıyken efekt yoktur (false); sonraki iz yakalama ayarıyla başlar.
+  final bool applied;
+
+  /// Efekt şu an etkin mi (bilinmiyorsa null).
+  final bool? active;
+  final String? reason;
+
+  factory PlatformNsResult.fromMap(Map<dynamic, dynamic>? m) {
+    final ns = m?['ns'];
+    return PlatformNsResult(
+      ok: m?['ok'] == true,
+      supported: m?['supported'] == true,
+      applied: m?['applied'] == true,
+      active: ns is Map ? ns['active'] as bool? : null,
+      reason: m?['reason'] as String?,
+    );
+  }
 }
 
 /// Denetleyici durumu.
@@ -223,6 +460,8 @@ class AiNoiseController {
     this.minFramesToVerify = 30,
     this.callTimeout = const Duration(seconds: 4),
     this.autoPoll = true,
+    this.drainPoll = const Duration(milliseconds: 40),
+    this.drainTimeout = const Duration(milliseconds: 3500),
   })  : _p = platform,
         _apply = applyProcessing;
 
@@ -245,6 +484,10 @@ class AiNoiseController {
 
   /// false: zamanlayıcı kurulmaz, [tick] elle çağrılır (testler).
   final bool autoPoll;
+
+  /// Kapanışta motor kancadan çıkarılmadan önce 20 ms'lik gecikmenin (konuşmasız anda) kalkması beklenir: yoklama
+  /// aralığı ve üst sınır. Yerel motor en geç 3 s'de gecikmeyi zorunlu kaldırır; ses akmıyorsa beklenmez.
+  final Duration drainPoll, drainTimeout;
 
   final ValueNotifier<AiNoiseState> state = ValueNotifier(AiNoiseState.off);
   String? lastReason;
@@ -390,9 +633,30 @@ class AiNoiseController {
       if (!await _safeApply(false)) await _safeApply(false);
       _nsReplaced = false;
     }
+    await _awaitUndelayed();
     try {
       await _t(_p.stop());
     } catch (_) {}
+  }
+
+  /// Motor kapanınca çıkış önce RNNoise'a hizalı (20 ms gecikmeli) kuru sese geçer; gecikme konuşmasız bir anda
+  /// kalkar. Kancadan bundan önce çıkarılırsa 20 ms ses atlanırdı: kalkana kadar (ya da ses akmıyorsa) beklenir.
+  /// Bu sırada çıkış işlenmemiş (kuru) sestir; NS gerekiyorsa WebRTC NS zaten geri açılmıştır (tek NS).
+  Future<void> _awaitUndelayed() async {
+    final end = DateTime.now().add(drainTimeout);
+    int? lastIn;
+    while (DateTime.now().isBefore(end)) {
+      VoiceEngineStats s;
+      try {
+        s = await _t(_p.stats());
+      } catch (_) {
+        return;
+      }
+      if (!s.running || !s.delayed) return;
+      if (lastIn != null && s.framesIn == lastIn) return; // kancaya ses gelmiyor: atlanacak ses de yok
+      lastIn = s.framesIn;
+      await Future<void>.delayed(drainPoll);
+    }
   }
 
   Future<void> _toFallback(String reason) async {

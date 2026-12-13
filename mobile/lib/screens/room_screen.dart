@@ -33,6 +33,8 @@ import '../services/room_audio.dart';
 import '../hybrid/feature_flags/feature_flags.dart';
 import '../game_center/gc_models.dart';
 import '../game_center/gc_room.dart';
+import '../game_center/gc_lobby.dart';
+import '../game_center/gc_api.dart';
 import '../hybrid/asset_manager/asset_prefetch.dart';
 import '../services/effect_prefs.dart';
 import '../services/error_log.dart';
@@ -40,8 +42,8 @@ import '../services/inbox_service.dart';
 import '../services/music_service.dart';
 import '../services/room_playlist.dart';
 import '../services/headset_audio.dart';
-import '../services/audio_processing.dart';
 import '../services/denoiser.dart';
+import '../services/spatial_audio.dart';
 import '../services/media_stats.dart';
 import '../services/audio_profile.dart';
 import '../services/room_dock.dart';
@@ -118,6 +120,15 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   // olay bütün oda ekranını (koltuklar, sohbet, üst bilgi) yeniden kurmasın.
   final ValueNotifier<int> _fxTick = ValueNotifier(0);
   void _fxChanged() => _fxTick.value++;
+  // Sohbet katmanı da kendi başına yeniden çizilir: yeni mesaj, "odaya girdi" satırı, silme ve okunmamış sayacı bütün oda
+  // ekranını (koltuklar, üst bilgi, ses ve alt bar) yeniden kurmasın. Yalnız sohbetin okuduğu alanlar (_messages,
+  // _unseen, _welcomed) bu yolla değiştirilir; koltuk/üye/oda bilgisini değiştiren olaylar setState kullanmaya devam eder.
+  final ValueNotifier<int> _chatTick = ValueNotifier(0);
+  void _chatChanged(VoidCallback fn) {
+    if (!mounted) return;
+    fn();
+    _chatTick.value++;
+  }
   // Oda toplamı ve skor tablosu gibi sık değişen bilgiler en çok ~3 kez/sn ekrana yansır (her hediyede değil).
   Timer? _softTimer;
   void _softRefresh() {
@@ -352,6 +363,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     FxLoad.pressure.removeListener(_onMemoryPressure);
     _softTimer?.cancel();
     _fxTick.dispose();
+    _chatTick.dispose();
     _headsTimer?.cancel();
     CallGuard.instance.inCall.removeListener(_onPhoneCall);
     RoomAudio.systemSilent.removeListener(_applyRoomSound);
@@ -359,6 +371,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     HeadsetAudio.instance.stop();
     RoomAudio.leave();
     if (_denoiseStarted) unawaited(Denoiser.roomStopped());
+    unawaited(SpatialAudio.unbind()); // 3D ses: WebRTC çıkışı geri verilir, kancalar sökülür
     _mediaStats.dispose();
     EffectPrefs.roomMuted.value = false;
     _beat?.cancel();
@@ -540,7 +553,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       _followTimer?.cancel();
       _followTimer = Timer(const Duration(seconds: 60), () {
         if (!mounted || _fav || _messages.any((m) => m['follow'] == true)) return;
-        setState(() => _messages.add({'id': 'follow-card', 'follow': true}));
+        _chatChanged(() => _messages.add({'id': 'follow-card', 'follow': true}));
         _scrollChatToEnd();
       });
     }
@@ -628,7 +641,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   void _onChatScroll() {
-    if (_unseen != 0 && _chatScroll.hasClients && _chatScroll.position.pixels <= 30) setState(() => _unseen = 0);
+    if (_unseen != 0 && _chatScroll.hasClients && _chatScroll.position.pixels <= 30) _chatChanged(() => _unseen = 0);
   }
 
   Future<void> _rejoin() async {
@@ -707,6 +720,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   bool _micInviteOpen = false;
+  bool _gcInviteOpen = false;
   bool _chatHidden = false;
   // Sayı tahtası oturumu (Yoho): süren sayım; _sbKnown: sunucu oturumları destekliyor (eski sunucuda eski davranış).
   Map<String, dynamic>? _sbSession;
@@ -801,21 +815,23 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   bool get _isOwnerOrCohost => _myRole == 'owner' || _myRole == 'cohost';
 
   // ---------- Gürültü engelleme / ses profili ----------
-  /// Mikrofon ses işleme profili (Hafif / Dengeli / Güçlü). Merkezî tanım: [AudioProfiles].
-  /// Varsayılan Dengeli, eski tek anahtarın AÇIK durumuyla birebir aynıdır.
+  /// Gürültü engelleme anahtarı (AÇIK = Dengeli, KAPALI = Hafif). Merkezî tanım: [AudioProfiles].
+  /// Varsayılan AÇIK; kalıcıdır (oda değişse, uygulama kapanıp açılsa da korunur).
   static AudioProfile audioProfile = AudioProfile.balanced;
   bool _denoiseStarted = false; // bu oda için yapay zekâ gürültü azaltma bağlandı mı
   lk.EventsListener<lk.RoomEvent>? _lkListener;
-  final MediaStats _mediaStats = MediaStats(); // yalnızca okuma: ses/video kalite ölçümü (getStats)
+  // Yalnızca okuma: ses/video kalite ölçümü (getStats). Sorunlu oturumun sayısal özeti oda kapanınca mevcut hata kaydına
+  // (Profil > Hata kaydı ve panel) yazılır; ses içeriği yoktur.
+  final MediaStats _mediaStats = MediaStats(report: (s) => ErrorLog.add('Bağlantı · medya kalitesi', s));
 
   static bool _noiseLoaded = false;
 
-  // Mikrofon yakalama ayarları artık seçili profile göre merkezden üretilir (bkz. [AudioProfiles]).
-  //  - Dengeli (varsayılan): eski "gürültü engelleme açık" düzeniyle BİREBİR aynı.
-  //  - Hafif: en az işleme (müzik / uzaktan konuşma).
-  //  - Güçlü: otomatik ses düzeyi kapalı + gürültü bastırma yazılım (WebRTC) moduna zorlu — kalabalık ortam.
-  // Yapay zekâ gürültü azaltma (Denoiser, özellik bayrağı) WebRTC NS'nin yerini aldıysa yeni iz NS kapalı başlar;
-  // bayrak kapalıyken webRtcNsReplaced hep false'tur ve sonuç öncekiyle birebir aynıdır.
+  // Mikrofon yakalama ayarları anahtara göre merkezden üretilir (bkz. [AudioProfiles]).
+  //  - AÇIK (varsayılan): eski "gürültü engelleme açık" düzeniyle BİREBİR aynı; yapay zekâ etkinken yalnız WebRTC NS
+  //    kapalıdır (tek gürültü bastırıcı).
+  //  - KAPALI: gürültü bastırma yok (yankı giderme + otomatik ses düzeyi açık).
+  // Yapay zekâ gürültü azaltma (Denoiser) WebRTC NS'nin yerini aldıysa yeni iz NS kapalı başlar; yapay zekâ
+  // çalışmıyorken webRtcNsReplaced hep false'tur ve sonuç öncekiyle birebir aynıdır.
   static lk.AudioCaptureOptions get _audioOptions =>
       AudioProfiles.capture(audioProfile, aiDenoise: Denoiser.webRtcNsReplaced);
 

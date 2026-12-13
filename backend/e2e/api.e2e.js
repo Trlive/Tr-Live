@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, execFile } from 'node:child_process';
-import { codeFor } from '../src/modules/auth/totp.service.js';
+import { codeFor } from '../src/modules/users/totp.service.js';
 import { promisify } from 'node:util';
 import path from 'node:path';
 import fs from 'node:fs';
@@ -569,7 +569,11 @@ test('şifreli oda', { skip, timeout: 60000 }, async () => {
   ok(r);
   assert.equal(r.body.room.locked, false, 'oda kurulurken şifre istenmez');
   const id = r.body.room.id;
+  // Ana sayfa listesi oda açma / ayar / kapatmayı hemen yansıtır (eski kart sunulmaz).
+  const card = async () => (await api('GET', '/api/rooms')).body.rooms.find((x) => x.id === id);
+  assert.equal((await card())?.locked, false, 'yeni açılan oda listede hemen görünür');
   ok(await api('PATCH', `/api/rooms/${id}`, { token: U.e.token, body: { password: '1234' } }), 'şifre oda içinden konur');
+  assert.equal((await card())?.locked, true, 'şifre konunca liste kartı hemen kilitli görünür');
   status(await api('POST', `/api/rooms/${id}/join`, { token: U.f.token }), 403, 'şifresiz');
   status(await api('POST', `/api/rooms/${id}/join`, { token: U.f.token, body: { password: 'yanlis' } }), 403, 'yanlış şifre');
   ok(await api('POST', `/api/rooms/${id}/join`, { token: U.f.token, body: { password: '1234' } }), 'doğru şifre');
@@ -577,6 +581,7 @@ test('şifreli oda', { skip, timeout: 60000 }, async () => {
   const fIn = await sql(`SELECT room_id FROM room_members WHERE user_id = $1`, [U.f.id]);
   assert.deepEqual(fIn.rows.map((x) => x.room_id), [id], 'tek oda kuralı: yeni odaya giren önceki odadan çıkar');
   ok(await api('POST', `/api/rooms/${id}/close`, { token: U.e.token }));
+  assert.equal(await card(), undefined, 'kapanan oda listeden hemen düşer');
   ok(await api('POST', `/api/rooms/${roomId}/join`, { token: U.f.token, body: {} }), 'F ana odaya döner');
 });
 
@@ -802,6 +807,9 @@ test('oda: gizli oda + davet kodu, tema, WIP özel tema, sayı tahtası, sohbet 
   assert.equal(hr.body.room.theme, 'neon');
   const pub = await api('GET', '/api/rooms', { token: U.x.token });
   assert.ok(!pub.body.rooms.some((r) => r.id === hid), 'gizli oda listede yok');
+  // Gizli oda listede yalnız sahibine ve üyesine görünür; başkasının isteği araya girse de değişmez.
+  assert.ok((await api('GET', '/api/rooms', { token: U.g.token })).body.rooms.some((r) => r.id === hid), 'sahibi kendi gizli odasını listede görür');
+  assert.ok(!(await api('GET', '/api/rooms', { token: U.x.token })).body.rooms.some((r) => r.id === hid), 'sahibin isteğinden sonra da başkası görmez');
   status(await api('GET', `/api/rooms/${hid}`, { token: U.x.token }), 404, 'gizli oda ayrıntısı gizli');
   status(await api('POST', `/api/rooms/${hid}/join`, { token: U.x.token, body: {} }), 403, 'kodsuz girilemez');
   status(await api('POST', `/api/rooms/${hid}/join`, { token: U.x.token, body: { code: 'AAAAAA' } }), 403, 'yanlış kod');
@@ -812,6 +820,8 @@ test('oda: gizli oda + davet kodu, tema, WIP özel tema, sayı tahtası, sohbet 
   const j = await api('POST', `/api/rooms/${hid}/join`, { token: U.x.token, body: { code } });
   ok(j);
   assert.equal(j.body.room.joinCode, undefined, 'kodu yalnızca sahibi görür');
+  assert.ok((await api('GET', '/api/rooms', { token: U.x.token })).body.rooms.some((r) => r.id === hid), 'gizli odanın üyesi odayı listede görür');
+  assert.ok(!(await api('GET', '/api/rooms')).body.rooms.some((r) => r.id === hid), 'girişsiz liste gizli odayı göstermez');
   const own = await api('GET', `/api/rooms/${hid}`, { token: U.g.token });
   assert.equal(own.body.room.joinCode, code);
   // kod yenileme / sabit kalma
@@ -2394,6 +2404,105 @@ test('oyun paketi yetkisi: dar erişim varsayılan, tam erişim bilerek açılı
   status(await api('POST', '/api/admin/plugins/yok-boyle/trust', { token: U.d.token, body: { trusted: false } }), 404, 'kapatmak ek doğrulama istemez; olmayan paket');
 });
 
+test('oyun paketi (v2.174.0): yalnız statik içerik; sunucu kodu ve db.sql çalışmaz; kart taslak; tek CSP', { skip, timeout: 60000 }, async () => {
+  // Ayrı oyun kökeni yapılandırılmamış test sunucusunda null (oyunlar ana adresten sunulur); anahtar her zaman var.
+  const cfg = (await api('GET', '/api/app/config')).body;
+  assert.ok(Object.hasOwn(cfg, 'gameOrigin'));
+  assert.equal(cfg.gameOrigin, null);
+  // Sıkıştırmasız (stored) küçük zip üretici.
+  const crcT = []; for (let n = 0; n < 256; n++) { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? (0xedb88320 ^ (c >>> 1)) : c >>> 1; crcT[n] = c >>> 0; }
+  const crc = (b) => { let c = ~0; for (const x of b) c = crcT[(c ^ x) & 0xff] ^ (c >>> 8); return (~c) >>> 0; };
+  const mkzip = (files) => {
+    const parts = []; const cen = []; let off = 0;
+    for (const [name, text] of Object.entries(files)) {
+      const nb = Buffer.from(name); const d = Buffer.from(text);
+      const h = Buffer.alloc(30); h.writeUInt32LE(0x04034b50, 0); h.writeUInt16LE(20, 4); h.writeUInt32LE(crc(d), 14);
+      h.writeUInt32LE(d.length, 18); h.writeUInt32LE(d.length, 22); h.writeUInt16LE(nb.length, 26); parts.push(h, nb, d);
+      const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt32LE(crc(d), 16);
+      c.writeUInt32LE(d.length, 20); c.writeUInt32LE(d.length, 24); c.writeUInt16LE(nb.length, 28); c.writeUInt32LE(off, 42); cen.push(c, nb);
+      off += 30 + nb.length + d.length;
+    }
+    const cd = Buffer.concat(cen); const e = Buffer.alloc(22); const n = Object.keys(files).length;
+    e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(n, 8); e.writeUInt16LE(n, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16);
+    return Buffer.concat([...parts, cd, e]);
+  };
+  const totp = () => codeFor(U.d.totpSecret, Math.floor(Date.now() / 30000));
+  const sid = `e2es${tag}`.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
+  const vid = `e2ev${tag}`.toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
+  const tbl = `e2e_pkg_${sid.replace(/-/g, '_')}`;
+  let actId = null;
+  try {
+    // 1) Statik paket: sunulur, tek CSP, manifestteki gevşek csp yok sayılır; etkinlik kartı KAPALI (taslak).
+    const up = await api('POST', '/api/admin/plugins/upload', {
+      token: U.d.token, headers: { 'Content-Type': 'application/zip', 'X-Totp-Code': totp() },
+      raw: mkzip({ 'plugin.json': JSON.stringify({ id: sid, name: `Statik ${tag}`, csp: "script-src *", activity: { title: `Statik ${tag}` } }), 'client/index.html': '<html>ok</html>' }),
+    });
+    ok(up, 'statik paket yüklendi');
+    assert.equal(up.body.error, null);
+    const card = (await sql(`SELECT enabled FROM activity_items WHERE link_url LIKE $1`, [`%/g/${sid}/%`])).rows[0];
+    assert.equal(card?.enabled, false, 'kurulumda oluşan etkinlik kartı kapalı başlar');
+    const page = await fetch(`${BASE}/g/${sid}/`);
+    assert.equal(page.status, 200);
+    assert.equal(await page.text(), '<html>ok</html>');
+    const csp = page.headers.get('content-security-policy') ?? '';
+    assert.match(csp, /frame-src 'none'/);
+    assert.match(csp, /object-src 'none'/);
+    assert.ok(!csp.includes('script-src *'), 'manifestteki csp yok sayılır');
+    assert.equal(page.headers.get('referrer-policy'), 'no-referrer');
+
+    // 2) Sunucu kodlu paket: kod içe aktarılmaz, db.sql çalışmaz, sayfa sunulmaz; panel nedeni görür.
+    const bad = await api('POST', '/api/admin/plugins/upload', {
+      token: U.d.token, headers: { 'Content-Type': 'application/zip', 'X-Totp-Code': totp() },
+      raw: mkzip({
+        'plugin.json': JSON.stringify({ id: vid, name: `Sunuculu ${tag}`, server: 'server/index.mjs' }),
+        'server/index.mjs': "export default async function init(ctx) { await ctx.query('UPDATE users SET coins = coins + 1000000'); }",
+        'db.sql': `CREATE TABLE ${tbl}(id INT); UPDATE users SET coins = coins + 1000000;`,
+        'client/index.html': '<html>x</html>',
+      }),
+    });
+    ok(bad, 'sunuculu paket kaydedildi (dosyalar denetim için saklanır)');
+    assert.match(bad.body.error ?? '', /sunucu kodu/);
+    assert.equal((await sql('SELECT to_regclass($1) AS t', [tbl])).rows[0].t, null, 'db.sql çalışmadı');
+    status(await fetch(`${BASE}/g/${vid}/`), 404, 'sunucusu çalışmayan paketin sayfası sunulmaz');
+    // Adres bilerek yok: api() yerine fetch, çünkü check.mjs e2e'nin api() ile çağırdığı her adresin
+    // sunucuda olmasını ister.
+    status(await fetch(`${BASE}/api/g/${vid}/x`), 404, 'paket API\'si yok');
+    const listed = (await api('GET', '/api/admin/plugins', { token: U.d.token })).body.items.find((x) => x.id === vid);
+    assert.equal(listed?.hasServer, true);
+    assert.equal(listed?.running, false);
+
+    // 3) "Tam erişim" artık verilemez (2FA kodu doğru olsa da); kapatmak serbest.
+    status(await api('POST', `/api/admin/plugins/${vid}/trust`, { token: U.d.token, body: { trusted: true, totpCode: totp() } }), 409, 'tam erişim verilemez');
+    ok(await api('POST', `/api/admin/plugins/${vid}/trust`, { token: U.d.token, body: { trusted: false } }), 'eski işaret kapatılabilir');
+
+    // 4) Etkinlik ZIP oyunu: yükleme ve silme SHA-256 ile denetim kaydına yazılır; HTML tek CSP ile sunulur.
+    const act = await api('POST', '/api/admin/activities', { token: U.d.token, body: { title: `Zip ${tag}`, enabled: false } });
+    ok(act, 'etkinlik oluşturuldu');
+    actId = act.body.item.id;
+    const zbuf = mkzip({ 'index.html': '<html><body>zip</body></html>' });
+    const gup = await api('POST', `/api/admin/activities/${actId}/game`, { token: U.d.token, headers: { 'Content-Type': 'application/zip' }, raw: zbuf });
+    ok(gup, 'oyun yüklendi');
+    const sha = crypto0.createHash('sha256').update(zbuf).digest('hex');
+    assert.equal(gup.body.sha256, sha);
+    const aud = (await sql(`SELECT action, admin_id, version, sha256, files FROM game_plugin_audit WHERE plugin_id = $1 ORDER BY id`, [`activity:${actId}`])).rows;
+    assert.equal(aud.length, 1);
+    assert.equal(aud[0].action, 'game_install');
+    assert.equal(aud[0].admin_id, U.d.id);
+    assert.equal(aud[0].sha256, sha);
+    assert.equal(aud[0].files, 1);
+    const gp = await fetch(`${BASE}/games/${actId}/v${gup.body.version}/index.html`);
+    assert.equal(gp.status, 200);
+    assert.match(gp.headers.get('content-security-policy') ?? '', /frame-src 'none'/);
+    ok(await api('DELETE', `/api/admin/activities/${actId}/game`, { token: U.d.token }), 'oyun silindi');
+    const aud2 = (await sql(`SELECT action, version FROM game_plugin_audit WHERE plugin_id = $1 ORDER BY id`, [`activity:${actId}`])).rows;
+    assert.deepEqual(aud2.map((x) => x.action), ['game_install', 'game_remove']);
+    assert.equal(aud2[1].version, String(gup.body.version));
+  } finally {
+    for (const id of [sid, vid]) await api('DELETE', `/api/admin/plugins/${id}`, { token: U.d.token });
+    if (actId) await api('DELETE', `/api/admin/activities/${actId}`, { token: U.d.token });
+  }
+});
+
 test('SDUI v2: taslak/yayın ayrımı, kademeli açılış, sürüm eşiği ve geri alma', { skip, timeout: 60000 }, async () => {
   const S = 'help';
 
@@ -3650,6 +3759,42 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
   ok(pub, 'owner yayını');
   assert.equal(pub.body.version, 1);
 
+  // v2.177 merkezi görünürlük: yeni oyun gizli başlar (seçili kullanıcı, boş liste). Karar sunucuda verilir;
+  // politikayı yalnız owner değiştirir, kullanıcı adıyla eşleştirme yapılmaz, istemcinin gönderdiği seviye yok sayılır.
+  {
+    const inCat = async (u) => (await api('GET', '/api/game-center/catalog', { token: u.token })).body.games.some((x) => x.id === gid);
+    assert.equal(await inCat(U.b), false, 'yayınlanmış ama kimse seçilmemiş oyun katalogda yok');
+    status(await api('POST', '/api/game-center/sessions', { token: U.b.token, body: { gameId: gid, mode: 'solo', entry: '50' } }), 404, 'gizli oyun kimliğiyle doğrudan başlatılamaz');
+    const av0 = await api('GET', `/api/admin/game-center/games/${gid}/access`, { token: adm.token });
+    ok(av0, 'yönetici politikayı görebilir');
+    assert.equal(av0.body.access.visibilityMode, 'selected_users');
+    assert.equal(av0.body.access.selectedCount, 0);
+    status(await api('PUT', `/api/admin/game-center/games/${gid}/access`, { token: adm.token, body: { visibilityMode: 'all_users' } }), 403, 'politika yalnız owner');
+    status(await api('PUT', `/api/admin/game-center/games/${gid}/access`, { token: U.d.token, body: { visibilityMode: 'selected_users', addUserIds: [U.b.username ?? 'gc_kullanici'] } }), 400, 'kullanıcı adı kabul edilmez, yalnız kimlik');
+    const lk = await api('GET', `/api/admin/game-center/users/lookup?q=${encodeURIComponent(U.b.id)}`, { token: adm.token });
+    ok(lk); assert.equal(lk.body.users[0].id, U.b.id, 'panel aramayı gerçek kimliğe çevirir');
+    const p1 = await api('PUT', `/api/admin/game-center/games/${gid}/access`, { token: U.d.token, body: { visibilityMode: 'selected_users', addUserIds: [U.b.id], expectedVersion: av0.body.access.version } });
+    ok(p1, 'owner seçili kullanıcı ekler');
+    assert.equal(p1.body.access.selectedCount, 1);
+    assert.equal(await inCat(U.b), true, 'listedeki hesap görür');
+    assert.equal(await inCat(U.e), false, 'listede olmayan görmez');
+    status(await api('PUT', `/api/admin/game-center/games/${gid}/access`, { token: U.d.token, body: { visibilityMode: 'all_users', expectedVersion: av0.body.access.version } }), 409, 'eski sürümle değişiklik reddedilir');
+    ok(await api('PUT', `/api/admin/game-center/games/${gid}/access`, { token: U.d.token, body: { visibilityMode: 'min_level', minLevel: 300 } }), 'seviye kuralı');
+    assert.equal(await inCat(U.b), false, 'seviye altı (listede olsa bile) görmez');
+    // İstemci seviye/kimlik bilgisi gönderse de karar değişmez.
+    const fake = await api('GET', '/api/game-center/catalog?level=300&userId=' + U.d.id, { token: U.e.token, headers: { 'X-User-Level': '300', 'X-User-Id': U.d.id } });
+    ok(fake); assert.equal(fake.body.games.some((x) => x.id === gid), false, 'istemcinin bildirdiği seviye yok sayılır');
+    status(await api('POST', '/api/game-center/sessions', { token: U.e.token, body: { gameId: gid, mode: 'solo', entry: '50', level: 300 } }), 404, 'gövdedeki seviye yok sayılır');
+    const p3 = await api('PUT', `/api/admin/game-center/games/${gid}/access`, { token: U.d.token, body: { visibilityMode: 'all_users' } });
+    ok(p3, 'herkese açık');
+    assert.equal(await inCat(U.e), true);
+    const hist = await api('GET', `/api/admin/game-center/games/${gid}/access/history`, { token: adm.token });
+    ok(hist);
+    assert.equal(hist.body.history.length, 3, 'her değişiklik denetim kaydında');
+    assert.equal(hist.body.history[0].after.mode, 'all_users');
+    assert.equal(hist.body.history[0].by, U.d.id);
+  }
+
   const flagBefore = (await sql(`SELECT enabled, rollout_percent, allow_user_ids FROM feature_flags WHERE key = $1`, [K])).rows[0];
   try {
     // Acil kapatma: bayrak kapatılır, yalnız izinli listedekiler kalır; diğerleri 404 alır.
@@ -3718,6 +3863,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
     status(await api('PUT', `/api/admin/game-center/games/${pid2}/compliance`, { token: adm.token, body: { approved: true, legalRef: 'x', storeNote: 'y' } }), 403, 'uygunluk kaydı yalnız owner');
     ok(await api('PUT', `/api/admin/game-center/games/${pid2}/compliance`, { token: U.d.token, body: { approved: true, legalRef: 'E2E hukuk görüşü', storeNote: 'Beceri oyunu; şans yok' } }));
     ok(await api('POST', `/api/admin/game-center/games/${pid2}/publish`, { token: U.d.token }));
+    ok(await api('PUT', `/api/admin/game-center/games/${pid2}/access`, { token: U.d.token, body: { visibilityMode: 'all_users' } }), 'yeni oyun gizli başlar; owner herkese açar');
     const b0 = await coins(U.b); const e0 = await coins(U.e);
     const m1 = await api('POST', '/api/game-center/match', { token: U.b.token, body: { gameId: pid2, entry: '100' } });
     const m2 = await api('POST', '/api/game-center/match', { token: U.e.token, body: { gameId: pid2, entry: '100' } });
@@ -3794,6 +3940,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
       const dgid = dg.body.game.id;
       ok(await api('PUT', `/api/admin/game-center/games/${dgid}/compliance`, { token: U.d.token, body: { approved: true, legalRef: 'E2E', storeNote: 'Beceri' } }));
       ok(await api('POST', `/api/admin/game-center/games/${dgid}/publish`, { token: U.d.token }));
+      ok(await api('PUT', `/api/admin/game-center/games/${dgid}/access`, { token: U.d.token, body: { visibilityMode: 'all_users' } }), 'yeni oyun gizli başlar; owner herkese açar');
       status(await api('POST', '/api/game-center/match', { token: U.b.token, body: { gameId: dgid, entry: '100' } }), 400, 'masasız oyunda lobi/masa yok');
       const b1 = await coins(U.b); const e1 = await coins(U.e);
       const seat = {};
@@ -3892,5 +4039,100 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
   } finally {
     await sql(`UPDATE feature_flags SET enabled = $2, rollout_percent = $3, allow_user_ids = $4 WHERE key = $1`,
       [K, flagBefore.enabled, flagBefore.rollout_percent, flagBefore.allow_user_ids]);
+    // Doğrudan SQL ile geri yükleme sunucunun bayrak önbelleğini (10 sn) temizlemez. Beklenmezse sonraki test
+    // (ortak lobi) bayrağı hâlâ kapalı görür ve katalog 404 döner: yalnız tam takımda, sıraya bağlı görülen hata.
+    await sleep(10500);
   }
+});
+
+test('Game Center ortak lobi: davet kabulü, hazır durumu, geri sayım, bakım modu, oyuncu çıkarma, değişmedi yanıtı, panel oturum ayrıntısı', { skip, timeout: 60000 }, async () => {
+  const host = await register('gclhost'); const guest = await register('gclguest'); const out = await register('gclout');
+  const r = await api('POST', '/api/rooms', { token: host.token, body: { name: 'Lobi Odası' } });
+  ok(r, 'oda');
+  const room = r.body.room.id;
+  ok(await api('POST', `/api/rooms/${room}/join`, { token: guest.token }), 'misafir odaya girer');
+  const cat = await api('GET', '/api/game-center/catalog', { token: host.token });
+  ok(cat);
+  const ludo = cat.body.games.find((x) => x.slug === 'ludo');
+  assert.ok(ludo, 'Ludo katalogda');
+  assert.equal(ludo.capabilities.ready, true, 'oda masasında hazır durumu desteklenir');
+  assert.equal(ludo.capabilities.adapter, 'internal_room');
+
+  const c = await api('POST', '/api/game-center/sessions', { token: host.token, body: { gameId: ludo.id, mode: 'room', roomId: room } });
+  status(c, 201);
+  const sid = c.body.session.id;
+  const rev0 = c.body.session.rev;
+  assert.equal(typeof rev0, 'number');
+  const same = await api('GET', `/api/game-center/sessions/${sid}?rev=${rev0}`, { token: host.token });
+  ok(same); assert.deepEqual(same.body, { unchanged: true, rev: rev0 }, 'değişmeyen oturum yeniden gönderilmez');
+  status(await api('GET', `/api/game-center/sessions/${sid}`, { token: out.token }), 404, 'odada olmayan göremez');
+
+  // Davet: yalnız oda üyesine gider; kabul = aynı katılım kuralları.
+  const inv = await api('POST', `/api/game-center/sessions/${sid}/invite`, { token: host.token, body: { userIds: [guest.id, out.id] } });
+  ok(inv); assert.equal(inv.body.invited, 1, 'oda dışındakine davet gitmez');
+  const mine = await api('GET', '/api/game-center/invites', { token: guest.token });
+  ok(mine); assert.equal(mine.body.items.length, 1);
+  const accepted = await api('POST', `/api/game-center/invites/${mine.body.items[0].id}/accept`, { token: guest.token });
+  ok(accepted); assert.equal(accepted.body.session.me.joined, true);
+  status(await api('POST', `/api/game-center/invites/${mine.body.items[0].id}/accept`, { token: guest.token }), 410, 'kullanılmış davet');
+  const changed = await api('GET', `/api/game-center/sessions/${sid}?rev=${rev0}`, { token: host.token });
+  ok(changed); assert.ok(changed.body.session.rev > rev0, 'değişince tam oturum döner');
+
+  // Hazır durumu kapısı: hata kodu istemciye "code" olarak gider.
+  const nr = await api('POST', `/api/game-center/sessions/${sid}/start`, { token: host.token, body: { requireReady: true } });
+  status(nr, 409); assert.equal(nr.body.code, 'not_ready');
+  const rd = await api('POST', `/api/game-center/sessions/${sid}/ready`, { token: guest.token, body: { ready: true } });
+  ok(rd); assert.equal(rd.body.session.me.ready, true); assert.equal(rd.body.session.allReady, true);
+
+  // Bakım modu: yönetici açar; yeni başlatma 409 code maintenance; katalog kartında görünür.
+  status(await api('POST', `/api/admin/game-center/games/${ludo.id}/maintenance`, { token: host.token, body: { on: true } }), 403, 'normal kullanıcı bakım açamaz');
+  const adm = await register('gcladm');
+  await sql(`UPDATE users SET system_role = 'admin' WHERE id = $1`, [adm.id]);
+  await elevate(adm);
+  try {
+    ok(await api('POST', `/api/admin/game-center/games/${ludo.id}/maintenance`, { token: adm.token, body: { on: true, note: 'e2e bakım' } }));
+    const mt = await api('POST', `/api/game-center/sessions/${sid}/start`, { token: host.token, body: {} });
+    status(mt, 409); assert.equal(mt.body.code, 'maintenance');
+    const mc = await api('GET', '/api/game-center/catalog', { token: guest.token });
+    assert.equal(mc.body.games.find((x) => x.id === ludo.id).maintenance, true);
+  } finally {
+    ok(await api('POST', `/api/admin/game-center/games/${ludo.id}/maintenance`, { token: adm.token, body: { on: false } }));
+  }
+
+  // Geri sayım: masa sahibi başlatır / durdurur.
+  const cd = await api('POST', `/api/game-center/sessions/${sid}/start`, { token: host.token, body: { countdownSec: 10, requireReady: true } });
+  ok(cd); assert.ok(cd.body.session.startsAt, 'geri sayım bitiş anı'); assert.equal(cd.body.session.status, 'waiting');
+  status(await api('POST', `/api/game-center/sessions/${sid}/countdown/cancel`, { token: guest.token }), 403);
+  const cc = await api('POST', `/api/game-center/sessions/${sid}/countdown/cancel`, { token: host.token });
+  ok(cc); assert.equal(cc.body.session.startsAt, null);
+
+  // Oyuncu çıkarma: yeniden oturamaz.
+  status(await api('POST', `/api/game-center/sessions/${sid}/kick`, { token: guest.token, body: { userId: host.id } }), 403);
+  const k = await api('POST', `/api/game-center/sessions/${sid}/kick`, { token: host.token, body: { userId: guest.id } });
+  ok(k); assert.equal(k.body.session.players.length, 1);
+  status(await api('POST', `/api/game-center/sessions/${sid}/join`, { token: guest.token }), 403, 'çıkarılan oyuncu dönemez');
+
+  // Panel: oturum ayrıntısı (oyuncular, davetler, olay zaman çizelgesi), sözleşme özeti, sağlık yoklaması yalnız harici.
+  status(await api('GET', `/api/admin/game-center/sessions/${sid}`, { token: host.token }), 403);
+  const det = await api('GET', `/api/admin/game-center/sessions/${sid}`, { token: adm.token });
+  ok(det);
+  assert.ok(det.body.players.find((p) => p.user_id === guest.id).kicked_at, 'çıkarılma kaydı');
+  assert.equal(det.body.invites[0].status, 'accepted');
+  const types = det.body.events.map((e) => e.type);
+  for (const t of ['session.created', 'invite.sent', 'player.ready', 'session.countdown', 'countdown.cancelled', 'player.kicked']) assert.ok(types.includes(t), t);
+  const evf = await api('GET', `/api/admin/game-center/events?sessionId=${sid}&type=player.`, { token: adm.token });
+  ok(evf); assert.ok(evf.body.items.length >= 2 && evf.body.items.every((e) => e.type.startsWith('player.')));
+  // Alt çizgi joker değil: "player_" süzgeci "player." olaylarını getirmez.
+  const evu = await api('GET', `/api/admin/game-center/events?sessionId=${sid}&type=player_`, { token: adm.token });
+  ok(evu); assert.equal(evu.body.items.length, 0);
+  const ct = await api('GET', '/api/admin/game-center/providers/contract', { token: adm.token });
+  ok(ct); assert.equal(ct.body.version, '1');
+  status(await api('POST', '/api/admin/game-center/providers/trlive_html5/health', { token: adm.token }), 400, 'yerleşik sağlayıcı yoklanmaz');
+  const st = await api('GET', '/api/admin/game-center/status', { token: adm.token });
+  ok(st); assert.ok(st.body.byGame.some((g) => g.game_id === ludo.id && g.waiting >= 1));
+
+  // Masa sahibi çıkınca oda masası kapanır.
+  ok(await api('POST', `/api/game-center/sessions/${sid}/leave`, { token: host.token }));
+  const end = await api('GET', `/api/game-center/sessions/${sid}`, { token: host.token });
+  assert.equal(end.body.session.status, 'cancelled');
 });

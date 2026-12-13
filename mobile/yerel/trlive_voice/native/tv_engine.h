@@ -46,7 +46,24 @@ typedef struct {
   int enabled;                /* istenen durum */
   int active;                 /* şu an gerçekten işliyor mu */
   int auto_disabled;          /* süre bütçesi aşıldığı için kendini kapattı mı */
+  /* Akıllı müzik koruma (tv_set_music_mode). Kapalıyken scene = -1 ve music_floor = 0. */
+  int music_mode;             /* 0 kapalı, 1 otomatik */
+  int music_bleed;            /* oda müziği hoparlörden çalıyor: koruma devre dışı */
+  int scene;                  /* tv_scene_kind (bkz. tv_scene.h) veya -1 */
+  float music_floor;          /* uygulanan bant kazancı alt sınırı (0 = tam bastırma) */
+  float mean_gain;            /* modelin son ortalama bant kazancı (0..1) */
+  uint64_t frames_music;      /* müzik / karma sahnede geçen çerçeve */
+  /* Kuru/ıslak hizalama (bkz. tv_set_enabled) */
+  int delayed;                /* çıkış şu an RNNoise gecikmesinde mi (ıslak ya da hizalı kuru) */
+  int delay_samples;          /* o gecikme (örnek, giriş hızında; 48 kHz'de 960 = 20 ms); gecikmesizken 0 */
+  uint64_t shifts;            /* yapılan zaman kaydırması (20 ms ekleme/çıkarma) */
+  uint64_t shifts_forced;     /* konuşmasız an bulunamadığı için 3 s sonunda zorunlu yapılan kaydırma */
+  float makeup_db;            /* konuşma düzeyi telafisi (0..3 dB; RNNoise'un konuşmadan kıstığını geri verir) */
 } tv_stats;
+
+/* Akıllı müzik koruma: sahne MÜZİK iken bant kazancının alt sınırı (-6 dB) ve KARMA iken (-10 dB). */
+#define TV_FLOOR_MUSIC 0.50f
+#define TV_FLOOR_MIXED 0.32f
 
 /* Model ikili dosyasından (RNNoise "weights blob") motor oluşturur. Veri kopyalanır; çağıran serbest bırakabilir.
  * Hata durumunda NULL döner ve err (varsa) doldurulur. */
@@ -58,7 +75,17 @@ void tv_destroy(tv_engine *e);
  * Model durumu çağrı sonunda ilk hâline döner. */
 int tv_selftest(tv_engine *e);
 
-/* Açık/kapalı (atomik; ses iş parçacığı bir sonraki çerçevede görür). Geçişte 10 ms yumuşak geçiş yapılır. */
+/* Açık/kapalı (atomik; ses iş parçacığı bir sonraki çerçevede görür).
+ *
+ * RNNoise çıkışı girişin 20 ms (48 kHz'de 960 örnek; 32/16 kHz'de yeniden örnekleyici gecikmesi eklenir) gerisindedir.
+ * Kuru sinyal ile ıslak sinyal arasında doğrudan çapraz geçiş yapılsaydı açılışta 20 ms ses tekrarlanır, kapanışta
+ * 20 ms atlanırdı. Bunun yerine:
+ *  - Kuru sinyal aynı gecikmeyle bir hatta tutulur ("hizalı kuru"). Islak <-> hizalı kuru geçişi 10 ms'lik çapraz
+ *    geçiştir ve iki sinyal zaman olarak hizalı olduğu için hiçbir örnek atlanmaz/tekrarlanmaz.
+ *  - 20 ms'lik gecikmenin eklenmesi (açılış) ve kaldırılması (kapanış) yalnız konuşmasız anda yapılır (son 40 ms
+ *    sessiz + RNNoise VAD düşük). 1 s içinde böyle an yoksa tek ölçüt yeter; 3 s'de zorunlu (shifts_forced).
+ *  - Kapalıyken (gecikme kaldırıldıktan sonra) ek gecikme yoktur ve RNNoise çalışmaz.
+ * Açılışta RNNoise en az 50 ms ısınır; o sürede ve konuşmasız an gelene kadar kuru (gecikmesiz) sinyal verilir. */
 void tv_set_enabled(tv_engine *e, int on);
 
 /* Süre bütçesi (mikrosaniye). Kayan pencerede (100 çerçeve = 1 s) bütçeyi aşan çerçeve sayısı limit'i geçerse motor
@@ -75,6 +102,16 @@ void tv_set_channels(tv_engine *e, int num_channels);
 int tv_process(tv_engine *e, int num_bands, int num_frames, float *buf, int buf_len);
 
 void tv_get_stats(tv_engine *e, tv_stats *out);
+
+/* Akıllı müzik koruma (TRLIVE_SMART_MUSIC_PRESERVATION). 0 = kapalı (varsayılan; işleme bu değişiklikten önceki
+ * hâliyle BİREBİR aynıdır), 1 = otomatik: sahne sınıflandırıcı müzik/karma görürse RNNoise bant kazancına alt sınır
+ * uygulanır (müziği "gürültü" diye silmez; gürültü de o ölçüde daha az bastırılır). Alt sınır yumuşak değişir
+ * (yükselme ~250 ms, inme ~500 ms). Bu bir kaynak AYIRMA değildir. */
+void tv_set_music_mode(tv_engine *e, int mode);
+
+/* Oda müziği bu cihazın hoparlöründen çalıyor (mikrofona sızabilir): mikrofondaki müzik bizim çaldığımız müziğin
+ * yankısıdır, KORUNMAZ (alt sınır 0). Kulaklıkta / müzik yokken 0 verilmelidir. */
+void tv_set_music_bleed(tv_engine *e, int on);
 
 /* Ölçüm için saat kaynağını değiştirir (testler). NULL = CLOCK_MONOTONIC. */
 void tv_set_clock(tv_engine *e, uint64_t (*now_us)(void));

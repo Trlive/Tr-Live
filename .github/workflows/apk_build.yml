@@ -17,6 +17,15 @@ on:
       - "mobile/**"
       - ".github/workflows/apk_build.yml"
 
+# v2.178 — kalıcı imza ve kalıcı Android klasörü:
+#  - APK ve Google Play paketi KALICI anahtarla imzalanır (.github/signing/upload.jks.enc + KEYSTORE_PASSWORD gizli
+#    değeri; "İmza anahtarı oluştur" iş akışı bir kez üretir). Anahtar yoksa APK ÜRETİLMEZ; debug ya da geçici anahtar
+#    kullanılmaz (her derlemede imza değişir ve yeni sürüm eskisinin üstüne kurulamaz).
+#  - android/ klasörü depodadır; derleme sırasında üretilmez/yamalanmaz, yalnız denetlenir (mobile/tools/android_ayar_denetimi.py).
+#  - Dart kodu resmî Flutter yöntemiyle karartılır (--obfuscate --split-debug-info). Hata ayıklama sembolleri APK'ya
+#    KONMAZ; KEYSTORE_PASSWORD ile şifrelenip aynı Release'e ayrı dosya olarak yüklenir (sembol yüklenemezse APK da
+#    yüklenmez: çökme kaydı çözülemeyen sürüm dağıtılmaz). Karartma güvenlik sınırı DEĞİLDİR; Coin, oyun sonucu ve yetki
+#    kararları sunucudadır.
 permissions:
   contents: write  # APK, "Releases" bölümüne yüklenir (Actions depolama kotasına sayılmaz)
 
@@ -60,195 +69,34 @@ jobs:
           distribution: temurin
           java-version: "17"
 
+      # Flutter sürümü SABİT (v2.178): android/ klasörü bu sürümün şablonuyla oluşturuldu; derleme her gün aynı araçlarla
+      # tekrarlanabilir. Yükseltirken: mobile.yml, voice_engine.yml, apk_imzali.yml, android_derleme.yml, ios_build.yml ile birlikte.
       - name: Flutter kur
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.50.3"
           cache: false
 
-      - name: android klasörü yoksa sıfırdan üret
+      # v2.178: android/ klasörü depoda KALICI. Derleme sırasında üretilmez ve yamalanmaz (önceden burada flutter create +
+      # izin/simge/MainActivity yamaları vardı). Aşağıdaki iki adım yalnız DENETLER; ayar kaybolursa derleme durur.
+      - name: Android klasörünü doğrula (depoda kalıcı)
         shell: bash
         working-directory: ${{ env.APP_DIR }}
         run: |
           set -euo pipefail
           flutter --version
-          HAS_GRADLE=false
-          if [ -f android/app/build.gradle ] || [ -f android/app/build.gradle.kts ]; then HAS_GRADLE=true; fi
-          if [ -f android/app/src/main/AndroidManifest.xml ] && [ "$HAS_GRADLE" = true ]; then
-            echo "android klasörü zaten var, üretilmiyor."
-          else
-            echo "android klasörü eksik veya yarım; flutter create ile üretiliyor..."
-            rm -rf android
-            flutter create . --platforms=android --project-name "$APP_NAME" --org com.trlive
-            # flutter create örnek bir test ekleyebilir; bu projede olmayan MyApp'e bağlıdır, silinir.
-            if [ -f test/widget_test.dart ] && grep -q 'MyApp' test/widget_test.dart; then rm -f test/widget_test.dart; fi
-          fi
-          test -f android/app/src/main/AndroidManifest.xml
-          echo "android/app içeriği:"; ls -la android/app
+          for f in android/app/build.gradle.kts android/build.gradle.kts android/settings.gradle.kts \
+                   android/app/src/main/AndroidManifest.xml android/gradle/wrapper/gradle-wrapper.properties; do
+            [ -f "$f" ] || { echo "::error::$f yok. android/ klasörü depoda olmalı (v2.178); derleme sırasında üretilmez."; exit 1; }
+          done
+          echo "Gradle: $(grep -m1 distributionUrl android/gradle/wrapper/gradle-wrapper.properties | sed 's/.*distributions\///')"
+          echo "Android Gradle eklentisi: $(grep -m1 'com.android.application' android/settings.gradle.kts)"
 
-      - name: Android ayarlarını düzelt (minSdk 24, izinler)
+      - name: Android ayarlarını doğrula (minSdk 24, izinler, imza düzeni)
         shell: bash
         working-directory: ${{ env.APP_DIR }}
-        run: |
-          set -euo pipefail
-          python3 - <<'PY'
-          import os, re, pathlib, sys
-
-          # 1) minSdk: build.gradle.kts ve build.gradle ikisini de destekler
-          gradle = None
-          for name in ("android/app/build.gradle.kts", "android/app/build.gradle"):
-              if os.path.exists(name):
-                  gradle = pathlib.Path(name); break
-          if gradle is None:
-              sys.exit("HATA: android/app/build.gradle(.kts) bulunamadı")
-          src = gradle.read_text()
-          new, n = re.subn(r"(minSdk(?:Version)?)(\s*=?\s*)flutter\.minSdkVersion", r"\g<1>\g<2>24", src)
-          if n == 0:
-              m = re.search(r"minSdk(?:Version)?\s*=?\s*(\d+)", src)
-              if m and int(m.group(1)) >= 24:
-                  print(f"minSdk zaten {m.group(1)}")
-              elif m:
-                  new = re.sub(r"(minSdk(?:Version)?)(\s*=?\s*)\d+", r"\g<1>\g<2>24", src, count=1)
-                  n = 1
-              else:
-                  print("UYARI: minSdk satırı bulunamadı; Flutter varsayılanı kullanılacak")
-          if n:
-              gradle.write_text(new)
-              print(f"{gradle}: minSdk 24 yapıldı")
-
-          # 1a) Telefon bildirimi eklentisi (flutter_local_notifications) "core library desugaring" ister.
-          g = gradle.read_text()
-          if "desugar_jdk_libs" not in g:
-              kts_app = gradle.suffix == ".kts"
-              flag = "        isCoreLibraryDesugaringEnabled = true\n" if kts_app else "        coreLibraryDesugaringEnabled true\n"
-              if "compileOptions {" in g:
-                  g = g.replace("compileOptions {", "compileOptions {\n" + flag, 1)
-              else:
-                  g = g.replace("android {", "android {\n    compileOptions {\n" + flag + "    }\n", 1)
-              dep = ('    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n' if kts_app
-                     else "    coreLibraryDesugaring 'com.android.tools:desugar_jdk_libs:2.1.4'\n")
-              g = g.rstrip() + "\n\ndependencies {\n" + dep + "}\n"
-              gradle.write_text(g)
-              print(f"{gradle}: desugaring açıldı")
-
-          # 1b) Tüm eklentileri (file_picker vb.) compileSdk 36 ile derle.
-          # Eski eklentiler android-34 ile derlenir; flutter_plugin_android_lifecycle ise 36 ister ve "checkReleaseAarMetadata" hatası verir.
-          marker_txt = "// TRLIVE_COMPILE_SDK"
-          kts, grv = pathlib.Path("android/build.gradle.kts"), pathlib.Path("android/build.gradle")
-          if kts.exists():
-              t = kts.read_text()
-              if marker_txt not in t:
-                  block = (marker_txt + "\n"
-                           "subprojects {\n"
-                           "    val trliveFix: Project.() -> Unit = {\n"
-                           "        extensions.findByName(\"android\")?.withGroovyBuilder { \"compileSdkVersion\"(36) }\n"
-                           "    }\n"
-                           "    if (state.executed) trliveFix() else afterEvaluate { trliveFix() }\n"
-                           "}\n\n")
-                  kts.write_text(block + t)
-                  print("android/build.gradle.kts: compileSdk 36 zorlandı")
-          elif grv.exists():
-              t = grv.read_text()
-              if marker_txt not in t:
-                  block = (marker_txt + "\n"
-                           "subprojects {\n"
-                           "    def trliveFix = { Project pr ->\n"
-                           "        if (pr.hasProperty('android')) { pr.android.compileSdkVersion 36 }\n"
-                           "    }\n"
-                           "    if (project.state.executed) { trliveFix(project) } else { project.afterEvaluate { trliveFix(it) } }\n"
-                           "}\n\n")
-                  grv.write_text(block + t)
-                  print("android/build.gradle: compileSdk 36 zorlandı")
-          else:
-              print("UYARI: android/build.gradle(.kts) bulunamadı; compileSdk zorlanamadı")
-
-          # 2) Manifest: izinler (+ isteğe bağlı http izni)
-          mf = pathlib.Path("android/app/src/main/AndroidManifest.xml")
-          s = mf.read_text()
-          perms = ["INTERNET", "RECORD_AUDIO", "CAMERA", "MODIFY_AUDIO_SETTINGS", "ACCESS_NETWORK_STATE", "BLUETOOTH_CONNECT",
-                   "WAKE_LOCK", "POST_NOTIFICATIONS", "FOREGROUND_SERVICE", "FOREGROUND_SERVICE_MICROPHONE", "FOREGROUND_SERVICE_MEDIA_PLAYBACK",
-                   "READ_PHONE_STATE", "READ_MEDIA_AUDIO", "READ_EXTERNAL_STORAGE", "DETECT_SCREEN_CAPTURE"]
-          # Kaldırıldı (rapor Y-09): SYSTEM_ALERT_WINDOW, FOREGROUND_SERVICE_SPECIAL_USE ve REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
-          # kodda hiç kullanılmıyordu; Google Play bunlar için gerekçe ister. READ_PHONE_STATE kalır: telefon araması gelince
-          # oda sesi kapanır (MainActivity.kt, TelephonyManager).
-          # READ_EXTERNAL_STORAGE yalnızca Android 12 ve altı (yerel müzik); 13+ READ_MEDIA_AUDIO kullanır.
-          extra = {"READ_EXTERNAL_STORAGE": ' android:maxSdkVersion="32"'}
-          add = "".join(f'    <uses-permission android:name="android.permission.{p}"{extra.get(p, "")}/>\n' for p in perms if f'android.permission.{p}"' not in s)
-          if add:
-              s = s.replace("<application", add + "    <application", 1)
-          # Arka plan (ön plan servisi) ve diğer uygulamaların üzerinde balon: servis bildirimleri
-          if "xmlns:tools" not in s:
-              s = s.replace("<manifest ", '<manifest xmlns:tools="http://schemas.android.com/tools" ', 1)
-          services = ""
-          if "flutter_foreground_task.service.ForegroundService" not in s:
-              services += '        <service android:name="com.pravera.flutter_foreground_task.service.ForegroundService" android:foregroundServiceType="microphone|mediaPlayback" android:exported="false" tools:replace="android:foregroundServiceType"/>\n'
-          # "Yüzen balon" servisi (flutter_overlay_window) kaldırıldı: paket uygulamada yok, tanım boştaydı.
-          if services:
-              s = s.replace("</application>", services + "    </application>", 1)
-          # Google/Facebook girişinden uygulamaya dönüş bağlantısı (trlive://login?...): Flutter kendisi yakalar.
-          if 'android:scheme="trlive"' not in s:
-              link = ('            <meta-data android:name="flutter_deeplinking_enabled" android:value="true"/>\n'
-                      '            <intent-filter>\n'
-                      '                <action android:name="android.intent.action.VIEW"/>\n'
-                      '                <category android:name="android.intent.category.DEFAULT"/>\n'
-                      '                <category android:name="android.intent.category.BROWSABLE"/>\n'
-                      '                <data android:scheme="trlive" android:host="login"/>\n'
-                      '            </intent-filter>\n')
-              s = s.replace("</activity>", link + "        </activity>", 1)
-              print("Giriş dönüş bağlantısı (trlive://login) eklendi")
-          if os.environ.get("INPUT_ALLOW_HTTP", "").lower() == "true" and "usesCleartextTraffic" not in s:
-              s = s.replace("<application", '<application android:usesCleartextTraffic="true"', 1)
-              print("http (cleartext) izni eklendi — yalnızca test için")
-          # Android 10: taranan müzik dosyalarına yol ile erişebilmek için (11+ için gerekmez).
-          if "requestLegacyExternalStorage" not in s:
-              s = s.replace("<application", '<application android:requestLegacyExternalStorage="true"', 1)
-          # Uygulama yalnızca dikey (ekran dönmesin).
-          if 'android:screenOrientation' not in s:
-              s = re.sub(r'(<activity\s[^>]*android:name="\.MainActivity")', r'\1 android:screenOrientation="portrait"', s, count=1)
-              print("Dikey ekran kilidi eklendi")
-          mf.write_text(s)
-          print("Manifest izinleri tamam")
-
-          # 3) Ana ekran (MainActivity): ekran açık kalır, telefon araması algılanır (mobile/native/MainActivity.kt).
-          native = pathlib.Path("native/MainActivity.kt")
-          if native.exists():
-              found = list(pathlib.Path("android/app/src/main").rglob("MainActivity.kt")) + list(pathlib.Path("android/app/src/main").rglob("MainActivity.java"))
-              if not found:
-                  sys.exit("HATA: MainActivity bulunamadı")
-              old = found[0]
-              m = re.search(r"^package\s+([\w.]+)", old.read_text(), re.M)
-              pkg = m.group(1) if m else "com.trlive.tr_live"
-              body = re.sub(r"^package\s+[\w.]+", "package " + pkg, native.read_text(), count=1, flags=re.M)
-              target = old.with_suffix(".kt")
-              if old.suffix == ".java":
-                  old.unlink()
-                  if "/java/" in str(target):
-                      target = pathlib.Path(str(target).replace("/java/", "/kotlin/"))
-                      target.parent.mkdir(parents=True, exist_ok=True)
-              target.write_text(body)
-              print(f"MainActivity yazıldı: {target} (paket {pkg})")
-
-          # 4) Uygulama simgesi (mobile/native/res): yuvarlak/uyarlanabilir simge (siyah daire + logo) ve eski telefonlar için png.
-          import shutil
-          res_src = pathlib.Path("native/res")
-          if res_src.exists():
-              n = 0
-              for f in res_src.rglob("*"):
-                  if not f.is_file() or f.name.startswith("."):
-                      continue
-                  dst = pathlib.Path("android/app/src/main/res") / f.relative_to(res_src)
-                  dst.parent.mkdir(parents=True, exist_ok=True)
-                  shutil.copyfile(f, dst)
-                  n += 1
-              print(f"Uygulama simgesi kopyalandı ({n} dosya)")
-              mf = pathlib.Path("android/app/src/main/AndroidManifest.xml")
-              s = mf.read_text()
-              if "android:roundIcon" not in s:
-                  s = s.replace('android:icon="@mipmap/ic_launcher"', 'android:icon="@mipmap/ic_launcher" android:roundIcon="@mipmap/ic_launcher_round"', 1)
-              # Ana ekranda görünen ad
-              s = re.sub(r'android:label="[^"]*"', 'android:label="TR Live"', s, count=1)
-              mf.write_text(s)
-          PY
+        run: python3 tools/android_ayar_denetimi.py .
 
       - name: Sunucu adresini doğrula
         shell: bash
@@ -342,6 +190,15 @@ jobs:
           echo "--- android/gradle.properties"; cat android/gradle.properties
           echo "---"; free -m; df -h / | tail -1
 
+      # Kalıcı imza anahtarı (apk_imzali.yml de bu adımı aynen çalıştırır). Anahtar ya da şifre yoksa derleme burada durur.
+      - name: Kalıcı imza anahtarını hazırla
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          VARSAYILAN: ${{ github.event.repository.default_branch }}
+        run: bash tools/imza_hazirla.sh
+
       - name: APK derle
         shell: bash
         working-directory: ${{ env.APP_DIR }}
@@ -354,47 +211,72 @@ jobs:
             done ) &
           MON=$!
           trap 'kill "$MON" 2>/dev/null || true' EXIT
-          # arm64: bugünkü telefonların neredeyse tamamı; tek dosya, küçük boyut. Debug anahtarıyla imzalanır (test/yan yükleme için).
+          # Yalnız test: "allow_http" işaretliyse release derlemesine http izni katmanı eklenir (android/app/build.gradle.kts).
+          export TRLIVE_ALLOW_HTTP="${INPUT_ALLOW_HTTP:-false}"
+          # arm64: bugünkü telefonların neredeyse tamamı; tek dosya, küçük boyut. Kalıcı anahtarla imzalanır (TRLIVE_IMZA_ZORUNLU=1).
+          mkdir -p build/semboller
           flutter build apk --release --no-shrink --target-platform android-arm64 \
+            --obfuscate --split-debug-info=build/semboller \
+            --extra-gen-snapshot-options=--save-obfuscation-map="$PWD/build/semboller/karartma_haritasi.json" \
             --dart-define=API_URL="$API_URL" 2>&1 | tee build.log
           ls -la build/app/outputs/flutter-apk/
+          ls build/semboller/*.symbols >/dev/null 2>&1 || { echo "::error::Hata ayıklama sembol dosyası üretilmedi"; exit 1; }
+          # Karartma gerçekten uygulandı mı: harita var ve uygulamanın kendi sınıf adları yeniden adlandırılmış.
+          python3 tools/karartma_denetimi.py build/semboller/karartma_haritasi.json
+
+      # İmza (kalıcı anahtar, debug değil, sabitlenen parmak iziyle aynı), paket kimliği, sürüm, ABI, APK'da sembol/anahtar yok.
+      - name: APK doğrulaması (imza, paket, sürüm)
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//; s/[[:space:]]*$//')"
+          bash tools/apk_dogrula.sh build/app/outputs/flutter-apk/app-release.apk "$IMZA_SERTIFIKA_SHA256" "${VER%%+*}" "${VER##*+}" arm64-v8a
 
       - name: Özet
         if: success()
         shell: bash
         working-directory: ${{ env.APP_DIR }}
         run: |
-          APK="$(ls build/app/outputs/flutter-apk/*.apk | head -1)"
+          APK="$(ls build/app/outputs/flutter-apk/app-release.apk)"
           {
             echo "### APK hazır ✅"
-            echo "- Dosya: \`$(basename "$APK")\` ($(du -h "$APK" | cut -f1))"
+            echo "- Dosya: \`$(basename "$APK")\` ($(du -h "$APK" | cut -f1)) · SHA-256: \`$(sha256sum "$APK" | cut -d' ' -f1)\`"
+            echo "- İmzalayan sertifika SHA-256 (kalıcı anahtar; her derlemede AYNI olmalı): \`$IMZA_SERTIFIKA_SHA256\`"
+            echo "- Dart karartması: açık · hata ayıklama sembolleri: Releases → Son APK → \`semboller-*.tar.gz.enc\` (şifreli)"
             echo "- Sunucu adresi: \`$API_URL\`"
             echo "- İndirme: depo ana sayfasında sağdaki **Releases → Son APK** içinden \`TR-Live.apk\` (zip'siz, doğrudan kurulur)."
           } >> "$GITHUB_STEP_SUMMARY"
 
       # APK "Releases" bölümüne konur: her derlemede aynı adla değiştirilir, Actions depolama kotasını doldurmaz.
+      # Önce şifreli semboller yüklenir; sembol yüklenemezse APK da yüklenmez.
       - name: APK'yı Releases'e yükle (Son APK)
         shell: bash
         working-directory: ${{ env.APP_DIR }}
         env:
           GH_TOKEN: ${{ github.token }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
-          APK="$(ls build/app/outputs/flutter-apk/*.apk | head -1)"
-          VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//')"
+          APK="build/app/outputs/flutter-apk/app-release.apk"
+          VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//; s/[[:space:]]*$//')"
+          KISA="$(git -C "$GITHUB_WORKSPACE" rev-parse --short=8 HEAD)"
+          SEM="semboller-${VER%%+*}-${VER##*+}-$KISA.tar.gz.enc"
+          tar -C build -czf "$RUNNER_TEMP/semboller.tar.gz" semboller
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$RUNNER_TEMP/semboller.tar.gz" -out "$RUNNER_TEMP/$SEM" -pass env:KEYSTORE_PASSWORD
           cp "$APK" TR-Live.apk
-          NOTES="Sürüm: $VER · $(date -u '+%Y-%m-%d %H:%M') UTC · Sunucu: $API_URL. Telefonda bu sayfadan TR-Live.apk dosyasını indirip kurun."
+          NOTES="Sürüm: $VER · commit $KISA · $(date -u '+%Y-%m-%d %H:%M') UTC · Sunucu: $API_URL. Telefonda bu sayfadan TR-Live.apk dosyasını indirip kurun. İmza sertifikası SHA-256: $IMZA_SERTIFIKA_SHA256 (kalıcı anahtar). Kurulum 'paket çakışıyor' hatası verirse eski sürüm başka anahtarla imzalıdır: bir kez kaldırıp yeniden kurun. $SEM dosyası telefona kurulmaz: şifreli hata ayıklama sembolleridir."
           if gh release view son-apk >/dev/null 2>&1; then
             gh release edit son-apk --title "Son APK ($VER)" --notes "$NOTES"
           else
             gh release create son-apk --target "$GITHUB_SHA" --title "Son APK ($VER)" --notes "$NOTES" --prerelease
           fi
+          gh release upload son-apk "$RUNNER_TEMP/$SEM" --clobber
           gh release upload son-apk TR-Live.apk --clobber
 
-      # Google Play paketi (AAB): yalnızca yükleme anahtarı tanımlıysa (KEYSTORE_PASSWORD gizli değeri +
-      # .github/signing/upload.jks.enc — "İmza anahtarı oluştur" iş akışı). Yukarıdaki test APK'sı değişmez (deneme
-      # anahtarı, CHANNEL=direct); bu paket CHANNEL=play ile derlenir: Coin Google Play ödemesiyle satılır, uygulama içinde
-      # harici ödeme yoluna bağlantı yoktur. Sürüm kodu: 2.157.0 → 2157000 (Google Play her yüklemede daha büyük ister).
+      # Google Play paketi (AAB): aynı kalıcı anahtarla (yükleme anahtarı). Test APK'sından farkı CHANNEL=play: Coin Google
+      # Play ödemesiyle satılır, uygulama içinde harici ödeme yoluna bağlantı yoktur. Sürüm kodu: 2.178.0 → 2178000 (Google
+      # Play her yüklemede daha büyük ister). Semboller ayrı (her derlemenin karartma eşlemesi farklıdır).
       - name: Google Play paketi (AAB, imzalı)
         shell: bash
         working-directory: ${{ env.APP_DIR }}
@@ -403,70 +285,37 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          ENC="$GITHUB_WORKSPACE/.github/signing/upload.jks.enc"
-          if [ -z "${KEYSTORE_PASSWORD:-}" ] || [ ! -f "$ENC" ]; then
-            echo "Yükleme anahtarı tanımlı değil; Google Play paketi derlenmedi (test APK'sı hazır)."
-            echo "- Google Play paketi: yükleme anahtarı yok (Actions → 'İmza anahtarı oluştur')." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
           read -r MA MI PA <<< "$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *([0-9]+)\.([0-9]+)\.([0-9]+).*/\1 \2 \3/')"
           BN=$((MA * 1000000 + MI * 1000 + PA))
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$ENC" -out android/app/upload-keystore.jks -pass env:KEYSTORE_PASSWORD
-          python3 - <<'PY'
-          import os, pathlib, sys
-          pw = os.environ["KEYSTORE_PASSWORD"].replace("\\", "\\\\")  # .properties dosyasında \ kaçış karakteridir
-          if pw[:1] in (" ", "\t"):
-              pw = "\\" + pw
-          pathlib.Path("android/key.properties").write_text(
-              f"storeFile=upload-keystore.jks\nstorePassword={pw}\nkeyAlias=upload\nkeyPassword={pw}\n")
-          for name in ("android/app/build.gradle.kts", "android/app/build.gradle"):
-              g = pathlib.Path(name)
-              if not g.exists():
-                  continue
-              s = g.read_text()
-              if g.suffix == ".kts":
-                  block = ('    signingConfigs {\n        create("release") {\n'
-                           '            val kp = java.util.Properties().apply { load(rootProject.file("key.properties").inputStream()) }\n'
-                           '            storeFile = file(kp.getProperty("storeFile"))\n'
-                           '            storePassword = kp.getProperty("storePassword")\n'
-                           '            keyAlias = kp.getProperty("keyAlias")\n'
-                           '            keyPassword = kp.getProperty("keyPassword")\n'
-                           '        }\n    }\n')
-                  old = 'signingConfig = signingConfigs.getByName("debug")'
-                  new = 'signingConfig = signingConfigs.getByName("release")'
-              else:
-                  block = ("    signingConfigs {\n        release {\n"
-                           "            def kp = new Properties()\n"
-                           "            kp.load(rootProject.file('key.properties').newDataInputStream())\n"
-                           "            storeFile file(kp['storeFile'])\n"
-                           "            storePassword kp['storePassword']\n"
-                           "            keyAlias kp['keyAlias']\n"
-                           "            keyPassword kp['keyPassword']\n"
-                           "        }\n    }\n")
-                  old = "signingConfig signingConfigs.debug"
-                  new = "signingConfig signingConfigs.release"
-              if old not in s or "    buildTypes {" not in s:
-                  sys.exit(f"HATA: {name} içinde imza satırı bulunamadı")
-              g.write_text(s.replace("    buildTypes {", block + "    buildTypes {", 1).replace(old, new))
-              print(f"{name}: yükleme anahtarıyla imzalanacak")
-              break
-          else:
-              sys.exit("HATA: android/app/build.gradle(.kts) bulunamadı")
-          PY
+          mkdir -p build/semboller-play
           flutter build appbundle --release --no-shrink --build-number="$BN" \
+            --obfuscate --split-debug-info=build/semboller-play \
+            --extra-gen-snapshot-options=--save-obfuscation-map="$PWD/build/semboller-play/karartma_haritasi.json" \
             --dart-define=API_URL="$API_URL" --dart-define=CHANNEL=play 2>&1 | tee -a build.log
-          rm -f android/app/upload-keystore.jks android/key.properties
           AAB="$(ls build/app/outputs/bundle/release/*.aab | head -1)"
-          VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//')"
+          if unzip -Z1 "$AAB" | grep -Eiq '\.symbols$|\.(jks|keystore)$|key\.properties$'; then echo "::error::AAB içinde sembol/anahtar dosyası var"; exit 1; fi
+          VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//; s/[[:space:]]*$//')"
+          KISA="$(git -C "$GITHUB_WORKSPACE" rev-parse --short=8 HEAD)"
+          SEM="semboller-play-${VER%%+*}-$BN-$KISA.tar.gz.enc"
+          tar -C build -czf "$RUNNER_TEMP/semboller-play.tar.gz" semboller-play
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$RUNNER_TEMP/semboller-play.tar.gz" -out "$RUNNER_TEMP/$SEM" -pass env:KEYSTORE_PASSWORD
           cp "$AAB" TR-Live-play.aab
-          NOTES="Sürüm: $VER · sürüm kodu $BN · Google Play Console → Test ve yayın'a yüklenecek paket (yükleme anahtarıyla imzalı)."
+          NOTES="Sürüm: $VER · sürüm kodu $BN · commit $KISA · Google Play Console → Test ve yayın'a yüklenecek paket (kalıcı yükleme anahtarıyla imzalı). $SEM: şifreli hata ayıklama sembolleri."
           if gh release view play-aab >/dev/null 2>&1; then
             gh release edit play-aab --title "Google Play paketi ($VER)" --notes "$NOTES"
           else
             gh release create play-aab --target "$GITHUB_SHA" --title "Google Play paketi ($VER)" --notes "$NOTES" --prerelease
           fi
+          gh release upload play-aab "$RUNNER_TEMP/$SEM" --clobber
           gh release upload play-aab TR-Live-play.aab --clobber
           echo "- Google Play paketi: Releases → **Google Play paketi** → \`TR-Live-play.aab\` (sürüm kodu $BN)." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Anahtar dosyalarını sil
+        if: always()
+        shell: bash
+        run: |
+          rm -f "${APP_DIR:-mobile}/android/app/upload-keystore.jks" "${APP_DIR:-mobile}/android/key.properties" \
+                "$RUNNER_TEMP/upload.jks.enc" "$RUNNER_TEMP"/semboller*.tar.gz
 
       # APK'yı ayrıca "Actions çıktısı" olarak yüklemiyoruz.
       #

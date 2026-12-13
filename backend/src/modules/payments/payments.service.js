@@ -13,7 +13,7 @@ import { getConfig } from '../system/app_config.service.js';
 import { addFamilyContrib } from '../families/family.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { notifyUser } from '../notifications/notify.service.js';
-import { loadPackages } from '../dealers/dealer_topup.service.js';
+import { loadPackages } from './dealer_packages.js';
 import {
   newOrderNo, tryToKurus, kurusToTry, microToUsdt, usdtAmountMicro, tierFor, nextTier, quoteBonus,
 } from './payments.rules.js';
@@ -197,6 +197,10 @@ const event = (run, orderId, provider, kind, ok, data) => run(
   `INSERT INTO payment_events(order_id, provider, kind, ok, data) VALUES($1,$2,$3,$4,$5)`, [orderId, provider, kind, ok, JSON.stringify(data ?? {})],
 );
 
+// Reddedilen ödemenin kanıt olayı hatanın üzerinde taşınır: işlem geri alındığında olay da silinmesin diye
+// settle() onu işlem DIŞINDA yazar (panel "Eşleşmeyen ödemeler" listesi bu olaylardan beslenir).
+const withEvent = (err, ev) => Object.assign(err, { paymentEvent: ev });
+
 /**
  * Ödeme doğrulandı: Coin'i yazar. Çağıran tx içinde (c). Dönüş: { already, order, credited }.
  * amountMinor verilirse siparişin tutarıyla aynı olmalı (eksik ödeme yazılmaz).
@@ -206,14 +210,14 @@ export async function fulfillOrder(c, { orderNo, provider, providerRef, amountMi
   if (!o) throw fail('Sipariş bulunamadı.', 404);
   if (provider && o.provider !== provider) throw fail('Sipariş başka bir ödeme yöntemine ait.', 409);
   if (currency && o.currency !== currency) {
-    await event(c.query.bind(c), o.id, o.provider, 'currency_mismatch', false, { expected: o.currency, got: currency, providerRef });
-    throw fail('Ödeme para birimi sipariş para birimiyle aynı değil.', 409);
+    throw withEvent(fail('Ödeme para birimi sipariş para birimiyle aynı değil.', 409),
+      { orderId: o.id, provider: o.provider, kind: 'currency_mismatch', data: { expected: o.currency, got: currency, providerRef } });
   }
   if (o.status === 'paid') return { already: true, order: o };
   if (o.status === 'cancelled') throw fail('Sipariş iptal edilmiş; ödeme için yönetimle görüşün.', 409);
   if (amountMinor !== null && BigInt(amountMinor) !== BigInt(o.amount_minor)) {
-    await event(c.query.bind(c), o.id, o.provider, 'amount_mismatch', false, { expected: String(o.amount_minor), got: String(amountMinor), providerRef });
-    throw fail('Ödenen tutar sipariş tutarıyla aynı değil.', 409);
+    throw withEvent(fail('Ödenen tutar sipariş tutarıyla aynı değil.', 409),
+      { orderId: o.id, provider: o.provider, kind: 'amount_mismatch', data: { expected: String(o.amount_minor), got: String(amountMinor), providerRef } });
   }
   const total = BigInt(o.coins) + BigInt(o.bonus_coins);
   const paid = (await c.query(
@@ -288,7 +292,18 @@ export function announceCredit(out) {
 
 /** Sağlayıcıdan gelen doğrulanmış ödeme: tx + bildirim. Aynı ödeme tekrar gelirse { already: true }. */
 export async function settle(args) {
-  const out = await tx((c) => fulfillOrder(c, args));
+  let out;
+  try {
+    out = await tx((c) => fulfillOrder(c, args));
+  } catch (e) {
+    const ev = e?.paymentEvent;
+    if (ev) {
+      await event(query, ev.orderId, ev.provider, ev.kind, false, ev.data)
+        .catch((x) => log.error('payment_event_write_failed', { kind: ev.kind, message: x.message }));
+      log.warn('payment_rejected', { orderNo: args.orderNo, provider: args.provider, kind: ev.kind, source: args.source ?? 'provider' });
+    }
+    throw e;
+  }
   announceCredit(out);
   if (!out.already) log.warn('payment_order_paid', { orderNo: args.orderNo, provider: args.provider, source: args.source ?? 'provider' });
   return out;

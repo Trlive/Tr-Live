@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { DEFAULT_PAY_LEVELS as L } from '../src/modules/payroll/paytable.rules.js';
-import { evaluateHost } from '../src/modules/agencies/agency_metrics.service.js';
-import { consumedDiamondsByUser } from '../src/modules/wallet/advance_ledger.service.js';
+import { evaluateHost } from '../src/modules/payroll/agency_metrics.service.js';
+import { consumedDiamondsByUser } from '../src/modules/payroll/advance_ledger.service.js';
 
 const H = 3600;
 const baseSettings = { splitByRoomType: false, allowBalanceMethod: true, requireGameHours: false, penaltyBps: 5000, audioShortfallCutBps: 0, instantSalaryBps: 5000 };

@@ -7,7 +7,7 @@ import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, StatCard, inputCls } from "@/shared/components/ui";
 import { ActionMsg, Field, btnDangerOutline, btnSmall, selectCls, useAction } from "@/shared/components/kit";
 
-type Pkg = { id: string; name: string; version: string; enabled: boolean; files: number; bytes: string; installedAt: string; hasPanel: boolean; running: boolean; error: string | null; sha256: string | null; uploader: string | null; tables: string[]; trusted: boolean };
+type Pkg = { id: string; name: string; version: string; enabled: boolean; files: number; bytes: string; installedAt: string; hasPanel: boolean; hasServer?: boolean; running: boolean; error: string | null; sha256: string | null; uploader: string | null; tables: string[]; trusted: boolean };
 type AuditRow = {
   id: string; pluginId: string; action: string; version: string | null; sha256: string | null;
   files: number | null; bytes: string | null; detail: Record<string, unknown> | null; createdAt: string; admin: string | null;
@@ -22,25 +22,25 @@ type Schema = {
   tables?: { title: string; subtitle?: string; columns: string[]; rows: (string | number)[][]; empty?: string }[];
 };
 
-/** Oyun paketleri: oyunların kodu ana depoda değildir; buradan zip yüklenir, sunucu saklar ve çalıştırır. */
+/** Oyun paketleri: oyunların kodu ana depoda değildir; buradan zip yüklenir, sunucu saklar ve yalnız statik içerik olarak sunar. */
 export default function AdminPlugins() {
   const { data, error, loading, reload } = useApi<{ items: Pkg[] }>("/api/admin/plugins");
   const { busy, msg, run } = useAction();
   const [open, setOpen] = useState<string | null>(null);
-  // Paket yüklemek ve tam erişim vermek sunucuda kod çalıştırır: sunucu 2FA'sı açık hesaptan, o anki kodla kabul eder.
+  // Paket yüklemek oyunculara gidecek içeriği değiştirir: sunucu 2FA'sı açık hesaptan, o anki kodla kabul eder.
   const [totp, setTotp] = useState("");
 
   return (
     <div>
-      <PageHeader icon={<PartyPopper size={18} />} kicker="Etkinlik ve duyuru" title="Oyun Paketleri" description="Oyunlar ana kodda bulunmaz. Oyun paketini (zip) buradan yükleyin; sunucu saklar, çalıştırır ve etkinlik kartını ekler. Yeni zip yüklemek oyunu günceller." />
+      <PageHeader icon={<PartyPopper size={18} />} kicker="Etkinlik ve duyuru" title="Oyun Paketleri" description="Oyunlar ana kodda bulunmaz. Oyun paketini (zip) buradan yükleyin; sunucu saklar, yalnız statik içerik olarak sunar ve kapalı bir etkinlik kartı ekler. Yeni zip yüklemek oyunu günceller." />
       <Card title="Paket yükle">
         <p className="mb-3 rounded border border-[#5a3c1e] bg-[#2a1d0e] p-2 text-xs leading-relaxed text-[#e8c88a]">
-          <b>Dikkat:</b> Oyun paketinin sunucu kodu, uygulamanın kendi sürecinde ve kendi yetkisiyle çalışır —
-          veritabanına ve cüzdana erişebilir. Yalnızca kaynağına güvendiğiniz paketi yükleyin. Her yükleme,
+          <b>Not:</b> Paketler yalnız statik içeriktir (HTML, JS, görsel, ses). Paketteki sunucu kodu (server/) ve kurulum
+          SQL&apos;i (db.sql) çalıştırılmaz; dosyalar ayrı oyun adresinden, katı içerik güvenlik politikasıyla sunulur. Her yükleme,
           dosyanın özeti (SHA-256) ve yükleyen yönetici ile birlikte kayda geçer.
         </p>
         <label className="mb-3 block text-xs text-gray-300">
-          İki adımlı doğrulama kodu (yükleme ve tam erişim için gerekli)
+          İki adımlı doğrulama kodu (yükleme için gerekli)
           <input
             id="plugin-totp"
             type="text"
@@ -82,20 +82,15 @@ export default function AdminPlugins() {
             key={p.id}
             title={`${p.name} · v${p.version || "?"}`}
             subtitle={`${p.id} · ${p.files} dosya · ${(Number(p.bytes) / 1048576).toFixed(1)} MB${p.uploader ? ` · yükleyen: ${p.uploader}` : ""}${p.sha256 ? ` · ${p.sha256.slice(0, 12)}…` : ""}`}
-            action={p.error ? <Badge tone="red">Hata</Badge> : p.running ? <Badge tone="green">Çalışıyor</Badge> : <Badge tone="gray">Kapalı</Badge>}
+            action={p.error ? <Badge tone="red">Hata</Badge> : p.running ? <Badge tone="green">Sunuluyor</Badge> : <Badge tone="gray">Kapalı</Badge>}
           >
             {p.error && <p className="mb-2 text-sm text-[#e35d5d]">{p.error}</p>}
-            {/* Paketin veritabanı yetkisi. Dar yetki varsayılandır: paket yalnızca kurulum
-                SQL'inde kendi oluşturduğu tabloları görür. Tam erişim, paketin veritabanının
-                tamamına ulaşması demektir ve yalnızca bizim yazdığımız paketlerde açılmalıdır. */}
-            <p className="mb-2 text-xs">
-              {p.trusted ? (
-                <span className="text-[#e3a15d]">Tam veritabanı erişimi açık — bu paket tüm tabloları okuyup yazabilir.</span>
-              ) : (
-                <span className="text-white/50">
-                  Dar yetki{p.tables?.length ? `: ${p.tables.join(", ")}` : " — kendi tablosu yok"}
-                </span>
-              )}
+            {/* v2.174.0: paketler yalnız statik içerik olarak sunulur. Sunucu kodu (server/) ve kurulum SQL'i (db.sql) ana
+                API'de çalıştırılmaz; "tam erişim" artık verilemez, yalnız eski kayıtta kapatılabilir. */}
+            <p className="mb-2 text-xs text-white/50">
+              {p.hasServer
+                ? "Bu paketin sunucu kodu var: sunucu kodu çalıştırılmadığı için oyunculara açılmaz. Oyun ayrı oyun sunucusuna taşınıp Game Center sağlayıcısı olarak bağlanmalı."
+                : "Statik oyun paketi: yalnız istemci dosyaları sunulur. Yüklemede oluşan etkinlik kartı kapalı başlar; Etkinlikler ekranından açılır."}
             </p>
             <div className="flex flex-wrap gap-2">
               {p.hasPanel && p.running && (
@@ -105,21 +100,19 @@ export default function AdminPlugins() {
                 {p.enabled ? "Kapat" : "Aç"}
               </button>
               <button type="button" disabled={busy} className={btnSmall} onClick={() => run("Yeniden başlatıldı.", async () => { await api(`/api/admin/plugins/${p.id}/restart`, { method: "POST" }); reload(); })}>Yeniden başlat</button>
-              <button
-                type="button"
-                disabled={busy}
-                className={btnSmall}
-                onClick={() => {
-                  if (!p.trusted && !confirm(`"${p.name}" paketine veritabanının TAMAMINA erişim verilecek.\n\nBunu yalnızca paketi kendimiz yazdıysak yapın. Üçüncü taraf bir pakette bu, tüm kullanıcı ve cüzdan verisine açık kapı demektir.`)) return;
-                  run(p.trusted ? "Tam erişim kapatıldı." : "Tam erişim açıldı.", async () => {
-                    await api(`/api/admin/plugins/${p.id}/trust`, { method: "POST", body: { trusted: !p.trusted, totpCode: totp } });
-                    setTotp("");
+              {p.trusted && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  className={btnSmall}
+                  onClick={() => run("Tam erişim kapatıldı.", async () => {
+                    await api(`/api/admin/plugins/${p.id}/trust`, { method: "POST", body: { trusted: false } });
                     reload();
-                  });
-                }}
-              >
-                {p.trusted ? "Tam erişimi kapat" : "Tam erişim ver"}
-              </button>
+                  })}
+                >
+                  Eski tam erişim işaretini kaldır
+                </button>
+              )}
               <button
                 type="button"
                 disabled={busy}

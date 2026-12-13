@@ -94,6 +94,13 @@ RNNOISE_EXPORT void rnnoise_destroy(DenoiseState *st);
 RNNOISE_EXPORT float rnnoise_process_frame(DenoiseState *st, float *out, const float *in);
 
 /**
+ * TR Live yaması 0003: rnnoise_process_frame ile aynı; ek olarak bant kazançlarına alt sınır uygular
+ * (gain_floor 0..1; 0 = üst projeyle birebir aynı) ve mean_gain NULL değilse modelin ortalama bant kazancını yazar
+ * (alt sınırdan ÖNCE; sessiz çerçevede yazılmaz). Model durumu alt sınırdan etkilenmez.
+ */
+RNNOISE_EXPORT float rnnoise_process_frame_ex(DenoiseState *st, float *out, const float *in, float gain_floor, float *mean_gain);
+
+/**
  * Load a model from a memory buffer
  *
  * It must be deallocated with rnnoise_model_free() and the buffer must remain

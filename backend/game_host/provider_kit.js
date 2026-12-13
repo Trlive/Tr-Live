@@ -50,6 +50,24 @@ export function opSignature(secret, { op, eventId, ts, round, sessionId, pid, am
   return crypto.createHmac('sha256', String(secret)).update(msg).digest('hex');
 }
 
+/** TR Live sağlık yoklaması imzası: HMAC-SHA256(anahtar, "health|<ts>"), onaltılık (sözleşme sürüm 1). */
+export function healthSignature(secret, ts) {
+  return crypto.createHmac('sha256', String(secret)).update(`health|${ts}`).digest('hex');
+}
+
+/**
+ * Oyun sunucusunun sağlık ucunda (GET) TR Live yoklamasını doğrular: x-trlive-ts ±300 sn ve x-trlive-sign imzası.
+ * Doğruysa sunucu { ok: true, apiVersion: '1' } dönmelidir. headers: küçük harfli başlık nesnesi.
+ */
+export function verifyHealthRequest(secret, headers, nowMs = Date.now()) {
+  const ts = Number(headers?.['x-trlive-ts']);
+  const sign = String(headers?.['x-trlive-sign'] ?? '');
+  if (!Number.isFinite(ts) || Math.abs(nowMs / 1000 - ts) > 300) return false;
+  const want = Buffer.from(healthSignature(secret, ts));
+  const got = Buffer.from(sign);
+  return want.length === got.length && crypto.timingSafeEqual(want, got);
+}
+
 const ROUND_RE = /^[A-Za-z0-9_-]{1,64}$/;
 const SID_RE = /^[0-9a-f-]{36}$/i;
 

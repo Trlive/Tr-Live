@@ -43,3 +43,15 @@ test('web panelinin kaynak kodunda çağırdığı HER /api/<parça> izin listes
   const missing = [...used].filter((u) => !WEB_PANEL_PREFIXES.includes(u));
   assert.deepEqual(missing, [], `Panel şu API öneklerini kullanıyor ama update_gate.js listesinde yok: ${missing.join(', ')}`);
 });
+
+test('sağlayıcı sunucusu ve oyun sayfası yolları zorunlu güncellemeden muaf; uygulama oyun yolları değil', async () => {
+  const { isNonAppPath } = await import('../src/middleware/security/update_gate.js');
+  for (const p of ['/activity-provider/kedi/balance', '/activity-play/x/state', '/game-center/play/exchange', '/game-center/play/me',
+    '/game-center/providers/acme/ops', '/game-center/wallet/acme/v2/debit']) {
+    assert.equal(isNonAppPath(p), true, p);
+  }
+  for (const p of ['/game-center/catalog', '/game-center/launch', '/game-center/players', '/game-center/playground', '/rooms', '/wallet',
+    '/game-center/walletx', '', undefined]) {
+    assert.equal(isNonAppPath(p), false, String(p));
+  }
+});

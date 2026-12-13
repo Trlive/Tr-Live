@@ -486,6 +486,7 @@ extension _RoomBars on _RoomScreenState {
         } catch (_) {/* iz henüz hazır değil */}
       }
     }
+    SpatialAudio.poke(); // 3D ses açıksa aynı susturma kuralı uzamsal oynatıcıya da uygulanır
   }
 
   /// Bir kişinin sesini yalnızca bu telefonda kapatır / açar.

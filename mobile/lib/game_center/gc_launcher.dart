@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import '../hybrid/webview/webview_release.dart';
 import '../l10n/l10n.dart';
 import '../services/api.dart' show ApiException;
 import '../widgets/app_theme.dart';
@@ -37,6 +37,7 @@ class GcLauncherScreen extends StatefulWidget {
 class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBindingObserver {
   late final WebViewController _wv;
   late final String _nonce = GcBridge.newNonce();
+  final GcBridgeGate _gate = GcBridgeGate();
   late GcLaunch _launch = widget.launch;
   final ValueNotifier<int> _progress = ValueNotifier<int>(0);
   bool _failed = false;
@@ -74,6 +75,8 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
     _readyTimeout?.cancel();
     _progress.dispose();
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    // Oyun sayfası hemen boşaltılır: oyun sesi ve zamanlayıcıları oda sesinin üstünde sürmesin.
+    unawaited(releaseWebView(_wv, channels: const ['TRGameCenter']));
     super.dispose();
   }
 
@@ -99,7 +102,7 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
     _progress.value = 0;
     _readyTimeout?.cancel();
     // Zayıf ağ: sayfa 25 sn içinde "hazırım" demezse yeniden dene düğmesi gösterilir.
-    _readyTimeout = Timer(const Duration(seconds: 25), () {
+    _readyTimeout = Timer(GcBridge.readyTimeout, () {
       if (mounted && !_ready) setState(() => _failed = true);
     });
     await _wv.loadRequest(Uri.parse(GcBridge.withNonce(_launch.url, _nonce)));
@@ -120,12 +123,10 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
   Future<void> _onMessage(JavaScriptMessage m) async {
     final url = await _wv.currentUrl();
     if (url == null || !_allowed(url)) return;
-    Map<String, dynamic>? msg;
-    try {
-      final d = jsonDecode(m.message.length > 4096 ? '{}' : m.message);
-      if (d is Map) msg = Map<String, dynamic>.from(d);
-    } catch (_) {}
-    switch (GcBridge.accept(msg, _nonce)) {
+    final msg = GcBridge.parse(m.message);
+    final type = GcBridge.accept(msg, _nonce);
+    if (type == null || !_gate.allow(type)) return;
+    switch (type) {
       case 'ready':
         _readyTimeout?.cancel();
         if (mounted) setState(() => _ready = true);
@@ -238,13 +239,31 @@ Future<void> openGcActivity(BuildContext context, GcGame game, {String? roomId})
 
 /// Masasız oyunu (King, Kedi) açar: odadaysa alttan pencere (oda sesi sürer), değilse tam ekran.
 /// Masa, giriş seçimi ve Coin onayı yoktur; giriş oyun içinde tura katılınca sunucuda düşer.
-Future<void> openGcDirect(BuildContext context, GcGame game, {required bool inRoom}) async {
+/// Bu çalıştırmada onay verilen sağlayıcı sonuçlu oyunlar (uygulama yeniden açılınca yeniden sorulur).
+final Set<String> _outcomeConsent = {};
+
+Future<void> openGcDirect(BuildContext context, GcGame game, {required bool inRoom, VoidCallback? onAccessLost}) async {
+  // Sağlayıcı sonuçlu oyun: oyun içindeki her tur Coin bakiyesinden harcanır. Oyuncu bunu açıkça onaylamadan oyun açılmaz.
+  if (game.outcome && !_outcomeConsent.contains(game.id)) {
+    final range = game.spendMin.isNotEmpty && game.spendMax.isNotEmpty
+        ? tx('Tur başına harcama {a}–{b} Coin.', {'a': gcCoins(game.spendMin), 'b': gcCoins(game.spendMax)})
+        : '';
+    final ok = await confirm(
+      context,
+      '${tx('Bu oyunda her tur Coin bakiyenden harcanır; kazancı oyunun sonucu belirler ve bakiyene eklenir. Harcanan Coin geri alınamaz (tur iptal olursa iade edilir).')}'
+      '${range.isEmpty ? '' : '\n\n$range'}\n\n${tx('Bütün hareketler Coin geçmişinde görünür.')}',
+      action: tx('Anladım, aç'),
+    );
+    if (!ok || !context.mounted) return;
+    _outcomeConsent.add(game.id);
+  }
   try {
     final o = await GcApi.open(game.id);
     if (!context.mounted) return;
     await openGcLauncher(context, o.session, o.launch, inRoom: inRoom);
   } on ApiException catch (e) {
     if (context.mounted) toast(context, e.message, error: true);
+    if (GcApi.accessLost(e)) onAccessLost?.call(); // gizlenen oyunun kartı listeden kalkar
   }
 }
 

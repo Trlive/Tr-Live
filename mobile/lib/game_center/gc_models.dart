@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 /// Game Center veri modelleri ve saf kurallar (Flutter'a bağımlı değil; birim testli).
@@ -7,6 +8,7 @@ import 'dart:math';
 /// başlatıcıda (WebView), Ludo/TEK odadaki mevcut oyun penceresinde açılır.
 
 int _int(dynamic v, [int d = 0]) => v is num ? v.toInt() : int.tryParse('${v ?? ''}') ?? d;
+DateTime? _date(dynamic v) => v == null ? null : DateTime.tryParse('$v');
 List<String> _strs(dynamic v) => v is List ? [for (final x in v) if (x != null) '$x'] : const [];
 Map<String, dynamic>? _map(dynamic v) => v is Map ? Map<String, dynamic>.from(v) : null;
 
@@ -15,6 +17,27 @@ class GcCategory {
   final String name;
   const GcCategory(this.id, this.name);
   factory GcCategory.fromJson(Map<String, dynamic> j) => GcCategory('${j['id']}', '${j['name']}');
+}
+
+/// Oyun türünün desteklediği lobi düğmeleri (sunucu `capabilities`). Hepsi sunucuda da denetlenir; bu yalnız hangi
+/// düğmenin gösterileceğini söyler. Eski sunucu alanı göndermezse hepsi kapalıdır (eski davranış).
+class GcCaps {
+  final String adapter; // internal_room | internal_html5 | external
+  final bool table;
+  final bool matchmaking;
+  final bool ready;
+  final bool countdown;
+  final bool invite;
+  final bool kick;
+  final bool spectate;
+  const GcCaps({this.adapter = '', this.table = false, this.matchmaking = false, this.ready = false, this.countdown = false, this.invite = false, this.kick = false, this.spectate = false});
+  static const none = GcCaps();
+  factory GcCaps.fromJson(Map<String, dynamic>? j) => j == null
+      ? none
+      : GcCaps(
+          adapter: '${j['adapter'] ?? ''}', table: j['table'] == true, matchmaking: j['matchmaking'] == true, ready: j['ready'] == true,
+          countdown: j['countdown'] == true, invite: j['invite'] == true, kick: j['kick'] == true, spectate: j['spectate'] == true,
+        );
 }
 
 class GcGame {
@@ -34,21 +57,30 @@ class GcGame {
   final List<String> playModes; // room | lobby | solo | direct
   final int minPlayers;
   final int maxPlayers;
-  final String economy; // free | fee | pool
+  final String economy; // free | fee | pool | outcome
   final String mechanic;
   final List<String> entryOptions;
+
+  /// Sağlayıcı sonuçlu (outcome) oyunda tek harcamanın sunucuda denetlenen aralığı (Coin). Diğer oyunlarda boş.
+  final String spendMin;
+  final String spendMax;
   final int houseFeeBps;
   final List<int> payoutBps;
   final bool featured;
   final bool favorite;
   final int version;
 
+  /// Bakımda: kart görünür ama yeni masa / eşleşme / açılış yapılamaz (süren oyunlar sürer).
+  final bool maintenance;
+  final String maintenanceNote;
+  final GcCaps caps;
+
   const GcGame({
     required this.id, required this.slug, required this.title, this.subtitle = '', this.description = '', this.icon = '',
     this.cover = '', this.category = '', this.tags = const [], this.engine = '', this.providerKind = 'internal_html5',
     this.openMode = 'overlay', this.orientation = 'portrait', this.playModes = const [], this.minPlayers = 1, this.maxPlayers = 1,
     this.economy = 'free', this.mechanic = 'skill', this.entryOptions = const [], this.houseFeeBps = 0, this.payoutBps = const [10000],
-    this.featured = false, this.favorite = false, this.version = 0,
+    this.spendMin = '', this.spendMax = '', this.featured = false, this.favorite = false, this.version = 0, this.maintenance = false, this.maintenanceNote = '', this.caps = GcCaps.none,
   });
 
   factory GcGame.fromJson(Map<String, dynamic> j) => GcGame(
@@ -59,12 +91,17 @@ class GcGame {
         orientation: '${j['orientation'] ?? 'portrait'}', playModes: _strs(j['playModes']), minPlayers: _int(j['minPlayers'], 1),
         maxPlayers: _int(j['maxPlayers'], 1), economy: '${j['economy'] ?? 'free'}', mechanic: '${j['mechanic'] ?? 'skill'}',
         entryOptions: _strs(j['entryOptions']), houseFeeBps: _int(j['houseFeeBps']),
+        spendMin: '${_map(j['spendRange'])?['min'] ?? ''}', spendMax: '${_map(j['spendRange'])?['max'] ?? ''}',
         payoutBps: j['payoutBps'] is List ? [for (final x in j['payoutBps'] as List) _int(x)] : const [10000],
         featured: j['featured'] == true, favorite: j['favorite'] == true, version: _int(j['version']),
+        maintenance: j['maintenance'] == true, maintenanceNote: '${j['maintenanceNote'] ?? ''}', caps: GcCaps.fromJson(_map(j['capabilities'])),
       );
 
   bool get isRoomEngine => providerKind == 'internal_room';
   bool get paid => economy != 'free';
+
+  /// Sonucu sağlayıcının belirlediği tur (slot, fishing benzeri): harcama ve kazanç oyun içinde, TR Live Coin geçidinden.
+  bool get outcome => economy == 'outcome';
   bool get canRoom => playModes.contains('room');
   bool get canLobby => playModes.contains('lobby');
   bool get canSolo => playModes.contains('solo');
@@ -87,12 +124,16 @@ class GcPlayer {
   final int seat;
   final int? rank;
   final String payout;
-  const GcPlayer({required this.userId, required this.name, this.avatar = '', this.seat = 0, this.rank, this.payout = '0'});
+
+  /// Lobide "Hazırım" demiş mi (masa sahibi her zaman hazır sayılır).
+  final bool ready;
+  final bool host;
+  const GcPlayer({required this.userId, required this.name, this.avatar = '', this.seat = 0, this.rank, this.payout = '0', this.ready = false, this.host = false});
   factory GcPlayer.fromJson(Map<String, dynamic> j) {
     final u = _map(j['user']) ?? const {};
     return GcPlayer(
       userId: '${u['id'] ?? ''}', name: '${u['displayName'] ?? ''}', avatar: '${u['avatarUrl'] ?? ''}', seat: _int(j['seat']),
-      rank: j['rank'] == null ? null : _int(j['rank']), payout: '${j['payout'] ?? '0'}',
+      rank: j['rank'] == null ? null : _int(j['rank']), payout: '${j['payout'] ?? '0'}', ready: j['ready'] == true, host: j['host'] == true,
     );
   }
 }
@@ -120,10 +161,22 @@ class GcSession {
   final Map<String, dynamic>? me;
   final bool direct;
 
+  /// Durum sürümü: her değişiklikte sunucu artırır. Eski sürümlü olay yeni durumu ezmez ([gcIsNewer]).
+  final int rev;
+
+  /// Sunucu geri sayımı: bu anda sunucu oyunu başlatır. Kalan süre cihaz saatinden değil [serverTime] farkından hesaplanır.
+  final DateTime? startsAt;
+  final DateTime? serverTime;
+  final int readyCount;
+  final bool allReady;
+  final int pendingInvites;
+  final GcCaps caps;
+
   const GcSession({
     required this.id, required this.mode, this.roomId, this.hostId = '', required this.status, this.gameId = '', this.gameTitle = '',
     this.gameIcon = '', this.engine = '', this.providerKind = '', this.economy = 'free', this.entryCoins = '0', this.pool = '0',
     this.minPlayers = 1, this.maxPlayers = 1, this.engineRef, this.players = const [], this.cancelReason, this.result, this.me, this.direct = false,
+    this.rev = 0, this.startsAt, this.serverTime, this.readyCount = 0, this.allReady = false, this.pendingInvites = 0, this.caps = GcCaps.none,
   });
 
   factory GcSession.fromJson(Map<String, dynamic> j) {
@@ -136,8 +189,15 @@ class GcSession {
       maxPlayers: _int(j['maxPlayers'], 1), engineRef: j['engineRef']?.toString(),
       players: [for (final p in (j['players'] is List ? j['players'] as List : const [])) if (p is Map) GcPlayer.fromJson(Map<String, dynamic>.from(p))],
       cancelReason: j['cancelReason']?.toString(), result: _map(j['result']), me: _map(j['me']), direct: j['direct'] == true,
+      rev: _int(j['rev']), startsAt: _date(j['startsAt']), serverTime: _date(j['serverTime']), readyCount: _int(j['readyCount']),
+      allReady: j['allReady'] == true, pendingInvites: _int(j['pendingInvites']), caps: GcCaps.fromJson(_map(j['capabilities'])),
     );
   }
+
+  /// Geri sayım sürüyor (masa bekliyor ve sunucu başlama anı belirledi).
+  bool get countingDown => status == 'waiting' && startsAt != null;
+  bool get meReady => me?['ready'] == true;
+  bool get kicked => me?['kicked'] == true;
 
   bool get open => status == 'waiting' || status == 'playing' || status == 'settling';
   bool get joined => me?['joined'] == true;
@@ -213,6 +273,23 @@ class GcBridge {
   /// Açılış adresine köprü nonce'unu ekler (parça içinde; sunucuya gitmez).
   static String withNonce(String url, String nonce) => url.contains('#') ? '$url&n=$nonce' : '$url#n=$nonce';
 
+  /// Ham kanal mesajının en büyük boyu. Köprünün izinli mesajları birkaç yüz baytı geçmez; sınır, sayfanın
+  /// megabaytlık dizeyle belleği şişirmesini ve JSON çözümünü ana iş parçacığında uzatmasını engeller.
+  static const maxRawLength = 4096;
+
+  /// Oyun sayfası bu sürede 'ready' demezse açılış başarısız sayılır (yeniden dene ekranı).
+  static const readyTimeout = Duration(seconds: 25);
+
+  /// Ham mesajı çözer; boş, aşırı büyük, bozuk ya da nesne olmayan mesaj null döner.
+  static Map<String, dynamic>? parse(String raw) {
+    if (raw.isEmpty || raw.length > maxRawLength) return null;
+    try {
+      final d = jsonDecode(raw);
+      if (d is Map) return Map<String, dynamic>.from(d);
+    } catch (_) {}
+    return null;
+  }
+
   /// Mesaj geçerliyse türünü döner, değilse null.
   static String? accept(Map<String, dynamic>? msg, String nonce) {
     if (msg == null) return null;
@@ -220,6 +297,50 @@ class GcBridge {
     if (!allowed.contains(t)) return null;
     if (msg['nonce'] != nonce) return null;
     return t;
+  }
+}
+
+/// Köprü mesaj hız sınırı (pencere başına). Meşru oyun sayfası saniyede birkaç mesaj gönderir; hatalı ya da kötü
+/// niyetli sayfanın aynı mesajı döngüde göndermesi (ör. 'haptic' ile sürekli titreşim, 'progress' ile her karede
+/// yeniden çizim) burada kesilir. 'ready', 'close' ve 'error' sınırsızdır: bunlar zaten tek seferlik etkidir ve
+/// düşürülmeleri pencerenin kapanmamasına yol açar.
+class GcBridgeGate {
+  GcBridgeGate({DateTime Function()? clock}) : _now = clock ?? DateTime.now;
+  final DateTime Function() _now;
+
+  /// Tür başına iki mesaj arasındaki en kısa süre.
+  static const minGap = {'haptic': Duration(milliseconds: 150), 'progress': Duration(milliseconds: 50)};
+
+  /// Bir saniyelik pencerede kabul edilen en çok mesaj (tüm türler).
+  static const maxPerSecond = 40;
+
+  final Map<String, DateTime> _last = {};
+  DateTime? _windowStart;
+  int _inWindow = 0;
+  int dropped = 0;
+
+  bool allow(String type) {
+    final now = _now();
+    if (_windowStart == null || now.difference(_windowStart!) >= const Duration(seconds: 1)) {
+      _windowStart = now;
+      _inWindow = 0;
+    }
+    final unlimited = type == 'ready' || type == 'close' || type == 'error';
+    if (!unlimited) {
+      if (_inWindow >= maxPerSecond) {
+        dropped++;
+        return false;
+      }
+      final gap = minGap[type];
+      final prev = _last[type];
+      if (gap != null && prev != null && now.difference(prev) < gap) {
+        dropped++;
+        return false;
+      }
+      _last[type] = now;
+    }
+    _inWindow++;
+    return true;
   }
 }
 
@@ -296,4 +417,88 @@ String gcTopPrize(GcGame g, String entry, [int? players]) {
   final dist = pool - (pool * g.houseFeeBps) ~/ 10000;
   final share = g.payoutBps.isEmpty ? 10000 : g.payoutBps.first;
   return '${dist * share ~/ 10000}';
+}
+
+/// Gelen oturum görünümü elimizdekinden yeni mi? Gerçek zamanlı olay ile yoklama yanıtı farklı sırayla gelebilir:
+/// daha eski sürüm (rev) yeni durumu ezmez. Sunucu sürüm göndermiyorsa (eski sunucu, rev = 0) her zaman kabul edilir.
+bool gcIsNewer(GcSession? current, GcSession next) {
+  if (current == null || current.id != next.id) return true;
+  if (current.rev == 0 || next.rev == 0) return true;
+  return next.rev >= current.rev;
+}
+
+/// Sunucu saati ile cihaz saati farkı (sunucu − cihaz). Geri sayım cihaz saati yanlış olsa da doğru sayar.
+Duration gcClockOffset(GcSession s, DateTime receivedAt) => s.serverTime == null ? Duration.zero : s.serverTime!.difference(receivedAt);
+
+/// Geri sayımda kalan tam saniye (yukarı yuvarlanır; 0'ın altına inmez). Geri sayım yoksa null.
+int? gcCountdownLeft(GcSession s, DateTime now, Duration offset) {
+  if (!s.countingDown) return null;
+  final ms = s.startsAt!.difference(now.add(offset)).inMilliseconds;
+  if (ms <= 0) return 0;
+  return (ms + 999) ~/ 1000;
+}
+
+/// Lobide kime hangi düğme görünür (saf; ekran ve test aynı kuralı kullanır). Sunucu her birini ayrıca denetler.
+class GcLobbyActions {
+  final bool join;
+  final bool ready;
+  final bool unready;
+  final bool start;
+  final bool startNeedsConfirm; // herkes hazır değil: "yine de başlat" onayı
+  final bool cancelCountdown;
+  final bool invite;
+  final bool kick;
+  final bool leave;
+  final bool openGame;
+  const GcLobbyActions({
+    this.join = false, this.ready = false, this.unready = false, this.start = false, this.startNeedsConfirm = false, this.cancelCountdown = false,
+    this.invite = false, this.kick = false, this.leave = false, this.openGame = false,
+  });
+
+  factory GcLobbyActions.of(GcSession s, String? meId) {
+    final host = s.isHost(meId);
+    final waiting = s.status == 'waiting';
+    final counting = s.countingDown;
+    final joined = s.joined;
+    return GcLobbyActions(
+      join: waiting && !counting && !joined && !s.full && !s.kicked,
+      ready: waiting && !counting && joined && !host && s.caps.ready && !s.meReady,
+      unready: waiting && !counting && joined && !host && s.caps.ready && s.meReady,
+      start: waiting && !counting && host && s.mode == 'room' && s.canStart,
+      startNeedsConfirm: s.caps.ready && !s.allReady,
+      cancelCountdown: counting && host,
+      invite: waiting && !counting && joined && s.caps.invite && !s.full,
+      kick: waiting && !counting && host && s.caps.kick,
+      leave: waiting && joined,
+      openGame: s.status == 'playing' && (joined || (s.providerKind == 'internal_room' && s.caps.spectate)),
+    );
+  }
+}
+
+/// Bekleyen masa daveti (`GET /api/game-center/invites`, ya da gerçek zamanlı `gc_invite` olayının `invite` alanı).
+class GcInvite {
+  final String id;
+  final String fromName;
+  final String fromAvatar;
+  final DateTime? expiresAt;
+  final GcSession session;
+  const GcInvite({required this.id, required this.session, this.fromName = '', this.fromAvatar = '', this.expiresAt});
+
+  factory GcInvite.fromJson(Map<String, dynamic> j) {
+    final from = _map(j['from']) ?? const {};
+    return GcInvite(
+      id: '${j['id']}', fromName: '${from['displayName'] ?? ''}', fromAvatar: '${from['avatarUrl'] ?? ''}', expiresAt: _date(j['expiresAt']),
+      session: GcSession.fromJson(_map(j['session']) ?? const {}),
+    );
+  }
+
+  /// Gerçek zamanlı olaydan: yeni sunucu `invite` alanını ekler; eski sunucu eklemez → null (yalnız bildirim gösterilir).
+  static GcInvite? fromEvent(Map<String, dynamic> e) {
+    final inv = _map(e['invite']);
+    final s = _map(e['session']);
+    if (inv == null || s == null || inv['id'] == null) return null;
+    return GcInvite.fromJson({...inv, 'from': e['from'], 'session': s});
+  }
+
+  bool expired(DateTime now) => expiresAt != null && !expiresAt!.isAfter(now);
 }

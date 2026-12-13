@@ -21,7 +21,8 @@ const AUDIT_ACTION = { spend: 'activity_spend', win: 'activity_win', refund: 'ac
 // Etkinlik turlarının wallet_transactions'taki ESKİ tür adları (bu sürüm öncesi yazılmış satırlar). Yeni turlar artık
 // `activity_ledger`'a yazılır; bu türler normal Mali Kayıtlar / cüzdan ekranlarında GÖSTERİLMEZ (ayrı Etkinlik İşlemleri
 // ekranında görünür). Satırlar DURUR; yalnızca gösterimde ayrıştırılır.
-export const ACTIVITY_TX_TYPES = ['activity_spend', 'activity_win', 'activity_bet', 'activity_refund', 'activity_cancel'];
+// İşlem türleri ortak kural dosyasında (v2.178 döngü ayrımı); aynı adla dışa verilir.
+export { ACTIVITY_TX_TYPES } from '../../shared/rules/activity_tx.rules.js';
 
 /** Tek Coin bakiyesi (etkinlikler bu bakiyeyi kullanır; ayrı etkinlik bakiyesi YOKTUR). */
 export async function coinBalance(userId) {
@@ -34,18 +35,24 @@ export async function coinBalance(userId) {
  * activity_ledger'a tek satır + mali denetim kaydı yazar (wallet_transactions'a DEĞİL). Kullanıcı satırını kendisi
  * FOR UPDATE ile kilitler. `notify` çıktısı, tx COMMIT olduktan sonra hub bildirimi için döner.
  */
-export async function applyOn(c, userId, { activity, provider = null, type, delta, txId, roundId = null, meta = null }) {
+export async function applyOn(c, userId, { activity, provider = null, type, delta, txId, roundId = null, meta = null, allowInactive = false }) {
   if (!AUDIT_ACTION[type]) return { ok: false, error: 'BAD_TYPE' };
   if (!Number.isFinite(delta)) return { ok: false, error: 'BAD_AMOUNT' };
   const a = String(activity);
   const tid = String(txId);
   const amt = BigInt(Math.trunc(delta));
-  const u = (await c.query(`SELECT coins FROM users WHERE id = $1 AND account_status = 'active' FOR UPDATE`, [userId])).rows[0];
+  // Hesap durumu: harcama (eksi) yalnız etkin hesaptan. Çağıran açıkça isterse (allowInactive) ARTI hareket — başlamış bir
+  // oyunun iadesi ya da doğrulanmış sonucu — askıdaki/silinmiş hesaba da yazılır: Coin hesapta dondurulmuş kalır (askıdaki
+  // hesap harcayamaz), oyun herkes için sonuçlanır ve tek bir hesap diğer oyuncuların iadesini durduramaz.
+  const u = (await c.query(`SELECT coins, account_status FROM users WHERE id = $1 FOR UPDATE`, [userId])).rows[0];
   if (!u) return { ok: false, error: 'NO_USER', balance: 0 };
-  // Idempotency / tekrar callback: aynı (activity, tx_id) daha önce işlendiyse tekrar uygulanmaz.
-  const prev = (await c.query(`SELECT user_id, balance_after FROM activity_ledger WHERE activity = $1 AND tx_id = $2`, [a, tid])).rows[0];
+  const inactive = u.account_status !== 'active';
+  if (inactive && !(allowInactive && amt > 0n)) return { ok: false, error: 'NO_USER', balance: 0 };
+  // Idempotency / tekrar callback: aynı (activity, tx_id) daha önce işlendiyse tekrar uygulanmaz. Aynı kimlik BAŞKA kullanıcı,
+  // tür ya da tutarla gelirse sessizce "tekrar" sayılmaz: çakışma döner (çağıran hata ve uyarı üretir).
+  const prev = (await c.query(`SELECT user_id, type, amount, balance_after FROM activity_ledger WHERE activity = $1 AND tx_id = $2`, [a, tid])).rows[0];
   if (prev) {
-    if (prev.user_id !== userId) return { ok: false, error: 'TXID_CONFLICT' };
+    if (prev.user_id !== userId || prev.type !== type || BigInt(prev.amount) !== amt) return { ok: false, error: 'TXID_CONFLICT' };
     return { ok: true, ...view(BigInt(prev.balance_after)), dup: true };
   }
   const before = BigInt(u.coins);
@@ -63,7 +70,7 @@ export async function applyOn(c, userId, { activity, provider = null, type, delt
     `INSERT INTO financial_audit_logs(user_id, action, reference_type, reference_id, amount_coins, balance_before, balance_after, metadata)
      VALUES($1,$2,'activity_round',$3,$4,$5,$6,$7)`,
     [userId, AUDIT_ACTION[type], tid.slice(0, 120), amt.toString(), before.toString(), after.toString(),
-      JSON.stringify({ activity: a, ...(roundId ? { round: roundId } : {}), ...(meta ?? {}) })],
+      JSON.stringify({ activity: a, ...(roundId ? { round: roundId } : {}), ...(meta ?? {}), ...(inactive ? { accountStatus: u.account_status } : {}) })],
   );
   return { ok: true, ...view(after), changed: true, notify: { userId, coins: after.toString() } };
 }

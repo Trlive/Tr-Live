@@ -162,7 +162,7 @@ function OrderRow({ o, onDone }: { o: Order; onDone: () => void }) {
 
 function Unmatched() {
   const { data, error, loading, reload } = useApi<{ events: { id: number; provider: string; kind: string; data: Record<string, string>; createdAt: string }[] }>("/api/admin/payments/unmatched");
-  const KIND: Record<string, string> = { unmatched: "Sipariş bulunamadı", ambiguous: "Aynı tutarda birden çok sipariş", amount_mismatch: "Tutar uyuşmuyor" };
+  const KIND: Record<string, string> = { unmatched: "Sipariş bulunamadı", ambiguous: "Aynı tutarda birden çok sipariş", amount_mismatch: "Tutar uyuşmuyor", currency_mismatch: "Para birimi uyuşmuyor" };
   return (
     <Card title="Eşleşmeyen ödemeler" subtitle="Cüzdana gelen ama hiçbir siparişe otomatik eşlenemeyen transferler. Müşteriyle konuşup doğru siparişi 'Teyit et' ile işlem özetini girerek kapatın.">
       {loading && !data && <Loading />}

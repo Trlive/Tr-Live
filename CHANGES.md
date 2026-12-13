@@ -1,3 +1,191 @@
+## v2.178.0 — Tespit edilen eksiklerin tamamlanması (imza, derleme, güvenlik, oda ekranı, modüller, hediye, ses, ajans, maaş, ödeme)
+
+- **Kalıcı imza ve derleme:** `mobile/android/` artık depoda kalıcı (derlemede üretilip yamalanmıyor). APK'lar tek bir kalıcı
+  anahtarla imzalanır (`.github/signing/upload.jks.enc` + `KEYSTORE_PASSWORD`); anahtar yoksa derleme durur, debug anahtarına
+  düşülmez. Flutter 3.50.3 sabit. Release derlemelerinde `--obfuscate --split-debug-info`; semboller şifreli ayrı saklanır.
+  `android_derleme.yml`: atılacak deneme anahtarlarıyla derleme + emülatörde temiz kurulum, üzerine kurulum ve başka anahtarla
+  imzalı paketin reddi. Ayrıntı: `docs/ANDROID_IMZA_VE_DERLEME.md`.
+- **Oda ekranı ve WebView:** sohbet olayları yalnız sohbet katmanını yeniden çizer; kapanan oyun/sayfa WebView'ı boşaltılır,
+  köprü kanalları kaldırılır; WebView'larda kamera / mikrofon / konum izni açıkça reddedilir.
+- **Güvenlik:** panel bağımlılık açıkları 4 → 0; `panel.yml` (npm audit, tsc, ESLint, derleme) ve Flutter paketleri için OSV
+  taraması; oyun köprüsünde mesaj boyutu sınırı (4 KB) ve hız sınırı. `docs/GUVENLIK.md` koda göre güncellendi.
+- **Modül bağımlılıkları:** agencies↔wallet ve dealers↔payments döngüleri çözüldü (101 → 96 kenar, en büyük küme 6);
+  `module_graph` testi sıkılaştırıldı. Kod davranışı değişmedi (yalnız yerleşim).
+- **Hediye animasyonu:** VAP füzyon — gönderen / alıcı avatarı ve adı animasyona yerleşir (Android); avatar gelmezse
+  animasyon boş alanla oynar. SVGA: vektör şekil, kırpma yolu ve matte; uzunluk önekli alanı yanlış atlayan ayrıştırıcı
+  hatası düzeltildi.
+- **LiveKit ölçümü:** ses yüklemede RTT / kayıp / jitter `remote-inbound-rtp`'den okunuyor (önceden sesli odalarda hep boştu);
+  kesilme yüzdesi, bağlantı kalitesi ve yeniden bağlanma sayacı; sorunlu oturumun sayısal özeti hata kaydına yazılır.
+- **RNNoise:** konuşma düzeyi telafisi (0–3 dB, yalnız konuşma çerçevelerinde, bastırılamayan gürültüde azalır). Masaüstü
+  ölçümü: `tools/audio_eval/sonuclar/olcum_v2.178.0.json`. Kalabalıkta arka konuşma sorunu modelin sınırıdır; çözülmedi.
+- **Ajans:** ajans ↔ yayıncı uyuşmazlık kaydı (migration 148): yayıncı ya da ajans sahibi platforma bildirir, yönetici
+  inceler / sonuçlandırır; geçmiş + denetim kaydı; para ve üyelik değişmez. Transfer yükseltmede eşzamanlı çakışma 409.
+- **Ödeme:** PayTR bildiriminde imzasız `payment_amount` imzalı toplamı aşamaz. Tutar / para birimi uyuşmazlığı kaydı artık
+  kalıcı (önceden işlemle birlikte geri alınıyor, panelin "Eşleşmeyen ödemeler" listesine hiç düşmüyordu).
+- **Maaş:** geri dönüş önizlemesi (yalnız hesap; hiçbir oran değişmez). Bugünkü tablo bayi fiyatıyla %67,5–77,6 geri
+  döndürüyor; belgedeki önerilen tablo %49,5–60,1.
+- **Migration 148** (yalnız ekleme). Canlıda çalıştırılmadı. Geri alma: `tools/sql/geri_al_148_agency_disputes.sql`.
+- Değişen iş akışları (ZIP taşımaz, ayrıca yüklenmeli): `android_derleme.yml` (yeni), `imza_anahtari.yml` (yeni),
+  `panel.yml` (yeni), `apk_build.yml`, `apk_imzali.yml`, `ios_build.yml`, `mobile.yml`, `voice_engine.yml`, `backend.yml`.
+  Cihazda doğrulanmadı. Rapor: `docs/EKSIK_TAMAMLAMA_2_178.md`.
+
+## v2.177.0 — Game Center ortak görünürlük, iki oyun modelinin ayrımı, paket güvenliği
+
+- **Merkezi görünürlük:** her oyun için yayın durumu (mevcut `status`), görünürlük modu (`all_users` / `min_level` /
+  `selected_users`), en az seviye ve ilişkisel seçili kullanıcı listesi (`gc_game_access`). Karar tek modülde
+  (`game_center/access.js`) ve yalnız sunucuda; liste, ayrıntı, favori, oturum oluşturma, hızlı eşleşme, katılma, başlatma,
+  açılış bileti/yeniden bağlanma, davet, masasız açılış, tur girişi ve geçit harcamasında uygulanır. Önbellek yok.
+- **Güvenli varsayılan:** yeni oyun seçili kullanıcı + boş listeyle başlar (owner açmadan kimse görmez). Ludo ve TEK herkese
+  açık kalır. Politikayı yalnız owner değiştirir; sürüm kilidi (409) ve `owner.access` denetim kaydı. Seçili kullanıcı yalnız
+  sistem kimliğiyle eklenir; seviye ve kimlik istemciden alınmaz.
+- **Gizlenen oyunda Coin yarım kalmaz:** yeni harcama durur; süren turun kazanç, iade, kapanış ve zamanlayıcı işlemleri sürer.
+- **İki model ayrı kaldı:** TR Live oyunlarında sonuç ve havuz sunucuda; sağlayıcı oyunlarında sağlayıcının sonuç mekanizması,
+  adaptör ve geçit değişmedi. Coin yine yalnız `activity_coins.applyOn` ile yazılır.
+- **Panel:** oyun listesinde tür, çalışma modeli ve görünürlük rozeti; oyun ayrıntısında Erişim bölümü (mod, seviye, seçili
+  kullanıcılar, geçmiş). **Mobil:** erişimi kalkan oyuna dokunulunca liste yenilenir.
+- **Paket güvenliği:** `.map` kaynak haritaları saklanmaz ve sunulmaz. İmzalı APK iş akışına isteğe bağlı Flutter karartması
+  (semboller ayrı artifact). Karartma güvenlik sınırı sayılmaz.
+- King ve Kedi paketleri hâlâ bekleniyor; Kedi Çarkı eski Etkinlik ucunda, değişmedi (geçiş planı raporda).
+- **Migration 147** (yalnız ekleme). Canlıda çalıştırılmadı. Geri alma: `tools/sql/geri_al_147_game_center_access.sql`;
+  sıra 147 → 146 → 145 → 139 → 138.
+- `.github/workflows/backend.yml` ve `.github/workflows/apk_imzali.yml` değişti; ayrıca yüklenmeli. Yeni bağımlılık yok.
+  Cihazda doğrulanmadı. Rapor: `docs/GAME_CENTER_ERISIM_2_177.md`.
+
+## v2.176.0 — Ortak Coin geçidi (Seamless Wallet): tek Coin, sağlayıcı adaptörleri, mutabakat
+
+- **Yeni cüzdan ya da Coin yok.** Bütün oyun Coin hareketleri yine yalnız `activity_coins.applyOn` ile yazılır. Yeni
+  `gc_wallet_tx` tablosu yalnız sağlayıcı işlem kaydıdır (bakiye değildir); Coin hareketi, defter ve kayıt tek COMMIT'tedir.
+- **Geçit:** `POST /api/game-center/wallet/:providerId/v2/:op` — balance, debit, credit, rollback, refund, settle, status.
+  HMAC imza + zaman damgası (±300 sn), ikinci anahtarla kesintisiz anahtar yenileme, anahtar değeri veritabanında tutulmaz.
+  Aynı işlem kimliği aynı içerikle → ilk yanıt; farklı içerikle → 409 + güvenlik olayı. Sağlayıcı başına eşzamanlı istek sınırı.
+- **İki model ayrı:** havuzlu/ücretli oyunda giriş ve dağıtımı TR Live hesaplar (sağlayıcı kazanç tutarı bildiremez);
+  sonucu sağlayıcının belirlediği oyunda (slot/fishing benzeri, ekonomi `outcome`) her harcama ve kazanç yayınlanmış tur
+  sınırlarıyla sunucuda denetlenir.
+- **Varsayılan kapalı:** geçit her sağlayıcı için owner açana kadar kapalı. Sağlayıcı sonuçlu oyun owner'ın uygunluk kaydı ve
+  ayrı onayı olmadan yayınlanamaz. Katalogda böyle bir oyun ve gerçek bir sağlayıcı yok.
+- **Panel "Coin geçidi":** işlem özeti ve listesi, uyarılar (çakışan tekrar, imza hatası, kapanmamış tur, sınır retleri),
+  iç mutabakat, sağlayıcı raporu karşılaştırması, owner telafisi (tek seferlik, gerekçeli). Sağlayıcıda geçit anahtarı,
+  adaptör, ikinci anahtar ve limitler; oyunda tur sınırları.
+- **Mobil:** sağlayıcı sonuçlu oyun açılmadan önce bir kez açık onay; kartta tur başına harcama aralığı.
+- **Faz 0 (Faz 1 raporunun üç sorunu):** zamanlayıcıda bir kaydın hatası diğer iadeleri durdurmuyor; askıdaki hesaba başlamış
+  turun iadesi yazılıyor (harcama yok); aynı işlem kimliği farklı tutarla gelince `TXID_CONFLICT`. Eski Etkinlik ucunun davranışı
+  değişmedi; çakışan tekrar yalnız kaydediliyor (sınırsız tutar ve düz metin anahtar riski raporda, karar ürün sahibinde).
+- Eski bahis terimi koruması gevşetilmedi: geçit adları tarafsız (`outcome`, `minSpend`, `spent`).
+- **Migration 146** (yalnız ekleme). Canlıda çalıştırılmadı. Geri alma: `tools/sql/geri_al_146_game_wallet_gateway.sql`;
+  sıra 146 → 145 → 139 → 138.
+- `.github/workflows/backend.yml` değişti (yeni PostgreSQL testi); ayrıca yüklenmeli. Yeni bağımlılık yok. Ludo ve TEK
+  değişmedi; King ve Kedi paketleri bekleniyor. Cihazda doğrulanmadı. Rapor: `docs/OYUN_FINANS_GECIDI_2_176.md`.
+
+## v2.175.0 — Game Center: ortak lobi ve oturum motoru (yeni oyun yok)
+
+- **Yeni oyun eklenmedi.** Katalog kaydı ya da sağlayıcı eklenmedi. Ludo ve TEK ortak lobiye bağlandı; kuralları değişmedi.
+  King ve Kedi'nin kaynağı depoda yok (KAYNAK EKSİKLİĞİ NEDENİYLE BEKLİYOR).
+- **Lobi:** hazır durumu (masa sahibi hep hazır); "herkes hazır" kapısı ve "yine de başlat"; sunucu geri sayımı (en çok 10 sn,
+  masa sahibi durdurur; oyuncu en azın altına düşerse durur); masa sahibinin oyuncu çıkarması (giriş iadesi, yeniden oturamaz);
+  oturum durum sürümü (`rev`): eski güncelleme yenisini ezmez, değişmeyen oturum yeniden indirilmez.
+- **Davet:** odada oda üyelerine, lobide onaylı arkadaşlara; engel, tekrar ve 5 dk süre denetimi. Odada Katıl/Reddet
+  penceresi açılır (oda sesi ve mikrofon etkilenmez); Game Center ana ekranında bekleyen davetler. Kabul normal katılma
+  kurallarıyla (Coin girişi dahil) yapılır.
+- **Bakım modu:** oyun "Bakımda" görünür; yeni masa, katılma ve başlatma kapalı (`code: maintenance`); süren oyun sürer.
+- **Sağlayıcı sözleşmesi (gelecek için):** sözleşme sürümü, imzalı sağlık yoklaması, harici oyun kimliği, yalnız denetleyen
+  katalog doğrulaması. Bugün tanımlı harici sağlayıcı yok.
+- **Panel:** bakım, şu an bekleyen/süren masa, oturum ayrıntısı (oyuncular, çıkarılanlar, davetler, olaylar), olay süzgeçleri,
+  sağlayıcı sağlığı. Olay türü süzgecinde `_` artık joker değil.
+- **Migration 145** (yalnız ekleme). Geri alma: `tools/sql/geri_al_145_game_center_lobby.sql`. Canlıda çalıştırılmadı.
+  Geri alma sırası 145 → 139 → 138; `geri_al_138` artık 145 geri alınmadan çalışmaz (açık mesajla durur).
+- Sunucu hata mesajlarının 25 yeni İngilizce karşılığı eklendi.
+- Uçtan uca test düzeltmesi: bayrağı SQL ile geri yükleyen Game Center testi artık sunucunun 10 sn'lik bayrak önbelleğinin
+  dolmasını bekliyor; beklemeden sonraki test bayrağı kapalı görüp 404 alıyordu (yalnız tam takımda, sıraya bağlı).
+- 138 geri alma provası: aynı test veritabanında önceki testlerden kalan Ludo/TEK oturum kaydı varsa önce `geri_al_139`'un
+  reddettiği ve hiçbir şeyi değiştirmediği denetlenir, sonra yalnız bu test kayıtları silinir. Geri alma kilidi gevşetilmedi.
+- Ek belge: `docs/RAKIP_DURUM_ANALIZI_2_175.md` (13 başlıkta rakiplerle gerçekçi durum analizi).
+- `.github/workflows/backend.yml` değişti (yeni PostgreSQL testi); ayrıca yüklenmeli. Yeni bağımlılık yok. Finans, bakiye,
+  yetki kodu değişmedi. Cihazda doğrulanmadı. Rapor: `docs/GAME_CENTER_GLOBAL_2_175.md`.
+
+## v2.174.0 — Oyun platformu: yalnız statik oyun paketleri, ayrı oyun kökeni, güvenli oyun penceresi
+
+- **Oyun paketleri yalnız statik içerik:** eski "Etkinlik" paketlerinin sunucu kodu ana API sürecinde artık hiçbir koşulda
+  çalışmaz ("tam erişim" verilemez, her yüklemede sıfırlanır); `db.sql` çalıştırılmaz; paket API'si kapalı. Sunucu kodlu
+  paketin sayfası sunulmaz, paket silinmez (dosyaları denetim için durur). Kurulumda oluşan etkinlik kartı kapalı başlar.
+  Paketin kendi CSP'si yok sayılır; tek oyun CSP'si (`frame-src`/`object-src 'none'`).
+- **ZIP okuyucu:** bildirilen boyutla sınırlı açma (ZIP bombası), kayıt/toplam sınırı; symlink, şifreli kayıt, ZIP64 ve
+  yinelenen ad reddedilir.
+- **Ayrı oyun kökeni:** kurulum betiği `oyun.<sunucu>` adresini ekler (`GAME_DOMAIN` ile değişir, `off` ile kapanır). Oyun
+  dosyaları oradan açılır; o adreste panel ve API yok (404); ana adresteki oyun dosyası istekleri oraya yönlenir.
+  `/api/app/config` → `gameOrigin`.
+- **Uygulama:** `/g/` ve `/games/` oyun dosyaları kendi sayfamız sayılmaz (oturum bileti yok, köprüde yalnız `close`).
+  Oyun penceresi kamera/mikrofon/konum izinlerini reddeder; oyun sayfası başka siteye geçemez (telefonun tarayıcısında açılır).
+- **Etkinlik ZIP oyunu denetim kaydı:** yükleme ve silme, yükleyen ve SHA-256 ile `game_plugin_audit`'e yazılır.
+- Migration yok. Yeni bağımlılık yok. Finans, bakiye, yetki kodu değişmedi. Cihazda doğrulanmadı.
+- Rapor: `docs/OYUN_PLATFORMU_2_174.md`.
+
+## v2.173.0 — Veritabanı: uygulama bağlantılarında JIT kapalı, açık oda indeksi
+
+- **JIT kapalı (uygulama bağlantılarında):** PostgreSQL girişli kullanıcının ana sayfa oda listesini her istekte ~1,9 sn JIT
+  ile derliyordu (sorgunun kendisi ~20 ms); gizli kullanıcı temizleyicisinde 4,9 sn. Uygulamanın her yeni veritabanı bağlantısı
+  `SET jit = off` ile açılır (bağlantı isteğe verilmeden önce); sunucu ayarı değişmez. `DB_JIT=on` eski davranışa döndürür.
+- **Migration 144:** açık odalar için kısmi indeks (`idx_rooms_active_created`). Kapanan odalar silinmediği için oda listesi ve
+  oda temizleyici tüm `rooms` tablosunu tarıyordu. Kurulurken `rooms` yazmaları kısa süre bekler (yerelde 100 bin satırda 24 ms).
+  Geri alma: `tools/sql/geri_al_144_rooms_active_index.sql`.
+- Yerel yük ölçümünde (yapay veri, 1500 ana sayfa kullanıcısı): önce istekler zaman aşımına uğruyordu (oda listesi p50 27,5 sn,
+  isteklerin %96'sı hata); sonra hata yok, oda listesi p95 54,5 ms. Canlıda doğrulanmadı.
+- Oda listesi için 3 sn'lik yanıt önbelleği denendi ve ölçüldü (veritabanı süresi ayrıca ~%90 düştü) ama **eklenmedi**: gizlenen
+  kullanıcının oda kartından hemen kalkması gerekiyor (mevcut test) ve önbellek bunu 3 sn geciktiriyordu. Redis kurulmadı;
+  önbellek eklenmedi; yeni bağımlılık yok. Finans, bakiye, yetki, oturum kodu değişmedi.
+- Rapor: `docs/VERITABANI_PERFORMANS_2_173.md`.
+
+## v2.172.0 — Gürültü engelleme: sabit kayıt yolu, hizalı AÇIK/KAPALI geçişi, gerçek motor durumu, motor karşılaştırması
+
+- **KAPALI → uygulamayı yeniden açma → AÇIK** artık yapay zekâyı çalıştırır (v2.171.1 raporu C.12). Önceden KAPALI seçimi bir
+  sonraki açılışta kaydı MIC + iki kanal yoluna alıyordu; AÇIK'a dönülünce RNNoise iki kanallı sesi işleyemeyip WebRTC NS'ye
+  düşüyordu. Kayıt yolu artık anahtarla DEĞİŞMEZ: her zaman tek kanallı standart sesli iletişim yolu ve yankı giderme (AEC3).
+  Eski tercih ilk açılışta silinir. Anahtar yalnız denetlenebilen NS'leri açar/kapatır; mikrofon ve ses izi yeniden başlamaz.
+- **Hizalı geçiş:** AÇIK/KAPALI değişiminde RNNoise'un 20 ms gecikmesi konuşmanın ortasında atlanmaz/tekrarlanmaz: işlenmiş ses
+  ile gecikmeli kuru ses arasında 10 ms çapraz geçiş; gecikme yalnız konuşmasız bir anda eklenir/kaldırılır (en geç 3 s).
+  KAPALI'da gecikme kalkınca RNNoise durur (ek gecikme yok). C testleri: 48/32/16 kHz hizalama, dört geçişin dördü de
+  aralarda, sürekli konuşmada en geç 3 s.
+- **Gerçek durum satırı:** oda ayarlarında gürültü engelleme anahtarının altında küçük bir satır: yapay zekâ çalışıyor /
+  başlatılıyor / standart (WebRTC) yedeği açık — motor hatası, desteklenmeyen ses biçimi ya da cihaz yetişemedi / kapalı.
+  Yedek motor gizlenmez. Tasarım değişmedi; ses ya da konuşma içeriği tutulmaz.
+- **Motor karşılaştırması** (aynı kayıt, aynı koşul; masaüstü): RNNoise, WebRTC NS (gerçek m150 APM), DeepFilterNet3 ve
+  bastırma sınırı denemesi. RNNoise korundu; DeepFilterNet3 eklenmedi (kalabalıkta hedef konuşmayı -12,5 dB kısıyor,
+  gecikme 40 ms). Sonuç: `tools/audio_eval/sonuclar/motor_karsilastirma_v2.172.0.json`.
+- **APK iş akışı** `apk_imzali.yml`: resmî yükleme anahtarıyla imzalı tek normal APK'yı (com.trlive.tr_live) yalnız Actions
+  çıktısı olarak üretir; Release oluşturamaz. Resmî anahtar depoda olmadığı için bu sürümde APK üretilmedi.
+- Müzik koruma ve 3D ses bayrakları kapalı; migration yok; yeni bağımlılık yok. Gerçek cihazda doğrulanmadı.
+  Rapor: `docs/SES_MOTORU_TESLIM_2_172.md`.
+
+## v2.171.1 — Ses motoru denetimi: açılış kesintisi, ölçüm düzeltmesi, 3D ses güvenlik sınırları
+
+- Gürültü engelleme açılırken (oda girişi, anahtar, yedeğe dönüş sonrası) oluşan ~10 ms ses kesintisi giderildi: RNNoise'un
+  20 ms gecikme hattı dolarken kuru ses verilir, sonra 10 ms yumuşak geçiş (ölçüldü: ikinci çerçeve -30 dB → -1,8 dB).
+- Ölçüm betiği düzeltildi: "gürültü azaltma" artık konuşmalı kaydın aralarında ölçülür (fan 5 dB: -49,3 dB; v2.171.0'daki
+  -61,8 dB gürültünün tek başına işlenmesinden geliyordu); konuşma kaybı artık konuşmanın kendi kazancıdır (pembe 0 dB:
+  -2,5 dB; önceki -6,4 dB kaldırılan gürültüyü de sayıyordu). Sonuç: `olcum_v2.171.1.json`.
+- 3D ses: yalnız tek kanal bildiren kablolu/USB kulaklıkta devreye girmez (binaural ses tek kanala toplanınca tını bozulur);
+  24'ten fazla konuşmacıda (30 koltuklu oda) hiçbiri uzamsal işlenmez (önceden fazlası düz çıkışta kalıyordu).
+- Belgeler: "telefonun yerleşik NS'si kapalı" yalnız WebRTC'nin görebildiği efekt için geçerli; üreticinin ses katmanının
+  işlemesi uygulamaya görünmez, "telefonda hiçbir NS yok" garanti edilmez.
+- Kullanıcı arayüzü, sunucu, bayraklar ve migration değişmedi (müzik koruma ve 3D ses bayrakları kapalı). Yeni bağımlılık yok.
+  Gerçek cihazda doğrulanmadı. Rapor: `docs/SES_MOTORU_DENETIM_2_171_1.md`.
+
+## v2.171.0 — Yapay zekâ ses motoru: tek gürültü engelleme anahtarı, akıllı müzik koruma, 3D uzamsal ses
+
+- **Gürültü engelleme: AÇIK / KAPALI** (tek anahtar; eski Hafif/Dengeli/Güçlü seçicisinin yerine). AÇIK = yapay zekâ
+  (RNNoise) + otomatik sahne analizi; WebRTC NS ve telefonun yerleşik NS'si kapalı (tek NS). KAPALI = hiçbir NS yok; yankı
+  giderme ve otomatik ses düzeyi açık. Tercih kalıcı (oda değişimi/yeniden açılış), geçiş mikrofonu yeniden başlatmaz.
+  Eski 'Güçlü' kaydı AÇIK'a taşınır.
+- **Akıllı müzik koruma** (yerel sahne sınıflandırıcı: sessizlik/konuşma/müzik/gürültü/ani ses/karma; müzik sahnesinde RNNoise
+  kazancına alt sınır). Otomatik kısma (ducking) YOK; oda müziği hoparlörden çalıyorsa koruma devre dışı (yankı riski).
+  Sunucu bayrağı `trlive_smart_music_preservation` — **kapalı, %0**.
+- **3D uzamsal ses** (yalnız Android, yalnız kablolu/USB kulaklık): konuşanlar koltuk konumuna göre (2/5/8/9/12/15/20 düzen
+  değişmedi) yön ve mesafeyle duyulur; yalnız bu telefonda işlenir, karşı tarafa gönderilmez; çift çalma yok; hoparlör ve
+  Bluetooth'ta normal ses. Sunucu bayrağı `trlive_spatial_audio` — **kapalı, %0** + oda ayarında kullanıcı anahtarı
+  "3D ses (kulaklık)" (varsayılan kapalı).
+- Migration **143**: yalnız iki bayrak satırı (`ON CONFLICT DO NOTHING`). Geri alma: `tools/sql/geri_al_143_audio_engine_flags.sql`.
+- Yeni bağımlılık yok. iOS'ta davranış değişmedi (uygulanmadı). Gerçek cihazda doğrulanmadı.
+- Rapor: `docs/SES_MOTORU_TESLIM_2_171.md` (işleme sırası, model karşılaştırması, ölçümler, sınırlar, cihaz test listesi).
+
 ## v2.170.3 — Sözleşme onayı ve global şerit sorunlarına kalıcı güvence
 
 - Kullanım koşulları: sunucu onayı kaydedemese bile (ör. sürüm uyuşmazlığı) karar artık **kalıcı** saklanır; aynı sürüm için bir daha

@@ -26,10 +26,10 @@ type Agency = {
 
 const pct = (bps: number | null | undefined) => (bps === null || bps === undefined ? "—" : `%${(bps / 100).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`);
 
-type TabKey = "agencies" | "hosts" | "applications" | "transfers";
+type TabKey = "agencies" | "hosts" | "applications" | "transfers" | "disputes";
 
 export default function AdminAgencies() {
-  const pending = useApi<{ transfers?: number; applications?: number; broadcasters?: number }>("/api/admin/overview/pending");
+  const pending = useApi<{ transfers?: number; applications?: number; broadcasters?: number; disputes?: number }>("/api/admin/overview/pending");
   const [tab, setTab] = useState<TabKey>("agencies");
   return (
     <div>
@@ -41,6 +41,7 @@ export default function AdminAgencies() {
           { key: "hosts", label: "Yayıncılar", count: pending.data?.broadcasters },
           { key: "applications", label: "Ajans başvuruları", count: pending.data?.applications },
           { key: "transfers", label: "Transferler", count: pending.data?.transfers },
+          { key: "disputes", label: "Uyuşmazlıklar", count: pending.data?.disputes },
         ]}
         value={tab}
         onChange={setTab}
@@ -49,6 +50,7 @@ export default function AdminAgencies() {
       {tab === "hosts" && <Hosts onChanged={pending.reload} />}
       {tab === "applications" && <Applications onChanged={pending.reload} />}
       {tab === "transfers" && <Transfers onChanged={pending.reload} />}
+      {tab === "disputes" && <Disputes onChanged={pending.reload} />}
     </div>
   );
 }
@@ -540,6 +542,130 @@ function TransferCard({ t, onDone }: { t: Transfer; onDone: () => void }) {
             </button>
             <button type="button" disabled={busy} onClick={() => decide(false)} className={btnDangerOutline}>
               Reddet
+            </button>
+          </div>
+          <ActionMsg msg={msg} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ---------------- Ajans ↔ yayıncı uyuşmazlıkları ----------------
+// Kayıt ve takip: karar yalnız yazılı sonuçtur; para ya da ajans değişikliği gerekiyorsa ilgili ekrandan ayrıca yapılır.
+type Dispute = {
+  id: string;
+  topic: string;
+  status: string;
+  body: string;
+  resolution: string | null;
+  openerSide: "broadcaster" | "agency";
+  createdAt: string;
+  decidedAt: string | null;
+  agency: { id: string; name: string };
+  user: { id: string; username: string; displayName: string; avatarUrl: string | null; publicId?: string | null };
+  openedBy?: { id: string; username: string; displayName: string };
+  history: { action: string; note: string | null; at: string; by: string | null }[];
+};
+export const disputeTopic: Record<string, string> = { transfer: "Transfer", earnings: "Kazanç / maaş", contract: "Sözleşme", conduct: "Davranış", other: "Diğer" };
+const disputeStatus: Record<string, [string, "gold" | "blue" | "green" | "gray"]> = {
+  open: ["Yeni", "gold"],
+  in_review: ["İnceleniyor", "blue"],
+  resolved: ["Çözüldü", "green"],
+  rejected: ["Yersiz bulundu", "gray"],
+};
+const disputeAction: Record<string, string> = { opened: "Bildirildi", in_review: "İncelemeye alındı", resolved: "Çözüldü", rejected: "Yersiz bulundu" };
+
+function Disputes({ onChanged }: { onChanged: () => void }) {
+  const [status, setStatus] = useState("active");
+  const { data, error, loading, reload } = useApi<{ disputes: Dispute[] }>(`/api/admin/agency-disputes?status=${status}`);
+  return (
+    <Card
+      title="Ajans ↔ yayıncı uyuşmazlıkları"
+      subtitle="Yayıncı ya da ajans sahibinin platforma bildirdiği anlaşmazlıklar. Karar yalnız kayıttır; Coin, maaş ve ajans üyeliği değişmez."
+      action={
+        <select value={status} onChange={(e) => setStatus(e.target.value)} className={selectCls} aria-label="Durum">
+          <option value="active">Açık</option>
+          <option value="open">Yeni</option>
+          <option value="in_review">İnceleniyor</option>
+          <option value="resolved">Çözüldü</option>
+          <option value="rejected">Yersiz bulundu</option>
+          <option value="all">Tümü</option>
+        </select>
+      }
+    >
+      {loading && !data && <Loading />}
+      {error && <ErrorBox message={error} onRetry={reload} />}
+      {data && data.disputes.length === 0 && <Empty title="Uyuşmazlık kaydı yok" />}
+      {data && data.disputes.length > 0 && (
+        <div className="grid gap-3 lg:grid-cols-2">
+          {data.disputes.map((d) => (
+            <DisputeCard
+              key={d.id}
+              d={d}
+              onDone={() => {
+                reload();
+                onChanged();
+              }}
+            />
+          ))}
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function DisputeCard({ d, onDone }: { d: Dispute; onDone: () => void }) {
+  const [text, setText] = useState("");
+  const { busy, msg, run } = useAction();
+  const open = d.status === "open" || d.status === "in_review";
+  const st = disputeStatus[d.status] ?? [d.status, "gray"];
+  const decide = (status: "in_review" | "resolved" | "rejected") =>
+    run(status === "in_review" ? "İncelemeye alındı." : "Kayıt kapatıldı.", async () => {
+      await api(`/api/admin/agency-disputes/${d.id}/decide`, { method: "POST", body: { status, resolution: text.trim() || null } });
+      setText("");
+      onDone();
+    });
+  return (
+    <div className="rounded-xl border border-[#262117] bg-[#141210] p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <UserLink user={{ ...d.user, avatarUrl: d.user.avatarUrl ?? null, publicId: d.user.publicId ?? null }} size={28} />
+        <Badge tone={st[1]}>{st[0]}</Badge>
+      </div>
+      <p className="mt-3 text-sm text-gray-200">
+        {disputeTopic[d.topic] ?? d.topic} · {d.agency.name}
+      </p>
+      <p className="mt-1 text-xs text-gray-500">
+        {d.openerSide === "agency" ? "Ajans sahibi bildirdi" : "Yayıncı bildirdi"}
+        {d.openedBy ? ` (${d.openedBy.displayName || d.openedBy.username})` : ""} · {fmtDate(d.createdAt)}
+      </p>
+      <p className="mt-2 whitespace-pre-wrap break-words text-sm text-gray-300">{d.body}</p>
+      {d.resolution && <p className="mt-2 text-sm text-gray-400">Sonuç: {d.resolution}</p>}
+      {d.history.length > 0 && (
+        <ul className="mt-2 space-y-0.5 text-[11px] text-gray-500">
+          {d.history.map((h, i) => (
+            <li key={i}>
+              {fmtDate(h.at)} · {disputeAction[h.action] ?? h.action}
+              {h.by ? ` · ${h.by}` : ""}
+              {h.note ? ` · ${h.note}` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+      {open && (
+        <div className="mt-3 space-y-2">
+          <textarea value={text} onChange={(e) => setText(e.target.value)} maxLength={1000} rows={2} placeholder="Not / sonuç (kapatmak için zorunlu)" className={inputCls} aria-label="Not / sonuç" />
+          <div className="flex flex-wrap gap-2">
+            {d.status === "open" && (
+              <button type="button" disabled={busy} onClick={() => decide("in_review")} className={btnGhost}>
+                İncelemeye al
+              </button>
+            )}
+            <button type="button" disabled={busy || text.trim().length < 3} onClick={() => decide("resolved")} className={btnOk}>
+              Çözüldü
+            </button>
+            <button type="button" disabled={busy || text.trim().length < 3} onClick={() => decide("rejected")} className={btnDangerOutline}>
+              Yersiz
             </button>
           </div>
           <ActionMsg msg={msg} />

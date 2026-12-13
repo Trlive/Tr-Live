@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { giftCountsForSalary, salaryGiftSql } from '../src/modules/agencies/salary_rules.js';
+import { giftCountsForSalary, salaryGiftSql } from '../src/modules/payroll/salary_rules.js';
 
 test('başkasına gönderilen hediye her odada maaşa sayılır', () => {
   assert.equal(giftCountsForSalary({ senderId: 'a', receiverId: 'b', roomType: 'audio' }), true);

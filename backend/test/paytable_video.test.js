@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { evaluateVideoPay, evaluatePay, DEFAULT_PAY_LEVELS } from '../src/modules/payroll/paytable.rules.js';
-import { evaluateHost, videoRules } from '../src/modules/agencies/agency_metrics.service.js';
+import { evaluateHost, videoRules } from '../src/modules/payroll/agency_metrics.service.js';
 import { validateAgencyConfig } from '../src/modules/agencies/agency.constants.js';
 
 const L = DEFAULT_PAY_LEVELS;

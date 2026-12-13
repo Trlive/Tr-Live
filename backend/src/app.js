@@ -4,7 +4,7 @@
 // testler uygulamayı dinlemeye başlamadan kurabilir ve modül standardındaki (docs/MODULE_STANDARD.md)
 // "app.js / server.js" ayrımı gerçek olur.
 import { translateErrors } from './shared/i18n/translate.js';
-import { isWebPanelRequest } from './middleware/security/update_gate.js';
+import { isWebPanelRequest, isNonAppPath } from './middleware/security/update_gate.js';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -45,8 +45,10 @@ import { router as leaderboardsRouter } from './modules/analytics/leaderboards.r
 import { router as pkRouter } from './modules/rooms/pk.routes.js';
 import { router as gamesRouter } from './modules/games/games.routes.js';
 import { router as gameCenterRouter, playRouter as gameCenterPlayRouter, providerRouter as gameCenterProviderRouter, adminRouter as gameCenterAdminRouter } from './modules/game_center/game_center.routes.js';
+import { walletRouter as gameCenterWalletRouter } from './modules/game_center/wallet_gateway/routes.js';
 import { installEngineHooks as installGameCenterHooks } from './modules/game_center/sessions.service.js';
 import { startPlugins, pluginClientRouter, pluginApiRouter, pluginAdminRouter } from './modules/games/plugins.service.js';
+import { gameHostGuard } from './shared/game_origin.js';
 import { router as feedRouter } from './modules/moments/feed.routes.js';
 import { router as systemRouter } from './modules/system/system.routes.js';
 import { router as roomActivitiesRouter } from './modules/rooms/room_activities.routes.js';
@@ -87,6 +89,9 @@ app.use(firewall()); // IP yasağı, WAF kuralları, IP başına hız sınırı 
 // gecikme sayılarını bozmasın. Yönlendirmeden önce olmak zorunda, çünkü süreyi
 // isteğin en başından saymalı.
 app.use(timing);
+// Oyun dosyaları ayrı kökenden (GAME_BASE_URL): oyun adresinde yalnız oyun yolları açık, ana adresteki oyun dosyası
+// istekleri oyun adresine yönlendirilir. GAME_BASE_URL yoksa hiçbir şey değişmez (bkz. game_origin.js).
+app.use(gameHostGuard());
 // Etkinlik oyun sayfaları başka adreste barınır: yalnızca bu uç, kimlik bilgisi taşımadan her adresten çağrılabilir (yetki = oyun bileti).
 app.use('/api/activity-play', cors({ origin: true, allowedHeaders: ['Content-Type'], maxAge: 600 }));
 // Game Center oyun sayfası da ayrı kökende: çerez/kimlik bilgisi taşınmaz (credentials yok); yetki = kısa ömürlü oyun bileti.
@@ -98,7 +103,11 @@ app.use(cors({
 // LiveKit webhook'u gövdeyi HAM okur (imza baytlar üzerinden doğrulanır): JSON ayrıştırıcıdan ÖNCE ve /api dışında
 // (zorunlu güncelleme kapısı sürüm başlığı bekler; ses sunucusu göndermez).
 app.use('/livekit/webhook', livekitWebhookRouter);
-app.use(express.json({ limit: '100kb' }));
+// Ortak oyun Coin geçidi imzayı HAM gövde baytları üzerinden doğrular: ayrıştırıcı bu yol için ham gövdeyi de saklar.
+app.use(express.json({
+  limit: '100kb',
+  verify: (req, res, buf) => { if (req.url.startsWith('/api/game-center/wallet/')) req.rawBody = Buffer.from(buf); }, // uygulama düzeyi: req.url tam yoldur
+}));
 app.use(bodyGuard()); // derin/dev JSON ve prototype pollution anahtarlarını reddeder
 app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
@@ -164,6 +173,8 @@ app.use('/api', async (req, res, next) => {
   if (UPDATE_EXEMPT.has(req.path) || req.path.startsWith('/emoji/')) return next(); // emoji görselleri sürüm başlığı göndermez
   // Web yönetim/ajans paneli bir uygulama sürümü değildir: zorunlu güncelleme yalnızca KENDİ yollarında ona uygulanmaz (bkz. update_gate.js).
   if (isWebPanelRequest(req.get('X-Client'), req.path)) return next();
+  // Sağlayıcı sunucuları ve ayrı kökendeki oyun sayfaları uygulama değildir; sürüm başlığı göndermezler (bkz. update_gate.js).
+  if (isNonAppPath(req.path)) return next();
   const c = await getConfig();
   if (compareVersions(c.minAppVersion, '0.0.0') === 0) return next();
   if (compareVersions(req.get('X-App-Version'), c.minAppVersion) >= 0) return next();
@@ -211,6 +222,7 @@ app.use('/api/activity-play', activityPlayRouter); // oyun sayfası → sunucu (
 app.use('/api/activity-provider', activityProviderRouter); // oyun sağlayıcısı (sunucu → sunucu, imzalı)
 app.use('/api/game-center/play', gameCenterPlayRouter); // oyun sayfası → sunucu (oyun bileti; Coin hareketi yok)
 app.use('/api/game-center/providers', gameCenterProviderRouter); // harici sağlayıcı sonucu (sunucu → sunucu, imzalı)
+app.use('/api/game-center/wallet', gameCenterWalletRouter); // ortak oyun Coin geçidi (sağlayıcı sunucusu → sunucu, imzalı)
 app.use('/api/game-center', gameCenterRouter); // 'game_center' bayrağı kapalıysa 404
 app.use('/api/admin/game-center', gameCenterAdminRouter);
 app.use('/api/admin/plugins', pluginAdminRouter);

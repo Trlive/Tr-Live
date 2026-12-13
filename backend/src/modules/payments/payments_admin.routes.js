@@ -37,7 +37,7 @@ router.get('/summary', async (req, res) => {
        COUNT(*) FILTER (WHERE status = 'created')::int AS open_n
      FROM payment_orders GROUP BY kind, provider ORDER BY kind, provider`,
   );
-  const unmatched = (await query(`SELECT COUNT(*)::int AS n FROM payment_events WHERE kind IN ('unmatched', 'ambiguous', 'amount_mismatch') AND created_at > NOW() - INTERVAL '30 days'`)).rows[0].n;
+  const unmatched = (await query(`SELECT COUNT(*)::int AS n FROM payment_events WHERE kind IN ('unmatched', 'ambiguous', 'amount_mismatch', 'currency_mismatch') AND created_at > NOW() - INTERVAL '30 days'`)).rows[0].n;
   res.json({ rows: r.rows.map((x) => ({ kind: x.kind, provider: x.provider, today: { count: x.today_n, try: x.today_try }, month: { count: x.month_n, try: x.month_try }, open: x.open_n })), unmatched });
 });
 
@@ -99,7 +99,7 @@ router.post('/orders/:orderNo/cancel', async (req, res) => {
 /** Siparişe eşlenemeyen gelen ödemeler (USDT: yanlış tutar, süresi çok geçmiş; aynı tutarda iki sipariş) ve tutar uyuşmazlıkları. */
 router.get('/unmatched', async (req, res) => {
   const r = await query(
-    `SELECT id, provider, kind, data, created_at FROM payment_events WHERE kind IN ('unmatched', 'ambiguous', 'amount_mismatch')
+    `SELECT id, provider, kind, data, created_at FROM payment_events WHERE kind IN ('unmatched', 'ambiguous', 'amount_mismatch', 'currency_mismatch')
      ORDER BY created_at DESC LIMIT 200`,
   );
   res.json({ events: r.rows.map((e) => ({ id: e.id, provider: e.provider, kind: e.kind, data: e.data, createdAt: e.created_at })) });

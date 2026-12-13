@@ -11,7 +11,8 @@ import { hub } from '../../infrastructure/websocket/realtime.js';
 import { hasLegacyTerm, safeLabelPart } from '../../shared/legacy_terms.js';
 import { removeOrArchiveActivities } from './activity_archive.service.js';
 import { applyOn } from './activity_coins.service.js';
-import { installGame, removeGame, gameLink, getGameFile, gameInfo, SDK_JS, injectSdk, GAME_LIMITS } from './activity_games.service.js';
+import { installGame, removeGame, gameLink, getGameFile, gameInfo, SDK_JS, injectSdk, GAME_LIMITS, GAME_CSP, isSourceMap } from './activity_games.service.js';
+import { linkBase } from '../../shared/game_origin.js';
 import { isPluginLinkPlayable } from './plugins.service.js';
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -146,8 +147,9 @@ router.post('/:id/launch', requireAuth, userLimit('activity_launch', 60, 60e3), 
   const lang = ['tr', 'en', 'ar', 'hi'].includes(req.body?.lang) ? req.body.lang : 'tr';
   const base = `${req.protocol}://${req.get('host')}`;
   const avatar = u.avatar_url ? (u.avatar_url.startsWith('http') ? u.avatar_url : base + u.avatar_url) : '';
+  // Bizim oyun dosyalarımız ({base}/g/, {base}/games/) ayrı oyun kökeninden açılır; avatar ve diğer sayfalar API adresinden.
   const url = fillLink(item.link_url, {
-    base, uid: u.id, publicId: u.public_id ?? '', name: u.display_name || u.username, avatar, lang, roomId,
+    base: linkBase(item.link_url, base), uid: u.id, publicId: u.public_id ?? '', name: u.display_name || u.username, avatar, lang, roomId,
     token: issueGameToken(u.id, item.id), ts: String(Math.floor(Date.now() / 1000)),
   });
   res.json({ url, openMode: item.open_mode, title: item.title });
@@ -197,10 +199,12 @@ providerRouter.post('/:id/balance', ipLimit('activity_provider', 6000, 60e3), as
   // Tek Coin bakiyesi hareket eder (users.coins); tur AYRINTISI ayrı `activity_ledger`'a yazılır (wallet_transactions'a
   // DEĞİL). `activity_orders` sağlayıcı sipariş kaydı + tekrar callback guard'ı olarak korunur.
   const out = await tx(async (c) => {
-    const done = (await c.query(`SELECT balance_after FROM activity_orders WHERE activity_id = $1 AND order_id = $2`, [ctx.id, orderId])).rows[0];
+    const done = (await c.query(`SELECT amount, balance_after FROM activity_orders WHERE activity_id = $1 AND order_id = $2`, [ctx.id, orderId])).rows[0];
     const info = (await c.query(`SELECT id, public_id, display_name, username, avatar_url FROM users WHERE id = $1`, [ctx.userId])).rows[0];
     if (!info) return { code: 1003, message: 'Kullanıcı bulunamadı.' };
-    if (done) return { code: 0, data: { ...userData({ ...info, coins: done.balance_after }) }, duplicate: true };
+    // Tekrar: yanıt DEĞİŞMEZ (sağlayıcının mevcut entegrasyonu korunur). Aynı sipariş numarası farklı tutarla geldiyse bu
+    // sessiz kalmaz: güvenlik olayı yazılır (panel Olaylar ekranı, "activity.tx_conflict"); Coin yine hareket etmez.
+    if (done) return { code: 0, data: { ...userData({ ...info, coins: done.balance_after }) }, duplicate: true, conflict: BigInt(done.amount) !== amount };
     const r = await applyOn(c, ctx.userId, {
       activity: ctx.id, provider: safeLabelPart(reason) || null, type: amount > 0n ? 'win' : 'spend',
       delta: Number(amount), txId: `${ctx.id}:${orderId}`, roundId: orderId, meta: { orderId, ...(reason ? { reason } : {}) },
@@ -218,6 +222,12 @@ providerRouter.post('/:id/balance', ipLimit('activity_provider', 6000, 60e3), as
     return { code: 0, data: { ...userData({ ...info, coins: r.balanceText }) }, notify: r.notify };
   });
   if (out.code === 0 && out.notify) hub.sendToUser(out.notify.userId, { type: 'wallet', coins: out.notify.coins });
+  if (out.conflict) {
+    await query(
+      `INSERT INTO gc_events(source, type, payload) VALUES('security', 'activity.tx_conflict', $1)`,
+      [JSON.stringify({ activityId: ctx.id, orderId: orderId.slice(0, 80), amount: amount.toString() })],
+    ).catch(() => {});
+  }
   res.json({ code: out.code, ...(out.data ? { data: out.data } : { message: out.message }) });
 });
 
@@ -255,7 +265,6 @@ playRouter.post('/:id/me', ipLimit('activity_play', 6000, 60e3), async (req, res
 // ---------------- Barındırılan oyunlar (herkese açık dosya sunumu) ----------------
 // /games/_sdk.js  → TRGame SDK;  /games/<etkinlik>/v<N>/<yol>  → zip'ten yüklenen oyun dosyaları.
 export const hostedGamesRouter = Router();
-const GAME_CSP = "default-src 'self' data: blob:; script-src 'self' 'unsafe-inline' 'unsafe-eval' 'wasm-unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; worker-src 'self' blob:; base-uri 'self'; form-action 'none'; frame-ancestors 'none'";
 
 hostedGamesRouter.get('/_sdk.js', (_req, res) => {
   res.set({ 'Content-Type': 'text/javascript; charset=utf-8', 'Cache-Control': 'public, max-age=300', 'X-Content-Type-Options': 'nosniff' }).send(SDK_JS);
@@ -268,6 +277,8 @@ async function serveGame(req, res) {
   const raw = Array.isArray(req.params.path) ? req.params.path.join('/') : String(req.params.path ?? '');
   const path = raw === '' ? 'index.html' : raw;
   if (path.includes('..') || path.startsWith('/')) return res.status(404).end();
+  // Eski yüklemelerde saklanmış kaynak haritası da sunulmaz (activity_games.service.js isSourceMap).
+  if (isSourceMap(path)) return res.status(404).type('text/plain').send('Bulunamadı.');
   const f = await getGameFile(id, Number(ver[1]), path);
   if (!f) return res.status(404).type('text/plain').send('Bulunamadı.');
   const headers = { 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
@@ -381,12 +392,12 @@ adminRouter.patch('/:id', async (req, res) => {
 adminRouter.post('/:id/game', express.raw({ type: () => true, limit: GAME_LIMITS.totalBytes }), async (req, res) => {
   const id = uuid(req.params.id, 'Etkinlik');
   if (!Buffer.isBuffer(req.body) || !req.body.length) throw fail('Zip dosyası gönderilmedi.');
-  const out = await installGame(id, req.body);
+  const out = await installGame(id, req.body, { adminId: req.user.id });
   res.json({ ok: true, ...out });
 });
 
 adminRouter.delete('/:id/game', async (req, res) => {
-  await removeGame(uuid(req.params.id, 'Etkinlik'));
+  await removeGame(uuid(req.params.id, 'Etkinlik'), { adminId: req.user.id });
   res.json({ ok: true });
 });
 

@@ -14,3 +14,5 @@ mobile/ios/Runner/GoogleService-Info.plist
 
 backend/node_modules/
 mobile/android/local.properties
+__pycache__/
+*.pyc

@@ -59,8 +59,8 @@ extension _RoomAdmin on _RoomScreenState {
 
   /// Efekt ve ses ayarları (yalnızca bu cihazda; uygulama kapanıp açılınca da hatırlanır).
   Future<void> _effectsAndSound() async {
-    var prof = _RoomScreenState.audioProfile;
-    await Denoiser.load();
+    var nsOn = AudioProfiles.isOn(_RoomScreenState.audioProfile);
+    await SpatialAudio.load();
     if (!mounted) return;
     await showModalBottomSheet<void>(
       context: context,
@@ -73,11 +73,16 @@ extension _RoomAdmin on _RoomScreenState {
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
                 child: Align(alignment: Alignment.centerLeft, child: Text(t, style: const TextStyle(color: Colors.white54, fontSize: 14))),
               );
-          Widget sw(String title, bool value, ValueChanged<bool> onChanged, {String? note}) => Column(mainAxisSize: MainAxisSize.min, children: [
+          Widget sw(String title, bool value, ValueChanged<bool> onChanged, {String? note, Widget? status}) => Column(mainAxisSize: MainAxisSize.min, children: [
                 SwitchListTile(
                   contentPadding: const EdgeInsets.symmetric(horizontal: 20),
                   title: Text(title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
-                  subtitle: note == null ? null : Text(note, style: const TextStyle(color: Color(0xFFFFB020), fontSize: 12.5)),
+                  subtitle: status == null
+                      ? (note == null ? null : Text(note, style: const TextStyle(color: Color(0xFFFFB020), fontSize: 12.5)))
+                      : Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                          if (note != null) Text(note, style: const TextStyle(color: Color(0xFFFFB020), fontSize: 12.5)),
+                          status,
+                        ]),
                   value: value,
                   activeTrackColor: const Color(0xFF12C84A),
                   onChanged: (v) {
@@ -103,33 +108,33 @@ extension _RoomAdmin on _RoomScreenState {
                   sw(tx('Global bildirim'), EffectPrefs.globalNotice, (v) => EffectPrefs.set('fx_global_notice', v)),
                   section(tx('Ses ayarları')),
                   sw(tx('Hediye ve araç sesleri'), EffectPrefs.giftSound, (v) => EffectPrefs.set('fx_gift_sound', v)),
-                  // Gürültü engelleme profili: Hafif / Dengeli / Güçlü. Seçim, WebRTC bastırma + yapay zekâ
-                  // azaltma + telefonun ses işlemesini birlikte sürdürür (Hafif = kapalı davranışı).
+                  // Gürültü engelleme: TEK anahtar (AÇIK / KAPALI). AÇIK = yapay zekâ gürültü engelleme + otomatik sahne
+                  // analizi; KAPALI = hiçbir gürültü bastırma (yankı giderme ve otomatik ses düzeyi açık). Mikrofon
+                  // yeniden başlatılmadan uygulanır (bkz. _setNoiseSuppression, Denoiser).
                   section(tx('Gürültü engelleme')),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    child: Wrap(
-                      spacing: 8,
-                      children: [
-                        for (final p in AudioProfile.values)
-                          ChoiceChip(
-                            label: Text(tx(AudioProfiles.label(p))),
-                            selected: prof == p,
-                            onSelected: (_) {
-                              setS(() => prof = p);
-                              _setAudioProfile(p);
-                              final on = p != AudioProfile.light;
-                              if (Denoiser.supported) unawaited(Denoiser.setEnabled(on));
-                              if (AudioProcessing.supported && AudioProcessing.platform != on) AudioProcessing.setPlatform(on);
-                            },
-                          ),
-                      ],
-                    ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-                    child: Text(tx(AudioProfiles.description(prof)), style: const TextStyle(color: Color(0xFFFFB020), fontSize: 12.5)),
-                  ),
+                  sw('${tx('Gürültü engelleme')}: ${tx(AudioProfiles.label(AudioProfiles.fromOn(nsOn)))}', nsOn, (v) {
+                    setS(() => nsOn = v);
+                    unawaited(_setNoiseSuppression(v));
+                  },
+                      note: tx(AudioProfiles.description(AudioProfiles.fromOn(nsOn))),
+                      // Gerçek durum (hangi motor çalışıyor; yedek gizlenmez). Yalnız Android'de.
+                      status: Denoiser.supported
+                          ? ValueListenableBuilder<NsStatus?>(
+                              valueListenable: Denoiser.status,
+                              builder: (context, st, _) => st == null
+                                  ? const SizedBox.shrink()
+                                  : Padding(
+                                      padding: const EdgeInsets.only(top: 4),
+                                      child: Text(tx(Denoiser.statusText(st)),
+                                          style: TextStyle(
+                                              color: st == NsStatus.aiActive ? const Color(0xFF12C84A) : Colors.white60, fontSize: 12)),
+                                    ),
+                            )
+                          : null),
+                  // 3D ses: sunucu bayrağı açıkken ve yalnız sesli odada gösterilir (varsayılan kapalı).
+                  if (SpatialAudio.available && !_isVideo)
+                    sw(tx('3D ses (kulaklık)'), SpatialAudio.userOn.value, (v) => unawaited(SpatialAudio.setUserOn(v)),
+                        note: tx('Konuşanları koltuklarına göre konumlandırır (yalnız bu telefonda). Yalnız kablolu/USB kulaklıkta çalışır; hoparlör ve Bluetooth\'ta ses normal kalır.')),
                   // Yüksek çözünürlük (1080p): yalnızca canlı video + güçlü cihazda (tier 2) sunulur; varsayılan kapalı.
                   if (_isLive && FxLoad.tier == 2) ...[
                     section(tx('Görüntü')),

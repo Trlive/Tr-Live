@@ -19,6 +19,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.50.3"
       - run: flutter --version
       - name: Sürüm tutarlılığı (pubspec ↔ lib/version.dart)
         run: |
@@ -26,6 +27,15 @@ jobs:
           V="$(grep -oE "kAppVersion = '[0-9]+\.[0-9]+\.[0-9]+'" lib/version.dart | grep -oE '[0-9]+\.[0-9]+\.[0-9]+')"
           echo "pubspec: $P · version.dart: $V"
           if [ "$P" != "$V" ]; then echo "::error::lib/version.dart ($V) pubspec.yaml sürümüyle ($P) aynı olmalı"; exit 1; fi
+      # v2.178: android/ depoda kalıcı; ayarları (izinler, minSdk, imza düzeni, depoda anahtar olmaması) ve derleme
+      # araçlarının kendi testleri her gönderimde denetlenir. Tam APK derlemesi "Android derleme doğrulaması" iş akışında.
+      - name: Android ayar denetimi + araç testleri
+        run: |
+          set -euo pipefail
+          python3 tools/android_ayar_denetimi.py .
+          python3 -m unittest tools/test_android_ayar_denetimi.py tools/test_karartma_denetimi.py tools/test_apk_imzalayan.py
+          for f in tools/imza_hazirla.sh tools/apk_dogrula.sh tools/ci_android_kurulum_testi.sh; do bash -n "$f"; done
+          python3 -m unittest tools/test_bagimlilik_denetimi.py
       - run: flutter pub get
       - name: flutter analyze (hata ve uyarılar en sonda ayrıca listelenir)
         run: |
@@ -42,3 +52,16 @@ jobs:
           echo "Bilgi (info) satırı: $(grep -cE '^\s*info •' analyze.txt)"
           exit $code
       - run: flutter test
+
+  # v2.178: Flutter (pub.dev) bağımlılıklarının bilinen açıkları — OSV veritabanı, pubspec.lock üzerinden.
+  # Kural backend'deki npm audit ile aynı: yüksek/kritik (ve seviyesi bilinmeyen) durdurur, düşük/orta uyarı yazar;
+  # tarama yapılamazsa (ağ hatası) "geçti" sayılmaz. Ayrı iş: sonucu analiz ve testlerin sonucunu gizlemez.
+  dependencies:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bağımlılık açıkları (pub.dev paketleri, OSV)
+        run: python3 tools/bagimlilik_denetimi.py pubspec.lock

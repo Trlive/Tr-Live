@@ -1,14 +1,8 @@
 import { fail } from '../../shared/errors/http.js';
 
-// Toptan bakiye paketleri (sunucuda sabit; istemci coin miktarını kendi belirleyemez — paket koduyla seçer).
-// priceTry / listTry yalnızca GÖSTERİM amaçlıdır (bayinin platform DIŞINDA ödeyeceği toptan bedel ile perakende karşılığı);
-// uygulama içinde HİÇBİR tahsilat yapılmaz. Yönetici, bedelin tahsil edildiğini teyit edince talebi onaylar.
-export const DEALER_TOPUP_PACKAGES = [
-  { code: 'D_100K', coins: 100_000n, priceTry: 850, listTry: 1000, label: '100.000 Coin' },
-  { code: 'D_500K', coins: 500_000n, priceTry: 4000, listTry: 5000, label: '500.000 Coin' },
-  { code: 'D_1M', coins: 1_000_000n, priceTry: 7500, listTry: 10000, label: '1.000.000 Coin' },
-  { code: 'D_5M', coins: 5_000_000n, priceTry: 35000, listTry: 50000, label: '5.000.000 Coin' },
-];
+// Toptan paket kataloğu ödeme katmanında (payments/dealer_packages.js; v2.178 döngü ayrımı). Aynı adlarla dışa verilir.
+import { DEALER_TOPUP_PACKAGES, loadPackages } from '../payments/dealer_packages.js';
+export { DEALER_TOPUP_PACKAGES, loadPackages };
 
 // İndirim yüzdesi yalnızca gösterim içindir (listeye göre avantaj).
 export const packageView = (p) => ({
@@ -56,19 +50,6 @@ export const requestView = row;
  * Bayi bakiye talebi oluşturur. Çağıran aktif bir dealer_accounts sahibi olmalı (route'ta doğrulanır).
  * coins paketten türetilir; istemci serbest miktar gönderemez.
  */
-/** Yönetimden düzenlenen toptan paketler (dealer_packages); tablo yoksa / boşsa sabit liste. */
-export async function loadPackages(run, { all = false } = {}) {
-  try {
-    const rows = (await run(`SELECT * FROM dealer_packages ${all ? '' : 'WHERE active'} ORDER BY sort_order, coins`)).rows;
-    if (rows.length || all) {
-      return rows.map((r) => ({ code: r.code, coins: BigInt(r.coins), priceTry: Number(r.price_try), listTry: Number(r.list_try), label: r.label, active: r.active, sortOrder: r.sort_order, bonusCoins: BigInt(r.bonus_coins ?? 0) }));
-    }
-  } catch (e) {
-    if (e?.code !== '42P01') throw e;
-  }
-  return DEALER_TOPUP_PACKAGES;
-}
-
 export const methodView = (m, { admin = false } = {}) => ({
   id: m.id, name: m.name, icon: m.icon, badge: m.badge, ready: !!m.url_template,
   ...(admin ? { urlTemplate: m.url_template, active: m.active, sortOrder: m.sort_order } : {}),

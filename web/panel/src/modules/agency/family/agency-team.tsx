@@ -7,6 +7,7 @@ import { useApi } from "@/core/api/use-api";
 import { t } from "@/shared/utils/i18n";
 import { Badge, Empty, ErrorBox, Loading, Notice, inputCls } from "@/shared/components/ui";
 import { MemberRow, Section, btn, btnGreen, btnRed, currentAgency, dateText, type Member } from "@/modules/agency/shell/common";
+import { DisputeForm, MyDisputes } from "@/modules/agency/family/disputes";
 
 type Msg = { tone: "ok" | "error"; text: string } | null;
 function useRun(after: () => void) {
@@ -299,6 +300,8 @@ export function AgencyTransfers() {
   const ag = currentAgency();
   const { data, error, loading, reload } = useApi<{ transfers: Transfer[]; counts: { joined: number; left: number; pending: number } }>(ag.id ? `/api/agency-center/${ag.id}/transfers` : null);
   const { busy, msg, run } = useRun(reload);
+  const [disputeFor, setDisputeFor] = useState<string | null>(null);
+  const [dk, setDk] = useState(0);
   if (loading && !data) return <Loading label={t("Yükleniyor...")} />;
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return null;
@@ -344,11 +347,26 @@ export function AgencyTransfers() {
                       </button>
                     </div>
                   )}
+                  {x.user && ag.id && disputeFor !== x.id && (
+                    <button type="button" className={`${btn} mt-2`} onClick={() => setDisputeFor(x.id)}>
+                      {t("Platforma sorun bildir")}
+                    </button>
+                  )}
+                  {x.user && ag.id && disputeFor === x.id && (
+                    <DisputeForm
+                      agencyId={ag.id}
+                      userId={x.user.id}
+                      transferId={x.id}
+                      onDone={() => { setDisputeFor(null); setDk((k) => k + 1); }}
+                      onCancel={() => setDisputeFor(null)}
+                    />
+                  )}
                 </div>
               );
             })}
           </div>
         )}
+        {ag.id && <MyDisputes agencyId={ag.id} reloadKey={dk} />}
       </Section>
       {confirmNode}
     </div>

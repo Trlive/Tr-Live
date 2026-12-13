@@ -137,6 +137,23 @@ fi
 SSLIP=$(tr -d ' \n\r' < "$ENVD/sslip")
 [ -s "$ENVD/domain" ] || echo "$SSLIP" > "$ENVD/domain"
 DOMAIN=$(tr -d ' \n\r' < "$ENVD/domain")
+# Oyun dosyaları için ayrı köken (v2.174.0): panelden yüklenen oyun kodu, yönetim paneli ve uygulama oturumuyla aynı
+# adreste çalışmasın. Varsayılan oyun.<sslip> (sslip her öneki kendiliğinden çözer, lk.<sslip> gibi). Sunucu panelinde
+# extra.env'e GAME_DOMAIN=oyun.alanadi.com yazılırsa o adres kullanılır (DNS kaydı bu sunucuyu göstermeli);
+# GAME_DOMAIN=off yazılırsa ayrı köken kapanır ve oyunlar eskisi gibi ana adresten sunulur.
+# <game-host>
+GAME_HOST=$( (grep -E "^GAME_DOMAIN=" "$ENVD/extra.env" 2>/dev/null || true) | tail -n 1 | cut -d= -f2- | tr -d "'\" \r\n" | tr 'A-Z' 'a-z')
+case "$GAME_HOST" in
+  off|0|no|false) GAME_HOST="" ;;
+  "") GAME_HOST="oyun.$SSLIP" ;;
+  *)
+    if ! [[ $GAME_HOST =~ ^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$ ]] || [ "$GAME_HOST" = "$DOMAIN" ] || [ "$GAME_HOST" = "$SSLIP" ]; then
+      log "GAME_DOMAIN geçersiz ya da ana adresle aynı: $GAME_HOST (varsayılan kullanılıyor)"
+      GAME_HOST="oyun.$SSLIP"
+    fi ;;
+esac
+GAME_BASE_URL=""; [ -n "$GAME_HOST" ] && GAME_BASE_URL="https://$GAME_HOST"
+# </game-host>
 log "Adres: https://$DOMAIN  (LiveKit: wss://lk.$DOMAIN)"
 
 # Sunucu ayarları (her çalıştırmada yeniden yazılır; panelden girilenler extra.env'de kalır). Değerler tek tırnaklı:
@@ -180,6 +197,8 @@ TRUST_PROXY='1'
 # Tarayıcıdan API'ye istek atabilecek adresler. '*' üretimde kabul edilmiyor (denetim S-05).
 CORS_ORIGIN='https://${DOMAIN}'
 PUBLIC_BASE_URL='https://${DOMAIN}'
+# Oyun dosyalarının ayrı kökeni (boşsa oyunlar ana adresten sunulur). Bkz. backend/src/shared/game_origin.js.
+GAME_BASE_URL='${GAME_BASE_URL}'
 UPLOAD_DIR='/app/uploads'
 # Ajans ve bayi giriş bağlantıları: yönetim panelinde "bağlantıyı kopyala" için. Yönetim bağlantısı YALNIZCA giriş yapmış süper
 # yöneticiye (uygulamada Ayarlar → Web yönetim paneli) verilir: sunucu paneli şifresi unutulursa web paneline erişim kesilmesin.
@@ -291,6 +310,23 @@ $LKHOSTS {
   reverse_proxy 127.0.0.1:7880
 }
 EOF
+if [ -n "$GAME_HOST" ]; then
+  # Yalnız oyun dosyaları ve oyunun salt okunur API'si. Panel, uygulama API'si ve yüklemeler bu adreste YOK (404);
+  # uygulama da aynı ayrımı ikinci kez yapar (game_origin.js).
+  cat >> "$ENVD/Caddyfile" <<EOF
+$GAME_HOST {
+  encode gzip
+  @game path /g/* /games/* /api/activity-play/*
+  handle @game {
+    reverse_proxy 127.0.0.1:3000
+  }
+  handle {
+    respond 404
+  }
+}
+EOF
+  log "Oyun adresi: https://$GAME_HOST"
+fi
 if [ -n "$PAY_DOMAIN" ]; then
   cat >> "$ENVD/Caddyfile" <<EOF
 $PAY_DOMAIN {

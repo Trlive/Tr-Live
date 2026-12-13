@@ -457,7 +457,10 @@ void rnn_pitch_filter(kiss_fft_cpx *X, const kiss_fft_cpx *P, const float *Ex, c
   }
 }
 
-float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
+/* TR Live yaması 0003: bant kazancı alt sınırı (müzik koruma) ve ortalama bant kazancı (sahne analizi).
+ * gain_floor = 0 iken davranış üst projeyle BİREBİR aynıdır (rnnoise_process_frame bunu çağırır). Modelin iç durumu
+ * (lastg) alt sınırdan etkilenmez; alt sınır yalnız sentezde uygulanır. */
+float rnnoise_process_frame_ex(DenoiseState *st, float *out, const float *in, float gain_floor, float *mean_gain) {
   int i;
   kiss_fft_cpx X[FREQ_SIZE];
   kiss_fft_cpx P[FREQ_SIZE];
@@ -484,6 +487,15 @@ float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
       g[i] = MAX16(g[i], alpha*st->lastg[i]);
       st->lastg[i] = g[i];
     }
+    if (mean_gain) {
+      float m = 0;
+      for (i=0;i<NB_BANDS;i++) m += g[i];
+      *mean_gain = m*(1.f/NB_BANDS);
+    }
+    if (gain_floor > 0) {
+      if (gain_floor > 1.f) gain_floor = 1.f;
+      for (i=0;i<NB_BANDS;i++) g[i] = MAX16(g[i], gain_floor);
+    }
     interp_band_gain(gf, g);
 #if 1
     for (i=0;i<FREQ_SIZE;i++) {
@@ -500,5 +512,9 @@ float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
   RNN_COPY(st->delayed_Ep, Ep, NB_BANDS);
   RNN_COPY(st->delayed_Exp, Exp, NB_BANDS);
   return vad_prob;
+}
+
+float rnnoise_process_frame(DenoiseState *st, float *out, const float *in) {
+  return rnnoise_process_frame_ex(st, out, in, 0.f, NULL);
 }
 

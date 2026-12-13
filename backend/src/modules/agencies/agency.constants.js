@@ -1,5 +1,5 @@
 // Yönetici panelinden gelen ajans ayarlarının doğrulaması (saf fonksiyon).
-import { validateWeights } from '../wallet/salary_weights.rules.js';
+import { validateWeights } from '../payroll/salary_weights.rules.js';
 const fail = (m) => Object.assign(new Error(m), { status: 400 });
 
 function big(v, field) {

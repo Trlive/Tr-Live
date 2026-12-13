@@ -20,6 +20,8 @@ const ALLOWED = {
 const ALLOWED_LINE = {
   'web/panel/src/modules/admin/users/user-history.tsx': (l) => l.includes('activity_bet'), // eski denetim eylemi adının etiketi
   'backend/src/modules/games/activity_coins.service.js': (l) => l.includes('activity_bet'), // eski etkinlik turu satırlarını ekrandan gizleme listesi
+  // v2.178: aynı gizleme listesi ortak kural dosyasına taşındı (users -> games bağımlılığı kalktı); satır aynı.
+  'backend/src/shared/rules/activity_tx.rules.js': (l) => l.startsWith('export const ACTIVITY_TX_TYPES') && l.includes('activity_bet'),
 };
 
 const SCAN = ['backend/src', 'mobile/lib', 'web/panel/src', 'web/site', 'deploy'];

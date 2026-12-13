@@ -196,6 +196,34 @@ export function salaryLoopError({ coinsPerUsd, diamondsPerUsd, label = 'Kur' }) 
     + 'Coin alıp kendine hediye göndererek maaştan kâr edilebilir. Kuru düşürün ya da maaş tablosunu güncelleyin.';
 }
 
+/**
+ * Geri dönüş önizlemesi (YALNIZ HESAP; hiçbir oranı / tabloyu değiştirmez).
+ * Senaryo: kullanıcı `coins` Coin için `priceCents` (ABD doları sent) öder; mağaza payı `storeFeeBps` düşülür.
+ * Normal hediyede 1 Coin = 1 elmas olduğundan seviyenin elmas kotası, kullanıcının o kadar Coin'e ödediği paradır.
+ * Her seviye için: yayıncıya en yüksek maaş sütunu (Yöntem 1 / Yöntem 2) + ajans primi → platformun NET gelirine oranı.
+ * Oran 10000 = %100 (gelirin tamamı geri döner). Kendine hediye, şans hediyesi ve kampanya bonusu bu hesaba girmez.
+ */
+export function paybackPreview(levels, { coins, priceCents, storeFeeBps = 0 }) {
+  const c = BigInt(coins); const p = BigInt(priceCents);
+  if (c <= 0n || p <= 0n) throw bad('Senaryo Coin ve fiyatı sıfırdan büyük olmalı.');
+  const fee = BigInt(Math.min(9900, Math.max(0, Math.trunc(Number(storeFeeBps)) || 0)));
+  const rows = sorted(levels).map((l) => {
+    const gross = (BigInt(l.diamonds) * p) / c;
+    const net = (gross * (10000n - fee)) / 10000n;
+    const s1 = BigInt(l.salary1Cents ?? 0); const s2 = BigInt(l.salary2Cents ?? 0); const ag = BigInt(l.agencyCents ?? 0);
+    const host = s1 > s2 ? s1 : s2;
+    const ratio = (x) => (net > 0n ? Number((x * 10000n) / net) : null);
+    return {
+      level: l.level, diamonds: BigInt(l.diamonds), grossCents: gross, netCents: net,
+      hostCents: host, agencyCents: ag, payoutCents: host + ag,
+      payoutBps: ratio(host + ag), method1Bps: ratio(s1 + ag), method2Bps: ratio(s2 + ag),
+    };
+  });
+  const bps = rows.map((r) => r.payoutBps).filter((x) => x !== null).sort((a, b) => a - b);
+  const median = bps.length ? (bps.length % 2 ? bps[(bps.length - 1) / 2] : Math.round((bps[bps.length / 2 - 1] + bps[bps.length / 2]) / 2)) : null;
+  return { rows, summary: { minBps: bps[0] ?? null, maxBps: bps[bps.length - 1] ?? null, medianBps: median, levels: rows.length } };
+}
+
 /** Sent → tam dolar (100'ün katı), AŞAĞI yuvarlanır: Fasulye tam sayıdır (7,50$ → 7$). */
 export const wholeDollarCents = (cents) => { const c = BigInt(cents ?? 0); return c > 0n ? c - (c % 100n) : 0n; };
 

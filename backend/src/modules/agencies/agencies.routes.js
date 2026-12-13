@@ -10,10 +10,11 @@ import { fail, uuid, text, httpsUrl } from '../../shared/errors/http.js';
 import crypto from 'node:crypto';
 import { periodBounds, parsePeriodKey } from '../payroll/settlement.service.js';
 import { loadConfig, configJson, hostProgress, hostStatementJson, agencyStatementJson, assistantStatementJson } from '../wallet/payouts.service.js';
-import { estimateHosts, agencyGiftRows, agencyPrimSummary } from './agency_metrics.service.js';
+import { estimateHosts, agencyGiftRows, agencyPrimSummary } from '../payroll/agency_metrics.service.js';
 import { salaryStatus } from '../wallet/instant_salary.service.js';
 import { agencyAccess, requireOwner, logTransfer, applyTransfer, notifyTransferResult, ESCALATE_DAYS } from './agency_ops.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
+import { openDispute, listMine as listMyDisputes } from './agency_disputes.service.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -511,6 +512,7 @@ router.post('/agency-transfers/:id/respond', async (req, res) => {
 // Reddedilen transferi yayıncı platform (yönetim) incelemesine taşır.
 router.post('/agency-transfers/:id/escalate', async (req, res) => {
   const id = uuid(req.params.id, 'Transfer');
+  // Eşzamanlı iki taşıma isteğinde ikincisi açık-transfer benzersiz indeksine (idx_agency_transfer_open) takılır: 500 değil 409.
   const r = await query(
     `UPDATE agency_transfers SET status = 'pending_platform', note = NULL, decided_at = NULL, decided_by = NULL
      WHERE id = $1 AND user_id = $2 AND status = 'rejected' AND decided_at > NOW() - ($3::int * INTERVAL '1 day')
@@ -518,9 +520,23 @@ router.post('/agency-transfers/:id/escalate', async (req, res) => {
        AND NOT EXISTS (SELECT 1 FROM agency_transfers o WHERE o.user_id = $2 AND o.status IN ('pending_source','pending_platform'))
      RETURNING id`,
     [id, req.user.id, ESCALATE_DAYS],
-  );
+  ).catch((error) => {
+    if (error.code === '23505') throw fail('Başka bir transfer isteğiniz bekliyor.', 409);
+    throw error;
+  });
   if (!r.rowCount) throw fail('Bu transfer platforma taşınamaz (süresi geçmiş ya da başka bir istek bekliyor).', 409);
   res.json({ ok: true });
+});
+
+// ---------------- Uyuşmazlık bildirimi (yayıncı ya da ajans sahibi → platform) ----------------
+// Yetki ve ilişki kontrolü sunucuda (agency_disputes.service.js); hiçbir para/ajans hareketi yapmaz.
+router.post('/agency-disputes', async (req, res) => {
+  const id = await openDispute(req.user, req.body);
+  res.status(201).json({ ok: true, id });
+});
+
+router.get('/agency-disputes/mine', async (req, res) => {
+  res.json({ disputes: await listMyDisputes(req.user.id) });
 });
 
 router.post('/agency-transfers/:id/cancel', async (req, res) => {
