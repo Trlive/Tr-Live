@@ -40,7 +40,8 @@ IMZALAYAN="$(printf '%s\n' "$OZETLER" | grep -c . || true)"
 # apksigner'ın kendi sayımı ve özetleri (yazdıysa) imza bloğuyla aynı olmalı.
 SAYI_SATIRI="$(sed -n 's/^Number of signers: *\([0-9][0-9]*\).*/\1/p' "$RAPOR" | head -1 || true)"
 if [ -n "$SAYI_SATIRI" ] && [ "$SAYI_SATIRI" != 1 ]; then hata "tek imzalayan bekleniyordu, apksigner: $SAYI_SATIRI"; fi
-AS_OZET="$(grep -E '^Signer.*certificate SHA-256 digest:' "$RAPOR" | sed 's/.*digest: *//' | tr -d ': \r' | tr 'a-f' 'A-F' | sort -u || true)"
+# Satır biçimi sürüme göre: "Signer #1 …", "Signer (minSdkVersion=…) …" ya da (apksigner 37) "V2 Signer: …".
+AS_OZET="$(grep -E '^(V[0-9.]+ )?Signer.*certificate SHA-256 digest:' "$RAPOR" | sed 's/.*digest: *//' | tr -d ': \r' | tr 'a-f' 'A-F' | sort -u || true)"
 if [ -n "$AS_OZET" ] && [ "$AS_OZET" != "$OZETLER" ]; then hata "apksigner ile imza bloğu farklı imzalayan gösteriyor"; fi
 if grep -q 'CN=Android Debug' "$RAPOR"; then hata "APK debug sertifikasıyla imzalanmış"; fi
 APK_CERT="$OZETLER"

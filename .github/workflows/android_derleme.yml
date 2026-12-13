@@ -170,12 +170,18 @@ jobs:
         working-directory: ${{ env.APP_DIR }}/android
         run: |
           set -euo pipefail
-          bul() { find ../build/app/intermediates -path '*merged_manifest*release*' -name AndroidManifest.xml 2>/dev/null | head -1; }
+          # Yalnız bu görevin o an ürettiği manifest okunur: processReleaseMainManifest çıktısı "merged_manifest/release"
+          # altındadır. Tam derlemeden kalan "merged_manifests/release/processReleaseManifest" (eski, allow_http=false) okunmaz.
+          ISARET="$RUNNER_TEMP/manifest_isaret"
+          bul() { find ../build/app/intermediates -path '*/merged_manifest/release/*' -name AndroidManifest.xml -newer "$ISARET" 2>/dev/null | head -1; }
+          yok() { echo "::error::processReleaseMainManifest yeni manifest üretmedi. Bulunanlar:"; find ../build/app/intermediates -name AndroidManifest.xml -path '*release*' | sed 's/^/  /'; exit 1; }
+          touch "$ISARET"; sleep 1
           TRLIVE_ALLOW_HTTP=true ./gradlew -q :app:processReleaseMainManifest >/dev/null
-          M="$(bul)"; [ -n "$M" ] || { echo "::error::Birleştirilmiş release manifesti bulunamadı"; exit 1; }
+          M="$(bul)"; [ -n "$M" ] || yok
           grep -q 'android:usesCleartextTraffic="true"' "$M" || { echo "::error::allow_http=true iken izin eklenmedi ($M)"; exit 1; }
+          touch "$ISARET"; sleep 1
           TRLIVE_ALLOW_HTTP=false ./gradlew -q :app:processReleaseMainManifest >/dev/null
-          M="$(bul)"
+          M="$(bul)"; [ -n "$M" ] || yok
           if grep -q 'android:usesCleartextTraffic="true"' "$M"; then echo "::error::allow_http=false iken izin var ($M)"; exit 1; fi
           echo "Tamam: http izni yalnız TRLIVE_ALLOW_HTTP=true iken ekleniyor."
 
