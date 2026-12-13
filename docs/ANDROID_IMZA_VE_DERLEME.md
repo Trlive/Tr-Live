@@ -25,7 +25,7 @@ Bu iki adım yapılmadan **"Build Android APK" iş akışı bilerek başarısız
    - Çalıştırma özetinde sertifikanın SHA-256 parmak izi görünür. Bunu not edin.
    - Bu iş akışı ikinci kez çalıştırılırsa **yeni anahtar üretmez**; yalnızca doğrular (bkz. 4. bölüm).
 
-Bundan sonra "Build Android APK" ve "APK (resmî imzalı, yalnız indirme)" iş akışları aynı anahtarla imzalar.
+Bundan sonra "Build Android APK" (tek APK iş akışı) hep bu anahtarla imzalar.
 
 ### Telefondaki eski sürüm hakkında (yalnızca bir kez)
 
@@ -81,9 +81,8 @@ Anahtar kaybolursa telefondaki uygulama bir daha güncellenemez; kullanıcılar�
 Karartılmış APK'nın çökme kaydındaki yığın satırları ve sınıf adları okunamaz. Çözmek için ilgili sürümün sembolleri gerekir.
 
 - **Build Android APK:** Releases → **Son APK** → `semboller-<sürüm>-<kod>-<commit>.tar.gz.enc`. AAB için Releases → **Google Play paketi** → `semboller-play-...`.
-- **APK (resmî imzalı, yalnız indirme):** ilgili çalıştırmanın Artifacts bölümü → `...-semboller` → `semboller.tar.gz.enc`.
 
-Dosyalar `KEYSTORE_PASSWORD` ile şifrelidir. Depo herkese açık olduğundan Release ve Artifacts dosyalarını herkes indirebilir. Çözme:
+Dosyalar `KEYSTORE_PASSWORD` ile şifrelidir. Depo herkese açık olduğundan Release dosyalarını herkes indirebilir. Çözme:
 
 ```bash
 openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in semboller-....tar.gz.enc -out semboller.tar.gz   # şifre sorulur

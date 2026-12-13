@@ -70,7 +70,7 @@ jobs:
           java-version: "17"
 
       # Flutter sürümü SABİT (v2.178): android/ klasörü bu sürümün şablonuyla oluşturuldu; derleme her gün aynı araçlarla
-      # tekrarlanabilir. Yükseltirken: mobile.yml, voice_engine.yml, apk_imzali.yml, android_derleme.yml, ios_build.yml ile birlikte.
+      # tekrarlanabilir. Yükseltirken: mobile.yml, voice_engine.yml, android_derleme.yml, ios_build.yml ile birlikte.
       - name: Flutter kur
         uses: subosito/flutter-action@v2
         with:
@@ -190,7 +190,7 @@ jobs:
           echo "--- android/gradle.properties"; cat android/gradle.properties
           echo "---"; free -m; df -h / | tail -1
 
-      # Kalıcı imza anahtarı (apk_imzali.yml de bu adımı aynen çalıştırır). Anahtar ya da şifre yoksa derleme burada durur.
+      # Kalıcı imza anahtarı (android_derleme.yml deneme anahtarıyla aynı düzeni sınar). Anahtar ya da şifre yoksa derleme burada durur.
       - name: Kalıcı imza anahtarını hazırla
         shell: bash
         working-directory: ${{ env.APP_DIR }}
