@@ -224,6 +224,14 @@ Yerel ortam: Node 22, PostgreSQL 16, Flutter 3.50.3, Linux x86-64.
 
 CI sonuçları (Backend, Mobile, Panel, Voice Engine, Android derleme doğrulaması): bölüm 16.
 
+**İlk CI çalışmasında bulunup düzeltilen hatalar.** Üçü de bu çalışmada yazdığım koddaydı; denetimler gevşetilmedi:
+
+| Hata | Neden | Düzeltme |
+|---|---|---|
+| Android derleme: "Anahtar yokken derleme durmalı" adımı, beklenen hatada kendisi duruyordu (`f5f4f5b`) | GitHub Actions `bash -e` ile çalışır; beklenen başarısız komut adımı denetim satırlarına gelmeden bitiriyordu | Çıkış kodu `RC=0; … \|\| RC=$?` ile yakalanıyor (`c477332`) |
+| Android derleme: "APK doğrulaması" imzalı APK'da "tek imzalayan bekleniyordu, bulunan: 0" (`c477332`). Derleme, semboller ve karartma denetimi geçmişti | `apksigner` imzalayan satırını `Signer (minSdkVersion=…)` biçiminde de yazabiliyor; denetim yalnız `Signer #1` biçimini arıyordu | `apk_dogrula.sh` iki biçimi de okuyor; sayı `Number of signers` satırından ve farklı sertifika özetlerinden. Tek imzalayan, debug olmayan sertifika ve beklenen parmak izi şartları aynı. Sahte çıktılarla 5 durum sınandı (`8481007`) |
+| Voice Engine: JNI testi "stats uzunluğu 22 (23)" (`f5f4f5b`) | Konuşma düzeyi telafisi `stats`'a 23. alan olarak eklendi, JNI testi güncellenmemişti | Test 23 alanı bekliyor ve yeni alanın 0–3 dB aralığını da denetliyor. Yerelde `native/tests/jni/run.sh`: tümü geçti (`8481007`) |
+
 Emülatör testi (kurulum, üzerine kurulum, imza uyuşmazlığı) yalnız CI'daki `android_derleme.yml`'de çalışır; bu ortamda
 emülatör yok.
 
