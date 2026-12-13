@@ -234,7 +234,15 @@ gizli varsayılan, 404 ile doğrudan başlatma reddi, admin'in politika değişt
 (400), kimlikle arama, eski sürümle değişiklik reddi (409), seviye kuralı, sahte sorgu ve başlıkların yok sayılması,
 denetim geçmişi.
 
-CI_SONUC_YER_TUTUCU
+**CI (commit `ae634a9`, iki dalda da):**
+
+| İş akışı | `ccr-80e047e0-denetim` | `ccr-80e047e0-r0c4op` |
+|---|---|---|
+| Backend: birim (Node 20 ve 22), uçtan uca, gerçek PostgreSQL testleri (53/53, `game_center_access_pg` dahil), migration provaları (`migration_rehearsal`, `migration_rehearsal_138`) | [GEÇTİ](https://github.com/Trlive/Tr-Live/actions/runs/49089088090) | [GEÇTİ](https://github.com/Trlive/Tr-Live/actions/runs/49089090471) |
+| Mobile: `flutter analyze` ve bütün Flutter testleri | [GEÇTİ](https://github.com/Trlive/Tr-Live/actions/runs/49089088086) | [GEÇTİ](https://github.com/Trlive/Tr-Live/actions/runs/49089090568) |
+
+CI Flutter sürümü 3.50.3 (Dart 3.14.3); yerel testler 3.50.2 ile çalıştırıldı. Panel derlemesi CI'da yok; `tsc` ve
+`eslint` yerelde temiz.
 
 ---
 
@@ -301,4 +309,7 @@ Araçlar ve iş akışları:
 
 ## 13. Dal ve commit
 
-DAL_COMMIT_YER_TUTUCU
+- Dallar: `ccr-80e047e0-denetim` ve `ccr-80e047e0-r0c4op` (ikisi aynı commit'te).
+- Kod commit'leri: `7fec717` (migration 147, erişim servisi, panel, mobil, testler), `d079f25` (migration provası 147,
+  CI satırı, rapor, sürüm 2.177.0), `ae634a9` (rapor ve uçtan uca sonucu; CI bu commit'te çalıştı).
+- Bu belgeye CI sonucunu ekleyen son commit yalnız belge değişikliğidir (`[skip ci]`); tam HEAD teslim mesajında.
