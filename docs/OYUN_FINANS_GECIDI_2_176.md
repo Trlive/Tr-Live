@@ -231,7 +231,9 @@ Yerel ortam: PostgreSQL 16 (canlı 18), Node 22, Flutter (depodaki sürüm). Tes
 | Panel: `tsc --noEmit`, `eslint`, `next build` | Hatasız |
 | Flutter: `analyze` (game_center + en.dart) | 11 bilgi notu; değişiklikten öncekiyle aynı, yeni uyarı/hata yok |
 | Flutter: `gc_screens_test`, `gc_lobby_test` | 27/27 geçti |
-| Uçtan uca sunucu testleri ve tam Flutter takımı | Yerelde çalıştırılmadı; CI'da çalışacak (§12) |
+| Sunucu statik denetimi (`npm run check`) | İlk CI'da KALDI, düzeltildi, yerelde hatasız (§12) |
+| CI'ın backend adımlarının yerel eşdeğeri, temiz veritabanında: birim takımı, uçtan uca (`test:e2e`), `test:pg`, PostgreSQL test listesi (`backend.yml`), iki migration provası | Birim 745 test: 729 geçti, 0 kaldı, 16 atlandı. Uçtan uca hatasız (çıkış kodu 0). `test:pg`: tüm kontroller geçti. PostgreSQL listesi 45/45. İki prova: tüm denetimler GEÇTİ |
+| Tam Flutter takımı | Yerelde çalıştırılmadı; CI Mobile işinde geçti (§12) |
 
 ### 9.2 İstenen senaryolar
 
@@ -281,7 +283,12 @@ Yerel ortam: PostgreSQL 16 (canlı 18), Node 22, Flutter (depodaki sürüm). Tes
 
 ## 12. CI, migration ve teslim
 
-- CI sonuçları ve bağlantıları teslim mesajında ve aşağıdaki "CI" bölümünde.
+- **İlk CI (commit `83bf28d`):** Mobile iki dalda geçti. Backend iki dalda KALDI: sunucunun statik argüman denetimi
+  (`npm run check`), geçidin `coin(c, userId, opts)` yardımcısını başka dosyadaki aynı adlı yerel `coin(x)` çağrılarıyla
+  karıştırdı ve "yanlış argüman sayısı" verdi. Yardımcının adı `moveCoin` yapıldı (davranış aynı, denetim gevşetilmedi).
+  Bu denetimi CI'dan önce yerelde çalıştırmamıştım; eksiğimdi. Voice Engine'in Android derlemesi bir dalda Maven Central
+  "429 Too Many Requests" yüzünden kaldı (kod değil; aynı commit öbür dalda geçti).
+- **Son CI:** sonuç ve bağlantılar teslim mesajında.
 - **Migration 146** canlıda çalıştırılmadı. Sunucu olağan güncellemede kendisi kurar; yalnız ekleme yapar, mevcut satır
   değiştirmez. Geçit bütün sağlayıcılar için kapalı başlar; katalogda model B oyunu yoktur.
 - **Geri alma:** `tools/sql/geri_al_146_game_wallet_gateway.sql`. Geçitten en az bir işlem geçtiyse ya da model B oyun/oturum
