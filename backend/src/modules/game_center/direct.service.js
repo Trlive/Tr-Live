@@ -58,6 +58,11 @@ export async function openDirect(user, { gameId, ctx = {} }) {
   const { snap, version } = g;
   if (!directPlayable(snap)) throw fail('Bu oyun doğrudan açılmaz.', 400);
   assertNotMaintenance(g);
+  if (snap.economy === 'wager') {
+    // Sağlayıcı sonuçlu oyun: Coin hareketi ortak Coin geçidinden geçer; geçit bu sağlayıcı için kapalıysa oyun açılmaz.
+    const pv = (await query(`SELECT wallet_enabled FROM gc_providers WHERE id = $1`, [snap.provider_id])).rows[0];
+    if (!pv?.wallet_enabled) throw Object.assign(fail('Bu oyunun Coin bağlantısı şu an kapalı.', 409), { appCode: 'wallet_disabled' });
+  }
   const sid = await tx(async (c) => {
     const u = await c.query(`SELECT id FROM users WHERE id = $1 AND account_status = 'active' FOR UPDATE`, [user.id]);
     if (!u.rowCount) throw fail('Hesap etkin değil.', 403);
@@ -174,16 +179,34 @@ async function directSessionOf(run, sessionId, providerId) {
  * sessionId her işlemde turdaki oyunculardan birinin oturumudur (oyun ve sağlayıcı bağı bununla doğrulanır).
  * eventId: sağlayıcının işlem kimliği; aynı kimlik ikinci kez işlenmez (aynı transaction'da kaydedilir).
  */
-export async function providerOp(providerId, { op, eventId, sessionId, pid = null, round, amount = null, ranking = null }) {
+export async function providerOp(providerId, args) {
+  let res = null;
+  await tx(async (c) => { res = await providerOpOn(c, providerId, args); }).catch(async (e) => {
+    if (e.gcConflict) {
+      const k = e.gcConflict;
+      await recordEvent(query, { gameId: k.gameId, sessionId: k.sessionId, source: 'security', type: 'provider.tx_conflict', payload: { providerId, op: k.op, eventId: k.eventId, round: k.round } }).catch(() => {});
+    }
+    throw e;
+  });
+  notifyWallets(res.wallets.filter(Boolean));
+  if (res.wallets.length) await broadcastSession(args.sessionId).catch(() => {});
+  return res.out;
+}
+
+/**
+ * providerOp'un çekirdeği, ÇAĞIRANIN transaction'ı içinde (ortak Coin geçidi aynı işlemde kendi kaydını da yazar).
+ * Dönen: { out, wallets } — cüzdan bildirimi ve oturum yayını COMMIT sonrası çağıranın işidir.
+ * Aynı olay kimliği farklı içerikle gelirse 409 fırlatır; hata nesnesinde gcConflict bulunur (güvenlik kaydı için).
+ */
+export async function providerOpOn(c, providerId, { op, eventId, sessionId, pid = null, round, amount = null, ranking = null }) {
   if (!ROUND_RE.test(String(round ?? ''))) throw fail('Tur kimliği geçersiz.', 400);
-  const { snap } = await directSessionOf(query, sessionId, providerId);
+  const { snap } = await directSessionOf(runOf(c), sessionId, providerId);
   const gameId = snap.id;
   const slug = snap.slug;
   const roundKey = roundKeyOf(gameId, round);
   let wallets = [];
   let out = null;
-  let conflict = null;
-  await tx(async (c) => {
+  {
     const run = runOf(c);
     await lockRound(c, roundKey);
     const key = `${providerId}:op:${eventId}`;
@@ -192,11 +215,11 @@ export async function providerOp(providerId, { op, eventId, sessionId, pid = nul
       // Aynı işlem kimliği: içerik aynıysa tekrar (yeniden işlenmez); farklıysa çakışma — sessizce "tekrar" sayılmaz.
       const prev = (await run(`SELECT session_id, type, payload FROM gc_events WHERE game_id = $1 AND source = 'provider' AND event_key = $2`, [gameId, key])).rows[0];
       if (prev && !sameOp(prev, { sessionId, op, round, pid, amount, ranking })) {
-        conflict = { op, eventId };
-        throw Object.assign(fail('Bu işlem kimliği daha önce farklı içerikle kullanıldı.', 409), { appCode: 'TX_CONFLICT' });
+        throw Object.assign(fail('Bu işlem kimliği daha önce farklı içerikle kullanıldı.', 409), {
+          appCode: 'TX_CONFLICT', gcConflict: { gameId, sessionId, op, eventId, round },
+        });
       }
-      out = { ok: true, duplicate: true };
-      return;
+      return { out: { ok: true, duplicate: true }, wallets };
     }
     const closed = await roundClosed(run, gameId, round);
     const st = roundState(await roundRows(run, slug, roundKey));
@@ -220,7 +243,7 @@ export async function providerOp(providerId, { op, eventId, sessionId, pid = nul
       await run(`UPDATE gc_session_players SET paid = paid + $3 WHERE session_id = $1 AND user_id = $2`, [sessionId, p.user_id, amt]);
       await run(`UPDATE gc_sessions SET expires_at = GREATEST(expires_at, NOW() + make_interval(mins => $2)) WHERE id = $1`, [sessionId, snap.max_minutes ?? 30]);
       out = { ok: true, op, round, amount: amt, players: st.live.length + 1 };
-      return;
+      return { out, wallets };
     }
 
     if (op === 'refund') {
@@ -231,18 +254,18 @@ export async function providerOp(providerId, { op, eventId, sessionId, pid = nul
         await lockUsers(c, [e.userId]);
         wallets = await refundAll(c, slug, gameId, round, { live: [e] }, 'provider_refund');
         out = { ok: true, op, round, refunded: 1 };
-        return;
+        return { out, wallets };
       }
       if (![...st.entrants.values()].some((e) => e.sessionId === sessionId)) throw fail('Oturum bu turda değil.', 403);
       await lockUsers(c, st.live.map((e) => e.userId));
       wallets = await refundAll(c, slug, gameId, round, st, 'round_cancelled');
       await closeRound(run, gameId, round, 'round.cancelled', { reason: 'provider', refunded: st.live.length });
       out = { ok: true, op, round, refunded: st.live.length, closed: true };
-      return;
+      return { out, wallets };
     }
 
     if (op === 'settle') {
-      if (closed) { out = { ok: true, op, round, already: closed.payload?.result ?? 'closed' }; return; }
+      if (closed) { out = { ok: true, op, round, already: closed.payload?.result ?? 'closed' }; return { out, wallets }; }
       if (![...st.entrants.values()].some((e) => e.sessionId === sessionId)) throw fail('Oturum bu turda değil.', 403);
       const byPid = new Map(st.live.map((e) => [e.pid, e]));
       const ranked = [...new Set((ranking ?? []).map(String))];
@@ -255,7 +278,7 @@ export async function providerOp(providerId, { op, eventId, sessionId, pid = nul
         // fee: giriş katılım ücretidir, Coin ödülü yoktur. free: Coin yok.
         await closeRound(run, gameId, round, 'round.settled', { result: 'settled', economy: terms.economy, ranked: ranked.length });
         out = { ok: true, op, round, payouts: [] };
-        return;
+        return { out, wallets };
       }
       const plan = computePayouts(st.pool, terms.house_fee_bps, terms.payout_bps, rankedEntrants.map((e) => e.userId));
       if (!plan) {
@@ -263,7 +286,7 @@ export async function providerOp(providerId, { op, eventId, sessionId, pid = nul
         wallets = await refundAll(c, slug, gameId, round, st, 'no_verified_result');
         await closeRound(run, gameId, round, 'round.cancelled', { reason: 'no_verified_result', refunded: st.live.length });
         out = { ok: true, op, round, refunded: st.live.length, closed: true };
-        return;
+        return { out, wallets };
       }
       const total = plan.payouts.reduce((a, p) => a + p.amount, 0n);
       if (total + plan.fee !== plan.pool || plan.pool > st.pool) throw fail('Dağıtım havuzu aşamaz.', 500);
@@ -276,18 +299,10 @@ export async function providerOp(providerId, { op, eventId, sessionId, pid = nul
       }
       await closeRound(run, gameId, round, 'round.settled', { result: 'settled', pool: plan.pool.toString(), fee: plan.fee.toString(), payouts });
       out = { ok: true, op, round, pool: plan.pool.toString(), fee: plan.fee.toString(), payouts };
-      return;
+      return { out, wallets };
     }
     throw fail('İşlem türü geçersiz.', 400);
-  }).catch(async (e) => {
-    if (conflict) {
-      await recordEvent(query, { gameId, sessionId, source: 'security', type: 'provider.tx_conflict', payload: { providerId, ...conflict, round } }).catch(() => {});
-    }
-    throw e;
-  });
-  notifyWallets(wallets.filter(Boolean));
-  if (wallets.length) await broadcastSession(sessionId).catch(() => {});
-  return out;
+  }
 }
 
 // ------------------------------------------------------------------ zamanlayıcı: sonuçlanmayan turların iadesi

@@ -12,9 +12,12 @@ BEGIN
      AND EXISTS (SELECT 1 FROM gc_sessions WHERE status IN ('waiting', 'playing', 'settling')) THEN
     RAISE EXCEPTION 'Açık Game Center oturumu var; önce kapatın (iade kuralı). Geri alma yapılmadı.';
   END IF;
-  -- 145 (ortak lobi) 138'in tablolarına bağlıdır: önce o geri alınmalı (sıra: 145 → 139 → 138).
+  -- 145 (ortak lobi) ve 146 (ortak Coin geçidi) 138'in tablolarına bağlıdır: önce onlar geri alınmalı (sıra: 146 → 145 → 139 → 138).
+  IF to_regclass('public.gc_wallet_tx') IS NOT NULL THEN
+    RAISE EXCEPTION 'Önce tools/sql/geri_al_146_game_wallet_gateway.sql çalıştırın (sıra: 146, 145, 139, 138). Geri alma yapılmadı.';
+  END IF;
   IF to_regclass('public.gc_invites') IS NOT NULL THEN
-    RAISE EXCEPTION 'Önce tools/sql/geri_al_145_game_center_lobby.sql çalıştırın (sıra: 145, 139, 138). Geri alma yapılmadı.';
+    RAISE EXCEPTION 'Önce tools/sql/geri_al_145_game_center_lobby.sql çalıştırın (sıra: 146, 145, 139, 138). Geri alma yapılmadı.';
   END IF;
 END $$;
 DROP TABLE IF EXISTS gc_favorites;

@@ -5,6 +5,7 @@
 //                                    Coin hareketi YOKTUR; oyun sayfası sonuç bildiremez (yalnız sonuçsuz oyunda "bitti").
 //   /api/game-center/providers/:id/result   harici sağlayıcı → sunucu (HMAC imzalı, zaman pencereli, tekrar korumalı).
 //   /api/game-center/providers/:id/ops      masasız oyunda tur işlemi talebi (giriş / iade / sonuç); Coin'i TR Live işler.
+//   /api/game-center/wallet/:id/v2/:op      ortak Coin geçidi (wallet_gateway/routes.js; owner sağlayıcı başına açar).
 //   /api/admin/game-center/*         yönetim (admin + MFA). Yayın, geri alma, uygunluk kaydı ve oturum iptali YALNIZ owner.
 import { Router } from 'express';
 import { query } from '../../infrastructure/database/database.js';
@@ -24,6 +25,7 @@ import { linkBase } from '../../shared/game_origin.js';
 import { getConfig } from '../system/app_config.service.js';
 import { hasLegacyTerm } from '../../shared/legacy_terms.js';
 import { isPluginLinkPlayable } from '../games/plugins.service.js';
+import { mountWalletAdmin } from './wallet_gateway/routes.js';
 
 export const router = Router();
 export const playRouter = Router();
@@ -358,6 +360,7 @@ providerRouter.post('/:providerId/ops', ipLimit('gc_provider_ops', 600, 60e3), a
 // ------------------------------------------------------------------ yönetim
 
 adminRouter.use(requireAuth, requireSuperAdmin);
+mountWalletAdmin(adminRouter); // ortak Coin geçidi: işlemler, uyarılar, mutabakat, telafi (owner)
 
 adminRouter.get('/games', async (req, res) => {
   res.json({ games: await catalog.listAdminGames() });

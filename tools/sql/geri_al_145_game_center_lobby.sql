@@ -4,8 +4,16 @@
 -- ÖNCE uygulamayı 145 öncesi sürüme döndürün: 145 kodu bu sütunları okur ve yazar; kod aynı kalırsa sunucu açılışta
 -- migration 145'i yeniden uygular (schema_migrations satırı aşağıda silinir).
 -- Tek işlemde çalışır; bir adım başarısız olursa hiçbir şey değişmez.
+-- 146 (ortak Coin geçidi) 145'ten sonra gelir: önce o geri alınmalı (sıra: 146 → 145 → 139 → 138).
 
 BEGIN;
+
+DO $$
+BEGIN
+  IF to_regclass('public.gc_wallet_tx') IS NOT NULL THEN
+    RAISE EXCEPTION 'Önce tools/sql/geri_al_146_game_wallet_gateway.sql çalıştırın (sıra: 146, 145, 139, 138). Geri alma yapılmadı.';
+  END IF;
+END $$;
 
 DROP TRIGGER IF EXISTS trg_gc_sessions_rev ON gc_sessions;
 DROP FUNCTION IF EXISTS gc_sessions_bump_rev();

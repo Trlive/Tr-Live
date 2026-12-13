@@ -6,16 +6,19 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { fail, text, oneOf, assetUrl, uuidArray } from '../../shared/errors/http.js';
 import { publishErrors, visibleTo, originOf, PLAY_MODES, TAGS, MAX_ENTRY } from './rules.js';
 import { capabilitiesOf } from './adapters.js';
+import { normalizeWagerLimits, normalizeProviderLimits } from './wallet_gateway/limits.js';
+import { ADAPTER_IDS } from './wallet_gateway/adapters/index.js';
 
 const SNAP_FIELDS = ['id', 'slug', 'provider_id', 'engine', 'title', 'subtitle', 'description', 'icon_url', 'cover_url', 'category_id',
   'tags', 'entry_url', 'allowed_origins', 'open_mode', 'orientation', 'play_modes', 'min_players', 'max_players', 'mechanic',
   'economy', 'entry_options', 'house_fee_bps', 'payout_bps', 'result_source', 'max_minutes', 'min_app_version', 'countries',
-  'langs', 'platforms', 'sort_order', 'featured', 'revision', 'provider_kind'];
+  'langs', 'platforms', 'sort_order', 'featured', 'revision', 'provider_kind', 'wager_limits'];
 
 export function snapshotOf(row) {
   const s = {};
   for (const k of SNAP_FIELDS) s[k] = row[k];
   s.entry_options = (row.entry_options ?? []).map(String);
+  s.wager_limits = row.wager_limits ?? {};
   return s;
 }
 
@@ -35,7 +38,10 @@ export function cardView(snap, version, extra = {}) {
     playModes: snap.play_modes ?? [], minPlayers: snap.min_players, maxPlayers: snap.max_players,
     economy: snap.economy, mechanic: snap.mechanic, entryOptions: (snap.entry_options ?? []).map(String),
     houseFeeBps: snap.house_fee_bps, payoutBps: snap.payout_bps ?? [], resultSource: snap.result_source,
-    featured: snap.featured === true, sortOrder: snap.sort_order ?? 0, version, capabilities: capabilitiesOf(snap), ...extra,
+    featured: snap.featured === true, sortOrder: snap.sort_order ?? 0, version, capabilities: capabilitiesOf(snap),
+    // Sağlayıcı sonuçlu oyunda oyuncuya gösterilen tek harcama aralığı (diğer sınırlar sunucudadır).
+    ...(snap.economy === 'wager' ? { betRange: { min: String(snap.wager_limits?.minBet ?? ''), max: String(snap.wager_limits?.maxBet ?? '') } } : {}),
+    ...extra,
   };
 }
 
@@ -159,7 +165,10 @@ export function normalizeGameInput(b = {}, partial = false) {
     }
   }
   if (has('mechanic')) o.mechanic = oneOf(b.mechanic, ['skill', 'mixed', 'chance'], 'Mekanik');
-  if (has('economy')) o.economy = oneOf(b.economy, ['free', 'fee', 'pool'], 'Ekonomi modeli');
+  if (has('economy')) o.economy = oneOf(b.economy, ['free', 'fee', 'pool', 'wager'], 'Ekonomi modeli');
+  if (has('wagerLimits')) {
+    try { o.wager_limits = normalizeWagerLimits(b.wagerLimits); } catch (e) { throw fail(e.message); }
+  }
   if (has('entryOptions')) {
     o.entry_options = [...new Set(ARR(b.entryOptions, 'Giriş tutarları', 8).map((x) => {
       const n = Number(x);
@@ -202,6 +211,7 @@ export function adminView(row, stats = null) {
     openMode: row.open_mode, orientation: row.orientation, playModes: row.play_modes, minPlayers: row.min_players,
     maxPlayers: row.max_players, mechanic: row.mechanic, economy: row.economy, entryOptions: (row.entry_options ?? []).map(String),
     houseFeeBps: row.house_fee_bps, payoutBps: row.payout_bps, resultSource: row.result_source, maxMinutes: row.max_minutes,
+    wagerLimits: row.wager_limits ?? {},
     minAppVersion: row.min_app_version, countries: row.countries, langs: row.langs, platforms: row.platforms,
     sortOrder: row.sort_order, featured: row.featured, status: row.status, testUserIds: row.test_user_ids,
     compliance: row.compliance ?? {}, revision: row.revision, publishedVersion: row.published_version,
@@ -222,7 +232,7 @@ async function audit(run, { gameId = null, userId, type, payload }) {
 const COLS = ['slug', 'provider_id', 'engine', 'title', 'subtitle', 'description', 'icon_url', 'cover_url', 'category_id', 'tags', 'entry_url',
   'allowed_origins', 'open_mode', 'orientation', 'play_modes', 'min_players', 'max_players', 'mechanic', 'economy', 'entry_options',
   'house_fee_bps', 'payout_bps', 'result_source', 'max_minutes', 'min_app_version', 'countries', 'langs', 'platforms', 'sort_order',
-  'featured', 'test_user_ids', 'external_id'];
+  'featured', 'test_user_ids', 'external_id', 'wager_limits'];
 
 /** Aynı sağlayıcıda aynı harici oyun kimliği iki oyuna verilemez (uq_gc_games_external). */
 function uniqueExternal(e) {
@@ -323,10 +333,15 @@ export async function setCompliance(id, b, ownerId) {
   const approved = b?.approved === true;
   const legalRef = text(b?.legalRef, 'Hukuki görüş kaynağı', { max: 300, required: approved });
   const storeNote = text(b?.storeNote, 'Mağaza politikası notu', { max: 600, required: approved });
-  const doc = { approved, legalRef: legalRef ?? '', storeNote: storeNote ?? '', by: ownerId, at: new Date().toISOString() };
+  // Sağlayıcı sonuçlu (wager) oyun için ayrı onay: owner, satın alınmış Coin'le sonucu sağlayıcının belirlediği tura girilmesinin
+  // ve kazanılan Coin'in hediye → elmas → ödeme zinciriyle nakde yaklaşabilmesinin (gerçek parayla şans oyunu riski) hukuki ve
+  // mağaza değerlendirmesini yaptığını kaydeder. Bu onay olmadan wager oyunu yayınlanamaz (rules.publishErrors).
+  const wagerAck = approved && b?.wagerAck === true;
+  const wagerNote = text(b?.wagerNote, 'Sağlayıcı sonuçlu oyun değerlendirmesi', { max: 600, required: wagerAck });
+  const doc = { approved, legalRef: legalRef ?? '', storeNote: storeNote ?? '', ...(wagerAck ? { wagerAck: true, wagerNote } : {}), by: ownerId, at: new Date().toISOString() };
   const r = await query(`UPDATE gc_games SET compliance = $2, revision = revision + 1, updated_at = NOW() WHERE id = $1 RETURNING id`, [id, JSON.stringify(doc)]);
   if (!r.rowCount) throw fail('Oyun bulunamadı.', 404);
-  await audit(query, { gameId: id, userId: ownerId, type: 'owner.compliance', payload: { approved } });
+  await audit(query, { gameId: id, userId: ownerId, type: 'owner.compliance', payload: { approved, wagerAck } });
   return doc;
 }
 
@@ -354,6 +369,8 @@ export function providerView(p) {
     id: p.id, name: p.name, kind: p.kind, secretEnv: p.secret_env, secretSet: Boolean(p.secret_env && process.env[p.secret_env]), enabled: p.enabled, note: p.note,
     healthUrl: p.health_url ?? null, apiVersion: p.api_version ?? '1', healthStatus: p.health_status ?? 'unknown',
     healthCheckedAt: p.health_checked_at ?? null, healthDetail: p.health_detail ?? '',
+    adapter: p.adapter ?? 'native', secretEnvNext: p.secret_env_next ?? null,
+    secretNextSet: Boolean(p.secret_env_next && process.env[p.secret_env_next]), limits: p.limits ?? {}, walletEnabled: p.wallet_enabled === true,
   };
 }
 
@@ -371,16 +388,25 @@ export async function upsertProvider(b, adminId) {
   if (healthUrl && (!/^https:\/\/\S{4,}$/.test(healthUrl) || healthUrl.length > 300)) throw fail('Sağlık adresi https ile başlamalı.');
   const apiVersion = b?.apiVersion === undefined || b?.apiVersion === null || b?.apiVersion === '' ? '1' : String(b.apiVersion);
   if (!/^[0-9]{1,3}$/.test(apiVersion)) throw fail('Sözleşme sürümü geçersiz.');
+  // Ortak Coin geçidi ayarları (geçidin açılması ayrı owner işlemidir: POST /providers/:id/wallet).
+  const adapter = b?.adapter ? oneOf(String(b.adapter), ADAPTER_IDS, 'Protokol adaptörü') : 'native';
+  const secretEnvNext = b?.secretEnvNext ? String(b.secretEnvNext) : null;
+  if (secretEnvNext && !/^GC_[A-Z0-9_]{2,60}$/.test(secretEnvNext)) throw fail('İkinci anahtar değişkeni GC_ ile başlayan büyük harfli bir ad olmalı.');
+  if (secretEnvNext && secretEnvNext === secretEnv) throw fail('İkinci anahtar değişkeni birincisiyle aynı olamaz.');
+  let limits;
+  try { limits = normalizeProviderLimits(b?.limits ?? {}); } catch (e) { throw fail(e.message); }
   const builtIn = ['trlive_room', 'trlive_html5'].includes(id);
   if (builtIn) throw fail('Yerleşik sağlayıcı değiştirilemez.', 409);
   await query(
-    `INSERT INTO gc_providers(id, name, kind, secret_env, enabled, note, health_url, api_version) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+    `INSERT INTO gc_providers(id, name, kind, secret_env, enabled, note, health_url, api_version, adapter, secret_env_next, limits)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)
      ON CONFLICT (id) DO UPDATE SET name = $2, kind = $3, secret_env = $4, enabled = $5, note = $6, health_url = $7, api_version = $8,
+       adapter = $9, secret_env_next = $10, limits = $11,
        health_status = CASE WHEN gc_providers.health_url IS DISTINCT FROM $7 THEN 'unknown' ELSE gc_providers.health_status END,
        updated_at = NOW()`,
-    [id, name, kind, secretEnv, enabled, note, healthUrl, apiVersion],
+    [id, name, kind, secretEnv, enabled, note, healthUrl, apiVersion, adapter, secretEnvNext, JSON.stringify(limits)],
   );
-  await audit(query, { userId: adminId, type: 'admin.provider', payload: { id, enabled } });
+  await audit(query, { userId: adminId, type: 'admin.provider', payload: { id, enabled, adapter, keyRotation: Boolean(secretEnvNext), limits } });
   return id;
 }
 

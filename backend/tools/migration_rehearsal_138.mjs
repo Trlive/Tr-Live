@@ -6,10 +6,12 @@
 //   1) Uygulama yalnız gc_* tablolarını, feature_flags ('game_center' AÇIK, %100), feature_flag_audit ve schema_migrations'ı değiştirir.
 //      Kullanıcı, bakiye, Coin, Diamond, Fasulye, WIP ve mali defter tabloları bayt bayt aynı kalır.
 //   2) tools/sql/geri_al_139_*.sql + geri_al_138_*.sql veritabanını uygulama öncesine birebir döndürür. 138'e bağlı sonraki
-//      Game Center migration'ları (145: gc_invites gc_sessions'a bağlı) önce, ters sırayla geri alınır; canlıdaki doğru
-//      geri alma sırası da budur (145 → 139 → 138).
+//      Game Center migration'ları (146: gc_wallet_tx gc_providers'a bağlı; 145: gc_invites gc_sessions'a bağlı) önce, ters
+//      sırayla geri alınır; canlıdaki doğru geri alma sırası da budur (146 → 145 → 139 → 138).
 //   3) Açık oturum varken geri alma REDDEDİLİR (iade kaydı kaybolmasın) ve hiçbir şey değişmez.
 //      Ludo/TEK oturum kaydı (geçmiş dahil) varken 139 geri alma da REDDEDİLİR ve hiçbir şey değişmez.
+//      Coin geçidi işlem kaydı (gc_wallet_tx) varken 146 geri alma REDDEDİLİR ve hiçbir şey değişmez; 146 geri alınmadan
+//      145 ve 138 geri alma betikleri çalışmaz.
 //   4) Yeniden uygulama aynı sonucu verir.
 //
 // GÜVENLİK: yalnız adı test/e2e/prova/rehearsal içeren veritabanında çalışır. Canlıya bağlanmaz.
@@ -28,9 +30,9 @@ if (!/(test|e2e|prova|rehearsal)/i.test(dbName)) {
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 const GC_TABLES = ['gc_providers', 'gc_categories', 'gc_games', 'gc_game_versions', 'gc_sessions', 'gc_session_players',
-  'gc_launch_tickets', 'gc_events', 'gc_favorites', 'gc_invites'];
+  'gc_launch_tickets', 'gc_events', 'gc_favorites', 'gc_invites', 'gc_wallet_tx'];
 // 138'e bağlı sonraki Game Center migration'larının geri alma betikleri (ters sıra: en yenisi önce).
-const DEPENDENT_ROLLBACKS = ['geri_al_145_game_center_lobby.sql'];
+const DEPENDENT_ROLLBACKS = ['geri_al_146_game_wallet_gateway.sql', 'geri_al_145_game_center_lobby.sql'];
 const EXPECTED_CHANGED = new Set(['feature_flags', 'feature_flag_audit', 'schema_migrations', ...GC_TABLES]);
 const MUST_NOT_CHANGE = ['users', 'wallet_transactions', 'gift_transactions', 'usd_transactions', 'usd_withdrawals',
   'dealer_accounts', 'dealer_transactions', 'payment_orders', 'user_wip', 'financial_audit_logs', 'activity_ledger',
@@ -98,6 +100,33 @@ if (ludoTek.length) {
   console.log(`(not) önceki testlerden kalan ${ludoTek.length} Ludo/TEK oturumu bu test veritabanından silindi`);
 }
 
+// 0b) Coin geçidi işlem kaydı varken 146 geri alma REDDEDİLİR, hiçbir şey değişmez; 146 geri alınmadan 145 ve 138 de çalışmaz.
+if ((await q(`SELECT to_regclass('public.gc_wallet_tx') IS NOT NULL AS ok`)).rows[0].ok) {
+  const wtx = (await q(`INSERT INTO gc_wallet_tx(provider_id, provider_tx_id, op, request_hash, http_status, response)
+    VALUES((SELECT id FROM gc_providers ORDER BY id LIMIT 1), 'prova-' || substr(md5(random()::text), 1, 10), 'debit', repeat('0', 64), 409, '{}')
+    RETURNING id`).catch((e) => { console.log(`(not) ${e.message}`); return { rows: [] }; })).rows[0]?.id;
+  if (wtx) {
+    const before = await snapshot();
+    let refused = false;
+    try { await q(readFileSync(`${root}tools/sql/geri_al_146_game_wallet_gateway.sql`, 'utf8')); } catch (e) {
+      refused = /gc_wallet_tx boş değil/.test(e.message); await q('ROLLBACK').catch(() => {});
+    }
+    check(refused, 'Coin geçidi işlem kaydı varken 146 geri alma reddedildi');
+    // 138 betiği önce açık oturumu denetler; açık oturum varsa (önceki testlerden) o retle durur, 146 denetimi ona kalmaz.
+    const openSessions = (await q(`SELECT count(*)::int c FROM gc_sessions WHERE status IN ('waiting', 'playing', 'settling')`)).rows[0].c;
+    for (const f of ['geri_al_145_game_center_lobby.sql', ...(openSessions ? [] : ['geri_al_138_game_center.sql'])]) {
+      let r = false;
+      try { await q(readFileSync(`${root}tools/sql/${f}`, 'utf8')); } catch (e) { r = /geri_al_146/.test(e.message); await q('ROLLBACK').catch(() => {}); }
+      check(r, `146 geri alınmadan ${f} reddedildi`);
+    }
+    if (openSessions) console.log(`(not) ${openSessions} açık oturum var; 138'in 146 denetimi bu koşuda atlandı (açık oturum retti önce gelir)`);
+    check(diff(before, await snapshot()).length === 0, 'reddedilen geri almalar hiçbir şeyi değiştirmedi');
+    await q(`DELETE FROM gc_wallet_tx WHERE id = $1`, [wtx]);
+  } else {
+    console.log('(not) prova geçit kaydı oluşturulamadı; 146 ret denetimi atlandı');
+  }
+}
+
 // 0) Açık oturum varken geri alma reddedilir, hiçbir şey değişmez.
 const game = (await q(`INSERT INTO gc_games(slug, title, provider_id, engine, category_id)
   VALUES('prova-' || substr(md5(random()::text), 1, 10), 'Prova', (SELECT id FROM gc_providers ORDER BY id LIMIT 1), 'html5',
@@ -146,7 +175,7 @@ console.log(`      uygulamanın değiştirdiği tablolar: ${JSON.stringify(chang
 check(changed.every((t) => EXPECTED_CHANGED.has(t)), 'uygulama yalnız gc_*, feature_flags ve schema_migrations tablolarını değiştirdi');
 for (const t of MUST_NOT_CHANGE) if (s0.sums[t] !== undefined) check(s0.sums[t] === s1.sums[t], `${t} değişmedi (${s1.sums[t].split(':')[0]} satır)`);
 check(s1.objects.gcTables === GC_TABLES.length, `${GC_TABLES.length} gc_* tablosu oluşturuldu`);
-for (const t of ['gc_sessions', 'gc_session_players', 'gc_launch_tickets']) check(s1.sums[t]?.startsWith('0:'), `${t} boş (oturum yok)`);
+for (const t of ['gc_sessions', 'gc_session_players', 'gc_launch_tickets', 'gc_wallet_tx']) check(s1.sums[t]?.startsWith('0:'), `${t} boş (oturum yok)`);
 const games = (await q(`SELECT slug, status, published_version, economy, result_source FROM gc_games ORDER BY slug`)).rows;
 check(JSON.stringify(games.map((g) => g.slug)) === '["ludo","tek"]', `yalnız Ludo ve TEK katalogda: ${JSON.stringify(games.map((g) => g.slug))}`);
 check(games.every((g) => g.status === 'published' && g.published_version === 1 && g.economy === 'free' && g.result_source === 'engine'),

@@ -45,6 +45,7 @@ import { router as leaderboardsRouter } from './modules/analytics/leaderboards.r
 import { router as pkRouter } from './modules/rooms/pk.routes.js';
 import { router as gamesRouter } from './modules/games/games.routes.js';
 import { router as gameCenterRouter, playRouter as gameCenterPlayRouter, providerRouter as gameCenterProviderRouter, adminRouter as gameCenterAdminRouter } from './modules/game_center/game_center.routes.js';
+import { walletRouter as gameCenterWalletRouter } from './modules/game_center/wallet_gateway/routes.js';
 import { installEngineHooks as installGameCenterHooks } from './modules/game_center/sessions.service.js';
 import { startPlugins, pluginClientRouter, pluginApiRouter, pluginAdminRouter } from './modules/games/plugins.service.js';
 import { gameHostGuard } from './shared/game_origin.js';
@@ -102,7 +103,11 @@ app.use(cors({
 // LiveKit webhook'u gövdeyi HAM okur (imza baytlar üzerinden doğrulanır): JSON ayrıştırıcıdan ÖNCE ve /api dışında
 // (zorunlu güncelleme kapısı sürüm başlığı bekler; ses sunucusu göndermez).
 app.use('/livekit/webhook', livekitWebhookRouter);
-app.use(express.json({ limit: '100kb' }));
+// Ortak oyun Coin geçidi imzayı HAM gövde baytları üzerinden doğrular: ayrıştırıcı bu yol için ham gövdeyi de saklar.
+app.use(express.json({
+  limit: '100kb',
+  verify: (req, res, buf) => { if (req.originalUrl.startsWith('/api/game-center/wallet/')) req.rawBody = Buffer.from(buf); },
+}));
 app.use(bodyGuard()); // derin/dev JSON ve prototype pollution anahtarlarını reddeder
 app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); });
 
@@ -217,6 +222,7 @@ app.use('/api/activity-play', activityPlayRouter); // oyun sayfası → sunucu (
 app.use('/api/activity-provider', activityProviderRouter); // oyun sağlayıcısı (sunucu → sunucu, imzalı)
 app.use('/api/game-center/play', gameCenterPlayRouter); // oyun sayfası → sunucu (oyun bileti; Coin hareketi yok)
 app.use('/api/game-center/providers', gameCenterProviderRouter); // harici sağlayıcı sonucu (sunucu → sunucu, imzalı)
+app.use('/api/game-center/wallet', gameCenterWalletRouter); // ortak oyun Coin geçidi (sağlayıcı sunucusu → sunucu, imzalı)
 app.use('/api/game-center', gameCenterRouter); // 'game_center' bayrağı kapalıysa 404
 app.use('/api/admin/game-center', gameCenterAdminRouter);
 app.use('/api/admin/plugins', pluginAdminRouter);

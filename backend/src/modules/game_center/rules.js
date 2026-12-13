@@ -4,6 +4,9 @@
 //   free  — Coin yok.
 //   fee   — Oyuna katılım ücreti (Coin harcaması). Coin ödülü YOK. Hediye/mağaza harcamasıyla aynı sınıf.
 //   pool  — Girişler havuzda toplanır, sunucunun DOĞRULADIĞI sonuca göre sıralamadaki oyunculara dağıtılır.
+//   wager — Sonucu sağlayıcının belirlediği tur (slot, fishing benzeri). Harcama ve kazanç ortak Coin geçidinden
+//           (wallet_gateway/) TR Live finans çekirdeğinde, oyunun yayınlanmış sınırlarıyla işlenir. Yalnız imzalı harici
+//           sağlayıcı, yalnız masasız açılış; owner'ın uygunluk kaydı + ayrı "sağlayıcı sonuçlu oyun" onayı (wagerAck) şart.
 // Mekanik sınıfları:
 //   skill — sonucu oyuncunun becerisi belirler.  mixed — beceri + şans (zar, kart dağıtımı).  chance — sonucu şans belirler.
 //
@@ -18,6 +21,7 @@
 //     sağlayıcıyla olur; Coin hareketlerini sağlayıcının imzalı tur talebiyle TR Live yapar (direct.service.js).
 //     Masasız oyun başka bir biçimle (oda/lobi/tek kişi) birlikte yayınlanamaz.
 import { hasLegacyTerm } from '../../shared/legacy_terms.js';
+import { wagerLimitErrors } from './wallet_gateway/limits.js';
 
 export const ENGINES_IN_ROOM = Object.freeze({ ludo: { min: 2, max: 4 }, tek: { min: 2, max: 9 } });
 export const MAX_ENTRY = 1_000_000_000;
@@ -82,6 +86,11 @@ export function publishErrors(game, env = process.env) {
   } else if (g.economy === 'fee' || g.economy === 'pool') {
     if (!entries.length) e.push('Coin\'li oyunda en az bir giriş tutarı tanımlanmalıdır.');
     if (entries.some((x) => !Number.isSafeInteger(x) || x < 1 || x > MAX_ENTRY)) e.push(`Giriş tutarları 1–${MAX_ENTRY} arasında tam sayı olmalıdır.`);
+  } else if (g.economy === 'wager') {
+    if (kind !== 'external' || g.result_source !== 'provider_signed') e.push('Sağlayıcı sonuçlu oyun yalnız imzalı harici sağlayıcıyla çalışır.');
+    if (modes.length !== 1 || modes[0] !== 'direct') e.push('Sağlayıcı sonuçlu oyun yalnız masasız (doğrudan) açılır.');
+    if (entries.length) e.push('Sağlayıcı sonuçlu oyunda sabit giriş tutarı olmaz; harcama aralığı tur sınırlarıyla belirlenir.');
+    e.push(...wagerLimitErrors(g.wager_limits));
   } else {
     e.push('Ekonomi modeli geçersiz.');
   }
@@ -97,9 +106,12 @@ export function publishErrors(game, env = process.env) {
     if (p.length > g.max_players) e.push('Ödül sırası sayısı oyuncu sayısını geçemez.');
     if (!Number.isInteger(g.house_fee_bps) || g.house_fee_bps < 0 || g.house_fee_bps > 3000) e.push('Platform payı %0–%30 arasında olmalıdır.');
   }
-  const needsCompliance = g.economy === 'pool' || (g.economy === 'fee' && g.mechanic === 'chance');
+  const needsCompliance = g.economy === 'pool' || g.economy === 'wager' || (g.economy === 'fee' && g.mechanic === 'chance');
   if (needsCompliance && g.compliance?.approved !== true) {
     e.push('Bu oyun modeli için owner\'ın hukuk ve mağaza uygunluk kaydı gerekir (Uygunluk onayı).');
+  }
+  if (g.economy === 'wager' && g.compliance?.wagerAck !== true) {
+    e.push('Sağlayıcı sonuçlu oyun için owner\'ın ayrı değerlendirme onayı gerekir (satın alınmış Coin\'le şans sonucu ve kazancın nakde dönüşme riski).');
   }
   return [...new Set(e)];
 }

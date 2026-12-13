@@ -94,7 +94,9 @@ jobs:
       # Veritabanı performansı (v2.173.0): uygulama bağlantılarında JIT kapalı, migration 144 açık oda indeksi.
       # Game Center ortak lobi (migration 145): hazır durumu, geri sayım, oyuncu çıkarma + iade, kalıcı davetler, bakım modu,
       # son koltuğa eşzamanlı kabul, sağlayıcı sağlık yoklaması imzası ve katalog doğrulaması.
-      - run: node --test --test-force-exit test/event_prize_guard.test.js test/internal_api_pg.test.js test/game_center_pg.test.js test/db_jit_pg.test.js test/game_center_lobby_pg.test.js
+      # Ortak Coin geçidi (migration 146): tekrar/çakışma, eşzamanlı harcama, mezar taşı geri alma, sınırlar, askıdaki hesap,
+      # iki sağlayıcı, havuz eşlemesi, owner telafisi, mutabakat, HTTP imza/zaman/ikinci anahtar.
+      - run: node --test --test-force-exit test/event_prize_guard.test.js test/internal_api_pg.test.js test/game_center_pg.test.js test/db_jit_pg.test.js test/game_center_lobby_pg.test.js test/game_wallet_gateway_pg.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test?sslmode=disable
       # Migration 134-137 provası (veri dolu e2e veritabanında): geri al → uygula → geri al → yeniden uygula; para ve
