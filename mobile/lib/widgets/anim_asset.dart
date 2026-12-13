@@ -11,6 +11,7 @@ import '../services/fx_load.dart';
 import '../services/media_cache.dart';
 import '../services/room_audio.dart';
 import 'common.dart' show kFrameScale, frameScaleOf;
+import 'gift_fusion.dart';
 import 'net_image.dart';
 import 'svga_lite.dart';
 
@@ -37,6 +38,9 @@ class AnimAsset extends StatefulWidget {
   final bool sound;
   /// true: ikincil efekt (koltuk içi animasyon). MP4 çözücülerinden biri her zaman tam ekran hediyeye ayrılır.
   final bool lowPriority;
+  /// VAP füzyon: dosyada avatar / ad alanı varsa gönderenin (ve tek alıcının) avatarı ve adı yerleştirilir.
+  /// Yalnızca telefona indirilen (cache: true) MP4'lerde; avatar yetişmezse alan boş kalır, animasyon yine oynar.
+  final GiftFusionInfo? fusion;
   const AnimAsset({
     super.key,
     required this.url,
@@ -49,6 +53,7 @@ class AnimAsset extends StatefulWidget {
     this.cache = true,
     this.sound = false,
     this.lowPriority = false,
+    this.fusion,
   });
 
   static String extOf(String url) {
@@ -69,6 +74,7 @@ class AnimAsset extends StatefulWidget {
 
 class _AnimAssetState extends State<AnimAsset> {
   File? _file;
+  VapFusion? _vapFusion;
 
   bool _failed = false;
   bool _done = false;
@@ -163,6 +169,7 @@ class _AnimAssetState extends State<AnimAsset> {
       FxLoad.releaseSound();
     }
     _file = null;
+    _vapFusion = null;
     _done = false;
     _failed = false;
     _mp4Denied = false;
@@ -260,7 +267,8 @@ class _AnimAssetState extends State<AnimAsset> {
     try {
       final f = await MediaCache.get(url);
       if (mounted && widget.url == url) {
-        await _prepareSound(f.path); // ses hazır olunca görüntüyle aynı anda başlar
+        // Avatar / ad yerleştirme ve ses aynı anda hazırlanır; avatar en çok GiftFusionBuilder.timeout bekler.
+        await Future.wait([_prepareSound(f.path), _prepareFusion(f.path)]);
         if (!mounted || widget.url != url) return;
         setState(() => _file = f);
         _playSound();
@@ -270,6 +278,19 @@ class _AnimAssetState extends State<AnimAsset> {
         _fail(tx('İndirilemedi: {v1}', {'v1': e}));
         _finish();
       }
+    }
+  }
+
+  /// Dosyada füzyon alanı (avatar / ad) varsa içeriği hazırlar. Hata ya da zaman aşımı animasyonu durdurmaz.
+  Future<void> _prepareFusion(String path) async {
+    final info = widget.fusion;
+    if (info == null || info.isEmpty || !_isMp4) return;
+    try {
+      final slots = await VapFusionReader.slotsOf(path);
+      final fusion = await GiftFusionBuilder.build(slots, info, loadImage: (u) async => (await MediaCache.get(u)).readAsBytes());
+      if (mounted) _vapFusion = fusion;
+    } catch (_) {
+      _vapFusion = null;
     }
   }
 
@@ -297,7 +318,7 @@ class _AnimAssetState extends State<AnimAsset> {
     if (file == null) return const SizedBox.shrink();
     if (ext == 'svga' || fmt == 'svga') return SvgaLite(file: file, fit: w.fit, repeat: w.repeat, onDone: w.onDone == null ? null : _finish, onFail: w.onFail == null ? null : _fail);
     if (ext == 'mp4' || fmt == 'mp4') {
-      return VapPlayer.file(file.path, fit: w.fit, loop: w.repeat, onComplete: w.repeat ? null : _finish, onError: (err) {
+      return VapPlayer.file(file.path, fit: w.fit, loop: w.repeat, fusion: _vapFusion, onComplete: w.repeat ? null : _finish, onError: (err) {
         _fail(tx('MP4 oynatılamadı: {v1}', {'v1': err}));
         _finish();
       });

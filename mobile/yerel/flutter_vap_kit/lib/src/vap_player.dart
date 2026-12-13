@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
 import 'vap_controller.dart';
+import 'vap_fusion.dart';
 import 'vap_kit.dart';
 import 'vap_source.dart';
 
@@ -39,6 +40,7 @@ class VapPlayer extends StatefulWidget {
     this.onComplete,
     this.onError,
     this.onFrame,
+    this.fusion,
   }) : assert(repeat >= 1, 'repeat must be at least 1');
 
   /// Plays a clip bundled with the app.
@@ -57,6 +59,7 @@ class VapPlayer extends StatefulWidget {
     VoidCallback? onComplete,
     ValueChanged<Object>? onError,
     ValueChanged<int>? onFrame,
+    VapFusion? fusion,
   }) : this(
          key: key,
          source: VapSource.asset(name, package: package),
@@ -71,6 +74,7 @@ class VapPlayer extends StatefulWidget {
          onComplete: onComplete,
          onError: onError,
          onFrame: onFrame,
+         fusion: fusion,
        );
 
   /// Plays a clip stored on the device.
@@ -88,6 +92,7 @@ class VapPlayer extends StatefulWidget {
     VoidCallback? onComplete,
     ValueChanged<Object>? onError,
     ValueChanged<int>? onFrame,
+    VapFusion? fusion,
   }) : this(
          key: key,
          source: VapSource.file(path),
@@ -102,6 +107,7 @@ class VapPlayer extends StatefulWidget {
          onComplete: onComplete,
          onError: onError,
          onFrame: onFrame,
+         fusion: fusion,
        );
 
   /// Plays a clip from the network. It is downloaded once and kept on disk.
@@ -120,6 +126,7 @@ class VapPlayer extends StatefulWidget {
     VoidCallback? onComplete,
     ValueChanged<Object>? onError,
     ValueChanged<int>? onFrame,
+    VapFusion? fusion,
   }) : this(
          key: key,
          source: VapSource.network(url, headers: headers),
@@ -134,6 +141,7 @@ class VapPlayer extends StatefulWidget {
          onComplete: onComplete,
          onError: onError,
          onFrame: onFrame,
+         fusion: fusion,
        );
 
   /// The clip to play. Changing it switches clips.
@@ -181,6 +189,13 @@ class VapPlayer extends StatefulWidget {
   /// profile picture that has to follow a moving frame in the artwork. Leave
   /// it null when you do not need it; frames are then not reported at all.
   final ValueChanged<int>? onFrame;
+
+  /// Pictures and text for the clip's fusion slots (for example the sender's
+  /// avatar and name in a gift). Read when playback starts; slots left out
+  /// are drawn empty. See [VapFusion] and [VapFusionReader.slotsOf].
+  ///
+  /// Android only for now; other platforms play the clip without it.
+  final VapFusion? fusion;
 
   @override
   State<VapPlayer> createState() => _VapPlayerState();
@@ -357,6 +372,8 @@ class _VapPlayerState extends State<VapPlayer>
       },
       'ticket': ticket,
       'frames': widget.onFrame != null,
+      if (widget.fusion != null && !widget.fusion!.isEmpty)
+        'fusion': widget.fusion!.toChannel(),
     });
     if (!mounted || ticket != _ticket) return;
 

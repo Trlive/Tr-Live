@@ -19,7 +19,9 @@ import java.io.File
  * One VAP player surface.
  *
  * Channel `flutter_vap_kit/view_<id>`:
- *   play { path, loop, fit, frames }  — loop < 0 means "forever"
+ *   play { path, loop, fit, frames, fusion? }  — loop < 0 means "forever"
+ *     fusion { images: {tag: bytes}, texts: {tag: text}, round: bool } —
+ *     pictures / text for the clip's fusion slots (see [VapFusionFetcher]).
  *   stop
  * and back to Dart: onStart, onFrame { frame }, onComplete,
  * onError { code, message }.
@@ -55,10 +57,16 @@ internal class VapKitView(
     /** A play request waiting for the previous clip to finish tearing down. */
     private var pendingStart: Runnable? = null
 
+    /** Fusion content of the clip being started; read on the decoder thread. */
+    private val fetcher = VapFusionFetcher()
+
     init {
         // TR Live: VAP, MP4'ün ses izini kendisi çalar (varsayılan isMute=false) ve hiçbir ayara uymaz. Ses uygulamada
         // ayrı bir oynatıcıyla, "oda sesi kapalı" / "hediye sesi" ayarlarına bağlı olarak çalınır; burada hep sessiz.
         animView.setMute(true)
+        // TR Live: füzyon (gönderenin avatarı / adı). Kaynak, oynatma isteğiyle birlikte gelir; burada yalnızca
+        // bellekteki veriye bakılır ve sonuç HEMEN verilir — VAP bu yanıtı süresiz bekler (Object.wait, zaman aşımı yok).
+        animView.setFetchResource(fetcher)
         animView.setAnimListener(this)
         channel.setMethodCallHandler(this)
     }
@@ -77,7 +85,8 @@ internal class VapKitView(
                     result.error("bad_args", "path is required", null)
                     return
                 }
-                play(path, loop, fit, id)
+                val fusion = VapFusionFetcher.Content.from(call.argument<Map<String, Any?>>("fusion"))
+                play(path, loop, fit, id, fusion)
                 result.success(null)
             }
             "stop" -> {
@@ -90,7 +99,7 @@ internal class VapKitView(
         }
     }
 
-    private fun play(path: String, loop: Int, fit: String, id: Int) {
+    private fun play(path: String, loop: Int, fit: String, id: Int, fusion: VapFusionFetcher.Content?) {
         cancelPending()
         val file = File(path)
         if (!file.exists()) {
@@ -110,6 +119,7 @@ internal class VapKitView(
                 },
             )
             animView.setLoop(if (loop < 0) Int.MAX_VALUE else loop.coerceAtLeast(1))
+            fetcher.content = fusion
             try {
                 animView.startPlay(file)
             } catch (e: Throwable) {
