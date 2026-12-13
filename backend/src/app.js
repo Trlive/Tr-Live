@@ -4,7 +4,7 @@
 // testler uygulamayı dinlemeye başlamadan kurabilir ve modül standardındaki (docs/MODULE_STANDARD.md)
 // "app.js / server.js" ayrımı gerçek olur.
 import { translateErrors } from './shared/i18n/translate.js';
-import { isWebPanelRequest } from './middleware/security/update_gate.js';
+import { isWebPanelRequest, isNonAppPath } from './middleware/security/update_gate.js';
 import express from 'express';
 import helmet from 'helmet';
 import cors from 'cors';
@@ -168,6 +168,8 @@ app.use('/api', async (req, res, next) => {
   if (UPDATE_EXEMPT.has(req.path) || req.path.startsWith('/emoji/')) return next(); // emoji görselleri sürüm başlığı göndermez
   // Web yönetim/ajans paneli bir uygulama sürümü değildir: zorunlu güncelleme yalnızca KENDİ yollarında ona uygulanmaz (bkz. update_gate.js).
   if (isWebPanelRequest(req.get('X-Client'), req.path)) return next();
+  // Sağlayıcı sunucuları ve ayrı kökendeki oyun sayfaları uygulama değildir; sürüm başlığı göndermezler (bkz. update_gate.js).
+  if (isNonAppPath(req.path)) return next();
   const c = await getConfig();
   if (compareVersions(c.minAppVersion, '0.0.0') === 0) return next();
   if (compareVersions(req.get('X-App-Version'), c.minAppVersion) >= 0) return next();

@@ -436,4 +436,43 @@ describe('Game Center lobi motoru (PostgreSQL)', { skip, timeout: 120000 }, () =
     await mkGame(html5(ext));
     await expectFail(mkGame(html5(ext)), 409);
   });
+
+  test('zamanlayıcı yalıtımı: askıya alınan oyuncunun masası diğer masaların iadesini DURDURMAZ; askıdaki hesaba kendi girişi iade edilir', async () => {
+    const gid = await mkGame({ ...html5({ providerId: 'glt_ext', playModes: ['lobby'], minPlayers: 2, maxPlayers: 4 }), economy: 'pool',
+      entryOptions: [100], resultSource: 'provider_signed' });
+    await cat.setCompliance(gid, { approved: true, legalRef: 'r', storeNote: 'n' }, owner.id);
+    await cat.publish(gid, owner.id);
+    const a = await mkUser(300); const c = await mkUser(300);
+    const sa = await ses.quickMatch(a, { gameId: gid, entry: '100' });
+    await db.query(`UPDATE gc_sessions SET status = 'cancelled' WHERE id = $1`, [sa.id]); // c ayrı masaya otursun diye geçici
+    const sc = await ses.quickMatch(c, { gameId: gid, entry: '100' });
+    await db.query(`UPDATE gc_sessions SET status = 'waiting' WHERE id = $1`, [sa.id]);
+    assert.notEqual(sa.id, sc.id, 'iki ayrı masa');
+    await db.query(`UPDATE gc_sessions SET expires_at = NOW() - interval '1 minute' WHERE id = ANY($1::uuid[])`, [[sa.id, sc.id]]);
+    await db.query(`UPDATE users SET account_status = 'banned' WHERE id = $1`, [a.id]);
+    assert.equal(await coins(a), 200); assert.equal(await coins(c), 200);
+    await ses.sweep(); // eskiden: "Hesap etkin değil." (403) fırlatıyor, iki masa da açık kalıyordu
+    const st = Object.fromEntries((await db.query(`SELECT id, status FROM gc_sessions WHERE id = ANY($1::uuid[])`, [[sa.id, sc.id]])).rows.map((r) => [r.id, r.status]));
+    assert.equal(st[sc.id], 'cancelled', 'normal oyuncunun masası iptal edildi');
+    assert.equal(await coins(c), 300, 'normal oyuncunun girişi iade edildi');
+    assert.equal(st[sa.id], 'cancelled', 'askıdaki oyuncunun masası da kapandı');
+    assert.equal(await coins(a), 300, 'askıdaki hesaba kendi girişi iade edildi (bakiye dondurulmuş kalır)');
+    const audit = (await db.query(`SELECT metadata FROM financial_audit_logs WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [a.id])).rows[0];
+    assert.equal(audit.metadata.accountStatus, 'banned');
+    await db.query(`UPDATE users SET account_status = 'active' WHERE id = $1`, [a.id]);
+  });
+
+  test('zamanlayıcı yalıtımı: bir kaydın beklenmeyen hatası yazılır, sıradakiler işlenir (sweep.error olayı)', async () => {
+    let calls = 0;
+    const boom = async function boomSweep() { calls++; throw new Error('deneme hatası'); };
+    ses.onSweep(boom);
+    const n0 = Number((await db.query(`SELECT COUNT(*) n FROM gc_events WHERE type = 'sweep.error' AND payload->>'key' = 'boomSweep'`)).rows[0].n);
+    await ses.sweep(); // fırlatmaz
+    await ses.sweep(); // aynı hata 10 dk içinde ikinci kez olay yazmaz
+    assert.equal(calls, 2);
+    const n1 = Number((await db.query(`SELECT COUNT(*) n FROM gc_events WHERE type = 'sweep.error' AND payload->>'key' = 'boomSweep'`)).rows[0].n);
+    assert.equal(n1 - n0, 1);
+    ses.offSweep(boom);
+    await db.query(`DELETE FROM gc_events WHERE type = 'sweep.error' AND payload->>'key' = 'boomSweep'`);
+  });
 });

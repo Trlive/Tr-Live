@@ -97,6 +97,40 @@ test('tx_id çakışması: aynı (activity, tx_id) başka kullanıcıda TXID_CON
     } finally { await cleanup(); await b.cleanup(); }
   });
 
+test('tx_id çakışması: aynı kullanıcı, aynı tx_id ama FARKLI tutar ya da tür → TXID_CONFLICT (sessiz tekrar sayılmaz)',
+  { skip: DB, timeout: 60000 }, async () => {
+    const { query, svc, uid, cleanup } = await setup(1000);
+    try {
+      const txId = 'cfa_' + rnd();
+      assert.equal((await svc.win(uid, { activity: 'ludo', amount: 100, txId })).ok, true);
+      const other = await svc.win(uid, { activity: 'ludo', amount: 999, txId }); // aynı kimlik, başka tutar
+      assert.equal(other.ok, false); assert.equal(other.error, 'TXID_CONFLICT');
+      const otherType = await svc.refund(uid, { activity: 'ludo', amount: 100, txId }); // aynı kimlik, başka tür
+      assert.equal(otherType.ok, false); assert.equal(otherType.error, 'TXID_CONFLICT');
+      const same = await svc.win(uid, { activity: 'ludo', amount: 100, txId }); // birebir tekrar: ilk sonuç
+      assert.equal(same.ok, true); assert.equal(same.dup, true); assert.equal(same.balance, 1100);
+      assert.equal(Number((await query(`SELECT coins FROM users WHERE id = $1`, [uid])).rows[0].coins), 1100);
+      assert.equal((await query(`SELECT COUNT(*)::int n FROM activity_ledger WHERE user_id = $1`, [uid])).rows[0].n, 1);
+    } finally { await cleanup(); }
+  });
+
+test('askıdaki hesap: harcama reddedilir; çağıran izin verirse ARTI hareket (iade/sonuç) yazılır ve denetimde işaretlenir',
+  { skip: DB, timeout: 60000 }, async () => {
+    const { query, tx, svc, uid, cleanup } = await setup(500);
+    try {
+      await query(`UPDATE users SET account_status = 'banned' WHERE id = $1`, [uid]);
+      const sp = await tx((c) => svc.applyOn(c, uid, { activity: 'ludo', type: 'spend', delta: -10, txId: 'bs_' + rnd(), allowInactive: true }));
+      assert.equal(sp.ok, false); assert.equal(sp.error, 'NO_USER', 'askıdaki hesap izinle bile harcayamaz');
+      const rfNo = await tx((c) => svc.applyOn(c, uid, { activity: 'ludo', type: 'refund', delta: 50, txId: 'br0_' + rnd() }));
+      assert.equal(rfNo.ok, false); assert.equal(rfNo.error, 'NO_USER', 'izin verilmeyen çağıran (eski yol) davranışı değişmez');
+      const rf = await tx((c) => svc.applyOn(c, uid, { activity: 'ludo', type: 'refund', delta: 50, txId: 'br_' + rnd(), allowInactive: true }));
+      assert.equal(rf.ok, true); assert.equal(rf.balance, 550);
+      const a = (await query(`SELECT metadata FROM financial_audit_logs WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [uid])).rows[0];
+      assert.equal(a.metadata.accountStatus, 'banned', 'denetim kaydı hesabın etkin olmadığını gösterir');
+      await query(`UPDATE users SET account_status = 'active' WHERE id = $1`, [uid]);
+    } finally { await cleanup(); }
+  });
+
 test('yetersiz bakiye: harcama bakiyeyi eksiye düşüremez',
   { skip: DB, timeout: 60000 }, async () => {
     const { query, svc, uid, cleanup } = await setup(100);

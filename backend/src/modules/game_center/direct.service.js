@@ -27,7 +27,7 @@ import { computePayouts } from './rules.js';
 import { chargeRoundEntry, refundRoundEntry, payRoundPrize, notifyWallets } from './coin_adapter.js';
 import { pidFor } from './tickets.js';
 import {
-  isDirect, sessionSnapshot, sessionView, launch, recordEvent, broadcastSession, onSweep, assertNotMaintenance,
+  isDirect, sessionSnapshot, sessionView, launch, recordEvent, broadcastSession, onSweep, assertNotMaintenance, sweepError,
 } from './sessions.service.js';
 
 export const ROUND_RE = /^[A-Za-z0-9_-]{1,64}$/;
@@ -146,6 +146,15 @@ async function refundAll(c, slug, gameId, round, st, reason) {
 
 // ------------------------------------------------------------------ tur işlemleri (imzası doğrulanmış sağlayıcı talebi)
 
+const norm = (v) => (v === undefined || v === null || v === '' ? null : String(v));
+/** Kayıtlı işlem (gc_events satırı) ile yeni istek aynı içerikte mi (işlem türü, oturum, tur, oyuncu, tutar, sıralama). */
+export function sameOp(prev, { sessionId, op, round, pid, amount, ranking }) {
+  const p = prev.payload ?? {};
+  return prev.type === `op.${op}` && String(prev.session_id ?? '') === String(sessionId ?? '') && norm(p.round) === norm(round)
+    && norm(p.pid) === norm(pid) && norm(p.amount) === norm(amount)
+    && (p.ranking ?? []).map(String).join(',') === (ranking ?? []).map(String).join(',');
+}
+
 /** Talep edilen oturum bu sağlayıcının masasız oyununa ait mi; anlık görüntüyle döner. */
 async function directSessionOf(run, sessionId, providerId) {
   const s = (await run(`SELECT * FROM gc_sessions WHERE id = $1`, [sessionId])).rows[0];
@@ -173,11 +182,22 @@ export async function providerOp(providerId, { op, eventId, sessionId, pid = nul
   const roundKey = roundKeyOf(gameId, round);
   let wallets = [];
   let out = null;
+  let conflict = null;
   await tx(async (c) => {
     const run = runOf(c);
     await lockRound(c, roundKey);
-    const fresh = await recordEvent(run, { gameId, sessionId, source: 'provider', type: `op.${op}`, key: `${providerId}:op:${eventId}`, payload: { round, pid, amount, ranking } });
-    if (!fresh) { out = { ok: true, duplicate: true }; return; }
+    const key = `${providerId}:op:${eventId}`;
+    const fresh = await recordEvent(run, { gameId, sessionId, source: 'provider', type: `op.${op}`, key, payload: { round, pid, amount, ranking } });
+    if (!fresh) {
+      // Aynı işlem kimliği: içerik aynıysa tekrar (yeniden işlenmez); farklıysa çakışma — sessizce "tekrar" sayılmaz.
+      const prev = (await run(`SELECT session_id, type, payload FROM gc_events WHERE game_id = $1 AND source = 'provider' AND event_key = $2`, [gameId, key])).rows[0];
+      if (prev && !sameOp(prev, { sessionId, op, round, pid, amount, ranking })) {
+        conflict = { op, eventId };
+        throw Object.assign(fail('Bu işlem kimliği daha önce farklı içerikle kullanıldı.', 409), { appCode: 'TX_CONFLICT' });
+      }
+      out = { ok: true, duplicate: true };
+      return;
+    }
     const closed = await roundClosed(run, gameId, round);
     const st = roundState(await roundRows(run, slug, roundKey));
 
@@ -259,6 +279,11 @@ export async function providerOp(providerId, { op, eventId, sessionId, pid = nul
       return;
     }
     throw fail('İşlem türü geçersiz.', 400);
+  }).catch(async (e) => {
+    if (conflict) {
+      await recordEvent(query, { gameId, sessionId, source: 'security', type: 'provider.tx_conflict', payload: { providerId, ...conflict, round } }).catch(() => {});
+    }
+    throw e;
   });
   notifyWallets(wallets.filter(Boolean));
   if (wallets.length) await broadcastSession(sessionId).catch(() => {});
@@ -289,27 +314,36 @@ export async function sweepRounds({ force = false, graceMin = ROUND_GRACE_MIN } 
   )).rows;
   let changed = 0;
   for (const d of due) {
-    const [gameId, ...rest] = String(d.round_key).split(':');
-    const round = rest.join(':');
-    if (!ROUND_RE.test(round)) continue;
-    const g = (await query(`SELECT max_minutes FROM gc_games WHERE id = $1`, [gameId])).rows[0];
-    const limitMs = ((g?.max_minutes ?? 30) + graceMin) * 60e3;
-    if (Date.now() - new Date(d.first_at).getTime() < limitMs) continue;
-    if (await roundClosed(query, gameId, round)) continue;
-    let wallets = [];
-    await tx(async (c) => {
-      const run = runOf(c);
-      await lockRound(c, d.round_key);
-      if (await roundClosed(run, gameId, round)) return;
-      const st = roundState(await roundRows(run, d.slug, d.round_key));
-      await lockUsers(c, st.live.map((e) => e.userId));
-      wallets = await refundAll(c, d.slug, gameId, round, st, 'round_timeout');
-      await closeRound(run, gameId, round, 'round.cancelled', { reason: 'timeout', refunded: st.live.length });
-    });
-    notifyWallets(wallets.filter(Boolean));
-    changed++;
+    try {
+      changed += await sweepRound(d, graceMin);
+    } catch (e) {
+      await sweepError('round', d.round_key, e, { gameId: String(d.round_key).split(':')[0] });
+    }
   }
   return changed;
+}
+
+/** Zamanlayıcının tek tur adımı (kendi transaction'ı). Hata çağıranda yalıtılır: bir tur diğerlerinin iadesini durdurmaz. */
+async function sweepRound(d, graceMin) {
+  const [gameId, ...rest] = String(d.round_key).split(':');
+  const round = rest.join(':');
+  if (!ROUND_RE.test(round)) return 0;
+  const g = (await query(`SELECT max_minutes FROM gc_games WHERE id = $1`, [gameId])).rows[0];
+  const limitMs = ((g?.max_minutes ?? 30) + graceMin) * 60e3;
+  if (Date.now() - new Date(d.first_at).getTime() < limitMs) return 0;
+  if (await roundClosed(query, gameId, round)) return 0;
+  let wallets = [];
+  await tx(async (c) => {
+    const run = runOf(c);
+    await lockRound(c, d.round_key);
+    if (await roundClosed(run, gameId, round)) return;
+    const st = roundState(await roundRows(run, d.slug, d.round_key));
+    await lockUsers(c, st.live.map((e) => e.userId));
+    wallets = await refundAll(c, d.slug, gameId, round, st, 'round_timeout');
+    await closeRound(run, gameId, round, 'round.cancelled', { reason: 'timeout', refunded: st.live.length });
+  });
+  notifyWallets(wallets.filter(Boolean));
+  return 1;
 }
 
 onSweep(() => sweepRounds());

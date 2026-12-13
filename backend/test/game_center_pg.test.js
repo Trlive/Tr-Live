@@ -330,6 +330,11 @@ describe('Game Center PostgreSQL', { skip, timeout: 120000 }, () => {
     const e1 = await op({ op: 'entry', sessionId: A.sid, pid: A.pid, amount: '500' });
     assert.equal(e1.players, 1);
     assert.deepEqual(await direct.providerOp('gct_ext', { op: 'entry', eventId: `ev${n}`, round: 'R1', sessionId: A.sid, pid: A.pid, amount: '500' }), { ok: true, duplicate: true });
+    // Aynı işlem kimliği FARKLI içerikle (başka tutar / başka oyuncu) → sessiz tekrar DEĞİL: 409 + güvenlik olayı, Coin hareketi yok.
+    await expectFail(direct.providerOp('gct_ext', { op: 'entry', eventId: `ev${n}`, round: 'R1', sessionId: A.sid, pid: A.pid, amount: '100' }), 409);
+    await expectFail(direct.providerOp('gct_ext', { op: 'entry', eventId: `ev${n}`, round: 'R1', sessionId: B.sid, pid: B.pid, amount: '500' }), 409);
+    assert.equal(await coins(a), 500); assert.equal(await coins(b), 1000);
+    assert.equal(Number((await db.query(`SELECT COUNT(*) n FROM gc_events WHERE type = 'provider.tx_conflict' AND payload->>'eventId' = $1`, [`ev${n}`])).rows[0].n), 2);
     await expectFail(op({ op: 'entry', sessionId: A.sid, pid: A.pid, amount: '500' }), 409); // aynı tura ikinci giriş
     await expectFail(op({ op: 'entry', sessionId: B.sid, pid: B.pid, amount: '100' }), 409); // turda herkes aynı tutar
     await expectFail(op({ op: 'entry', sessionId: P.sid, pid: P.pid, amount: '500' }), 402); // bakiye yetmez

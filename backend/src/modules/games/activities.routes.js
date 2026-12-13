@@ -199,10 +199,12 @@ providerRouter.post('/:id/balance', ipLimit('activity_provider', 6000, 60e3), as
   // Tek Coin bakiyesi hareket eder (users.coins); tur AYRINTISI ayrı `activity_ledger`'a yazılır (wallet_transactions'a
   // DEĞİL). `activity_orders` sağlayıcı sipariş kaydı + tekrar callback guard'ı olarak korunur.
   const out = await tx(async (c) => {
-    const done = (await c.query(`SELECT balance_after FROM activity_orders WHERE activity_id = $1 AND order_id = $2`, [ctx.id, orderId])).rows[0];
+    const done = (await c.query(`SELECT amount, balance_after FROM activity_orders WHERE activity_id = $1 AND order_id = $2`, [ctx.id, orderId])).rows[0];
     const info = (await c.query(`SELECT id, public_id, display_name, username, avatar_url FROM users WHERE id = $1`, [ctx.userId])).rows[0];
     if (!info) return { code: 1003, message: 'Kullanıcı bulunamadı.' };
-    if (done) return { code: 0, data: { ...userData({ ...info, coins: done.balance_after }) }, duplicate: true };
+    // Tekrar: yanıt DEĞİŞMEZ (sağlayıcının mevcut entegrasyonu korunur). Aynı sipariş numarası farklı tutarla geldiyse bu
+    // sessiz kalmaz: güvenlik olayı yazılır (panel Olaylar ekranı, "activity.tx_conflict"); Coin yine hareket etmez.
+    if (done) return { code: 0, data: { ...userData({ ...info, coins: done.balance_after }) }, duplicate: true, conflict: BigInt(done.amount) !== amount };
     const r = await applyOn(c, ctx.userId, {
       activity: ctx.id, provider: safeLabelPart(reason) || null, type: amount > 0n ? 'win' : 'spend',
       delta: Number(amount), txId: `${ctx.id}:${orderId}`, roundId: orderId, meta: { orderId, ...(reason ? { reason } : {}) },
@@ -220,6 +222,12 @@ providerRouter.post('/:id/balance', ipLimit('activity_provider', 6000, 60e3), as
     return { code: 0, data: { ...userData({ ...info, coins: r.balanceText }) }, notify: r.notify };
   });
   if (out.code === 0 && out.notify) hub.sendToUser(out.notify.userId, { type: 'wallet', coins: out.notify.coins });
+  if (out.conflict) {
+    await query(
+      `INSERT INTO gc_events(source, type, payload) VALUES('security', 'activity.tx_conflict', $1)`,
+      [JSON.stringify({ activityId: ctx.id, orderId: orderId.slice(0, 80), amount: amount.toString() })],
+    ).catch(() => {});
+  }
   res.json({ code: out.code, ...(out.data ? { data: out.data } : { message: out.message }) });
 });
 

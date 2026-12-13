@@ -856,6 +856,22 @@ export function installEngineHooks() {
 
 // ------------------------------------------------------------------ zamanlayıcı (toparlanma)
 
+// Zamanlayıcıda tek bir kaydın (oturum, tur) hatası diğerlerini DURDURMAZ: hata yazılır ve sıradakine geçilir. Aynı kayıt için
+// panel olayı en çok 10 dakikada bir yazılır (5 sn'lik döngü olay tablosunu doldurmasın); sunucu günlüğüne her seferinde düşer.
+const sweepErrSeen = new Map();
+export async function sweepError(scope, key, e, { gameId = null, sessionId = null } = {}) {
+  console.error(`Game Center zamanlayıcı (${scope}) ${key}:`, e?.message ?? e);
+  const k = `${scope}|${key}`;
+  const now = Date.now();
+  if ((sweepErrSeen.get(k) ?? 0) > now - 600e3) return;
+  if (sweepErrSeen.size > 2000) sweepErrSeen.clear();
+  sweepErrSeen.set(k, now);
+  await event(query, {
+    gameId, sessionId, source: 'server', type: 'sweep.error',
+    payload: { scope, key: String(key).slice(0, 120), error: String(e?.message ?? e).slice(0, 200), status: e?.status ?? null },
+  }).catch(() => {});
+}
+
 /** Süresi dolan / sahipsiz kalan oturumları kurala göre kapatır. Tek çağrı, testlerde doğrudan kullanılır. */
 export async function sweep() {
   // Kaçan geri sayımlar (süreç yeniden başladıysa zamanlayıcı yoktur): sunucu başlatır.
@@ -879,38 +895,57 @@ export async function sweep() {
       LIMIT 200`,
   )).rows;
   for (const d of due) {
-    if (d.engine_ref) {
-      if (d.engine_status === 'finished') { await onEngineFinished(d.engine_ref); changed++; continue; }
-      if (d.engine_status === 'cancelled' || d.engine_status == null) { await onEngineCancelled([d.engine_ref]); changed++; continue; }
-      continue; // motor AFK korumasıyla kendisi bitirir
+    try {
+      changed += await sweepOne(d);
+    } catch (e) {
+      await sweepError('session', d.id, e, { sessionId: d.id });
     }
-    if (!d.expired && !d.room_gone) continue;
-    let wallets = [];
-    let started = false;
-    await tx(async (c) => {
-      const s = await lockSession(c, d.id);
-      if (!['waiting', 'playing'].includes(s.status)) return;
-      if (s.status === 'waiting' && s.mode === 'lobby' && !d.room_gone) {
-        const n = (await activePlayers((t, p) => c.query(t, p), s.id)).length;
-        const g = await gameRow(s.game_id, (t, p) => c.query(t, p));
-        if (n >= s.min_players && !g?.maintenance) { await startLocked(c, s, await sessionSnapshot(s, (t, p) => c.query(t, p))); started = true; return; }
-      }
-      if (s.status === 'playing' && (s.mode === 'solo' || s.result_source === 'none')) { wallets = await settleLocked(c, s, [], 'timeout'); return; }
-      wallets = await cancelLocked(c, s, d.room_gone ? 'room_closed' : 'timeout');
-    });
-    await afterCommit(d.id, wallets);
-    if (wallets.length || started) changed++;
   }
   // Kullanılmamış/süresi geçmiş açılış kodları temizlenir (yalnız özetleri vardı).
   await query(`DELETE FROM gc_launch_tickets WHERE expires_at < NOW() - INTERVAL '1 day'`);
-  for (const fn of extraSweeps) changed += (await fn()) || 0;
+  for (const fn of extraSweeps) {
+    try {
+      changed += (await fn()) || 0;
+    } catch (e) {
+      await sweepError('extra', fn.name || 'sweep', e);
+    }
+  }
   return changed;
+}
+
+/** Zamanlayıcının tek oturum adımı (kendi transaction'ı); değişiklik sayısı döner. Hata çağıranda yalıtılır. */
+async function sweepOne(d) {
+  if (d.engine_ref) {
+    if (d.engine_status === 'finished') { await onEngineFinished(d.engine_ref); return 1; }
+    if (d.engine_status === 'cancelled' || d.engine_status == null) { await onEngineCancelled([d.engine_ref]); return 1; }
+    return 0; // motor AFK korumasıyla kendisi bitirir
+  }
+  if (!d.expired && !d.room_gone) return 0;
+  let wallets = [];
+  let started = false;
+  await tx(async (c) => {
+    const s = await lockSession(c, d.id);
+    if (!['waiting', 'playing'].includes(s.status)) return;
+    if (s.status === 'waiting' && s.mode === 'lobby' && !d.room_gone) {
+      const n = (await activePlayers((t, p) => c.query(t, p), s.id)).length;
+      const g = await gameRow(s.game_id, (t, p) => c.query(t, p));
+      if (n >= s.min_players && !g?.maintenance) { await startLocked(c, s, await sessionSnapshot(s, (t, p) => c.query(t, p))); started = true; return; }
+    }
+    if (s.status === 'playing' && (s.mode === 'solo' || s.result_source === 'none')) { wallets = await settleLocked(c, s, [], 'timeout'); return; }
+    wallets = await cancelLocked(c, s, d.room_gone ? 'room_closed' : 'timeout');
+  });
+  await afterCommit(d.id, wallets);
+  return wallets.length || started ? 1 : 0;
 }
 
 // Ek toparlama adımları (masasız oyunlarda sonuçlanmayan turların iadesi: direct.service.js kendini kaydeder).
 const extraSweeps = [];
 export function onSweep(fn) {
   if (!extraSweeps.includes(fn)) extraSweeps.push(fn);
+}
+export function offSweep(fn) {
+  const i = extraSweeps.indexOf(fn);
+  if (i >= 0) extraSweeps.splice(i, 1);
 }
 
 export function startGameCenterTicker(ms = 5000) {
