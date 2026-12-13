@@ -231,7 +231,8 @@ CI sonuçları (Backend, Mobile, Panel, Voice Engine, Android derleme doğrulama
 | Hata | Neden | Düzeltme |
 |---|---|---|
 | Android derleme: "Anahtar yokken derleme durmalı" adımı, beklenen hatada kendisi duruyordu (`f5f4f5b`) | GitHub Actions `bash -e` ile çalışır; beklenen başarısız komut adımı denetim satırlarına gelmeden bitiriyordu | Çıkış kodu `RC=0; … \|\| RC=$?` ile yakalanıyor (`c477332`) |
-| Android derleme: "APK doğrulaması" imzalı APK'da "tek imzalayan bekleniyordu, bulunan: 0" (`c477332`). Derleme, semboller ve karartma denetimi geçmişti | CI'daki `apksigner` imzalayan satırını beklenen biçimde yazmadı. İlk düzeltme (`8481007`, iki satır biçimi) de CI'da mesajsız durdu: denetim `apksigner`'ın metin biçimine bağlıydı | İmzalayanlar artık `apk_imzalayan.py` ile APK imza bloğundan doğrudan okunuyor (biçim: Android imza şeması v2/v3 belgesi); imzanın geçerliliğini yine `apksigner verify` denetliyor. Tek imzalayan, debug olmayan sertifika ve beklenen parmak izi şartları aynı; `apksigner` imzalayan satırı yazarsa iki kaynak karşılaştırılıyor. Doğrulama satırları her durumda günlüğe yazılıyor. Bu denetim `apk_build.yml` ve `apk_imzali.yml`'de de kullanıldığı için ana dalda APK üretimini de etkilerdi |
+| Android derleme: "APK doğrulaması" imzalı APK'da "tek imzalayan bekleniyordu, bulunan: 0" (`c477332`). Derleme, semboller ve karartma denetimi geçmişti | CI'daki `apksigner` 37.0.0 imzalayan satırını yeni biçimde (`V2 Signer: certificate …`) yazıyor; denetim eski biçimleri arıyordu. İlk düzeltme (`8481007`, iki satır biçimi) de CI'da mesajsız durdu: denetim `apksigner`'ın metin biçimine bağlıydı | İmzalayanlar artık `apk_imzalayan.py` ile APK imza bloğundan doğrudan okunuyor (biçim: Android imza şeması v2/v3 belgesi); imzanın geçerliliğini yine `apksigner verify` denetliyor. Tek imzalayan, debug olmayan sertifika ve beklenen parmak izi şartları aynı; `apksigner` imzalayan satırı yazarsa iki kaynak karşılaştırılıyor. Doğrulama satırları her durumda günlüğe yazılıyor. Bu denetim `apk_build.yml` ve `apk_imzali.yml`'de de kullanıldığı için ana dalda APK üretimini de etkilerdi |
+| Android derleme: "http izni katmanı yalnız istenince eklenir" (`ea07f95`). APK doğrulaması bu çalışmada geçti | Adım, `processReleaseMainManifest` çıktısı yerine tam derlemeden kalan eski manifesti (`merged_manifests/…/processReleaseManifest`) okuyordu | Yalnız görevin o an ürettiği `merged_manifest/release` dosyası okunuyor (zaman işaretiyle); bulunamazsa mevcut manifestler günlüğe yazılıyor. Uygulamanın kendisini etkilemez |
 | Voice Engine: JNI testi "stats uzunluğu 22 (23)" (`f5f4f5b`) | Konuşma düzeyi telafisi `stats`'a 23. alan olarak eklendi, JNI testi güncellenmemişti | Test 23 alanı bekliyor ve yeni alanın 0–3 dB aralığını da denetliyor. Yerelde `native/tests/jni/run.sh`: tümü geçti (`8481007`) |
 
 Emülatör testi (kurulum, üzerine kurulum, imza uyuşmazlığı) yalnız CI'daki `android_derleme.yml`'de çalışır; bu ortamda
@@ -285,4 +286,18 @@ emülatör yok.
 
 ### CI
 
-Son commit'in CI sonuçları ve bağlantıları teslimden sonra bu bölüme eklenir.
+**Ana dal.** Çekme isteği #3 (https://github.com/Trlive/Tr-Live/pull/3) 13.12.2026'da birleştirildi; ana dal `fa4bf7a`.
+
+| İş akışı (`fa4bf7a`, main) | Sonuç |
+|---|---|
+| Backend | [geçti](https://github.com/Trlive/Tr-Live/actions/runs/49124629065) |
+| Mobile | [geçti](https://github.com/Trlive/Tr-Live/actions/runs/49124629052) |
+| Panel | [geçti](https://github.com/Trlive/Tr-Live/actions/runs/49124629061) |
+| Voice Engine (RNNoise) | [geçti](https://github.com/Trlive/Tr-Live/actions/runs/49124629049) |
+| Build Android APK | [bilerek durdu](https://github.com/Trlive/Tr-Live/actions/runs/49124629053): "Kalıcı imza anahtarı yok". Bölüm 14, madde 1 yapılınca çalışır |
+
+**Denetim dalı (`ea07f95`).** Backend, Mobile, Panel ve resmî imza kontrolü geçti. Voice Engine `8481007`'de iki dalda geçti
+([denetim](https://github.com/Trlive/Tr-Live/actions/runs/49122803653), [r0c4op](https://github.com/Trlive/Tr-Live/actions/runs/49122805522)).
+Android derleme doğrulamasında APK derlendi, karartıldı ve doğrulandı
+([günlük](https://github.com/Trlive/Tr-Live/actions/runs/49124143699)); bir sonraki CI adımı (http izni) yukarıdaki nedenle
+durdu. Bu adımın düzeltmesi sonraki commit'te.
