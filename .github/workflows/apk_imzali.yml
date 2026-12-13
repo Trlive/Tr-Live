@@ -3,10 +3,15 @@
 #  - Release oluşturmaz, mevcut "Son APK" Release'ini değiştirmez: iş akışının GitHub izni yalnız okumadır.
 #  - Sunucuya, veritabanına ve canlı kullanıcılara dokunmaz.
 #  - Derleme adımları apk_build.yml'den OKUNUR (aynı Android ayarları, izinler, bellek ayarı ve aynı derleme komutu);
-#    canlı APK'dan tek farkı imzadır.
+#    canlı APK'dan tek farkı imzadır ("karartma" seçilmediyse).
 #  - Resmî anahtar (.github/signing/upload.jks.enc + KEYSTORE_PASSWORD gizli değeri; "İmza anahtarı oluştur" iş akışı)
 #    yoksa APK ÜRETİLMEZ: debug anahtarına düşülmez.
 #  - İmza, paket kimliği ve sürüm derlemeden sonra doğrulanır; uymazsa APK yüklenmez.
+#  - "karartma" girişi (varsayılan HAYIR): EVET seçilirse Dart kodu resmî Flutter yöntemiyle karartılır
+#    (--obfuscate --split-debug-info). Hata ayıklama sembolleri APK'ya KONMAZ; ayrı bir çıktı olarak yalnız bu deponun
+#    yetkililerinin indirebileceği Artifacts bölümüne yüklenir (30 gün). Çökme kaydını çözmek için:
+#    flutter symbolize -i <kayıt> -d <sembol klasörü>. Karartma güvenlik sınırı DEĞİLDİR: oyun sonucu, havuz ve Coin
+#    hesapları sunucudadır. Canlı APK (apk_build.yml) bu girişten etkilenmez; önce bu yoldan cihazda denenmelidir.
 # Çalıştırma: Actions → "APK (resmî imzalı, yalnız indirme)" → Run workflow. "kaynak" boşsa seçilen dal derlenir.
 name: APK (resmî imzalı, yalnız indirme)
 
@@ -21,6 +26,12 @@ on:
         description: "Sunucu adresi (boş: apk_build.yml ile aynı varsayılan)"
         required: false
         default: ""
+      karartma:
+        description: "Dart kodunu karart (--obfuscate; semboller ayrı ve yetkiliye özel çıktı)"
+        required: false
+        type: choice
+        options: ["hayir", "evet"]
+        default: "hayir"
   push:
     branches: ["ccr-*"]
     paths:
@@ -84,6 +95,7 @@ jobs:
     timeout-minutes: 60
     env:
       INPUT_API_URL: ${{ github.event.inputs.api_url }}
+      KARARTMA: ${{ github.event.inputs.karartma || 'hayir' }}
       INPUT_ALLOW_HTTP: "false"
       REPO_API_URL: ${{ vars.API_URL }}
       PAKET: com.trlive.tr_live
@@ -223,9 +235,20 @@ jobs:
         working-directory: ${{ env.APP_DIR }}
         run: |
           set -euo pipefail
+          EXTRA=()
+          if [ "$KARARTMA" = "evet" ]; then
+            # Resmî Flutter karartması; semboller APK'nın DIŞINDA (build/semboller) kalır ve ayrı çıktı olarak yüklenir.
+            EXTRA=(--obfuscate --split-debug-info=build/semboller)
+            echo "Dart karartması AÇIK (semboller: build/semboller)"
+          fi
           flutter build apk --release --no-shrink --target-platform android-arm64 \
-            --dart-define=API_URL="$API_URL" 2>&1 | tee build.log
+            --dart-define=API_URL="$API_URL" "${EXTRA[@]}" 2>&1 | tee build.log
           ls -la build/app/outputs/flutter-apk/
+          if [ "$KARARTMA" = "evet" ]; then
+            ls build/semboller/*.symbols >/dev/null 2>&1 || { echo "::error::Sembol dosyası üretilmedi"; exit 1; }
+            # Sembol dosyası APK'nın içine girmemeli.
+            if unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -q '\.symbols$'; then echo "::error::APK içinde sembol dosyası var"; exit 1; fi
+          fi
 
       # Doğrulama: v2 imzası geçerli, imzalayan sertifika anahtar dosyasındakiyle AYNI ve debug değil; paket kimliği
       # com.trlive.tr_live; sürüm adı/kodu pubspec.yaml ile aynı. Biri tutmazsa APK yüklenmez.
@@ -268,6 +291,7 @@ jobs:
             echo "- Boyut: $(stat -c %s "$OUT") bayt · SHA-256: \`$SHA\`"
             echo "- İmzalayan sertifika SHA-256: \`$APK_CERT\` (resmî yükleme anahtarı; debug değil)"
             echo "- Release oluşturulmadı/güncellenmedi; canlı kullanıcılar etkilenmedi."
+            echo "- Dart karartması: $KARARTMA"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Anahtar dosyalarını sil
@@ -287,6 +311,16 @@ jobs:
           if-no-files-found: error
           retention-days: 7
           compression-level: 0
+
+      # Karartma sembolleri: APK'dan AYRI, yalnız bu deponun yetkililerinin indirebileceği çıktı. Çökme kaydını çözmek için gerekir.
+      - name: Hata ayıklama sembollerini ayrı çıktı olarak yükle (yalnız karartmada)
+        if: env.KARARTMA == 'evet'
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ env.AD }}-semboller
+          path: ${{ env.APP_DIR }}/build/semboller
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Hata günlükleri
         if: failure()

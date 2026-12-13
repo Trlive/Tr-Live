@@ -20,6 +20,23 @@ type Game = {
   compliance: { approved?: boolean; legalRef?: string; storeNote?: string; outcomeAck?: boolean; outcomeNote?: string; at?: string }; revision: number; publishedVersion: number | null;
   unpublishedChanges: boolean; publishErrors: string[]; maintenance: boolean; maintenanceNote: string; externalId: string | null;
   outcomeLimits: Partial<Record<OutcomeKey, number>>;
+  visibilityMode: Visibility; minLevel: number; accessVersion: number; accessUpdatedAt: string | null; selectedCount: number;
+  runtime: Runtime;
+};
+type Visibility = "all_users" | "min_level" | "selected_users";
+type Runtime = {
+  gameType: "trlive" | "provider"; model: "server_authoritative" | "provider_ranked" | "provider_authoritative"; providerKind: string;
+  engine: string | null; entryOrigin: string | null; adapter: string | null; walletEnabled: boolean | null; secretSet: boolean | null;
+  health: string | null; providerEnabled: boolean;
+};
+type AccessUser = { id: string; publicId: string | null; displayName: string; level: number; active: boolean; addedAt?: string; addedByName?: string | null };
+type Access = {
+  visibilityMode: Visibility; minLevel: number; version: number; updatedAt: string | null; updatedByName: string | null;
+  selectedCount: number; users: AccessUser[];
+};
+type AccessHistory = {
+  id: string; at: string; byName: string | null; version: number; before: { mode: Visibility; minLevel: number }; after: { mode: Visibility; minLevel: number };
+  addedCount: number; removedCount: number;
 };
 type OutcomeKey = "minSpend" | "maxSpend" | "maxWinPerRound" | "maxMultiplier" | "maxSessionDebit" | "maxDailyDebitPerUser";
 type Provider = {
@@ -66,6 +83,15 @@ const KIND: Record<string, string> = { internal_room: "Oda oyunu (Ludo/TEK)", in
 const HEALTH: Record<string, [string, "gray" | "gold" | "green" | "red" | "blue"]> = {
   ok: ["Sağlıklı", "green"], degraded: ["Sorunlu", "gold"], down: ["Yanıt yok", "red"], unknown: ["Yoklanmadı", "gray"],
 };
+const VISIBILITY: Record<Visibility, string> = { all_users: "Tüm kullanıcılar", min_level: "Seviye kuralı", selected_users: "Seçili kullanıcılar" };
+const GAME_TYPE: Record<string, string> = { trlive: "TR Live oyunu", provider: "Sağlayıcı oyunu" };
+const RUN_MODEL: Record<string, string> = {
+  server_authoritative: "Sunucu yetkili (sonuç ve havuz TR Live sunucusunda)",
+  provider_ranked: "Sağlayıcı sıralar, havuzu ve dağıtımı TR Live hesaplar",
+  provider_authoritative: "Sağlayıcı yetkili (sonuç sağlayıcıda, Coin TR Live finans çekirdeğinde)",
+};
+const visibilityText = (g: Pick<Game, "visibilityMode" | "minLevel" | "selectedCount">) =>
+  g.visibilityMode === "min_level" ? `Seviye ≥ ${g.minLevel}` : g.visibilityMode === "selected_users" ? `Seçili ${g.selectedCount} kişi` : "Tüm kullanıcılar";
 const INVITE: Record<string, string> = { pending: "Bekliyor", accepted: "Kabul", declined: "Ret", expired: "Süresi doldu", cancelled: "Geçersiz" };
 
 const St = ({ s }: { s: string }) => { const [t, tone] = STATUS[s] ?? [s, "gray"]; return <Badge tone={tone}>{t}</Badge>; };
@@ -174,6 +200,7 @@ function NewGame({ onDone, onCancel }: { onDone: () => void; onCancel: () => voi
 
 function GameRow({ g, owner, onDone, live }: { g: Game; owner: boolean; onDone: () => void; live?: Live }) {
   const [open, setOpen] = useState(false);
+  const [accessOpen, setAccessOpen] = useState(false);
   const [note, setNote] = useState(g.maintenanceNote);
   const { busy, msg, run } = useAction();
   const setStatus = (status: string) => run("Durum değişti.", async () => { await api(`/api/admin/game-center/games/${g.id}/status`, { method: "POST", body: { status } }); onDone(); });
@@ -185,7 +212,8 @@ function GameRow({ g, owner, onDone, live }: { g: Game; owner: boolean; onDone: 
         <St s={g.status} />
         {g.publishedVersion != null && <Badge tone="gray">Sürüm {g.publishedVersion}</Badge>}
         {g.unpublishedChanges && <Badge tone="gold">Yayınlanmamış değişiklik</Badge>}
-        <Badge tone="gray">{KIND[g.providerKind] ?? g.providerKind}</Badge>
+        <Badge tone={g.runtime?.gameType === "provider" ? "blue" : "gray"}>{GAME_TYPE[g.runtime?.gameType] ?? KIND[g.providerKind] ?? g.providerKind}</Badge>
+        <Badge tone={g.visibilityMode === "all_users" ? "gray" : "gold"}>Görünürlük: {visibilityText(g)}</Badge>
         <Badge tone={g.economy === "outcome" ? "red" : g.economy === "pool" ? "gold" : "gray"}>{ECONOMY[g.economy]?.split(" (")[0]}</Badge>
         {g.compliance?.approved && <Badge tone="green">Uygunluk kaydı var</Badge>}
         {g.maintenance && <Badge tone="gold">Bakımda</Badge>}
@@ -195,11 +223,15 @@ function GameRow({ g, owner, onDone, live }: { g: Game; owner: boolean; onDone: 
         )}
       </div>
       {g.maintenance && g.maintenanceNote && <div className="mt-1 text-xs text-gray-400">Bakım notu: {g.maintenanceNote}</div>}
+      {["published", "test"].includes(g.status) && g.visibilityMode === "selected_users" && g.selectedCount === 0 && (
+        <div className="mt-2"><Notice tone="error">Oyun yayında ama görünürlük &quot;Seçili kullanıcılar&quot; ve liste boş: hiçbir kullanıcı göremez (test listesindekiler hariç). Erişim bölümünden kişi ekleyin ya da görünürlüğü değiştirin.</Notice></div>
+      )}
       {g.publishErrors.length > 0 && (
         <div className="mt-2"><Notice tone="error">Yayın engeli: {g.publishErrors.join(" ")}</Notice></div>
       )}
       <div className="mt-3 flex flex-wrap gap-2">
         <button type="button" className={btnSmall} onClick={() => setOpen((x) => !x)}>{open ? "Kapat" : "Düzenle"}</button>
+        <button type="button" className={btnSmall} onClick={() => setAccessOpen((x) => !x)}>{accessOpen ? "Erişimi kapat" : "Erişim ve çalışma modeli"}</button>
         {g.status !== "test" && <button type="button" disabled={busy} className={btnSmall} onClick={() => setStatus("test")}>Teste al</button>}
         {g.status !== "disabled" && <button type="button" disabled={busy} className={btnDangerOutline} onClick={() => setStatus("disabled")}>Kapat (yeni oyuncu girmez)</button>}
         {g.maintenance ? (
@@ -222,8 +254,147 @@ function GameRow({ g, owner, onDone, live }: { g: Game; owner: boolean; onDone: 
         )}
       </div>
       <ActionMsg msg={msg} />
+      {accessOpen && <AccessPanel g={g} owner={owner} onDone={onDone} />}
       {open && <GameEditor g={g} owner={owner} onDone={onDone} />}
     </Card>
+  );
+}
+
+/**
+ * Oyunun çalışma modeli + merkezi erişim politikası. Karar sunucudadır (liste, ayrıntı, açılış, oturum, yeniden bağlanma,
+ * harcama); bu ekran yalnız politikayı gösterir ve owner'ın değiştirmesini sağlar. Seçili kullanıcılar gerçek hesap kimliğiyle
+ * eklenir: ID numarası / kullanıcı adı yalnız kişiyi BULMAK için kullanılır, liste kimlikle saklanır.
+ */
+function AccessPanel({ g, owner, onDone }: { g: Game; owner: boolean; onDone: () => void }) {
+  const acc = useApi<{ access: Access }>(`/api/admin/game-center/games/${g.id}/access`);
+  const hist = useApi<{ history: AccessHistory[] }>(`/api/admin/game-center/games/${g.id}/access/history`);
+  const [mode, setMode] = useState<Visibility>(g.visibilityMode);
+  const [minLevel, setMinLevel] = useState(String(g.minLevel || ""));
+  const [q, setQ] = useState("");
+  const [found, setFound] = useState<AccessUser[]>([]);
+  const [add, setAdd] = useState<AccessUser[]>([]);
+  const [remove, setRemove] = useState<string[]>([]);
+  const { busy, msg, run } = useAction();
+  const rt = g.runtime;
+  const a = acc.data?.access;
+  const reloadAll = () => { acc.reload(); hist.reload(); onDone(); };
+  return (
+    <div className="mt-3 space-y-3 rounded border border-gray-800 p-3">
+      <div className="text-sm text-white">Çalışma modeli</div>
+      <div className="grid gap-1 text-xs text-gray-300 md:grid-cols-2">
+        <div>Tür: <b>{GAME_TYPE[rt?.gameType] ?? "-"}</b> · {KIND[g.providerKind] ?? g.providerKind}</div>
+        <div>Model: <b>{RUN_MODEL[rt?.model] ?? "-"}</b></div>
+        {rt?.engine && <div>Oyun motoru: <b>{rt.engine}</b> (sunucuda)</div>}
+        {rt?.entryOrigin && <div>Oyun adresi kökeni: <b>{rt.entryOrigin}</b></div>}
+        {rt?.gameType === "provider" && (
+          <>
+            <div>Adaptör: <b>{rt.adapter}</b> · Coin geçidi: <b>{rt.walletEnabled ? "açık" : "kapalı"}</b></div>
+            <div>İmza anahtarı: <b>{rt.secretSet ? "tanımlı" : "tanımlı değil"}</b> · Sağlık: <b>{HEALTH[rt.health ?? "unknown"]?.[0] ?? rt.health}</b></div>
+          </>
+        )}
+        {!rt?.providerEnabled && <div className="text-red-300">Sağlayıcı kapalı: oyun kimseye görünmez.</div>}
+        <div>Yayın durumu: <St s={g.status} /></div>
+      </div>
+
+      <div className="text-sm text-white">Görünürlük (yayındaki sürümü kim görür)</div>
+      {acc.error && <ErrorBox message={acc.error} onRetry={acc.reload} />}
+      {!a ? <Loading /> : (
+        <>
+          <div className="text-xs text-gray-400">
+            Şu an: <b className="text-gray-200">{visibilityText({ visibilityMode: a.visibilityMode, minLevel: a.minLevel, selectedCount: a.selectedCount })}</b>
+            {" "}· politika sürümü {a.version}{a.updatedAt ? ` · son değişiklik ${fmtDate(a.updatedAt)}${a.updatedByName ? ` (${a.updatedByName})` : ""}` : ""}
+          </div>
+          <div className="text-xs text-gray-500">Taslak ve kapalı oyun kimseye görünmez. Test durumunda test listesindekiler taslağı görür. Kural her istekte sunucuda uygulanır (liste, açılış, oturum, yeniden bağlanma, harcama).</div>
+          <div className="flex flex-wrap items-end gap-2">
+            <Field label="Görünürlük">
+              <select className={selectCls} value={mode} disabled={!owner} onChange={(e) => setMode(e.target.value as Visibility)}>
+                {(Object.keys(VISIBILITY) as Visibility[]).map((k) => <option key={k} value={k}>{VISIBILITY[k]}</option>)}
+              </select>
+            </Field>
+            {mode === "min_level" && (
+              <Field label="En düşük kullanıcı seviyesi (1–300)">
+                <input className={`${inputCls} w-28`} inputMode="numeric" value={minLevel} disabled={!owner} onChange={(e) => setMinLevel(e.target.value)} />
+              </Field>
+            )}
+          </div>
+
+          <div className="text-xs text-gray-300">Seçili kullanıcılar ({a.selectedCount}){mode !== "selected_users" && a.selectedCount > 0 ? " — liste saklanır, şu anki görünürlükte kullanılmaz" : ""}</div>
+          {a.users.length > 0 && (
+            <div className={tableWrap}>
+              <table className="w-full text-xs">
+                <thead><tr className="text-left text-gray-500"><th className="p-1">Kullanıcı</th><th className="p-1">ID</th><th className="p-1">Seviye</th><th className="p-1">Ekleyen</th><th className="p-1" /></tr></thead>
+                <tbody>
+                  {a.users.map((u) => (
+                    <tr key={u.id} className={remove.includes(u.id) ? "opacity-40 line-through" : ""}>
+                      <td className="p-1">{u.displayName}{!u.active && <span className="ml-1 text-red-300">(etkin değil)</span>}</td>
+                      <td className="p-1">{u.publicId ?? shortId(u.id)}</td>
+                      <td className="p-1">{u.level}</td>
+                      <td className="p-1">{u.addedByName ?? "-"}{u.addedAt ? ` · ${fmtDate(u.addedAt)}` : ""}</td>
+                      <td className="p-1">{owner && (
+                        <button type="button" className={btnSmall} onClick={() => setRemove((r) => r.includes(u.id) ? r.filter((x) => x !== u.id) : [...r, u.id])}>
+                          {remove.includes(u.id) ? "Geri al" : "Çıkar"}
+                        </button>
+                      )}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {owner && (
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-end gap-2">
+                <Field label="Kişi bul (ID numarası, kullanıcı adı ya da hesap kimliği)">
+                  <input className={`${inputCls} w-64`} value={q} onChange={(e) => setQ(e.target.value)} />
+                </Field>
+                <button type="button" className={btnSmall} disabled={busy || !q.trim()} onClick={() => run("", async () => {
+                  const r = (await api<{ users: AccessUser[] }>(`/api/admin/game-center/users/lookup?q=${encodeURIComponent(q.trim())}`)).users;
+                  setFound(r);
+                  if (!r.length) throw new Error("Bu bilgiyle hesap bulunamadı.");
+                  return false;
+                })}>Bul</button>
+              </div>
+              {found.map((u) => (
+                <div key={u.id} className="flex flex-wrap items-center gap-2 text-xs text-gray-300">
+                  <span>{u.displayName} · ID {u.publicId ?? "-"} · seviye {u.level}{!u.active && <span className="ml-1 text-red-300">(etkin değil — eklenemez)</span>}</span>
+                  {u.active && !add.some((x) => x.id === u.id) && !a.users.some((x) => x.id === u.id) && (
+                    <button type="button" className={btnSmall} onClick={() => setAdd((x) => [...x, u])}>Listeye ekle</button>
+                  )}
+                </div>
+              ))}
+              {add.length > 0 && (
+                <div className="text-xs text-gray-300">Eklenecek: {add.map((u) => (
+                  <button key={u.id} type="button" className="mr-2 underline" onClick={() => setAdd((x) => x.filter((y) => y.id !== u.id))}>{u.displayName} ✕</button>
+                ))}</div>
+              )}
+              <button type="button" className={btnOk} disabled={busy} onClick={() => run("Görünürlük kaydedildi; bir sonraki istekte uygulanır.", async () => {
+                await api(`/api/admin/game-center/games/${g.id}/access`, { method: "PUT", body: {
+                  visibilityMode: mode, minLevel: mode === "min_level" ? Number(minLevel) : 0,
+                  addUserIds: add.map((u) => u.id), removeUserIds: remove, expectedVersion: a.version,
+                } });
+                setAdd([]); setRemove([]); setFound([]); reloadAll();
+              })}>Owner: görünürlüğü kaydet</button>
+            </div>
+          )}
+          {!owner && <div className="text-xs text-gray-500">Görünürlüğü yalnız owner değiştirir (yayınla aynı sınıf). Acil durumda oyunu &quot;Kapat&quot; ile gizleyebilirsiniz.</div>}
+        </>
+      )}
+      <ActionMsg msg={msg} />
+
+      <div className="text-sm text-white">Erişim değişiklik geçmişi</div>
+      {hist.error && <ErrorBox message={hist.error} onRetry={hist.reload} />}
+      {(hist.data?.history ?? []).length === 0 ? <div className="text-xs text-gray-500">Kayıt yok.</div> : (
+        <ul className="space-y-1 text-xs text-gray-300">
+          {hist.data!.history.map((h) => (
+            <li key={h.id}>
+              {fmtDate(h.at)} · {h.byName ?? "-"} · sürüm {h.version}: {VISIBILITY[h.before?.mode] ?? h.before?.mode}{h.before?.mode === "min_level" ? ` ≥${h.before.minLevel}` : ""}
+              {" → "}{VISIBILITY[h.after?.mode] ?? h.after?.mode}{h.after?.mode === "min_level" ? ` ≥${h.after.minLevel}` : ""}
+              {h.addedCount ? ` · +${h.addedCount} kişi` : ""}{h.removedCount ? ` · −${h.removedCount} kişi` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
   );
 }
 

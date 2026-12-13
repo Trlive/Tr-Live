@@ -966,5 +966,18 @@
 "Davet bulunamadı.": "Invite not found.",
 "Davetin süresi doldu.": "The invite has expired.",
 "Oyun bakımda. Biraz sonra yeniden deneyin.": "The game is under maintenance. Please try again shortly.",
-"Oyun bakımda: {0}": "The game is under maintenance: {0}"
+"Oyun bakımda: {0}": "The game is under maintenance: {0}",
+"Görünürlük biçimi geçersiz (all_users / min_level / selected_users).": "Invalid visibility mode (all_users / min_level / selected_users).",
+"En düşük seviye 0–{0} arasında tam sayı olmalı.": "Minimum level must be a whole number between 0 and {0}.",
+"Seviye kuralında en düşük seviye en az 1 olmalı.": "With the level rule, the minimum level must be at least 1.",
+"{0} geçersiz (en çok 500 kimlik).": "{0} is invalid (at most 500 IDs).",
+"{0}: yalnız hesap kimliği (UUID) kabul edilir.": "{0}: only account IDs (UUID) are accepted.",
+"Aynı kullanıcı hem eklenip hem çıkarılamaz.": "The same user cannot be both added and removed.",
+"Politika sürümü geçersiz.": "Invalid policy version.",
+"Görünürlük başka bir yönetici tarafından değiştirildi; sayfayı yenileyip yeniden deneyin.": "Visibility was changed by another administrator; refresh the page and try again.",
+"Seçili kullanıcı listesi en çok {0} kişi olabilir.": "The selected user list can have at most {0} people.",
+"Oyun bakımda; yeni tur girişi alınmıyor.": "The game is under maintenance; new round entries are not accepted.",
+"Bulunamayan ya da etkin olmayan hesap: {0}": "Account not found or inactive: {0}",
+"Bu oyun senin seviyende açık değil.": "This game is not available at your level.",
+"Bu oyun sana açık değil.": "This game is not available to you."
 }

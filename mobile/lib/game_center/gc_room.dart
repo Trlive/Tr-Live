@@ -177,7 +177,9 @@ class _RoomGcState extends State<_RoomGc> {
   }
 
   /// Masasız oyun: odanın üstünde alttan pencerede açılır (oda sesi sürer). Kapanınca bu listeye dönülür.
-  Future<void> _openDirect(GcGame g) => g.isActivity ? openGcActivity(context, g, roomId: widget.roomId) : openGcDirect(context, g, inRoom: true);
+  Future<void> _openDirect(GcGame g) => g.isActivity
+      ? openGcActivity(context, g, roomId: widget.roomId)
+      : openGcDirect(context, g, inRoom: true, onAccessLost: () { if (mounted) _load(); });
 
   Widget _directList() => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(tx('Oyunlar'), style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700)),

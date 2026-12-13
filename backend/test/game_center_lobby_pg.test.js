@@ -16,7 +16,7 @@ process.env.GC_LOBBY_TEST_PROVIDER_KEY = 'gc-lobby-provider-secret';
 const rnd = () => Math.random().toString(36).slice(2, 10);
 
 describe('Game Center lobi motoru (PostgreSQL)', { skip, timeout: 120000 }, () => {
-  let db; let cat; let ses; let games; let contract; let kit;
+  let db; let cat; let ses; let games; let contract; let kit; let acc;
   const users = [];
   const rooms = [];
   const gameIds = [];
@@ -31,8 +31,12 @@ describe('Game Center lobi motoru (PostgreSQL)', { skip, timeout: 120000 }, () =
   const mkGame = async (body) => {
     const id = await cat.createGame({ slug: 'glt-' + rnd(), categoryId: 'casual', title: 'Lobi Test', ...body }, owner.id);
     gameIds.push(id);
+    await everyone(id);
     return id;
   };
+  // v2.177: yeni oyun güvenli varsayılanla gizli başlar (selected_users). Bu dosyanın senaryoları herkese açık
+  // oyun varsayar; bu yüzden görünürlük gerçek owner işlemiyle (access.setPolicy) açıkça 'all_users' yapılır.
+  const everyone = (gid) => db.tx((c) => acc.setPolicy(c, gid, { visibilityMode: 'all_users' }, owner.id));
   const html5 = (over = {}) => ({
     providerId: 'trlive_html5', engine: 'html5', playModes: ['lobby', 'solo'], minPlayers: 1, maxPlayers: 3,
     entryUrl: 'https://games.test.example/x/index.html', allowedOrigins: ['https://games.test.example'], ...over,
@@ -66,6 +70,7 @@ describe('Game Center lobi motoru (PostgreSQL)', { skip, timeout: 120000 }, () =
   before(async () => {
     db = await import('../src/infrastructure/database/database.js');
     cat = await import('../src/modules/game_center/catalog.service.js');
+    acc = await import('../src/modules/game_center/access.js');
     ses = await import('../src/modules/game_center/sessions.service.js');
     games = await import('../src/modules/games/games.service.js');
     contract = await import('../src/modules/game_center/provider_contract.js');

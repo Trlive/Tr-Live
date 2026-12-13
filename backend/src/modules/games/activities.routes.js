@@ -11,7 +11,7 @@ import { hub } from '../../infrastructure/websocket/realtime.js';
 import { hasLegacyTerm, safeLabelPart } from '../../shared/legacy_terms.js';
 import { removeOrArchiveActivities } from './activity_archive.service.js';
 import { applyOn } from './activity_coins.service.js';
-import { installGame, removeGame, gameLink, getGameFile, gameInfo, SDK_JS, injectSdk, GAME_LIMITS, GAME_CSP } from './activity_games.service.js';
+import { installGame, removeGame, gameLink, getGameFile, gameInfo, SDK_JS, injectSdk, GAME_LIMITS, GAME_CSP, isSourceMap } from './activity_games.service.js';
 import { linkBase } from '../../shared/game_origin.js';
 import { isPluginLinkPlayable } from './plugins.service.js';
 
@@ -277,6 +277,8 @@ async function serveGame(req, res) {
   const raw = Array.isArray(req.params.path) ? req.params.path.join('/') : String(req.params.path ?? '');
   const path = raw === '' ? 'index.html' : raw;
   if (path.includes('..') || path.startsWith('/')) return res.status(404).end();
+  // Eski yüklemelerde saklanmış kaynak haritası da sunulmaz (activity_games.service.js isSourceMap).
+  if (isSourceMap(path)) return res.status(404).type('text/plain').send('Bulunamadı.');
   const f = await getGameFile(id, Number(ver[1]), path);
   if (!f) return res.status(404).type('text/plain').send('Bulunamadı.');
   const headers = { 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };

@@ -14,7 +14,7 @@ process.env.GC_TEST_PROVIDER_KEY = 'gc-test-provider-secret';
 const rnd = () => Math.random().toString(36).slice(2, 10);
 
 describe('Game Center PostgreSQL', { skip, timeout: 120000 }, () => {
-  let db; let cat; let ses; let games; let tickets;
+  let db; let cat; let ses; let games; let tickets; let acc;
   const users = [];
   const rooms = [];
   const gameIds = [];
@@ -32,8 +32,12 @@ describe('Game Center PostgreSQL', { skip, timeout: 120000 }, () => {
   const mkGame = async (body) => {
     const id = await cat.createGame({ slug: 'gct-' + rnd(), categoryId: 'casual', title: 'Test Oyunu', ...body }, owner.id);
     gameIds.push(id);
+    await everyone(id);
     return id;
   };
+  // v2.177: yeni oyun güvenli varsayılanla gizli başlar (selected_users). Bu dosyanın senaryoları herkese açık
+  // oyun varsayar; bu yüzden görünürlük gerçek owner işlemiyle (access.setPolicy) açıkça 'all_users' yapılır.
+  const everyone = (gid) => db.tx((c) => acc.setPolicy(c, gid, { visibilityMode: 'all_users' }, owner.id));
   const html5 = (over = {}) => ({
     providerId: 'trlive_html5', engine: 'html5', playModes: ['lobby', 'solo'], minPlayers: 1, maxPlayers: 2,
     entryUrl: 'https://games.test.example/x/index.html', allowedOrigins: ['https://games.test.example'], ...over,
@@ -46,6 +50,7 @@ describe('Game Center PostgreSQL', { skip, timeout: 120000 }, () => {
   before(async () => {
     db = await import('../src/infrastructure/database/database.js');
     cat = await import('../src/modules/game_center/catalog.service.js');
+    acc = await import('../src/modules/game_center/access.js');
     ses = await import('../src/modules/game_center/sessions.service.js');
     games = await import('../src/modules/games/games.service.js');
     tickets = await import('../src/modules/game_center/tickets.js');
@@ -86,7 +91,8 @@ describe('Game Center PostgreSQL', { skip, timeout: 120000 }, () => {
     await cat.setCompliance(pool, { approved: true, legalRef: 'test görüşü', storeNote: 'beceri oyunu, test' }, owner.id);
     assert.equal(await cat.publish(pool, owner.id), 1);
     const ev = (await db.query(`SELECT type FROM gc_events WHERE game_id = $1 ORDER BY id`, [pool])).rows.map((r) => r.type);
-    assert.deepEqual(ev, ['admin.create', 'owner.compliance', 'owner.publish']);
+    // 'owner.access': test kurulumu (everyone) görünürlüğü owner işlemiyle herkese açar; o da denetim kaydına düşer.
+    assert.deepEqual(ev, ['admin.create', 'owner.access', 'owner.compliance', 'owner.publish']);
     const chance = await mkGame(html5({ providerId: 'gct_ext', playModes: ['lobby'], minPlayers: 2, economy: 'pool', mechanic: 'chance', entryOptions: [100], resultSource: 'provider_signed' }));
     await cat.setCompliance(chance, { approved: true, legalRef: 'x', storeNote: 'y' }, owner.id);
     await expectFail(cat.publish(chance, owner.id), 409);

@@ -11,9 +11,13 @@ const MIME = {
   css: 'text/css; charset=utf-8', json: 'application/json; charset=utf-8', txt: 'text/plain; charset=utf-8', xml: 'application/xml',
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif', ico: 'image/x-icon',
   mp3: 'audio/mpeg', ogg: 'audio/ogg', wav: 'audio/wav', m4a: 'audio/mp4', aac: 'audio/aac', mp4: 'video/mp4', webm: 'video/webm',
-  woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf', wasm: 'application/wasm', map: 'application/json',
+  woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf', wasm: 'application/wasm',
 };
-export const gameMime = (p) => MIME[String(p).split('.').pop().toLowerCase()] ?? null;
+// Kaynak haritası (.map) oyun paketinden ne saklanır ne sunulur: tarayıcı bunu yalnız geliştirici araçlarında okur, oyunun
+// çalışması için gerekmez; ama küçültülmüş/karartılmış kodun özgün (okunur) hâlini herkese açar. Hata ayıklama için
+// harita, oyunun kendi kaynak deposunda ve derleme çıktısında kalır.
+export const isSourceMap = (p) => /\.map$/i.test(String(p));
+export const gameMime = (p) => (isSourceMap(p) ? null : MIME[String(p).split('.').pop().toLowerCase()] ?? null);
 
 /**
  * Barındırılan oyun sayfalarının (zip oyunlar /games/…, oyun paketleri /g/…) TEK içerik güvenlik politikası.

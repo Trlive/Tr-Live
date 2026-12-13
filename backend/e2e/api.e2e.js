@@ -3759,6 +3759,42 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
   ok(pub, 'owner yayını');
   assert.equal(pub.body.version, 1);
 
+  // v2.177 merkezi görünürlük: yeni oyun gizli başlar (seçili kullanıcı, boş liste). Karar sunucuda verilir;
+  // politikayı yalnız owner değiştirir, kullanıcı adıyla eşleştirme yapılmaz, istemcinin gönderdiği seviye yok sayılır.
+  {
+    const inCat = async (u, q = '') => (await api('GET', `/api/game-center/catalog${q}`, { token: u.token })).body.games.some((x) => x.id === gid);
+    assert.equal(await inCat(U.b), false, 'yayınlanmış ama kimse seçilmemiş oyun katalogda yok');
+    status(await api('POST', '/api/game-center/sessions', { token: U.b.token, body: { gameId: gid, mode: 'solo', entry: '50' } }), 404, 'gizli oyun kimliğiyle doğrudan başlatılamaz');
+    const av0 = await api('GET', `/api/admin/game-center/games/${gid}/access`, { token: adm.token });
+    ok(av0, 'yönetici politikayı görebilir');
+    assert.equal(av0.body.access.visibilityMode, 'selected_users');
+    assert.equal(av0.body.access.selectedCount, 0);
+    status(await api('PUT', `/api/admin/game-center/games/${gid}/access`, { token: adm.token, body: { visibilityMode: 'all_users' } }), 403, 'politika yalnız owner');
+    status(await api('PUT', `/api/admin/game-center/games/${gid}/access`, { token: U.d.token, body: { visibilityMode: 'selected_users', addUserIds: [U.b.username ?? 'gc_kullanici'] } }), 400, 'kullanıcı adı kabul edilmez, yalnız kimlik');
+    const lk = await api('GET', `/api/admin/game-center/users/lookup?q=${encodeURIComponent(U.b.id)}`, { token: adm.token });
+    ok(lk); assert.equal(lk.body.users[0].id, U.b.id, 'panel aramayı gerçek kimliğe çevirir');
+    const p1 = await api('PUT', `/api/admin/game-center/games/${gid}/access`, { token: U.d.token, body: { visibilityMode: 'selected_users', addUserIds: [U.b.id], expectedVersion: av0.body.access.version } });
+    ok(p1, 'owner seçili kullanıcı ekler');
+    assert.equal(p1.body.access.selectedCount, 1);
+    assert.equal(await inCat(U.b), true, 'listedeki hesap görür');
+    assert.equal(await inCat(U.e), false, 'listede olmayan görmez');
+    status(await api('PUT', `/api/admin/game-center/games/${gid}/access`, { token: U.d.token, body: { visibilityMode: 'all_users', expectedVersion: av0.body.access.version } }), 409, 'eski sürümle değişiklik reddedilir');
+    ok(await api('PUT', `/api/admin/game-center/games/${gid}/access`, { token: U.d.token, body: { visibilityMode: 'min_level', minLevel: 300 } }), 'seviye kuralı');
+    assert.equal(await inCat(U.b), false, 'seviye altı (listede olsa bile) görmez');
+    // İstemci seviye/kimlik bilgisi gönderse de karar değişmez.
+    const fake = await api('GET', '/api/game-center/catalog?level=300&userId=' + U.d.id, { token: U.e.token, headers: { 'X-User-Level': '300', 'X-User-Id': U.d.id } });
+    ok(fake); assert.equal(fake.body.games.some((x) => x.id === gid), false, 'istemcinin bildirdiği seviye yok sayılır');
+    status(await api('POST', '/api/game-center/sessions', { token: U.e.token, body: { gameId: gid, mode: 'solo', entry: '50', level: 300 } }), 404, 'gövdedeki seviye yok sayılır');
+    const p3 = await api('PUT', `/api/admin/game-center/games/${gid}/access`, { token: U.d.token, body: { visibilityMode: 'all_users' } });
+    ok(p3, 'herkese açık');
+    assert.equal(await inCat(U.e), true);
+    const hist = await api('GET', `/api/admin/game-center/games/${gid}/access/history`, { token: adm.token });
+    ok(hist);
+    assert.equal(hist.body.history.length, 3, 'her değişiklik denetim kaydında');
+    assert.equal(hist.body.history[0].after.mode, 'all_users');
+    assert.equal(hist.body.history[0].by, U.d.id);
+  }
+
   const flagBefore = (await sql(`SELECT enabled, rollout_percent, allow_user_ids FROM feature_flags WHERE key = $1`, [K])).rows[0];
   try {
     // Acil kapatma: bayrak kapatılır, yalnız izinli listedekiler kalır; diğerleri 404 alır.
@@ -3827,6 +3863,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
     status(await api('PUT', `/api/admin/game-center/games/${pid2}/compliance`, { token: adm.token, body: { approved: true, legalRef: 'x', storeNote: 'y' } }), 403, 'uygunluk kaydı yalnız owner');
     ok(await api('PUT', `/api/admin/game-center/games/${pid2}/compliance`, { token: U.d.token, body: { approved: true, legalRef: 'E2E hukuk görüşü', storeNote: 'Beceri oyunu; şans yok' } }));
     ok(await api('POST', `/api/admin/game-center/games/${pid2}/publish`, { token: U.d.token }));
+    ok(await api('PUT', `/api/admin/game-center/games/${pid2}/access`, { token: U.d.token, body: { visibilityMode: 'all_users' } }), 'yeni oyun gizli başlar; owner herkese açar');
     const b0 = await coins(U.b); const e0 = await coins(U.e);
     const m1 = await api('POST', '/api/game-center/match', { token: U.b.token, body: { gameId: pid2, entry: '100' } });
     const m2 = await api('POST', '/api/game-center/match', { token: U.e.token, body: { gameId: pid2, entry: '100' } });
@@ -3903,6 +3940,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
       const dgid = dg.body.game.id;
       ok(await api('PUT', `/api/admin/game-center/games/${dgid}/compliance`, { token: U.d.token, body: { approved: true, legalRef: 'E2E', storeNote: 'Beceri' } }));
       ok(await api('POST', `/api/admin/game-center/games/${dgid}/publish`, { token: U.d.token }));
+      ok(await api('PUT', `/api/admin/game-center/games/${dgid}/access`, { token: U.d.token, body: { visibilityMode: 'all_users' } }), 'yeni oyun gizli başlar; owner herkese açar');
       status(await api('POST', '/api/game-center/match', { token: U.b.token, body: { gameId: dgid, entry: '100' } }), 400, 'masasız oyunda lobi/masa yok');
       const b1 = await coins(U.b); const e1 = await coins(U.e);
       const seat = {};

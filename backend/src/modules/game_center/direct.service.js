@@ -23,6 +23,7 @@ import crypto from 'node:crypto';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
 import { playableGame } from './catalog.service.js';
+import { assertGameAccess } from './access.js';
 import { computePayouts } from './rules.js';
 import { chargeRoundEntry, refundRoundEntry, payRoundPrize, notifyWallets } from './coin_adapter.js';
 import { pidFor } from './tickets.js';
@@ -232,6 +233,11 @@ export async function providerOpOn(c, providerId, { op, eventId, sessionId, pid 
       const p = (await run(`SELECT user_id FROM gc_session_players WHERE session_id = $1 AND pid = $2 AND left_at IS NULL`, [sessionId, String(pid ?? '')])).rows[0];
       if (!p) throw fail('Oyuncu bu oturumda değil.', 404);
       await lockUsers(c, [p.user_id]);
+      // Yeni tura Coin girişi = yeni harcama: oyun yayında, bakımda değil ve oyuncunun erişimi hâlâ var olmalı.
+      // (İade ve sonuç bu koşula bağlı değildir; süren tur yarım kalmaz.)
+      const gs = (await run(`SELECT maintenance FROM gc_games WHERE id = $1`, [gameId])).rows[0];
+      if (gs?.maintenance) throw Object.assign(fail('Oyun bakımda; yeni tur girişi alınmıyor.', 409), { appCode: 'maintenance' });
+      await assertGameAccess(run, gameId, p.user_id);
       // NO KEY UPDATE: işlem kaydının (gc_events → gc_sessions) KEY SHARE kilidiyle çakışmaz; aynı oturumun iki farklı turdaki
       // eşzamanlı girişi birbirini kilitlemez.
       const s = (await run(`SELECT * FROM gc_sessions WHERE id = $1 FOR NO KEY UPDATE`, [sessionId])).rows[0];

@@ -3,7 +3,8 @@
 // Coin hareketinin tamamı TR Live finans çekirdeğindedir (common.coin → activity_coins.applyOn). Sağlayıcı veritabanına
 // erişmez, bakiye yazmaz: yalnız imzalı işlem talebi gönderir; her talep oyunun YAYINLANMIŞ sınırlarıyla denetlenir.
 //
-//   debit    oyuncu tur için Coin harcar.  Etkin hesap, açık oturum, yayında ve bakımda olmayan oyun, sınırlar (limits.js).
+//   debit    oyuncu tur için Coin harcar.  Etkin hesap, açık oturum, yayında ve bakımda olmayan oyun, oyuncunun erişimi
+//            (access.js: görünürlük / seviye / seçili kullanıcı), sınırlar (limits.js).
 //   credit   doğrulanmış tur kazancı.      Tur açık olmalı; turda harcama olmalı; toplam kazanç ≤ min(harcama × kat, tur sınırı).
 //            Hesap sonradan askıya alınmışsa kazanç yine yazılır (Coin dondurulmuş kalır). final (varsayılan) turu kapatır.
 //   refund   tur iptali: kazanç yazılmamış turdaki tüm harcamalar iade edilir, tur kapanır.
@@ -14,6 +15,7 @@ import {
   gw, runOf, lockRound, lockUser, playerOf, moveCoin, ledgerId, refundLedgerId, outcomeRound, outcomeRoundClosed, closeOutcomeRound,
 } from './common.js';
 import { debitCheck, creditCheck } from './limits.js';
+import { gameAccess } from '../access.js';
 
 const roundKeyOf = (gameId, round) => `${gameId}:${round}`;
 const meta = (snap, kind, round, pid, providerTx, extra = {}) => ({ game: snap.slug, kind, round: roundKeyOf(snap.id, round), pid, providerTx, ...extra });
@@ -45,6 +47,12 @@ export async function debit(c, P, req, row, { s, snap }) {
   const g = (await run(`SELECT status, maintenance FROM gc_games WHERE id = $1`, [snap.id])).rows[0];
   if (!g || !['published', 'test'].includes(g.status)) throw gw('GAME_UNAVAILABLE', 'Oyun şu an açık değil.', 409);
   if (g.maintenance) throw gw('GAME_MAINTENANCE', 'Oyun bakımda; yeni harcama alınmıyor.', 409);
+  // Merkezi erişim kararı (görünürlük, seviye, seçili kullanıcı): erişimi kalkan oyuncu yeni harcama yapamaz.
+  // credit / refund / settle / rollback bu koşula bağlı değildir (açık tur yarım kalmaz).
+  // Etkin olmayan hesap sağlayıcıya önceki sürümdeki kodla (ACCOUNT_INACTIVE) bildirilir; sözleşme değişmez.
+  const acc = await gameAccess(run, snap.id, p.user_id);
+  if (!acc.ok && acc.reason === 'inactive') throw gw('ACCOUNT_INACTIVE', 'Hesap etkin değil.', 403);
+  if (!acc.ok) throw gw('ACCESS_DENIED', 'Oyuncunun bu oyuna erişimi yok; yeni harcama alınmıyor.', 403);
   const st = await outcomeRound(run, P.id, snap.id, req.round);
   if (st.sessionId && st.sessionId !== s.id) throw gw('ROUND_MISMATCH', 'Bu tur başka bir oturuma bağlı.', 409);
   if (st.credited > 0n) throw gw('ROUND_HAS_WIN', 'Kazancı yazılmış tura yeni harcama eklenemez.', 409);

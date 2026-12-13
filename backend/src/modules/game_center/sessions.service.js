@@ -24,6 +24,7 @@ import * as games from '../games/games.service.js';
 import { adapterFor, capabilitiesOf, MAX_COUNTDOWN_SEC } from './adapters.js';
 import { playableGame, snapshotOf, gameRow } from './catalog.service.js';
 import { computePayouts } from './rules.js';
+import { assertGameAccess, allowedUserIds } from './access.js';
 import { chargeEntry, refundEntry, payPrize, notifyWallets } from './coin_adapter.js';
 import { pidFor, newCode, hashCode, CODE_TTL_SEC, signGameToken } from './tickets.js';
 
@@ -473,6 +474,9 @@ export async function startSession(userId, sessionId, { countdownSec = 0, requir
     if (s.status !== 'waiting') throw fail('Oyun başlatılamaz.', 409);
     if (s.host_id !== userId) throw fail('Oyunu yalnızca masayı açan başlatabilir.', 403);
     if (s.starts_at) { countdown = true; return; } // geri sayım zaten sürüyor (çift dokunuş)
+    // Masa sahibinin oyuna erişimi hâlâ olmalı (görünürlük daraltıldıysa yeni oyun başlatılmaz; bekleyen girişler
+    // masa süresi dolunca mevcut iade kuralıyla geri döner).
+    await assertGameAccess((t, p) => c.query(t, p), s.game_id, userId);
     const g = await gameRow(s.game_id, (t, p) => c.query(t, p));
     assertNotMaintenance(g ? { maintenance: g.maintenance, maintenanceNote: g.maintenance_note } : null);
     const players = await activePlayers((t, p) => c.query(t, p), s.id);
@@ -624,13 +628,16 @@ export async function invite(userId, sessionId, targetIds) {
     ? `EXISTS (SELECT 1 FROM room_members m WHERE m.room_id = $4::uuid AND m.user_id = t.id)`
     : `($4::uuid IS NULL AND EXISTS (SELECT 1 FROM friend_requests f WHERE f.status = 'accepted'
                 AND ((f.requester_id = $2 AND f.target_id = t.id) OR (f.requester_id = t.id AND f.target_id = $2))))`;
-  const targets = (await query(
+  let targets = (await query(
     `SELECT t.id FROM users t
       WHERE t.id = ANY($1::uuid[]) AND t.account_status = 'active' AND ${scope}
         AND NOT EXISTS (SELECT 1 FROM user_blocks b WHERE (b.blocker_id = t.id AND b.blocked_id = $2) OR (b.blocker_id = $2 AND b.blocked_id = t.id))
         AND NOT EXISTS (SELECT 1 FROM gc_session_players p WHERE p.session_id = $3 AND p.user_id = t.id AND (p.left_at IS NULL OR p.kicked_at IS NOT NULL))`,
     [wanted, userId, sessionId, s.room_id ?? null],
   )).rows.map((r) => r.id);
+  // Oyuna erişimi olmayana davet gitmez (gizli oyunun adı bildirimle sızmaz; kabul zaten katılma kuralında reddedilirdi).
+  const allowed = new Set(await allowedUserIds(query, s.game_id, targets));
+  targets = targets.filter((t) => allowed.has(t));
   if (!targets.length) return 0;
   const created = (await query(
     `INSERT INTO gc_invites(session_id, from_user_id, to_user_id, expires_at)
@@ -702,6 +709,9 @@ export async function launch(userId, sessionId) {
   if (!s) throw fail('Oyun oturumu bulunamadı.', 404);
   const me = (await query(`SELECT 1 FROM gc_session_players WHERE session_id = $1 AND user_id = $2 AND left_at IS NULL`, [sessionId, userId])).rowCount;
   if (!me) throw fail('Bu oyunda oyuncu değilsin.', 403);
+  // Yeniden bağlanma / açılış bileti: oyuna erişim hâlâ olmalı (yayından kalkan ya da görünürlüğü daraltılan oyun yeniden
+  // açılmaz). Süren turun Coin'i erişime bağlı değildir: sonuç, iade ve zamanlayıcı kuralları turu tamamlar.
+  await assertGameAccess(query, s.game_id, userId);
   const snap = await sessionSnapshot(s);
   if (!snap) throw fail('Oyun bulunamadı.', 404);
   if (snap.provider_kind === 'internal_room') return { kind: 'room', engine: snap.engine, engineRef: s.engine_ref, roomId: s.room_id };

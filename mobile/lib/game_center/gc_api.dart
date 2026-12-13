@@ -27,6 +27,14 @@ class GcApi {
 
   static void invalidate() => _cache = null;
 
+  /// Sunucu oyunu bu hesaba artık açmıyorsa (görünürlük daraltıldı, seviye yetmiyor, yayından kalktı) liste önbelleği
+  /// boşaltılır; liste bir sonraki okumada sunucudan yeniden gelir. Karar sunucudadır, uygulama yalnız gösterir.
+  static bool accessLost(Object e) {
+    final lost = e is ApiException && (e.code == 'game_access' || e.statusCode == 404);
+    if (lost) invalidate();
+    return lost;
+  }
+
   static Future<GcSession> _s(Future<Map<String, dynamic>> f) async => GcSession.fromJson(mapOf((await f)['session']) ?? const {});
 
   static Future<GcSession> solo(String gameId, String? entry) =>

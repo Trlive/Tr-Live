@@ -241,7 +241,7 @@ Future<void> openGcActivity(BuildContext context, GcGame game, {String? roomId})
 /// Bu çalıştırmada onay verilen sağlayıcı sonuçlu oyunlar (uygulama yeniden açılınca yeniden sorulur).
 final Set<String> _outcomeConsent = {};
 
-Future<void> openGcDirect(BuildContext context, GcGame game, {required bool inRoom}) async {
+Future<void> openGcDirect(BuildContext context, GcGame game, {required bool inRoom, VoidCallback? onAccessLost}) async {
   // Sağlayıcı sonuçlu oyun: oyun içindeki her tur Coin bakiyesinden harcanır. Oyuncu bunu açıkça onaylamadan oyun açılmaz.
   if (game.outcome && !_outcomeConsent.contains(game.id)) {
     final range = game.spendMin.isNotEmpty && game.spendMax.isNotEmpty
@@ -262,6 +262,7 @@ Future<void> openGcDirect(BuildContext context, GcGame game, {required bool inRo
     await openGcLauncher(context, o.session, o.launch, inRoom: inRoom);
   } on ApiException catch (e) {
     if (context.mounted) toast(context, e.message, error: true);
+    if (GcApi.accessLost(e)) onAccessLost?.call(); // gizlenen oyunun kartı listeden kalkar
   }
 }
 

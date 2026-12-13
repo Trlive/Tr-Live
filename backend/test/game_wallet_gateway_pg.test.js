@@ -19,7 +19,7 @@ const rnd = () => Math.random().toString(36).slice(2, 10);
 const LIMITS = { minSpend: 10, maxSpend: 500, maxWinPerRound: 5000, maxMultiplier: 20, maxSessionDebit: 2000, maxDailyDebitPerUser: 3000 };
 
 describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
-  let db; let cat; let ses; let tickets; let direct; let core; let recon; let native;
+  let db; let cat; let ses; let tickets; let direct; let core; let recon; let native; let acc;
   const users = [];
   const gameIds = [];
   const PROVIDERS = ['gwt_ext', 'gwt_ext2'];
@@ -40,8 +40,12 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
       economy: 'outcome', mechanic: 'chance', resultSource: 'provider_signed', outcomeLimits: LIMITS, ...over,
     }, owner.id);
     gameIds.push(id);
+    await everyone(id);
     return id;
   };
+  // v2.177: yeni oyun güvenli varsayılanla gizli başlar (selected_users). Bu dosyanın senaryoları herkese açık
+  // oyun varsayar; bu yüzden görünürlük gerçek owner işlemiyle (access.setPolicy) açıkça 'all_users' yapılır.
+  const everyone = (gid) => db.tx((c) => acc.setPolicy(c, gid, { visibilityMode: 'all_users' }, owner.id));
   const approve = (gid, outcomeAck = true) => cat.setCompliance(gid, {
     approved: true, legalRef: 'test görüşü', storeNote: 'test', ...(outcomeAck ? { outcomeAck: true, outcomeNote: 'test değerlendirmesi' } : {}),
   }, owner.id);
@@ -61,6 +65,7 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
   before(async () => {
     db = await import('../src/infrastructure/database/database.js');
     cat = await import('../src/modules/game_center/catalog.service.js');
+    acc = await import('../src/modules/game_center/access.js');
     ses = await import('../src/modules/game_center/sessions.service.js');
     tickets = await import('../src/modules/game_center/tickets.js');
     direct = await import('../src/modules/game_center/direct.service.js');
@@ -368,6 +373,7 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
       economy: 'pool', entryOptions: [100], resultSource: 'provider_signed', houseFeeBps: 1000, payoutBps: [10000],
     }, owner.id);
     gameIds.push(gid);
+    await everyone(gid);
     await cat.setCompliance(gid, { approved: true, legalRef: 'r', storeNote: 'n' }, owner.id);
     await cat.publish(gid, owner.id);
     const a = await mkUser(1000); const b = await mkUser(1000);
@@ -394,6 +400,7 @@ describe('Ortak Coin geçidi PostgreSQL', { skip, timeout: 180000 }, () => {
       minPlayers: 1, maxPlayers: 1, entryUrl: 'https://games.test.example/f/index.html', allowedOrigins: ['https://games.test.example'],
     }, owner.id);
     gameIds.push(free);
+    await everyone(free);
     await cat.publish(free, owner.id);
     const F = await open(a, free);
     assert.equal((await ex('gwt_ext', { op: 'debit', txId: tid('d'), sessionId: F.sid, pid: F.pid, round: 'F1', amount: '100' })).body.error, 'NO_COIN');

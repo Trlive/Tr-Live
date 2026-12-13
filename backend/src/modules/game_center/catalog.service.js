@@ -8,6 +8,7 @@ import { publishErrors, visibleTo, originOf, PLAY_MODES, TAGS, MAX_ENTRY } from 
 import { capabilitiesOf } from './adapters.js';
 import { normalizeOutcomeLimits, normalizeProviderLimits } from './wallet_gateway/limits.js';
 import { ADAPTER_IDS } from './wallet_gateway/adapters/index.js';
+import { decide, viewerOf } from './access.js';
 
 const SNAP_FIELDS = ['id', 'slug', 'provider_id', 'engine', 'title', 'subtitle', 'description', 'icon_url', 'cover_url', 'category_id',
   'tags', 'entry_url', 'allowed_origins', 'open_mode', 'orientation', 'play_modes', 'min_players', 'max_players', 'mechanic',
@@ -49,24 +50,29 @@ export function cardView(snap, version, extra = {}) {
  * Kullanıcının oynayabileceği oyunlar: { snap, version, maintenance } listesi. Yayınlanmış sürüm + (test listesindeyse)
  * test taslağı. Kapalı sağlayıcının oyunları görünmez. Bakımdaki oyun listede kalır (kartta "Bakımda" görünür) ama yeni
  * oturum açılmaz, masaya katılınmaz (sessions.service.js assertNotMaintenance); süren oyunlar sürer.
+ * Kimin göreceğine merkezi erişim kararı (access.decide: yayın durumu + görünürlük + seviye + seçili kullanıcı) karar verir;
+ * kullanıcı seviyesi ve seçili kullanıcı listesi veritabanından okunur, istemciden gelen hiçbir değer karara girmez.
  */
 export async function playableGames(userId, ctx = {}, run = query) {
+  const viewer = await viewerOf(run, userId);
+  if (!viewer.active) return [];
   const r = await run(
-    `SELECT g.*, p.kind AS provider_kind, p.enabled AS provider_enabled, v.snapshot
+    `SELECT g.*, p.kind AS provider_kind, p.enabled AS provider_enabled, v.snapshot,
+            EXISTS (SELECT 1 FROM gc_game_access a WHERE a.game_id = g.id AND a.user_id = $1) AS allowlisted
        FROM gc_games g JOIN gc_providers p ON p.id = g.provider_id
        LEFT JOIN gc_game_versions v ON v.game_id = g.id AND v.version = g.published_version
-      WHERE g.status IN ('published', 'test') AND p.enabled`, [],
+      WHERE g.status IN ('published', 'test') AND p.enabled`, [userId],
   );
   const out = [];
   for (const row of r.rows) {
+    const d = decide(row, viewer, row.allowlisted === true);
+    if (!d.ok) continue;
     let snap = null;
     let version = null;
-    if (row.status === 'test' && userId && (row.test_user_ids ?? []).includes(userId)) {
-      snap = snapshotOf(row); version = 0; // test taslağı
-    } else if (row.status === 'published' && row.snapshot) {
-      snap = row.snapshot; version = row.published_version;
-    } else if (row.status === 'test' && row.snapshot && row.published_version) {
-      // Test listesinde olmayanlar, oyun yeniden teste alınmış olsa da son yayınlanmış sürümü görmeye devam eder.
+    if (d.tester) {
+      snap = snapshotOf(row); version = 0; // test taslağı (test listesindeki kişi)
+    } else if (row.snapshot) {
+      // Yayındaki sürüm. Oyun yeniden teste alınmış olsa da test listesinde olmayanlar son yayınlanmış sürümü görür.
       snap = row.snapshot; version = row.published_version;
     }
     if (snap && visibleTo(snap, ctx)) out.push({ snap, version, maintenance: row.maintenance === true, maintenanceNote: row.maintenance_note ?? '' });
@@ -203,6 +209,31 @@ export function normalizeGameInput(b = {}, partial = false) {
   return o;
 }
 
+/**
+ * Oyunun türü ve çalışma modeli (panelde gösterilir; davranışı değiştirmez).
+ *   gameType  trlive   — TR Live oyunu (Ludo/TEK oda motoru ya da TR Live HTML5): sonuç ve havuz TR Live sunucusunda.
+ *             provider — dış sağlayıcı oyunu: sonucu sağlayıcı üretir; Coin TR Live finans çekirdeğinde işlenir.
+ *   model     server_authoritative   sonuç ve dağıtım TR Live sunucusunda (istemci sonuç/kazanç belirleyemez)
+ *             provider_ranked        sağlayıcı imzalı sıralama bildirir; havuzu ve dağıtımı TR Live hesaplar
+ *             provider_authoritative tur sonucunu sağlayıcı belirler (model B); Coin geçidi yayınlanmış sınırlarla işler
+ */
+export function runtimeOf(row) {
+  const kind = row.provider_kind;
+  const gameType = kind === 'external' ? 'provider' : 'trlive';
+  const model = row.economy === 'outcome' ? 'provider_authoritative'
+    : row.result_source === 'provider_signed' ? 'provider_ranked' : 'server_authoritative';
+  return {
+    gameType, model, providerKind: kind,
+    engine: kind === 'internal_room' ? row.engine : null,
+    entryOrigin: kind === 'internal_room' ? null : (originOf(row.entry_url ?? '') ?? null),
+    adapter: kind === 'external' ? (row.provider_adapter ?? 'native') : null,
+    walletEnabled: kind === 'external' ? row.provider_wallet_enabled === true : null,
+    secretSet: kind === 'external' ? Boolean(row.provider_secret_env && process.env[row.provider_secret_env]) : null,
+    health: kind === 'external' ? (row.provider_health_status ?? 'unknown') : null,
+    providerEnabled: row.provider_enabled !== false,
+  };
+}
+
 export function adminView(row, stats = null) {
   return {
     id: row.id, slug: row.slug, providerId: row.provider_id, providerKind: row.provider_kind, engine: row.engine,
@@ -219,6 +250,10 @@ export function adminView(row, stats = null) {
     unpublishedChanges: row.published_version != null && row.published_revision != null && row.published_revision !== row.revision,
     publishErrors: publishErrors(row),
     maintenance: row.maintenance === true, maintenanceNote: row.maintenance_note ?? '', externalId: row.external_id ?? null,
+    // Merkezi erişim politikası (access.js). Yayın durumu = status (draft / test / published / disabled).
+    visibilityMode: row.visibility_mode ?? 'all_users', minLevel: row.min_level ?? 0, accessVersion: row.access_version ?? 1,
+    accessUpdatedAt: row.access_updated_at ?? null, selectedCount: row.selected_count ?? 0,
+    runtime: runtimeOf(row),
     createdAt: row.created_at, updatedAt: row.updated_at,
     ...(stats ? { stats } : {}),
   };
@@ -346,6 +381,8 @@ export async function setCompliance(id, b, ownerId) {
 }
 
 const ADMIN_SQL = `SELECT g.*, p.kind AS provider_kind, p.secret_env AS provider_secret_env, p.enabled AS provider_enabled,
+            p.adapter AS provider_adapter, p.wallet_enabled AS provider_wallet_enabled, p.health_status AS provider_health_status,
+            (SELECT COUNT(*)::int FROM gc_game_access a WHERE a.game_id = g.id) AS selected_count,
             (SELECT (v.snapshot->>'revision')::int FROM gc_game_versions v WHERE v.game_id = g.id AND v.version = g.published_version) AS published_revision
        FROM gc_games g JOIN gc_providers p ON p.id = g.provider_id`;
 

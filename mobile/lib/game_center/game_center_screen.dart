@@ -158,7 +158,7 @@ class _GameCenterScreenState extends State<GameCenterScreen> {
   }
 
   /// Masasız oyun dokununca doğrudan tam ekran açılır; diğerleri (Ludo/TEK) ayrıntı sayfasına gider.
-  void _open(GcGame g) => g.isActivity ? openGcActivity(context, g) : g.canDirect ? openGcDirect(context, g, inRoom: false) : showGcGameDetail(context, g, live: _live, onChanged: () => setState(() => _f = GcApi.catalog(force: true)));
+  void _open(GcGame g) => g.isActivity ? openGcActivity(context, g) : g.canDirect ? openGcDirect(context, g, inRoom: false, onAccessLost: () { if (mounted) _reload(); }) : showGcGameDetail(context, g, live: _live, onChanged: () => setState(() => _f = GcApi.catalog(force: true)));
 }
 
 /// Bakiye gösterimini tazeler (hata yutulur; bir sonraki açılışta zaten tazelenir).
@@ -219,6 +219,7 @@ class _GcGameDetailScreenState extends State<GcGameDetailScreen> {
       await Navigator.of(context).pushReplacement(MaterialPageRoute(builder: (_) => GcLobbyScreen(sessionId: s.id, initial: s)));
     } on ApiException catch (e) {
       if (mounted) toast(context, e.message, error: true);
+      if (GcApi.accessLost(e)) widget.onChanged?.call();
     } finally {
       if (mounted) setState(() => _busy = false);
     }

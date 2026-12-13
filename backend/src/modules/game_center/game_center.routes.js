@@ -8,7 +8,7 @@
 //   /api/game-center/wallet/:id/v2/:op      ortak Coin geçidi (wallet_gateway/routes.js; owner sağlayıcı başına açar).
 //   /api/admin/game-center/*         yönetim (admin + MFA). Yayın, geri alma, uygunluk kaydı ve oturum iptali YALNIZ owner.
 import { Router } from 'express';
-import { query } from '../../infrastructure/database/database.js';
+import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { userLimit, ipLimit } from '../../middleware/security/firewall.js';
@@ -26,6 +26,7 @@ import { getConfig } from '../system/app_config.service.js';
 import { hasLegacyTerm } from '../../shared/legacy_terms.js';
 import { isPluginLinkPlayable } from '../games/plugins.service.js';
 import { mountWalletAdmin } from './wallet_gateway/routes.js';
+import * as access from './access.js';
 
 export const router = Router();
 export const playRouter = Router();
@@ -400,6 +401,23 @@ adminRouter.put('/games/:id/compliance', requireOwner, async (req, res) => {
   const id = uuid(req.params.id);
   await catalog.setCompliance(id, req.body ?? {}, req.user.id);
   res.json({ game: await catalog.adminGame(id) });
+});
+
+// Erişim (görünürlük) politikası: okuma yönetici; değişiklik owner (yayınla aynı sınıf: oyunu kimin göreceğini belirler).
+// Yönetici acil durumda oyunu yine "Kapalı" durumuna alabilir (POST /games/:id/status).
+adminRouter.get('/games/:id/access', async (req, res) => {
+  res.json({ access: await access.policyView(uuid(req.params.id), { limit: Number(req.query.limit) || 200, offset: Number(req.query.offset) || 0 }) });
+});
+adminRouter.put('/games/:id/access', requireOwner, async (req, res) => {
+  const id = uuid(req.params.id);
+  const r = await tx((c) => access.setPolicy(c, id, req.body ?? {}, req.user.id));
+  res.json({ result: r, access: await access.policyView(id), game: await catalog.adminGame(id) });
+});
+adminRouter.get('/games/:id/access/history', async (req, res) => {
+  res.json({ history: await access.policyHistory(uuid(req.params.id)) });
+});
+adminRouter.get('/users/lookup', async (req, res) => {
+  res.json({ users: await access.lookupUsers(req.query.q) });
 });
 
 adminRouter.get('/categories', async (req, res) => {
