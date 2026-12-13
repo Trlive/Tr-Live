@@ -54,7 +54,10 @@ Anahtar kaybolursa telefondaki uygulama bir daha güncellenemez; kullanıcılar�
    Şifre günlüğe yazılmaz.
 2. `android/app/build.gradle.kts`: `TRLIVE_IMZA_ZORUNLU=1` iken `key.properties` yoksa Gradle **durur**.
 3. `mobile/tools/apk_dogrula.sh` derlemeden sonra şunları denetler:
-   - v2 imzası var; tek imzalayan var; imzalayan debug değil; sertifika beklenen parmak iziyle aynı;
+   - v2 imzası var; tek imzalayan var; imzalayan debug değil; sertifika beklenen parmak iziyle aynı. İmzanın geçerliliğini
+     `apksigner verify` denetler; imzalayanlar `mobile/tools/apk_imzalayan.py` ile APK imza bloğundan doğrudan okunur
+     (apksigner'ın sürüme göre değişen metin çıktısına bağlı kalınmaz). apksigner imzalayan satırı yazarsa iki kaynak
+     karşılaştırılır;
    - paket kimliği `com.trlive.tr_live`;
    - sürüm adı ve kodu `pubspec.yaml` ile aynı;
    - APK debuggable değil; istenen ABI'ler mevcut;

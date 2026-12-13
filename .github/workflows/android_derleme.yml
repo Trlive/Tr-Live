@@ -23,6 +23,7 @@ on:
       - "mobile/pubspec.yaml"
       - "mobile/tools/android_ayar_denetimi.py"
       - "mobile/tools/apk_dogrula.sh"
+      - "mobile/tools/apk_imzalayan.py"
       - "mobile/tools/imza_hazirla.sh"
       - "mobile/tools/ci_adimlari.py"
       - "mobile/tools/karartma_denetimi.py"

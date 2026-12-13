@@ -219,7 +219,9 @@ Yerel ortam: Node 22, PostgreSQL 16, Flutter 3.50.3, Linux x86-64.
 | Flutter hedefli testler (webview_release, gc_bridge_gate, gift_fusion, svga_lite, media_stats) | 60/60 |
 | `trlive_voice` Flutter testleri (ai_noise_controller) | 21/21 |
 | Ses motoru C testleri (`ctest`: motor, sahne, uzamsal; her biri ayrıca kirli bellekle) | 6/6 |
-| Android / karartma / bağımlılık araç testleri (Python) | 33/33; `android_ayar_denetimi.py` depodaki klasörde temiz |
+| Android / karartma / bağımlılık araç testleri (Python) | 44/44 (yeni `test_apk_imzalayan` 11 dahil); `android_ayar_denetimi.py` depodaki klasörde temiz |
+| `apk_imzalayan.py` gerçek imzalı APK ile (apksig 2.3.0 ile imzalanmış, deneme anahtarları) | Tek ve iki imzalayanlı APK'da okunan özetler `keytool` ve apksig doğrulayıcısıyla aynı |
+| `apk_dogrula.sh` 10 durum (gerçek imzalı APK + sahte apksigner/aapt2 çıktıları) | İmzalayan satırı olmayan, `Signer #1` ve `Signer (minSdkVersion=…)` çıktılarında geçerli APK geçti; başka anahtar, iki imzalayan, imzasız APK, farklı özet, "Number of signers: 2", debug DN ve "Verifies" yokluğu açık hata mesajıyla reddedildi |
 | Panel `tsc --noEmit` ve ESLint (değişen dosyalar) | temiz |
 
 CI sonuçları (Backend, Mobile, Panel, Voice Engine, Android derleme doğrulaması): bölüm 16.
@@ -229,7 +231,7 @@ CI sonuçları (Backend, Mobile, Panel, Voice Engine, Android derleme doğrulama
 | Hata | Neden | Düzeltme |
 |---|---|---|
 | Android derleme: "Anahtar yokken derleme durmalı" adımı, beklenen hatada kendisi duruyordu (`f5f4f5b`) | GitHub Actions `bash -e` ile çalışır; beklenen başarısız komut adımı denetim satırlarına gelmeden bitiriyordu | Çıkış kodu `RC=0; … \|\| RC=$?` ile yakalanıyor (`c477332`) |
-| Android derleme: "APK doğrulaması" imzalı APK'da "tek imzalayan bekleniyordu, bulunan: 0" (`c477332`). Derleme, semboller ve karartma denetimi geçmişti | `apksigner` imzalayan satırını `Signer (minSdkVersion=…)` biçiminde de yazabiliyor; denetim yalnız `Signer #1` biçimini arıyordu | `apk_dogrula.sh` iki biçimi de okuyor; sayı `Number of signers` satırından ve farklı sertifika özetlerinden. Tek imzalayan, debug olmayan sertifika ve beklenen parmak izi şartları aynı. Sahte çıktılarla 5 durum sınandı (`8481007`) |
+| Android derleme: "APK doğrulaması" imzalı APK'da "tek imzalayan bekleniyordu, bulunan: 0" (`c477332`). Derleme, semboller ve karartma denetimi geçmişti | CI'daki `apksigner` imzalayan satırını beklenen biçimde yazmadı. İlk düzeltme (`8481007`, iki satır biçimi) de CI'da mesajsız durdu: denetim `apksigner`'ın metin biçimine bağlıydı | İmzalayanlar artık `apk_imzalayan.py` ile APK imza bloğundan doğrudan okunuyor (biçim: Android imza şeması v2/v3 belgesi); imzanın geçerliliğini yine `apksigner verify` denetliyor. Tek imzalayan, debug olmayan sertifika ve beklenen parmak izi şartları aynı; `apksigner` imzalayan satırı yazarsa iki kaynak karşılaştırılıyor. Doğrulama satırları her durumda günlüğe yazılıyor. Bu denetim `apk_build.yml` ve `apk_imzali.yml`'de de kullanıldığı için ana dalda APK üretimini de etkilerdi |
 | Voice Engine: JNI testi "stats uzunluğu 22 (23)" (`f5f4f5b`) | Konuşma düzeyi telafisi `stats`'a 23. alan olarak eklendi, JNI testi güncellenmemişti | Test 23 alanı bekliyor ve yeni alanın 0–3 dB aralığını da denetliyor. Yerelde `native/tests/jni/run.sh`: tümü geçti (`8481007`) |
 
 Emülatör testi (kurulum, üzerine kurulum, imza uyuşmazlığı) yalnız CI'daki `android_derleme.yml`'de çalışır; bu ortamda

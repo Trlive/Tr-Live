@@ -33,7 +33,7 @@ jobs:
         run: |
           set -euo pipefail
           python3 tools/android_ayar_denetimi.py .
-          python3 -m unittest tools/test_android_ayar_denetimi.py tools/test_karartma_denetimi.py
+          python3 -m unittest tools/test_android_ayar_denetimi.py tools/test_karartma_denetimi.py tools/test_apk_imzalayan.py
           for f in tools/imza_hazirla.sh tools/apk_dogrula.sh tools/ci_android_kurulum_testi.sh; do bash -n "$f"; done
           python3 -m unittest tools/test_bagimlilik_denetimi.py
       - run: flutter pub get

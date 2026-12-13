@@ -21,24 +21,34 @@ RAPOR="${RAPOR:-$(dirname "$APK")/imza-dogrulama.txt}"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 
 "$BT/apksigner" verify --verbose --print-certs "$APK" > "$RAPOR" || hata "apksigner doğrulaması başarısız"
-# İmza satırları yalnız açık sertifika bilgisidir (DN, özet); hata ayıklama için günlüğe yazılabilir.
-imza_ozeti() { grep -E '^(Verifies|Verified using|Number of signers|Signer)' "$RAPOR" | grep -v 'public key' || true; }
-grep -q '^Verifies$' "$RAPOR" || { imza_ozeti; hata "APK imzası doğrulanmadı"; }
-grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RAPOR" || { imza_ozeti; hata "v2 imzası yok"; }
-# apksigner sürümüne göre imzalayan satırı "Signer #1 certificate ..." ya da (v3.1 / SDK aralıklı)
-# "Signer (minSdkVersion=…, maxSdkVersion=…) certificate ..." biçimindedir. İkisi de okunur; aynı sertifika
-# birden çok aralıkta listelenebildiği için FARKLI sertifika özetleri sayılır. Tek imzalayan şartı aynen geçerli.
-SAYI_SATIRI="$(sed -n 's/^Number of signers: *\([0-9][0-9]*\).*/\1/p' "$RAPOR" | head -1)"
-OZETLER="$(grep -E '^Signer.* certificate SHA-256 digest:' "$RAPOR" | sed 's/.*digest: *//' | tr -d ': \r' | tr 'a-f' 'A-F' | sort -u)"
+# Günlüğe yalnız açık imza bilgisi yazılır (doğrulama satırları, sertifika DN ve özetleri; anahtar/şifre değil). Her
+# durumda yazılır: apksigner'ın satır biçimi sürüme göre değişirse günlükten görülebilsin.
+echo "apksigner $(basename "$BT"):"
+grep -E '^(Verifies|Verified using|Number of signers)|certificate (DN|SHA-256 digest):' "$RAPOR" | sed 's/^/  /' || true
+grep -q '^Verifies$' "$RAPOR" || hata "APK imzası doğrulanmadı"
+grep -q 'Verified using v2 scheme (APK Signature Scheme v2): true' "$RAPOR" || hata "v2 imzası yok"
+
+# İmzalayanlar APK imza bloğundan doğrudan okunur (apk_imzalayan.py): apksigner'ın metin biçimine bağlı kalınmaz.
+# Kriptografik doğrulamayı yukarıdaki apksigner yaptı; burada KİMİN imzaladığı denetlenir.
+IMZALAYANLAR="$(python3 "$(dirname "$0")/apk_imzalayan.py" "$APK")" || hata "imza bloğu okunamadı"
+echo "imza bloğu (şema sıra sertifika-SHA-256):"; printf '%s\n' "$IMZALAYANLAR" | sed 's/^/  /'
+V2_SAYI="$(printf '%s\n' "$IMZALAYANLAR" | awk '$1=="v2"' | grep -c . || true)"
+OZETLER="$(printf '%s\n' "$IMZALAYANLAR" | awk 'NF==3 {print $3}' | sort -u)"
 IMZALAYAN="$(printf '%s\n' "$OZETLER" | grep -c . || true)"
-if [ -n "$SAYI_SATIRI" ] && [ "$SAYI_SATIRI" != 1 ]; then imza_ozeti; hata "tek imzalayan bekleniyordu, apksigner: $SAYI_SATIRI"; fi
-[ "$IMZALAYAN" = 1 ] || { imza_ozeti; hata "tek imzalayan sertifika bekleniyordu, bulunan: $IMZALAYAN"; }
+[ "$V2_SAYI" = 1 ] || hata "v2 imza bloğunda tek imzalayan bekleniyordu, bulunan: $V2_SAYI"
+[ "$IMZALAYAN" = 1 ] || hata "tek imzalayan sertifika bekleniyordu, bulunan: $IMZALAYAN"
+# apksigner'ın kendi sayımı ve özetleri (yazdıysa) imza bloğuyla aynı olmalı.
+SAYI_SATIRI="$(sed -n 's/^Number of signers: *\([0-9][0-9]*\).*/\1/p' "$RAPOR" | head -1 || true)"
+if [ -n "$SAYI_SATIRI" ] && [ "$SAYI_SATIRI" != 1 ]; then hata "tek imzalayan bekleniyordu, apksigner: $SAYI_SATIRI"; fi
+AS_OZET="$(grep -E '^Signer.*certificate SHA-256 digest:' "$RAPOR" | sed 's/.*digest: *//' | tr -d ': \r' | tr 'a-f' 'A-F' | sort -u || true)"
+if [ -n "$AS_OZET" ] && [ "$AS_OZET" != "$OZETLER" ]; then hata "apksigner ile imza bloğu farklı imzalayan gösteriyor"; fi
 if grep -q 'CN=Android Debug' "$RAPOR"; then hata "APK debug sertifikasıyla imzalanmış"; fi
 APK_CERT="$OZETLER"
 [ "$APK_CERT" = "$BEKLENEN" ] || hata "imzalayan sertifika beklenen anahtarınki değil (APK: $APK_CERT, beklenen: $BEKLENEN)"
 
 "$BT/aapt2" dump badging "$APK" > "$TMP/badging.txt"
-PKG_LINE="$(grep -m1 '^package:' "$TMP/badging.txt")"
+PKG_LINE="$(grep -m1 '^package:' "$TMP/badging.txt" || true)"
+[ -n "$PKG_LINE" ] || hata "aapt2 çıktısında paket satırı yok"
 case "$PKG_LINE" in *"name='$PAKET'"*) ;; *) hata "paket kimliği $PAKET değil: $PKG_LINE";; esac
 case "$PKG_LINE" in *"versionName='$VNAME'"*) ;; *) hata "sürüm adı $VNAME değil: $PKG_LINE";; esac
 case "$PKG_LINE" in *"versionCode='$VCODE'"*) ;; *) hata "sürüm kodu $VCODE değil: $PKG_LINE";; esac
