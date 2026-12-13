@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """CI: apk_build.yml'deki derleme hazırlık adımlarını AYNEN (aynı sırayla) çalıştırır.
 
-apk_imzali.yml (resmî imzalı indirme APK'sı) ve android_derleme.yml (kalıcı Android klasörünün derleme/kurulum denemesi)
+android_derleme.yml (kalıcı Android klasörünün derleme/kurulum denemesi)
 canlı APK ile aynı hazırlığı kullansın diye. Adımın adı değişir, bulunamaz ya da içinde GitHub ifadesi (dolar + çift süslü
 parantez) varsa DURUR: iş akışları sessizce ayrışmaz. Adımlar arası GITHUB_ENV değişkenleri taşınır.
 

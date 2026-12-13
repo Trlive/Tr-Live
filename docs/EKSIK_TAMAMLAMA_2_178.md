@@ -264,7 +264,7 @@ emülatör yok.
 **Ayrıca yüklenmesi gereken iş akışları.** ZIP ile güncelleme iş akışı dosyalarını taşımaz:
 
 - `android_derleme.yml` (yeni), `imza_anahtari.yml` (yeni), `panel.yml` (yeni);
-- `apk_build.yml`, `apk_imzali.yml`, `ios_build.yml`, `mobile.yml`, `voice_engine.yml`, `backend.yml`.
+- `apk_build.yml`, `ios_build.yml`, `mobile.yml`, `voice_engine.yml`, `backend.yml`.
 
 **Önerilen sıra:**
 
