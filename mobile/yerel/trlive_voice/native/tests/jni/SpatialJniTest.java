@@ -77,7 +77,7 @@ public final class SpatialJniTest {
       System.exit(2);
     }
 
-    System.out.println("\n1) VoiceEngine JNI: model, öz sınama, işleme, sayaçlar (22 alan)");
+    System.out.println("\n1) VoiceEngine JNI: model, öz sınama, işleme, sayaçlar (23 alan)");
     byte[] blob = Files.readAllBytes(Paths.get(args[0]));
     VoiceEngine e = VoiceEngine.create(blob, "default");
     ok(e != null, "motor oluşturuldu");
@@ -92,7 +92,9 @@ public final class SpatialJniTest {
       e.process(1, 480, fb);
     }
     long[] st = e.stats();
-    ok(st != null && st.length == 22, "stats uzunluğu 22 (" + (st == null ? "null" : st.length) + ")");
+    ok(st != null && st.length == 23, "stats uzunluğu 23 (" + (st == null ? "null" : st.length) + ")");
+    // [22] konuşma düzeyi telafisi (makeup_db × 1000, v2.178): 0..3 dB aralığında kalmalı.
+    ok(st != null && st.length == 23 && st[22] >= 0 && st[22] <= 3000, "telafi 0..3 dB aralığında (" + (st == null || st.length < 23 ? "?" : st[22]) + ")");
     ok(st != null && st[0] == 50 && st[1] + st[2] == 50, "50 çerçeve geldi, hepsi işlendi/geçirildi: " + Arrays.toString(st));
     ok(st != null && st[12] == 1, "müzik koruma kipi yerelde 1");
     ok(st != null && st[18] == 1 && st[19] == 960, "ıslak çıkış: gecikme alanları (gecikmeli=1, 960 örnek)");
