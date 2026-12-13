@@ -1,0 +1,57 @@
+name: Panel
+# v2.178: yönetim paneli (web/panel, Next.js statik çıktı) için ilk CI. Sunucu kapsayıcısı paneli derleyemezse güncelleme
+# durmaz, "panel derlenemedi" sayfası konur (web/Dockerfile); bu iş akışı hatayı o noktaya gelmeden gösterir.
+# Denetimler: bağımlılık açıkları (yüksek/kritik durdurur — backend ile aynı kural), TypeScript, ESLint (hata durdurur,
+# uyarı yazılır), üretim derlemesi (kapsayıcıdaki ortam değişkenleriyle) ve out/index.html varlığı.
+on:
+  push:
+    paths:
+      - "web/panel/**"
+      - ".github/workflows/panel.yml"
+  pull_request:
+    paths:
+      - "web/panel/**"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  panel:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web/panel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20  # web/Dockerfile ile aynı
+      - run: npm ci --no-fund
+      - name: Bağımlılık açıkları (yüksek ve üstü durdurur)
+        shell: bash
+        run: |
+          npm audit --json > audit.json || true
+          node -e '
+            const fs = require("fs");
+            const a = JSON.parse(fs.readFileSync("audit.json", "utf8"));
+            const v = a.metadata?.vulnerabilities;
+            if (!v) { console.error("::error::npm audit sonucu okunamadı"); process.exit(1); }
+            const bad = (v.high ?? 0) + (v.critical ?? 0);
+            const meh = (v.low ?? 0) + (v.moderate ?? 0);
+            const line = `kritik ${v.critical ?? 0} · yüksek ${v.high ?? 0} · orta ${v.moderate ?? 0} · düşük ${v.low ?? 0}`;
+            console.log(line);
+            if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `### Panel bağımlılık taraması\n${line}\n`);
+            if (bad > 0) { console.error(`::error::${bad} yüksek/kritik açık var.`); process.exit(1); }
+            if (meh > 0) console.log(`::warning::${meh} düşük/orta seviye açık var (derleme durmadı).`);
+          '
+      - name: TypeScript
+        run: npx tsc --noEmit -p .
+      - name: ESLint
+        run: npx eslint .
+      - name: Üretim derlemesi
+        env:
+          NEXT_PUBLIC_BASE_PATH: /yonetim
+          NEXT_PUBLIC_API_BASE_URL: same-origin
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npm run build
+          test -f out/index.html

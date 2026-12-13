@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:math';
 
 /// Game Center veri modelleri ve saf kurallar (Flutter'a bağımlı değil; birim testli).
@@ -272,6 +273,23 @@ class GcBridge {
   /// Açılış adresine köprü nonce'unu ekler (parça içinde; sunucuya gitmez).
   static String withNonce(String url, String nonce) => url.contains('#') ? '$url&n=$nonce' : '$url#n=$nonce';
 
+  /// Ham kanal mesajının en büyük boyu. Köprünün izinli mesajları birkaç yüz baytı geçmez; sınır, sayfanın
+  /// megabaytlık dizeyle belleği şişirmesini ve JSON çözümünü ana iş parçacığında uzatmasını engeller.
+  static const maxRawLength = 4096;
+
+  /// Oyun sayfası bu sürede 'ready' demezse açılış başarısız sayılır (yeniden dene ekranı).
+  static const readyTimeout = Duration(seconds: 25);
+
+  /// Ham mesajı çözer; boş, aşırı büyük, bozuk ya da nesne olmayan mesaj null döner.
+  static Map<String, dynamic>? parse(String raw) {
+    if (raw.isEmpty || raw.length > maxRawLength) return null;
+    try {
+      final d = jsonDecode(raw);
+      if (d is Map) return Map<String, dynamic>.from(d);
+    } catch (_) {}
+    return null;
+  }
+
   /// Mesaj geçerliyse türünü döner, değilse null.
   static String? accept(Map<String, dynamic>? msg, String nonce) {
     if (msg == null) return null;
@@ -279,6 +297,50 @@ class GcBridge {
     if (!allowed.contains(t)) return null;
     if (msg['nonce'] != nonce) return null;
     return t;
+  }
+}
+
+/// Köprü mesaj hız sınırı (pencere başına). Meşru oyun sayfası saniyede birkaç mesaj gönderir; hatalı ya da kötü
+/// niyetli sayfanın aynı mesajı döngüde göndermesi (ör. 'haptic' ile sürekli titreşim, 'progress' ile her karede
+/// yeniden çizim) burada kesilir. 'ready', 'close' ve 'error' sınırsızdır: bunlar zaten tek seferlik etkidir ve
+/// düşürülmeleri pencerenin kapanmamasına yol açar.
+class GcBridgeGate {
+  GcBridgeGate({DateTime Function()? clock}) : _now = clock ?? DateTime.now;
+  final DateTime Function() _now;
+
+  /// Tür başına iki mesaj arasındaki en kısa süre.
+  static const minGap = {'haptic': Duration(milliseconds: 150), 'progress': Duration(milliseconds: 50)};
+
+  /// Bir saniyelik pencerede kabul edilen en çok mesaj (tüm türler).
+  static const maxPerSecond = 40;
+
+  final Map<String, DateTime> _last = {};
+  DateTime? _windowStart;
+  int _inWindow = 0;
+  int dropped = 0;
+
+  bool allow(String type) {
+    final now = _now();
+    if (_windowStart == null || now.difference(_windowStart!) >= const Duration(seconds: 1)) {
+      _windowStart = now;
+      _inWindow = 0;
+    }
+    final unlimited = type == 'ready' || type == 'close' || type == 'error';
+    if (!unlimited) {
+      if (_inWindow >= maxPerSecond) {
+        dropped++;
+        return false;
+      }
+      final gap = minGap[type];
+      final prev = _last[type];
+      if (gap != null && prev != null && now.difference(prev) < gap) {
+        dropped++;
+        return false;
+      }
+      _last[type] = now;
+    }
+    _inWindow++;
+    return true;
   }
 }
 

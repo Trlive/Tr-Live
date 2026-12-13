@@ -1,9 +1,8 @@
-import '../hybrid/webview/webview_release.dart';
 import 'dart:async';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:webview_flutter/webview_flutter.dart';
+import '../hybrid/webview/webview_release.dart';
 import '../l10n/l10n.dart';
 import '../services/api.dart' show ApiException;
 import '../widgets/app_theme.dart';
@@ -38,6 +37,7 @@ class GcLauncherScreen extends StatefulWidget {
 class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBindingObserver {
   late final WebViewController _wv;
   late final String _nonce = GcBridge.newNonce();
+  final GcBridgeGate _gate = GcBridgeGate();
   late GcLaunch _launch = widget.launch;
   final ValueNotifier<int> _progress = ValueNotifier<int>(0);
   bool _failed = false;
@@ -102,7 +102,7 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
     _progress.value = 0;
     _readyTimeout?.cancel();
     // Zayıf ağ: sayfa 25 sn içinde "hazırım" demezse yeniden dene düğmesi gösterilir.
-    _readyTimeout = Timer(const Duration(seconds: 25), () {
+    _readyTimeout = Timer(GcBridge.readyTimeout, () {
       if (mounted && !_ready) setState(() => _failed = true);
     });
     await _wv.loadRequest(Uri.parse(GcBridge.withNonce(_launch.url, _nonce)));
@@ -123,12 +123,10 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
   Future<void> _onMessage(JavaScriptMessage m) async {
     final url = await _wv.currentUrl();
     if (url == null || !_allowed(url)) return;
-    Map<String, dynamic>? msg;
-    try {
-      final d = jsonDecode(m.message.length > 4096 ? '{}' : m.message);
-      if (d is Map) msg = Map<String, dynamic>.from(d);
-    } catch (_) {}
-    switch (GcBridge.accept(msg, _nonce)) {
+    final msg = GcBridge.parse(m.message);
+    final type = GcBridge.accept(msg, _nonce);
+    if (type == null || !_gate.allow(type)) return;
+    switch (type) {
       case 'ready':
         _readyTimeout?.cancel();
         if (mounted) setState(() => _ready = true);
