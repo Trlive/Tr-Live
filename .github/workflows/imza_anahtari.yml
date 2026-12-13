@@ -1,9 +1,20 @@
-# Google Play yükleme anahtarını BİR KEZ oluşturur.
+# Kalıcı Android imza anahtarı: BİR KEZ oluşturur; sonraki her çalıştırmada yalnız DOĞRULAR (yedek denetimi).
+#
+# Bu anahtar test APK'sını (Releases → Son APK), resmî imzalı indirme APK'sını ve Google Play paketini imzalar. Her derleme
+# aynı anahtarı kullandığı için yeni sürüm telefona eskisinin ÜSTÜNE kurulur (v2.178 öncesi her derleme yeni bir debug
+# anahtarı alıyordu).
+#
 # Önce: Settings → Secrets and variables → Actions → New repository secret
-#   Ad: KEYSTORE_PASSWORD   Değer: en az 12 karakterli güçlü bir şifre (kimseyle paylaşmayın).
-# Sonra: Actions → "İmza anahtarı oluştur" → Run workflow.
-# Anahtar şifrelenmiş olarak .github/signing/upload.jks.enc dosyasına kaydedilir; şifre olmadan işe yaramaz.
-# Anahtar zaten varsa çalışmaz (anahtar değişirse Google Play yeni sürümleri kabul etmez).
+#   Ad: KEYSTORE_PASSWORD   Değer: parola yöneticisiyle üretilmiş, EN AZ 16 karakterli rastgele şifre (kimseyle paylaşmayın).
+#   Depo herkese açık olduğu için şifreli anahtar dosyası da herkese açıktır; güvenliği tamamen şifrenin gücüne bağlıdır.
+# Sonra: Actions → "İmza anahtarı oluştur" → Run workflow (main dalı).
+#
+# Anahtar yoksa: anahtar üretilir, şifrelenmiş olarak .github/signing/upload.jks.enc dosyasına, sertifika parmak izi
+#   .github/signing/upload.cert.sha256 dosyasına yazılır ve ikisi de depoya kaydedilir. Şifresiz anahtar hiçbir yere yazılmaz.
+# Anahtar varsa: YENİ ANAHTAR ÜRETİLMEZ (anahtar değişirse telefondaki uygulama güncellenemez, Google Play yeni sürümü
+#   reddeder). Şifrenin dosyayı açtığı ve parmak izinin sabitlenen değerle aynı olduğu doğrulanır; parmak izi dosyası
+#   yoksa eklenir. Yedek denetimi için bu iş akışını istediğiniz zaman yeniden çalıştırabilirsiniz.
+# Ayrıntı ve yedekleme: docs/ANDROID_IMZA_VE_DERLEME.md
 name: İmza anahtarı oluştur
 
 on:
@@ -28,54 +39,82 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Anahtar oluştur ve şifreleyip kaydet
+      - name: Anahtarı oluştur ya da doğrula
         shell: bash
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          DAL: ${{ github.ref_name }}
         run: |
           set -euo pipefail
           if [ -z "${KEYSTORE_PASSWORD:-}" ]; then
             echo "::error::Önce KEYSTORE_PASSWORD gizli değerini ekleyin (Settings → Secrets and variables → Actions)."
             exit 1
           fi
-          if [ "${#KEYSTORE_PASSWORD}" -lt 12 ]; then
-            echo "::error::Şifre en az 12 karakter olmalı."
-            exit 1
-          fi
           ENC=.github/signing/upload.jks.enc
+          PIN=.github/signing/upload.cert.sha256
+          T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+          parmak_izi() { keytool -list -v -keystore "$1" -alias upload -storepass:env KEYSTORE_PASSWORD \
+            | grep -m1 'SHA256:' | sed 's/.*SHA256: //' | tr -d ': \r' | tr 'a-f' 'A-F'; }
+          DEGISTI=hayir
           if [ -f "$ENC" ]; then
-            echo "::error::Anahtar zaten var ($ENC). Yeni anahtar oluşturulmadı; mevcut anahtar kullanılmaya devam eder."
+            # ---- DOĞRULAMA: yeni anahtar üretilmez ----
+            if ! openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$ENC" -out "$T/k.jks" -pass env:KEYSTORE_PASSWORD 2>/dev/null \
+               || ! keytool -list -keystore "$T/k.jks" -alias upload -storepass:env KEYSTORE_PASSWORD >/dev/null 2>&1; then
+              echo "::error::KEYSTORE_PASSWORD bu anahtar dosyasını açmıyor. Gizli değeri, anahtar oluşturulurken kullanılan şifreyle değiştirin. Yeni anahtar ÜRETİLMEDİ."
+              exit 1
+            fi
+            FP="$(parmak_izi "$T/k.jks")"
+            if [ -f "$PIN" ]; then
+              if [ "$(tr -d ': \r\n' < "$PIN" | tr 'a-f' 'A-F')" != "$FP" ]; then
+                echo "::error::Anahtar dosyası sabitlenen parmak iziyle ($PIN) aynı değil: dosya değiştirilmiş olabilir. Hiçbir şey değiştirilmedi."
+                exit 1
+              fi
+              DURUM="Anahtar var; şifre doğru ve parmak izi sabitlenen değerle aynı (yedek denetimi geçti)."
+            else
+              echo "$FP" > "$PIN"; DEGISTI=evet
+              DURUM="Anahtar var; şifre doğru. Parmak izi ilk kez sabitlendi ($PIN)."
+            fi
+          else
+            # ---- OLUŞTURMA (yalnız bir kez) ----
+            if [ "${#KEYSTORE_PASSWORD}" -lt 16 ]; then
+              echo "::error::Şifre en az 16 karakter olmalı (depo herkese açık; şifreli dosyanın güvenliği şifreye bağlı)."
+              exit 1
+            fi
+            if [ "$(printf '%s' "$KEYSTORE_PASSWORD" | fold -w1 | sort -u | wc -l)" -lt 8 ]; then
+              echo "::error::Şifre en az 8 farklı karakter içermeli (parola yöneticisiyle rastgele üretin)."
+              exit 1
+            fi
+            mkdir -p .github/signing
+            keytool -genkeypair -keystore "$T/upload-keystore.jks" -storetype PKCS12 \
+              -keyalg RSA -keysize 2048 -validity 10000 -alias upload \
+              -dname "CN=TR Live, O=TR Live, C=TR" \
+              -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD
+            openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$T/upload-keystore.jks" -out "$ENC" -pass env:KEYSTORE_PASSWORD
+            # Doğrulama: şifre çözülünce aynı dosya çıkmalı.
+            openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$ENC" -out "$T/check.jks" -pass env:KEYSTORE_PASSWORD
+            cmp "$T/upload-keystore.jks" "$T/check.jks"
+            FP="$(parmak_izi "$T/upload-keystore.jks")"
+            echo "$FP" > "$PIN"; DEGISTI=evet
+            DURUM="Yeni anahtar oluşturuldu (RSA 2048, 10000 gün) ve şifrelenerek kaydedildi."
+          fi
+          echo "$DURUM"
+          echo "Sertifika SHA-256: $FP"
+          {
+            echo "### İmza anahtarı"
+            echo "- $DURUM"
+            echo "- Sertifika SHA-256 parmak izi: \`$FP\` (her APK derlemesinin özetinde aynı değer görünmeli)"
+            echo "- Yedek: **şifreyi** (KEYSTORE_PASSWORD) parola yöneticisine ve kâğıda yazın; GitHub gizli değerleri sonradan görüntülenemez."
+            echo "- Yedek: \`.github/signing/upload.jks.enc\` dosyasının bir kopyasını depo dışında (ör. kendi bilgisayarınız/bulut sürücünüz) saklayın."
+            echo "- Şifre ya da dosya kaybolursa bu anahtarla imzalı uygulama bir daha güncellenemez (kullanıcılar kaldırıp yeniden kurmak zorunda kalır)."
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$DEGISTI" = evet ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add "$ENC" "$PIN"
+            git commit -m "İmza anahtarı (şifreli) ve sertifika parmak izi"
+            for i in 1 2 3; do
+              if git push origin "HEAD:$DAL"; then exit 0; fi
+              git pull --rebase origin "$DAL"
+            done
             exit 1
           fi
-          mkdir -p .github/signing
-          T=$(mktemp -d)
-          keytool -genkeypair -v -keystore "$T/upload-keystore.jks" -storetype PKCS12 \
-            -keyalg RSA -keysize 2048 -validity 10000 -alias upload \
-            -dname "CN=TR Live, O=TR Live, C=TR" \
-            -storepass:env KEYSTORE_PASSWORD -keypass:env KEYSTORE_PASSWORD
-          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$T/upload-keystore.jks" -out "$ENC" -pass env:KEYSTORE_PASSWORD
-          # Doğrulama: şifre çözülünce aynı dosya çıkmalı.
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$ENC" -out "$T/check.jks" -pass env:KEYSTORE_PASSWORD
-          cmp "$T/upload-keystore.jks" "$T/check.jks"
-          echo "Sertifika parmak izi (Play Console'daki 'Yükleme anahtarı sertifikası' ile karşılaştırabilirsiniz):"
-          keytool -list -v -keystore "$T/upload-keystore.jks" -storepass:env KEYSTORE_PASSWORD | grep -E "SHA1|SHA256" || true
-          rm -rf "$T"
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add "$ENC"
-          git commit -m "İmza anahtarı (şifreli) eklendi"
-          for i in 1 2 3; do
-            if git push origin HEAD:${{ github.ref_name }}; then exit 0; fi
-            git pull --rebase origin ${{ github.ref_name }}
-          done
-          exit 1
-
-      - name: Yedek
-        shell: bash
-        run: |
-          {
-            echo "### Yükleme anahtarı oluşturuldu"
-            echo "- Şifreli dosya: \`.github/signing/upload.jks.enc\` (depoda)."
-            echo "- **Şifreyi** (KEYSTORE_PASSWORD) güvenli bir yere de yazın: GitHub gizli değerleri sonradan görüntülenemez."
-            echo "- Şifre kaybolursa bu anahtar kullanılamaz; Google Play Console'dan 'yükleme anahtarını sıfırla' istenir."
-          } >> "$GITHUB_STEP_SUMMARY"

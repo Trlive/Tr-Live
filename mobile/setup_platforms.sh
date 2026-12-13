@@ -1,22 +1,16 @@
 #!/usr/bin/env bash
+# Yerel geliştirme kurulumu.
+# Android: mobile/android klasörü DEPODA KALICIDIR (v2.178); üretilmez, değiştirilmez. Ayarların yerinde olduğu
+#          tools/android_ayar_denetimi.py ile denetlenir.
+# iOS: ios/ klasörü depoda yok; yoksa üretilir ve izin açıklamaları eklenir (iOS derlemesi bu aşamada engelli).
 set -euo pipefail
 cd "$(dirname "$0")"
 command -v flutter >/dev/null || { echo "Flutter bulunamadı."; exit 1; }
-[ -d android ] || flutter create --platforms=android,ios --org com.trlive --project-name tr_live .
+python3 tools/android_ayar_denetimi.py
+[ -d ios ] || flutter create --platforms=ios --org com.trlive --project-name tr_live .
 
 python3 - <<'PY'
-import pathlib, re
-# ---- Android izinleri ----
-m = pathlib.Path('android/app/src/main/AndroidManifest.xml')
-if m.exists():
-    s = m.read_text()
-    perms = ['INTERNET','RECORD_AUDIO','CAMERA','MODIFY_AUDIO_SETTINGS','ACCESS_NETWORK_STATE','BLUETOOTH_CONNECT','DETECT_SCREEN_CAPTURE']
-    add = ''.join(f'    <uses-permission android:name="android.permission.{p}"/>\n' for p in perms
-                  if f'android.permission.{p}"' not in s)
-    if add:
-        s = s.replace('<application', add + '    <application', 1)
-        m.write_text(s)
-    print('Android izinleri tamam.')
+import pathlib
 # ---- iOS izinleri ----
 p = pathlib.Path('ios/Runner/Info.plist')
 if p.exists():
@@ -35,4 +29,4 @@ if p.exists():
         p.write_text(s)
     print('iOS izinleri tamam.')
 PY
-echo "Bitti. minSdk (24) ve iOS platform sürümünü (13.0) SETUP.md'ye göre kontrol edin."
+echo "Bitti. iOS platform sürümünü (13.0) SETUP.md'ye göre kontrol edin."

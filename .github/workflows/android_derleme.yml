@@ -1,0 +1,240 @@
+# Android derleme ve kurulum doğrulaması (DAĞITMAZ). Kalıcı android/ klasörü, imza düzeni ve karartma değiştiğinde
+# çalışır; hiçbir APK'yı Release'e ya da Artifacts'a koymaz.
+#  1. apk_build.yml'nin derleme hazırlık adımları AYNEN çalıştırılır (mobile/tools/ci_adimlari.py): android/ klasörü ve
+#     ayar denetimi (izinler, minSdk, imza düzeni), sürüm tutarlılığı, bağımlılıklar, Gradle belleği.
+#  2. Resmî anahtar KULLANILMAZ: bu iş için iki ATILACAK deneme anahtarı (A ve B) üretilir; iş bitince silinir ve hiçbir
+#     çıktı bu anahtarlarla imzalanmış olarak dışarı verilmez. Gradle, resmî derlemedeki gibi TRLIVE_IMZA_ZORUNLU=1 ile
+#     çalışır: key.properties olmadan derleme durur (debug anahtarına düşmez).
+#  3. Release APK, resmî derlemeyle aynı karartma seçenekleriyle (arm64 + emülatör için x86_64) derlenir; apk_dogrula.sh ile
+#     imza (A, debug değil, tek imzalayan, v2), paket kimliği, sürüm, ABI ve APK içinde sembol/anahtar olmadığı denetlenir.
+#     Karartma haritasıyla karartmanın gerçekten uygulandığı denetlenir (mobile/tools/karartma_denetimi.py).
+#  4. Ana manifestte açık metin (http) izni olmadığı ve "allow_http" katmanının yalnız istenince eklendiği denetlenir.
+#  5. Emülatörde (Android 14, x86_64): temiz kurulum, açılış + 20 s yaşam, AYNI anahtarla üzerine kurulum (güncelleme) ve
+#     BAŞKA anahtarla imzalı aynı paketin INSTALL_FAILED_UPDATE_INCOMPATIBLE ile reddi (mobile/tools/ci_android_kurulum_testi.sh).
+#     Uygulama sunucusu olarak çözümlenemeyen bir test adresi verilir: canlı sunucuya istek gitmez.
+# Emülatör gerçek telefonu temsil etmez; performans/ses/kamera bu işte ölçülmez.
+name: Android derleme doğrulaması
+
+on:
+  push:
+    branches: ["ccr-*"]
+    paths:
+      - "mobile/android/**"
+      - "mobile/pubspec.yaml"
+      - "mobile/tools/android_ayar_denetimi.py"
+      - "mobile/tools/apk_dogrula.sh"
+      - "mobile/tools/imza_hazirla.sh"
+      - "mobile/tools/ci_adimlari.py"
+      - "mobile/tools/karartma_denetimi.py"
+      - "mobile/tools/ci_android_kurulum_testi.sh"
+      - ".github/workflows/android_derleme.yml"
+      - ".github/workflows/apk_build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-derleme-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  derle-ve-kur:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    env:
+      # Çözümlenemeyen ayrılmış alan adı (RFC 2606): uygulama açılır ama canlı sunucuya hiçbir istek gitmez.
+      INPUT_API_URL: "https://trlive-ci.invalid"
+      INPUT_ALLOW_HTTP: "false"
+      REPO_API_URL: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Java 17 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Flutter kur
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+          cache: false
+
+      - name: Derleme hazırlığı (apk_build.yml ile aynı adımlar)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet --user "pyyaml==6.0.2"
+          python3 mobile/tools/ci_adimlari.py .github/workflows/apk_build.yml build-apk \
+            "Flutter projesini bul (pubspec.yaml nerede olursa olsun)" \
+            "Android klasörünü doğrula (depoda kalıcı)" \
+            "Android ayarlarını doğrula (minSdk 24, izinler, imza düzeni)" \
+            "Sunucu adresini doğrula" \
+            "Sürüm tutarlılığı (pubspec ↔ lib/version.dart)" \
+            "Bağımlılıkları indir" \
+            "Derleme makinesini hazırla (disk, takas alanı, Gradle belleği)"
+
+      - name: Ayar denetiminin kendi testleri
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        run: python3 -m unittest tools/test_android_ayar_denetimi.py -v
+
+      # Önce anahtarsız deneme: TRLIVE_IMZA_ZORUNLU=1 iken key.properties yoksa Gradle DURMALI (debug anahtarına düşmemeli).
+      - name: Anahtar yokken derleme durmalı
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -uo pipefail
+          test ! -e android/key.properties || { echo "::error::Depoda android/key.properties var"; exit 1; }
+          # Gradle, app/build.gradle.kts yapılandırılırken durur; Dart derlemesi başlamaz (kısa sürer).
+          TRLIVE_IMZA_ZORUNLU=1 flutter build apk --release --target-platform android-arm64 \
+            --dart-define=API_URL="$API_URL" > "$RUNNER_TEMP/imzasiz.txt" 2>&1
+          RC=$?
+          tail -n 25 "$RUNNER_TEMP/imzasiz.txt"
+          if ls build/app/outputs/flutter-apk/*.apk >/dev/null 2>&1; then echo "::error::Anahtarsız APK üretildi"; exit 1; fi
+          if [ "$RC" = 0 ]; then echo "::error::key.properties yokken Gradle durmadı"; exit 1; fi
+          grep -q "TRLIVE_IMZA_ZORUNLU=1 ama android/key.properties yok" "$RUNNER_TEMP/imzasiz.txt" \
+            || { echo "::error::Gradle beklenen nedenle durmadı"; exit 1; }
+          echo "Tamam: anahtar yokken derleme durdu (debug anahtarına düşülmedi)."
+
+      # İki ATILACAK anahtar: A ile derlenir, B yalnız "başka anahtarla güncelleme reddedilir" sınaması için.
+      # Şifreler rastgele, günlükte maskelenir; anahtarlar iş sonunda silinir; bu anahtarlarla imzalı hiçbir dosya yüklenmez.
+      - name: Atılacak deneme anahtarlarını üret (dağıtılmaz)
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/deneme_anahtar"; mkdir -p "$D"; chmod 700 "$D"
+          for K in A B; do
+            P="$(openssl rand -hex 24)"; echo "::add-mask::$P"
+            keytool -genkeypair -keystore "$D/$K.jks" -storetype PKCS12 -alias upload -keyalg RSA -keysize 2048 \
+              -validity 2 -storepass "$P" -keypass "$P" -dname "CN=TR Live CI deneme $K, O=CI, C=TR" -noprompt >/dev/null 2>&1
+            printf '%s' "$P" > "$D/$K.pass"; chmod 600 "$D/$K.pass" "$D/$K.jks"
+          done
+          PA="$(cat "$D/A.pass")"
+          umask 077
+          {
+            echo "storeFile=$D/A.jks"
+            echo "storePassword=$PA"
+            echo "keyAlias=upload"
+            echo "keyPassword=$PA"
+          } > android/key.properties
+          FP="$(keytool -list -v -keystore "$D/A.jks" -storepass "$PA" -alias upload 2>/dev/null | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr 'A-F' 'a-f')"
+          [ ${#FP} = 64 ] || { echo "::error::Deneme anahtarı parmak izi okunamadı"; exit 1; }
+          echo "TRLIVE_IMZA_ZORUNLU=1" >> "$GITHUB_ENV"
+          echo "IMZA_SERTIFIKA_SHA256=$FP" >> "$GITHUB_ENV"
+          echo "DENEME_ANAHTAR=$D" >> "$GITHUB_ENV"
+          echo "Deneme anahtarı A sertifikası: $FP"
+
+      - name: Release APK derle (resmî karartma seçenekleri; arm64 + x86_64)
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          export TRLIVE_ALLOW_HTTP=false
+          mkdir -p build/semboller
+          flutter build apk --release --no-shrink --target-platform android-arm64,android-x64 \
+            --obfuscate --split-debug-info=build/semboller \
+            --extra-gen-snapshot-options=--save-obfuscation-map="$PWD/build/semboller/karartma_haritasi.json" \
+            --dart-define=API_URL="$API_URL" 2>&1 | tee build.log
+          ls -la build/app/outputs/flutter-apk/ build/semboller/
+          ls build/semboller/*.symbols >/dev/null 2>&1 || { echo "::error::Sembol dosyası üretilmedi"; exit 1; }
+          python3 tools/karartma_denetimi.py build/semboller/karartma_haritasi.json
+
+      - name: APK doğrulaması (imza, paket, sürüm, ABI, içerik)
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//; s/[[:space:]]*$//')"
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          bash tools/apk_dogrula.sh "$APK" "$IMZA_SERTIFIKA_SHA256" "${VER%%+*}" "${VER##*+}" arm64-v8a x86_64
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          # Ana (release) manifestte açık metin izni OLMAMALI.
+          "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" > "$RUNNER_TEMP/manifest.txt"
+          if grep -E 'usesCleartextTraffic\([^)]*\)=(true|0xffffffff)' "$RUNNER_TEMP/manifest.txt"; then
+            echo "::error::Release manifestinde usesCleartextTraffic=true var"; grep -n usesCleartextTraffic "$RUNNER_TEMP/manifest.txt"; exit 1
+          fi
+          echo "Tamam: release manifestinde açık metin (http) izni yok."
+
+      # "allow_http" yalnız istenince: TRLIVE_ALLOW_HTTP=true iken birleştirilmiş release manifestine izin eklenmeli,
+      # false iken eklenmemeli. Tam derleme yerine yalnız manifest birleştirme görevi çalıştırılır.
+      - name: http izni katmanı yalnız istenince eklenir
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}/android
+        run: |
+          set -euo pipefail
+          bul() { find ../build/app/intermediates -path '*merged_manifest*release*' -name AndroidManifest.xml 2>/dev/null | head -1; }
+          TRLIVE_ALLOW_HTTP=true ./gradlew -q :app:processReleaseMainManifest >/dev/null
+          M="$(bul)"; [ -n "$M" ] || { echo "::error::Birleştirilmiş release manifesti bulunamadı"; exit 1; }
+          grep -q 'android:usesCleartextTraffic="true"' "$M" || { echo "::error::allow_http=true iken izin eklenmedi ($M)"; exit 1; }
+          TRLIVE_ALLOW_HTTP=false ./gradlew -q :app:processReleaseMainManifest >/dev/null
+          M="$(bul)"
+          if grep -q 'android:usesCleartextTraffic="true"' "$M"; then echo "::error::allow_http=false iken izin var ($M)"; exit 1; fi
+          echo "Tamam: http izni yalnız TRLIVE_ALLOW_HTTP=true iken ekleniyor."
+
+      - name: Kurulum test APK'larını hazırla (A kopyası, B ile yeniden imzalı)
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          T="$RUNNER_TEMP/kurulum"; mkdir -p "$T"
+          cp "$APK" "$T/A.apk"; cp "$APK" "$T/A2.apk"
+          # B: aynı içerik, başka anahtar (zipalign korunur; apksigner eski imzayı değiştirir).
+          cp "$APK" "$T/B.apk"
+          PB_ENV="$(cat "$DENEME_ANAHTAR/B.pass")"; export PB_ENV
+          "$BT/apksigner" sign --ks "$DENEME_ANAHTAR/B.jks" --ks-key-alias upload --ks-pass env:PB_ENV --key-pass env:PB_ENV "$T/B.apk" \
+            || { echo "::error::B ile imzalanamadı"; exit 1; }
+          "$BT/apksigner" verify --print-certs "$T/B.apk" | grep -i "SHA-256" | head -1
+          unset PB_ENV
+          echo "KURULUM_DIZIN=$T" >> "$GITHUB_ENV"
+
+      - name: KVM'yi etkinleştir (emülatör hızlandırma)
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+
+      - name: Emülatörde kurulum, açılış, güncelleme ve imza uyuşmazlığı
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -noaudio
+          script: bash mobile/tools/ci_android_kurulum_testi.sh "${{ env.KURULUM_DIZIN }}/A.apk" "${{ env.KURULUM_DIZIN }}/A2.apk" "${{ env.KURULUM_DIZIN }}/B.apk" kurulum_testi
+
+      - name: Kurulum testi günlükleri (APK içermez)
+        if: always()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-kurulum-testi
+          path: |
+            kurulum_testi/*.txt
+            kurulum_testi/*.png
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Deneme anahtarlarını ve imza ayarını sil
+        if: always()
+        shell: bash
+        run: |
+          rm -rf "${DENEME_ANAHTAR:-$RUNNER_TEMP/deneme_anahtar}" "${KURULUM_DIZIN:-$RUNNER_TEMP/kurulum}"
+          rm -f "${APP_DIR:-mobile}/android/key.properties"
+
+      - name: Derleme günlüğü (hata olursa)
+        if: failure()
+        continue-on-error: true
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-derleme-gunluk
+          path: ${{ env.APP_DIR }}/build.log
+          retention-days: 3
+          if-no-files-found: ignore

@@ -1,17 +1,18 @@
-# Cihaz testi için TEK normal uygulama APK'sı (paket com.trlive.tr_live, arm64): RESMÎ yükleme anahtarıyla imzalanır ve
+# Cihaz testi için TEK normal uygulama APK'sı (paket com.trlive.tr_live, arm64): KALICI anahtarla imzalanır ve
 # YALNIZ bu çalıştırmanın "Artifacts" bölümüne konur (7 gün saklanır).
 #  - Release oluşturmaz, mevcut "Son APK" Release'ini değiştirmez: iş akışının GitHub izni yalnız okumadır.
 #  - Sunucuya, veritabanına ve canlı kullanıcılara dokunmaz.
-#  - Derleme adımları apk_build.yml'den OKUNUR (aynı Android ayarları, izinler, bellek ayarı ve aynı derleme komutu);
-#    canlı APK'dan tek farkı imzadır ("karartma" seçilmediyse).
-#  - Resmî anahtar (.github/signing/upload.jks.enc + KEYSTORE_PASSWORD gizli değeri; "İmza anahtarı oluştur" iş akışı)
-#    yoksa APK ÜRETİLMEZ: debug anahtarına düşülmez.
-#  - İmza, paket kimliği ve sürüm derlemeden sonra doğrulanır; uymazsa APK yüklenmez.
-#  - "karartma" girişi (varsayılan HAYIR): EVET seçilirse Dart kodu resmî Flutter yöntemiyle karartılır
-#    (--obfuscate --split-debug-info). Hata ayıklama sembolleri APK'ya KONMAZ; ayrı bir çıktı olarak yalnız bu deponun
-#    yetkililerinin indirebileceği Artifacts bölümüne yüklenir (30 gün). Çökme kaydını çözmek için:
-#    flutter symbolize -i <kayıt> -d <sembol klasörü>. Karartma güvenlik sınırı DEĞİLDİR: oyun sonucu, havuz ve Coin
-#    hesapları sunucudadır. Canlı APK (apk_build.yml) bu girişten etkilenmez; önce bu yoldan cihazda denenmelidir.
+#  - Derleme adımları apk_build.yml'den OKUNUR ve aynen çalıştırılır (mobile/tools/ci_adimlari.py): aynı Android klasörü
+#    denetimi, sunucu adresi, sürüm, bellek ayarı ve aynı kalıcı imza hazırlığı (mobile/tools/imza_hazirla.sh).
+#  - Kalıcı anahtar (.github/signing/upload.jks.enc + KEYSTORE_PASSWORD; "İmza anahtarı oluştur" iş akışı) yoksa APK
+#    ÜRETİLMEZ: debug ya da geçici anahtara düşülmez.
+#  - İmza (kalıcı anahtar, sabitlenen parmak izi), paket kimliği ve sürüm derlemeden sonra doğrulanır (mobile/tools/apk_dogrula.sh).
+#  - "karartma" girişi (v2.178'den itibaren varsayılan EVET; canlı APK ile aynı): Dart kodu --obfuscate --split-debug-info
+#    ile karartılır. Hata ayıklama sembolleri ve karartma haritası APK'ya KONMAZ; ŞİFRELENİP (KEYSTORE_PASSWORD) ayrı
+#    bir çıktı olarak Artifacts bölümüne yüklenir (30 gün). Depo herkese açık olduğundan Artifacts'ı GitHub hesabı olan
+#    herkes indirebilir; bu yüzden şifrelidir. Çözme ve flutter symbolize: docs/ANDROID_IMZA_VE_DERLEME.md.
+#    "hayir" yalnız karşılaştırma içindir.
+#    Karartma güvenlik sınırı DEĞİLDİR: oyun sonucu, havuz ve Coin hesapları sunucudadır.
 # Çalıştırma: Actions → "APK (resmî imzalı, yalnız indirme)" → Run workflow. "kaynak" boşsa seçilen dal derlenir.
 name: APK (resmî imzalı, yalnız indirme)
 
@@ -30,8 +31,8 @@ on:
         description: "Dart kodunu karart (--obfuscate; semboller ayrı ve yetkiliye özel çıktı)"
         required: false
         type: choice
-        options: ["hayir", "evet"]
-        default: "hayir"
+        options: ["evet", "hayir"]
+        default: "evet"
   push:
     branches: ["ccr-*"]
     paths:
@@ -95,7 +96,7 @@ jobs:
     timeout-minutes: 60
     env:
       INPUT_API_URL: ${{ github.event.inputs.api_url }}
-      KARARTMA: ${{ github.event.inputs.karartma || 'hayir' }}
+      KARARTMA: ${{ github.event.inputs.karartma || 'evet' }}
       INPUT_ALLOW_HTTP: "false"
       REPO_API_URL: ${{ vars.API_URL }}
       PAKET: com.trlive.tr_live
@@ -114,121 +115,29 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.50.3"
           cache: false
 
-      # apk_build.yml'deki derleme hazırlık adımları AYNEN (aynı sırayla) çalıştırılır. Bir adımın adı değişir ya da
-      # içine GitHub ifadesi (dolar + çift süslü parantez) eklenirse bu adım durur: iki iş akışı sessizce ayrışmaz.
+      # apk_build.yml'deki derleme hazırlık adımları AYNEN (aynı sırayla) çalıştırılır; kalıcı imza hazırlığı dahil. Bir
+      # adımın adı değişir ya da içine GitHub ifadesi eklenirse bu adım durur: iki iş akışı sessizce ayrışmaz.
       - name: Derleme adımları (apk_build.yml ile aynı)
         shell: bash
-        run: |
-          set -euo pipefail
-          python3 -m pip install --quiet --user "pyyaml==6.0.2"
-          python3 - <<'PY'
-          import os, pathlib, subprocess, sys, tempfile, yaml
-          wf = yaml.safe_load(open(".github/workflows/apk_build.yml", encoding="utf-8"))
-          steps = {s.get("name"): s for s in wf["jobs"]["build-apk"]["steps"]}
-          names = [
-              "Flutter projesini bul (pubspec.yaml nerede olursa olsun)",
-              "android klasörü yoksa sıfırdan üret",
-              "Android ayarlarını düzelt (minSdk 24, izinler)",
-              "Sunucu adresini doğrula",
-              "Sürüm tutarlılığı (pubspec ↔ lib/version.dart)",
-              "Bağımlılıkları indir",
-              "Kod analizi (hata varsa uzun derlemeyi beklemeden durur)",
-              "Derleme makinesini hazırla (disk, takas alanı, Gradle belleği)",
-          ]
-          OPEN = "$" + "{" + "{"  # GitHub ifade başlangıcı; bu betikte düz yazılırsa GitHub onu ifade sanar
-          ws = os.environ["GITHUB_WORKSPACE"]
-          envf = os.environ["GITHUB_ENV"]
-          def load_env():
-              for line in pathlib.Path(envf).read_text(encoding="utf-8").splitlines():
-                  if "<<" in line:
-                      sys.exit("HATA: GITHUB_ENV çok satırlı biçim desteklenmiyor: " + line.split("<<")[0])
-                  if "=" in line:
-                      k, v = line.split("=", 1)
-                      os.environ[k] = v
-          for n in names:
-              s = steps.get(n)
-              if s is None or "run" not in s:
-                  sys.exit(f"HATA: apk_build.yml içinde adım bulunamadı: {n}")
-              if OPEN in s["run"]:
-                  sys.exit(f"HATA: adım GitHub ifadesi içeriyor, aynen çalıştırılamaz: {n}")
-              wd = s.get("working-directory")
-              if wd is None:
-                  cwd = ws
-              elif wd == OPEN + " env.APP_DIR }}":
-                  cwd = os.environ["APP_DIR"]
-              else:
-                  sys.exit(f"HATA: beklenmeyen çalışma klasörü: {wd}")
-              print(f"::group::{n}", flush=True)
-              with tempfile.NamedTemporaryFile("w", suffix=".sh", delete=False, encoding="utf-8") as f:
-                  f.write(s["run"])
-              r = subprocess.run(["bash", "--noprofile", "--norc", "-eo", "pipefail", f.name], cwd=cwd, env=os.environ)
-              print("::endgroup::", flush=True)
-              if r.returncode != 0:
-                  sys.exit(f"HATA: adım başarısız ({r.returncode}): {n}")
-              load_env()
-          PY
-
-      # Resmî yükleme anahtarı: apk_build.yml'deki Google Play paketi adımıyla aynı yöntem (şifreli dosya + şifre).
-      # Şifre günlüğe yazılmaz (GitHub gizli değerleri maskeler; ayrıca hiçbir komut onu yazdırmaz).
-      - name: Resmî anahtarla imza ayarı
-        shell: bash
-        working-directory: ${{ env.APP_DIR }}
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           VARSAYILAN: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          ENC="$GITHUB_WORKSPACE/.github/signing/upload.jks.enc"
-          if [ ! -f "$ENC" ]; then
-            git -C "$GITHUB_WORKSPACE" fetch -q --depth=1 origin "$VARSAYILAN"
-            ENC="$RUNNER_TEMP/upload.jks.enc"
-            git -C "$GITHUB_WORKSPACE" show "FETCH_HEAD:.github/signing/upload.jks.enc" > "$ENC"
-          fi
-          openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -in "$ENC" -out android/app/upload-keystore.jks -pass env:KEYSTORE_PASSWORD
-          keytool -list -keystore android/app/upload-keystore.jks -alias upload -storepass:env KEYSTORE_PASSWORD >/dev/null
-          python3 - <<'PY'
-          import os, pathlib, sys
-          pw = os.environ["KEYSTORE_PASSWORD"].replace("\\", "\\\\")
-          if pw[:1] in (" ", "\t"):
-              pw = "\\" + pw
-          pathlib.Path("android/key.properties").write_text(
-              f"storeFile=upload-keystore.jks\nstorePassword={pw}\nkeyAlias=upload\nkeyPassword={pw}\n")
-          for name in ("android/app/build.gradle.kts", "android/app/build.gradle"):
-              g = pathlib.Path(name)
-              if not g.exists():
-                  continue
-              s = g.read_text()
-              if g.suffix == ".kts":
-                  block = ('    signingConfigs {\n        create("release") {\n'
-                           '            val kp = java.util.Properties().apply { load(rootProject.file("key.properties").inputStream()) }\n'
-                           '            storeFile = file(kp.getProperty("storeFile"))\n'
-                           '            storePassword = kp.getProperty("storePassword")\n'
-                           '            keyAlias = kp.getProperty("keyAlias")\n'
-                           '            keyPassword = kp.getProperty("keyPassword")\n'
-                           '        }\n    }\n')
-                  old = 'signingConfig = signingConfigs.getByName("debug")'
-                  new = 'signingConfig = signingConfigs.getByName("release")'
-              else:
-                  block = ("    signingConfigs {\n        release {\n"
-                           "            def kp = new Properties()\n"
-                           "            kp.load(rootProject.file('key.properties').newDataInputStream())\n"
-                           "            storeFile file(kp['storeFile'])\n"
-                           "            storePassword kp['storePassword']\n"
-                           "            keyAlias kp['keyAlias']\n"
-                           "            keyPassword kp['keyPassword']\n"
-                           "        }\n    }\n")
-                  old = "signingConfig signingConfigs.debug"
-                  new = "signingConfig signingConfigs.release"
-              if old not in s or "    buildTypes {" not in s:
-                  sys.exit(f"HATA: {name} içinde imza satırı bulunamadı")
-              g.write_text(s.replace("    buildTypes {", block + "    buildTypes {", 1).replace(old, new))
-              print(f"{name}: resmî anahtarla imzalanacak")
-              break
-          else:
-              sys.exit("HATA: android/app/build.gradle(.kts) bulunamadı")
-          PY
+          python3 -m pip install --quiet --user "pyyaml==6.0.2"
+          python3 mobile/tools/ci_adimlari.py .github/workflows/apk_build.yml build-apk \
+            "Flutter projesini bul (pubspec.yaml nerede olursa olsun)" \
+            "Android klasörünü doğrula (depoda kalıcı)" \
+            "Android ayarlarını doğrula (minSdk 24, izinler, imza düzeni)" \
+            "Sunucu adresini doğrula" \
+            "Sürüm tutarlılığı (pubspec ↔ lib/version.dart)" \
+            "Bağımlılıkları indir" \
+            "Kod analizi (hata varsa uzun derlemeyi beklemeden durur)" \
+            "Derleme makinesini hazırla (disk, takas alanı, Gradle belleği)" \
+            "Kalıcı imza anahtarını hazırla"
 
       - name: APK derle (apk_build.yml ile aynı komut)
         shell: bash
@@ -238,50 +147,36 @@ jobs:
           EXTRA=()
           if [ "$KARARTMA" = "evet" ]; then
             # Resmî Flutter karartması; semboller APK'nın DIŞINDA (build/semboller) kalır ve ayrı çıktı olarak yüklenir.
-            EXTRA=(--obfuscate --split-debug-info=build/semboller)
-            echo "Dart karartması AÇIK (semboller: build/semboller)"
+            # Karartma haritası (asıl ad → karartılmış ad) sembollerle birlikte saklanır: hata iletisindeki karartılmış
+            # sınıf/üye adlarını çözmek için gerekir. İkisi de APK'nın DIŞINDA kalır.
+            EXTRA=(--obfuscate --split-debug-info=build/semboller "--extra-gen-snapshot-options=--save-obfuscation-map=$PWD/build/semboller/karartma_haritasi.json")
+            mkdir -p build/semboller
+            echo "Dart karartması AÇIK (semboller ve karartma haritası: build/semboller)"
           fi
           flutter build apk --release --no-shrink --target-platform android-arm64 \
             --dart-define=API_URL="$API_URL" "${EXTRA[@]}" 2>&1 | tee build.log
           ls -la build/app/outputs/flutter-apk/
           if [ "$KARARTMA" = "evet" ]; then
             ls build/semboller/*.symbols >/dev/null 2>&1 || { echo "::error::Sembol dosyası üretilmedi"; exit 1; }
+            python3 tools/karartma_denetimi.py build/semboller/karartma_haritasi.json
             # Sembol dosyası APK'nın içine girmemeli.
             if unzip -l build/app/outputs/flutter-apk/app-release.apk | grep -q '\.symbols$'; then echo "::error::APK içinde sembol dosyası var"; exit 1; fi
           fi
 
-      # Doğrulama: v2 imzası geçerli, imzalayan sertifika anahtar dosyasındakiyle AYNI ve debug değil; paket kimliği
-      # com.trlive.tr_live; sürüm adı/kodu pubspec.yaml ile aynı. Biri tutmazsa APK yüklenmez.
+      # Doğrulama: v2 imzası geçerli, tek imzalayan, sertifika kalıcı anahtarınki (sabitlenen parmak izi) ve debug değil;
+      # paket kimliği com.trlive.tr_live; sürüm adı/kodu pubspec.yaml ile aynı; APK'da sembol/anahtar yok. Biri tutmazsa APK yüklenmez.
       - name: İmza, paket kimliği ve sürüm doğrulaması
         shell: bash
         working-directory: ${{ env.APP_DIR }}
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: |
           set -euo pipefail
           SRC="$(ls build/app/outputs/flutter-apk/app-release.apk)"
           mkdir -p "$RUNNER_TEMP/cikti"
           OUT="$RUNNER_TEMP/cikti/TR-Live.apk"
           cp "$SRC" "$OUT"
-          BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
-          "$BT/apksigner" verify --verbose --print-certs "$OUT" > "$RUNNER_TEMP/cikti/imza-dogrulama.txt"
-          V="$RUNNER_TEMP/cikti/imza-dogrulama.txt"
-          grep -q "^Verifies$" "$V"
-          grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" "$V"
-          if grep -q "CN=Android Debug" "$V"; then echo "::error::APK debug sertifikasıyla imzalanmış"; exit 1; fi
-          APK_CERT="$(grep -m1 'Signer #1 certificate SHA-256 digest:' "$V" | sed 's/.*digest: //' | tr -d ': ' | tr 'a-f' 'A-F')"
-          KS_CERT="$(keytool -list -v -keystore android/app/upload-keystore.jks -alias upload -storepass:env KEYSTORE_PASSWORD \
-            | grep -m1 'SHA256:' | sed 's/.*SHA256: //' | tr -d ': ' | tr 'a-f' 'A-F')"
-          if [ -z "$APK_CERT" ] || [ "$APK_CERT" != "$KS_CERT" ]; then echo "::error::İmzalayan sertifika resmî anahtarla aynı değil"; exit 1; fi
-          "$BT/aapt2" dump badging "$OUT" > "$RUNNER_TEMP/badging.txt"
-          PKG_LINE="$(grep -m1 '^package:' "$RUNNER_TEMP/badging.txt")"
-          echo "$PKG_LINE"
-          case "$PKG_LINE" in *"name='$PAKET'"*) ;; *) echo "::error::Paket kimliği $PAKET değil"; exit 1;; esac
           VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//; s/[[:space:]]*$//')"
           VNAME="${VER%%+*}"; VCODE="${VER##*+}"
-          case "$PKG_LINE" in *"versionName='$VNAME'"*) ;; *) echo "::error::Sürüm adı $VNAME değil"; exit 1;; esac
-          case "$PKG_LINE" in *"versionCode='$VCODE'"*) ;; *) echo "::error::Sürüm kodu $VCODE değil"; exit 1;; esac
-          grep -q "native-code: 'arm64-v8a'" "$RUNNER_TEMP/badging.txt" || { echo "::error::arm64-v8a yerel kodu yok"; exit 1; }
+          RAPOR="$RUNNER_TEMP/cikti/imza-dogrulama.txt" bash tools/apk_dogrula.sh "$OUT" "$IMZA_SERTIFIKA_SHA256" "$VNAME" "$VCODE" arm64-v8a
           (cd "$RUNNER_TEMP/cikti" && sha256sum TR-Live.apk > SHA256SUMS.txt)
           SHA="$(cut -d' ' -f1 "$RUNNER_TEMP/cikti/SHA256SUMS.txt")"
           echo "AD=TR-Live-$VNAME-$VCODE-arm64-resmi-imzali" >> "$GITHUB_ENV"
@@ -289,7 +184,7 @@ jobs:
             echo "### Resmî imzalı APK hazır (yalnız bu çalıştırmanın Artifacts bölümünde)"
             echo "- Paket: \`$PAKET\` · sürüm \`$VNAME\` (kod $VCODE) · arm64-v8a"
             echo "- Boyut: $(stat -c %s "$OUT") bayt · SHA-256: \`$SHA\`"
-            echo "- İmzalayan sertifika SHA-256: \`$APK_CERT\` (resmî yükleme anahtarı; debug değil)"
+            echo "- İmzalayan sertifika SHA-256: \`$IMZA_SERTIFIKA_SHA256\` (kalıcı anahtar; debug değil)"
             echo "- Release oluşturulmadı/güncellenmedi; canlı kullanıcılar etkilenmedi."
             echo "- Dart karartması: $KARARTMA"
           } >> "$GITHUB_STEP_SUMMARY"
@@ -312,13 +207,29 @@ jobs:
           retention-days: 7
           compression-level: 0
 
-      # Karartma sembolleri: APK'dan AYRI, yalnız bu deponun yetkililerinin indirebileceği çıktı. Çökme kaydını çözmek için gerekir.
-      - name: Hata ayıklama sembollerini ayrı çıktı olarak yükle (yalnız karartmada)
+      # Karartma sembolleri APK'dan AYRI ve ŞİFRELİ yüklenir: depo herkese açık olduğundan bu çalıştırmanın Artifacts bölümü
+      # GitHub'a giriş yapmış herkesçe indirilebilir. Şifre, imza anahtarınınkiyle aynıdır (KEYSTORE_PASSWORD); çözmek için
+      # docs/ANDROID_IMZA_VE_DERLEME.md → "Hata ayıklama sembolleri".
+      - name: Hata ayıklama sembollerini şifrele (yalnız karartmada)
+        if: env.KARARTMA == 'evet'
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          tar -C build -czf "$RUNNER_TEMP/semboller.tar.gz" semboller
+          openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$RUNNER_TEMP/semboller.tar.gz" \
+            -out "$RUNNER_TEMP/cikti/semboller.tar.gz.enc" -pass env:KEYSTORE_PASSWORD
+          rm -f "$RUNNER_TEMP/semboller.tar.gz"
+          ls -la "$RUNNER_TEMP/cikti/semboller.tar.gz.enc"
+
+      - name: Şifreli hata ayıklama sembollerini ayrı çıktı olarak yükle (yalnız karartmada)
         if: env.KARARTMA == 'evet'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ env.AD }}-semboller
-          path: ${{ env.APP_DIR }}/build/semboller
+          path: ${{ runner.temp }}/cikti/semboller.tar.gz.enc
           if-no-files-found: error
           retention-days: 30
 

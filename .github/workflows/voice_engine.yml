@@ -100,6 +100,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.50.3"
       - name: Eklenti — analiz + test
         working-directory: mobile/yerel/trlive_voice
         run: |
@@ -134,18 +135,19 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.50.3"
           cache: false
       - name: Derleme makinesi (disk + Gradle belleği)
         run: |
           sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL /usr/local/.ghcup /usr/share/swift || true
           df -h / | tail -1; free -m
-      - name: android klasörünü üret (apk_build.yml ile aynı temel ayarlar; imza/yükleme yok)
+      # v2.178: uygulamanın android/ klasörü depoda kalıcı (apk_build.yml ile aynı); üretilmez/yamalanmaz, yalnız denetlenir.
+      # İmza yok: bu iş APK dağıtmaz, yalnız yerel kitaplıkları ve modeli inceler (key.properties yoksa debug anahtarı).
+      - name: android klasörünü doğrula (depoda kalıcı; imza/yükleme yok)
         working-directory: mobile
         run: |
           set -euo pipefail
-          flutter create . --platforms=android --project-name tr_live --org com.trlive
-          if [ -f test/widget_test.dart ] && grep -q 'MyApp' test/widget_test.dart; then rm -f test/widget_test.dart; fi
-          python3 "$GITHUB_WORKSPACE/$PLUGIN/tools/ci_android_prep.py" android
+          python3 tools/android_ayar_denetimi.py .
           {
             echo "org.gradle.jvmargs=-Xmx6g -XX:MaxMetaspaceSize=2g -Dfile.encoding=UTF-8"
             echo "kotlin.daemon.jvmargs=-Xmx2g"
@@ -180,6 +182,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.50.3"
           cache: false
       - name: KVM
         run: |

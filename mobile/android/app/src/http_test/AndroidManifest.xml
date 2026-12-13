@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- YALNIZ TEST: apk_build.yml "allow_http" kutusu işaretlenirse (TRLIVE_ALLOW_HTTP=true) release derlemesine eklenir ve
+     http:// sunucuya bağlanmaya izin verir. Varsayılan derlemede bu dosya kullanılmaz (app/build.gradle.kts). -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <application android:usesCleartextTraffic="true" tools:replace="android:usesCleartextTraffic"/>
+</manifest>
