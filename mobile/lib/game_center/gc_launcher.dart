@@ -238,7 +238,24 @@ Future<void> openGcActivity(BuildContext context, GcGame game, {String? roomId})
 
 /// Masasız oyunu (King, Kedi) açar: odadaysa alttan pencere (oda sesi sürer), değilse tam ekran.
 /// Masa, giriş seçimi ve Coin onayı yoktur; giriş oyun içinde tura katılınca sunucuda düşer.
+/// Bu çalıştırmada onay verilen sağlayıcı sonuçlu oyunlar (uygulama yeniden açılınca yeniden sorulur).
+final Set<String> _wagerConsent = {};
+
 Future<void> openGcDirect(BuildContext context, GcGame game, {required bool inRoom}) async {
+  // Sağlayıcı sonuçlu oyun: oyun içindeki her tur Coin bakiyesinden harcanır. Oyuncu bunu açıkça onaylamadan oyun açılmaz.
+  if (game.wager && !_wagerConsent.contains(game.id)) {
+    final range = game.betMin.isNotEmpty && game.betMax.isNotEmpty
+        ? tx('Tur başına harcama {a}–{b} Coin.', {'a': gcCoins(game.betMin), 'b': gcCoins(game.betMax)})
+        : '';
+    final ok = await confirm(
+      context,
+      '${tx('Bu oyunda her tur Coin bakiyenden harcanır; kazancı oyunun sonucu belirler ve bakiyene eklenir. Harcanan Coin geri alınamaz (tur iptal olursa iade edilir).')}'
+      '${range.isEmpty ? '' : '\n\n$range'}\n\n${tx('Bütün hareketler Coin geçmişinde görünür.')}',
+      action: tx('Anladım, aç'),
+    );
+    if (!ok || !context.mounted) return;
+    _wagerConsent.add(game.id);
+  }
   try {
     final o = await GcApi.open(game.id);
     if (!context.mounted) return;

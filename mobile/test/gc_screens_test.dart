@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tr_live/game_center/gc_detail.dart';
 import 'package:tr_live/game_center/gc_home.dart';
+import 'package:tr_live/game_center/gc_launcher.dart';
 import 'package:tr_live/game_center/gc_models.dart';
 
 const ludo = GcGame(id: 'g1', slug: 'ludo', title: 'Ludo', engine: 'ludo', providerKind: 'internal_room', playModes: ['room'], minPlayers: 2, maxPlayers: 4);
@@ -99,5 +100,30 @@ void main() {
     expect(ludo.canDirect, isFalse);
     final s = GcSession.fromJson({'id': 's1', 'mode': 'solo', 'status': 'playing', 'economy': 'pool', 'direct': true});
     expect(s.direct, isTrue);
+  });
+
+  test('sağlayıcı sonuçlu oyun: harcama aralığı katalogdan okunur; ücretli sayılır', () {
+    final w = GcGame.fromJson({
+      'id': 'w1', 'slug': 'w', 'title': 'W', 'providerKind': 'external', 'playModes': ['direct'], 'economy': 'wager',
+      'betRange': {'min': '10', 'max': '500'},
+    });
+    expect(w.wager, isTrue);
+    expect(w.paid, isTrue);
+    expect(w.betMin, '10');
+    expect(w.betMax, '500');
+    expect(king.wager, isFalse);
+    expect(GcGame.fromJson({'id': 'x', 'slug': 'x', 'title': 'X'}).betMin, '');
+  });
+
+  testWidgets('sağlayıcı sonuçlu oyun: açılıştan önce açık onay; vazgeçince hiçbir istek gitmez', (tester) async {
+    const w = GcGame(id: 'w1', slug: 'w', title: 'W', providerKind: 'external', playModes: ['direct'], economy: 'wager', betMin: '10', betMax: '500');
+    await _pump(tester, Builder(builder: (c) => TextButton(onPressed: () => openGcDirect(c, w, inRoom: false), child: const Text('aç'))));
+    await tester.tap(find.text('aç'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('her tur Coin bakiyenden harcanır'), findsOneWidget);
+    expect(find.textContaining('10–500'), findsOneWidget);
+    await tester.tap(find.text('Vazgeç'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
   });
 }

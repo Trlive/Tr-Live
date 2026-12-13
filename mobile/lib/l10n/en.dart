@@ -1549,5 +1549,10 @@ const kEn = <String, String>{
   'Davet gönderilemedi (zaten davetli ya da davet edilemiyor).': 'Invite could not be sent (already invited or cannot be invited).',
   'Bu oyun kısa bir bakımda. Yeni masa şu an açılamıyor; süren oyunlar etkilenmez.': 'This game is under brief maintenance. New tables cannot be opened right now; games in progress are not affected.',
   'Bakımda': 'Maintenance',
+  'Tur başına harcama {a}–{b} Coin.': 'Spend per round: {a}–{b} Coin.',
+  'Bu oyunda her tur Coin bakiyenden harcanır; kazancı oyunun sonucu belirler ve bakiyene eklenir. Harcanan Coin geri alınamaz (tur iptal olursa iade edilir).':
+      'Each round in this game is paid from your Coin balance; the game result decides any winnings, which are added to your balance. Spent Coin cannot be taken back (it is refunded if a round is cancelled).',
+  'Bütün hareketler Coin geçmişinde görünür.': 'All movements appear in your Coin history.',
+  'Anladım, aç': 'I understand, open',
   '{u} masadan çıkarılsın mı? Girişi varsa iade edilir ve bu masaya yeniden oturamaz.': 'Remove {u} from the table? Any entry is refunded and they cannot rejoin this table.',
 };

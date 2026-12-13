@@ -329,7 +329,9 @@ class GcCoverCard extends StatelessWidget {
     final g = game;
     final tag = g.tags.contains('popular') ? tx('POPÜLER') : g.tags.contains('new') ? tx('YENİ') : (g.featured ? tx('ÖNE ÇIKAN') : null);
     // Masasız oyunlarda (King, Kedi) oyuncu sayısı gösterilmez: masa yoktur, herkes kendi başına oynar.
-    final info = g.canDirect ? '' : g.maxPlayers > 1 ? '${g.minPlayers}–${g.maxPlayers} ${tx('oyuncu')}' : tx('Tek kişi');
+    final info = g.canDirect
+        ? (g.wager && g.betMin.isNotEmpty ? '${gcCoins(g.betMin)}–${gcCoins(g.betMax)} Coin' : '')
+        : g.maxPlayers > 1 ? '${g.minPlayers}–${g.maxPlayers} ${tx('oyuncu')}' : tx('Tek kişi');
     return Semantics(
       button: true,
       label: g.title,
