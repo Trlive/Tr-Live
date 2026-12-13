@@ -200,7 +200,7 @@ Yerel PostgreSQL 16 (canlı 18), test veritabanları.
 | Mobil `game_center_test` + `gc_lobby_test` + `gc_screens_test` | geçti (`accessLost` için 2 yeni test dahil) |
 | Mobil `flutter analyze lib/game_center` | hata ve uyarı yok (önceki 11 bilgi notu aynı) |
 | Panel `tsc --noEmit` ve eslint (game-center.tsx) | temiz |
-| Uçtan uca (`npm run test:e2e`) | bkz. 9. bölüm |
+| Uçtan uca (`npm run test:e2e`) | 74 geçti, 0 kaldı, 2 atlandı (rol testleri) |
 
 İstenen 13 maddenin karşılığı:
 
@@ -228,7 +228,11 @@ Geçit testinde etkin olmayan hesap için beklenen hata kodu (`ACCOUNT_INACTIVE`
 
 ## 9. Uçtan uca test ve CI
 
-E2E_SONUC_YER_TUTUCU
+**Uçtan uca (yerel, `npm run test:e2e`, ayrı test veritabanı):** 76 test; 74 geçti, 0 kaldı, 2 atlandı (yalnız
+`E2E_DB_ROLES=1` ile çalışan iki rol testi; önceden de atlanıyordu). Game Center testi yeni erişim adımlarını içeriyor:
+gizli varsayılan, 404 ile doğrudan başlatma reddi, admin'in politika değiştirememesi (403), kullanıcı adıyla ekleme reddi
+(400), kimlikle arama, eski sürümle değişiklik reddi (409), seviye kuralı, sahte sorgu ve başlıkların yok sayılması,
+denetim geçmişi.
 
 CI_SONUC_YER_TUTUCU
 
