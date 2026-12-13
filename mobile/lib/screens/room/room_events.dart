@@ -276,7 +276,7 @@ extension _RoomEvents on _RoomScreenState {
         if (u != null && e['silent'] != true && u['id']?.toString() != Session.id && EffectPrefs.entranceFx) _entrance.add(u);
         // Sohbete "odaya girdi" satırı.
         if (u != null && e['silent'] != true) {
-          _set(() {
+          _chatChanged(() {
             _messages.add({'id': 'join-${DateTime.now().microsecondsSinceEpoch}', 'join': true, 'user': u});
             if (_messages.length > 200) _messages.removeAt(0);
           });
@@ -347,7 +347,7 @@ extension _RoomEvents on _RoomScreenState {
         // Temizlemeden önce yazılıp olayı geç gelen mesaj gösterilmez.
         if (_beforeClear(e['createdAt'])) break;
         if (!_messages.any((m) => m['id'] == e['id'])) {
-          _set(() {
+          _chatChanged(() {
             _messages.add({'id': e['id'], 'user': e['user'], 'text': e['text'], 'createdAt': e['createdAt'], 'fly': e['fly'] == true, 'welcomeTo': e['welcomeTo']});
             if (_messages.length > 200) _messages.removeAt(0);
           });
@@ -356,7 +356,7 @@ extension _RoomEvents on _RoomScreenState {
         }
         break;
       case 'room_message_deleted':
-        _set(() => _messages.removeWhere((m) => m['id'] == e['messageId']));
+        _chatChanged(() => _messages.removeWhere((m) => m['id'] == e['messageId']));
         break;
       case 'room_chat_muted':
         _set(() => _chatMuted = (e['minutes'] as num? ?? 0) > 0);

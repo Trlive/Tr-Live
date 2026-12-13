@@ -120,6 +120,15 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   // olay bütün oda ekranını (koltuklar, sohbet, üst bilgi) yeniden kurmasın.
   final ValueNotifier<int> _fxTick = ValueNotifier(0);
   void _fxChanged() => _fxTick.value++;
+  // Sohbet katmanı da kendi başına yeniden çizilir: yeni mesaj, "odaya girdi" satırı, silme ve okunmamış sayacı bütün oda
+  // ekranını (koltuklar, üst bilgi, ses ve alt bar) yeniden kurmasın. Yalnız sohbetin okuduğu alanlar (_messages,
+  // _unseen, _welcomed) bu yolla değiştirilir; koltuk/üye/oda bilgisini değiştiren olaylar setState kullanmaya devam eder.
+  final ValueNotifier<int> _chatTick = ValueNotifier(0);
+  void _chatChanged(VoidCallback fn) {
+    if (!mounted) return;
+    fn();
+    _chatTick.value++;
+  }
   // Oda toplamı ve skor tablosu gibi sık değişen bilgiler en çok ~3 kez/sn ekrana yansır (her hediyede değil).
   Timer? _softTimer;
   void _softRefresh() {
@@ -354,6 +363,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     FxLoad.pressure.removeListener(_onMemoryPressure);
     _softTimer?.cancel();
     _fxTick.dispose();
+    _chatTick.dispose();
     _headsTimer?.cancel();
     CallGuard.instance.inCall.removeListener(_onPhoneCall);
     RoomAudio.systemSilent.removeListener(_applyRoomSound);
@@ -543,7 +553,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       _followTimer?.cancel();
       _followTimer = Timer(const Duration(seconds: 60), () {
         if (!mounted || _fav || _messages.any((m) => m['follow'] == true)) return;
-        setState(() => _messages.add({'id': 'follow-card', 'follow': true}));
+        _chatChanged(() => _messages.add({'id': 'follow-card', 'follow': true}));
         _scrollChatToEnd();
       });
     }
@@ -631,7 +641,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   }
 
   void _onChatScroll() {
-    if (_unseen != 0 && _chatScroll.hasClients && _chatScroll.position.pixels <= 30) setState(() => _unseen = 0);
+    if (_unseen != 0 && _chatScroll.hasClients && _chatScroll.position.pixels <= 30) _chatChanged(() => _unseen = 0);
   }
 
   Future<void> _rejoin() async {

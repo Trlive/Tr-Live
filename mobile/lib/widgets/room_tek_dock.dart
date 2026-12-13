@@ -1,3 +1,4 @@
+import '../hybrid/webview/webview_release.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math' as math;
@@ -83,6 +84,7 @@ class RoomTekDockState extends State<RoomTekDock> with SingleTickerProviderState
     _sub?.cancel();
     _poll?.cancel();
     _pulse.dispose();
+    unawaited(releaseWebView(_wv, channels: const ['TRLive']));
     super.dispose();
   }
 
@@ -177,7 +179,8 @@ class RoomTekDockState extends State<RoomTekDock> with SingleTickerProviderState
     if (_open || !mounted) return;
     final current = _game?['type']?.toString();
     _pageType = current == 'ludo' ? 'ludo' : (current == 'tek' ? 'tek' : (type == 'ludo' ? 'ludo' : 'tek'));
-    final c = WebViewController()
+    // Kamera, mikrofon ve konum izinleri oyun sayfasına verilmez (oda mikrofonu yalnız uygulamanındır).
+    final c = WebViewController(onPermissionRequest: (req) => req.deny())
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Pal.bg)
       ..addJavaScriptChannel('TRLive', onMessageReceived: _onMessage)
@@ -225,6 +228,8 @@ class RoomTekDockState extends State<RoomTekDock> with SingleTickerProviderState
 
   void _collapse() {
     if (!_open || !mounted) return;
+    // Kapanan oyun penceresinin sayfası hemen boşaltılır (ses ve zamanlayıcılar oda sesinin üstünde sürmesin).
+    unawaited(releaseWebView(_wv, channels: const ['TRLive']));
     setState(() {
       _open = false;
       _wv = null;

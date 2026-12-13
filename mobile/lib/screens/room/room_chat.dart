@@ -10,9 +10,9 @@ extension _RoomChat on _RoomScreenState {
       toast(context, tx('Bu odada yazılı sohbet kapalı.'), error: true);
       return;
     }
-    _set(() => _welcomed.add(id));
+    _chatChanged(() => _welcomed.add(id));
     final r = await guard(context, () => Api.post('/api/rooms/${widget.roomId}/messages', {'text': tx('Hoş geldin {displayName}', {'displayName': u['displayName'] ?? ''}), 'welcome': id}));
-    if (r == null && mounted) _set(() => _welcomed.remove(id));
+    if (r == null && mounted) _chatChanged(() => _welcomed.remove(id));
   }
 
   /// Sohbet geçmişini sunucudan yükler. [initial]: odaya ilk girişte (sohbet en alta indirilir).
@@ -25,7 +25,7 @@ extension _RoomChat on _RoomScreenState {
       final r = await Api.get('/api/rooms/${widget.roomId}/messages');
       // Bu yükleme sürerken sohbet temizlendiyse dönen liste eskidir: temizlenen mesajları geri getirmesin.
       if (!mounted || epoch != _chatEpoch) return;
-      _set(() {
+      _chatChanged(() {
         final ids = <String>{};
         final server = listOf(r['messages']).where((m) => ids.add('${m['id']}') && !_beforeClear(m['createdAt'])).toList();
         _messages
@@ -41,7 +41,7 @@ extension _RoomChat on _RoomScreenState {
   void _scrollChatToEnd({bool force = false}) {
     final reading = _chatScroll.hasClients && _chatScroll.position.pixels > 60;
     if (reading && !force) {
-      if (_unseen < 99) _set(() => _unseen++);
+      if (_unseen < 99) _chatChanged(() => _unseen++);
       // Ters listede yeni mesaj alta eklenince okunan kısım yukarı kayar; aynı yerde kalsın diye fark kadar kaydırılır.
       final before = _chatScroll.position.maxScrollExtent;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -51,7 +51,7 @@ extension _RoomChat on _RoomScreenState {
       });
       return;
     }
-    if (_unseen != 0) _set(() => _unseen = 0);
+    if (_unseen != 0) _chatChanged(() => _unseen = 0);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_chatScroll.hasClients && _chatScroll.position.pixels != 0) _chatScroll.jumpTo(0);
     });
@@ -103,7 +103,7 @@ extension _RoomChat on _RoomScreenState {
     _chatEpoch++;
     _chatClearedAt = at ?? DateTime.now().toUtc();
     _fly.clear();
-    _set(() {
+    _chatChanged(() {
       _messages.clear();
       _unseen = 0;
     });
@@ -114,7 +114,7 @@ extension _RoomChat on _RoomScreenState {
   Color _bubbleColor(Map<String, dynamic>? u) => bubbleColorOf(u);
 
   void _addSystemMessage(String text, {Color color = const Color(0xFFFFE27A)}) {
-    _set(() {
+    _chatChanged(() {
       _messages.add({'id': 'sys-${DateTime.now().microsecondsSinceEpoch}', 'system': true, 'text': text, 'color': color.toARGB32()});
       if (_messages.length > 200) _messages.removeAt(0);
     });
@@ -154,7 +154,7 @@ extension _RoomChat on _RoomScreenState {
       child: GestureDetector(
         onTap: () async {
           if (!_fav) await _toggleFavorite();
-          if (mounted && _fav) _set(() => _messages.removeWhere((m) => m['follow'] == true));
+          if (mounted && _fav) _chatChanged(() => _messages.removeWhere((m) => m['follow'] == true));
         },
         child: Container(
           constraints: BoxConstraints(maxWidth: maxW),
@@ -251,7 +251,8 @@ extension _RoomChat on _RoomScreenState {
   /// [overlay]: klavye açıkken karartının üstünde balonsuz düz yazı.
   /// Sohbet bölümü: en üstte uçan yazı şeridi (yazı geçerken yer açılır), altında mesajlar.
   Widget _chatPanel(double w, {bool overlay = false, double? rightPad}) {
-    if (overlay) return _chatList(w, overlay: true, rightPad: rightPad);
+    // Sohbet yalnız _chatTick değişince (ya da oda ekranı başka bir nedenle yeniden kurulunca) yeniden çizilir.
+    if (overlay) return ValueListenableBuilder<int>(valueListenable: _chatTick, builder: (_, _, _) => _chatList(w, overlay: true, rightPad: rightPad));
     return Column(children: [
       AnimatedBuilder(
         animation: _fly,
@@ -261,7 +262,9 @@ extension _RoomChat on _RoomScreenState {
         ),
       ),
       Expanded(
-        child: Stack(children: [
+        child: ValueListenableBuilder<int>(
+          valueListenable: _chatTick,
+          builder: (_, _, _) => Stack(children: [
           Positioned.fill(child: _chatList(w, rightPad: rightPad)),
           // Eski mesajlar okunurken yeni mesaj gelirse: dokununca en alta iner.
           if (_unseen > 0)
@@ -270,7 +273,7 @@ extension _RoomChat on _RoomScreenState {
               bottom: 6,
               child: GestureDetector(
                 onTap: () {
-                  _set(() => _unseen = 0);
+                  _chatChanged(() => _unseen = 0);
                   if (_chatScroll.hasClients) _chatScroll.animateTo(0, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
                 },
                 child: Container(
@@ -285,6 +288,7 @@ extension _RoomChat on _RoomScreenState {
               ),
             ),
         ]),
+        ),
       ),
     ]);
   }

@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../hybrid/webview/webview_release.dart';
 import '../hybrid/webview/navigation_policy.dart';
 import '../hybrid/js_bridge/bridge_policy.dart';
 import 'package:flutter/material.dart';
@@ -138,6 +140,7 @@ class _ExternalWebViewState extends State<ExternalWebView> {
   @override
   void dispose() {
     _progress.dispose();
+    unawaited(releaseWebView(_c, channels: const ['TrLiveBridge']));
     super.dispose();
   }
 

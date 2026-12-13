@@ -1,3 +1,4 @@
+import '../hybrid/webview/webview_release.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
@@ -74,6 +75,8 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
     _readyTimeout?.cancel();
     _progress.dispose();
     SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    // Oyun sayfası hemen boşaltılır: oyun sesi ve zamanlayıcıları oda sesinin üstünde sürmesin.
+    unawaited(releaseWebView(_wv, channels: const ['TRGameCenter']));
     super.dispose();
   }
 

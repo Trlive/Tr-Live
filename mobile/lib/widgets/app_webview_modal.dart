@@ -1,3 +1,5 @@
+import 'dart:async';
+import '../hybrid/webview/webview_release.dart';
 import 'dart:convert';
 import '../hybrid/webview/navigation_policy.dart';
 import '../hybrid/js_bridge/bridge_policy.dart';
@@ -62,7 +64,8 @@ class _AppWebViewModalState extends State<AppWebViewModal> {
   @override
   void initState() {
     super.initState();
-    _controller = WebViewController()
+    // Kamera, mikrofon ve konum izinleri sayfaya verilmez (oda mikrofonu yalnız uygulamanındır).
+    _controller = WebViewController(onPermissionRequest: (req) => req.deny())
       ..setJavaScriptMode(JavaScriptMode.unrestricted)
       ..setBackgroundColor(Pal.bg)
       ..addJavaScriptChannel('TRLive', onMessageReceived: _onMessage)
@@ -171,6 +174,8 @@ class _AppWebViewModalState extends State<AppWebViewModal> {
   @override
   void dispose() {
     _progress.dispose();
+    // Sayfa hemen boşaltılır: sesi ve zamanlayıcıları yerel WebView silinene kadar sürmesin.
+    unawaited(releaseWebView(_controller, channels: const ['TRLive']));
     // Sayfa açıldıysa içeride coin harcanmış olabilir: kapanırken bakiye bir kez yenilenir.
     if (_pageUsed) _refreshBalance();
     super.dispose();
