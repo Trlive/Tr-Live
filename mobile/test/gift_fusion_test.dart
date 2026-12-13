@@ -105,7 +105,7 @@ void main() {
       final huge = Uint8List(VapFusion.maxImageBytes + 1);
       final f = VapFusion(
         images: {'[sImg1]': ok, 'rImg1': huge, for (var i = 0; i < 12; i++) 'x$i': ok},
-        texts: {'[textUser]': 'A‮li\u0007', 'n': 'y' * 100, 'boş': '  '},
+        texts: {'[textUser]': 'A\u202Eli\u0007', 'n': 'y' * 100, 'boş': '  '},
       );
       final ch = f.toChannel();
       final images = ch['images'] as Map<String, Uint8List>;

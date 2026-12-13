@@ -70,8 +70,7 @@ class VapFusion {
       tag.toLowerCase().replaceAll(RegExp(r'[\[\]\s_\-]'), '');
 
   /// What is sent to the native player: normalised keys, size limits applied,
-  /// oversized pictures and empty values dropped.
-  @internal
+  /// oversized pictures and empty values dropped. Used by [VapPlayer]; public so the limits can be tested.
   Map<String, Object> toChannel() {
     final img = <String, Uint8List>{};
     for (final e in images.entries) {

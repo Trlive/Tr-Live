@@ -1,3 +1,34 @@
+## v2.178.0 — Tespit edilen eksiklerin tamamlanması (imza, derleme, güvenlik, oda ekranı, modüller, hediye, ses, ajans, maaş, ödeme)
+
+- **Kalıcı imza ve derleme:** `mobile/android/` artık depoda kalıcı (derlemede üretilip yamalanmıyor). APK'lar tek bir kalıcı
+  anahtarla imzalanır (`.github/signing/upload.jks.enc` + `KEYSTORE_PASSWORD`); anahtar yoksa derleme durur, debug anahtarına
+  düşülmez. Flutter 3.50.3 sabit. Release derlemelerinde `--obfuscate --split-debug-info`; semboller şifreli ayrı saklanır.
+  `android_derleme.yml`: atılacak deneme anahtarlarıyla derleme + emülatörde temiz kurulum, üzerine kurulum ve başka anahtarla
+  imzalı paketin reddi. Ayrıntı: `docs/ANDROID_IMZA_VE_DERLEME.md`.
+- **Oda ekranı ve WebView:** sohbet olayları yalnız sohbet katmanını yeniden çizer; kapanan oyun/sayfa WebView'ı boşaltılır,
+  köprü kanalları kaldırılır; WebView'larda kamera / mikrofon / konum izni açıkça reddedilir.
+- **Güvenlik:** panel bağımlılık açıkları 4 → 0; `panel.yml` (npm audit, tsc, ESLint, derleme) ve Flutter paketleri için OSV
+  taraması; oyun köprüsünde mesaj boyutu sınırı (4 KB) ve hız sınırı. `docs/GUVENLIK.md` koda göre güncellendi.
+- **Modül bağımlılıkları:** agencies↔wallet ve dealers↔payments döngüleri çözüldü (101 → 96 kenar, en büyük küme 6);
+  `module_graph` testi sıkılaştırıldı. Kod davranışı değişmedi (yalnız yerleşim).
+- **Hediye animasyonu:** VAP füzyon — gönderen / alıcı avatarı ve adı animasyona yerleşir (Android); avatar gelmezse
+  animasyon boş alanla oynar. SVGA: vektör şekil, kırpma yolu ve matte; uzunluk önekli alanı yanlış atlayan ayrıştırıcı
+  hatası düzeltildi.
+- **LiveKit ölçümü:** ses yüklemede RTT / kayıp / jitter `remote-inbound-rtp`'den okunuyor (önceden sesli odalarda hep boştu);
+  kesilme yüzdesi, bağlantı kalitesi ve yeniden bağlanma sayacı; sorunlu oturumun sayısal özeti hata kaydına yazılır.
+- **RNNoise:** konuşma düzeyi telafisi (0–3 dB, yalnız konuşma çerçevelerinde, bastırılamayan gürültüde azalır). Masaüstü
+  ölçümü: `tools/audio_eval/sonuclar/olcum_v2.178.0.json`. Kalabalıkta arka konuşma sorunu modelin sınırıdır; çözülmedi.
+- **Ajans:** ajans ↔ yayıncı uyuşmazlık kaydı (migration 148): yayıncı ya da ajans sahibi platforma bildirir, yönetici
+  inceler / sonuçlandırır; geçmiş + denetim kaydı; para ve üyelik değişmez. Transfer yükseltmede eşzamanlı çakışma 409.
+- **Ödeme:** PayTR bildiriminde imzasız `payment_amount` imzalı toplamı aşamaz. Tutar / para birimi uyuşmazlığı kaydı artık
+  kalıcı (önceden işlemle birlikte geri alınıyor, panelin "Eşleşmeyen ödemeler" listesine hiç düşmüyordu).
+- **Maaş:** geri dönüş önizlemesi (yalnız hesap; hiçbir oran değişmez). Bugünkü tablo bayi fiyatıyla %67,5–77,6 geri
+  döndürüyor; belgedeki önerilen tablo %49,5–60,1.
+- **Migration 148** (yalnız ekleme). Canlıda çalıştırılmadı. Geri alma: `tools/sql/geri_al_148_agency_disputes.sql`.
+- Değişen iş akışları (ZIP taşımaz, ayrıca yüklenmeli): `android_derleme.yml` (yeni), `imza_anahtari.yml` (yeni),
+  `panel.yml` (yeni), `apk_build.yml`, `apk_imzali.yml`, `ios_build.yml`, `mobile.yml`, `voice_engine.yml`, `backend.yml`.
+  Cihazda doğrulanmadı. Rapor: `docs/EKSIK_TAMAMLAMA_2_178.md`.
+
 ## v2.177.0 — Game Center ortak görünürlük, iki oyun modelinin ayrımı, paket güvenliği
 
 - **Merkezi görünürlük:** her oyun için yayın durumu (mevcut `status`), görünürlük modu (`all_users` / `min_level` /

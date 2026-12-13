@@ -8,7 +8,7 @@
 //
 // Kalan sınır: auth, me, users, dealer, broadcaster gibi uygulamayla ORTAK yollarda başlık hâlâ kapıyı atlatır; panelin giriş yapabilmesi için gerekli.
 export const WEB_PANEL_PREFIXES = Object.freeze([
-  'admin', 'agency-center', 'agencies', 'agency-requests', 'agency-transfers', 'announcements',
+  'admin', 'agency-center', 'agencies', 'agency-disputes', 'agency-requests', 'agency-transfers', 'announcements',
   'auth', 'broadcaster', 'dealer', 'me', 'users', 'wip',
 ]);
 

@@ -203,6 +203,9 @@ function PaybackPreview({ data }: { data: Preview }) {
   const list = side === "proposed" && data.proposed ? data.proposed : data.current;
   const sc = list.find((s) => s.key === key) ?? list[0];
   const range = (s?: PreviewScenario) => (s ? `${pct(s.summary.minBps)} – ${pct(s.summary.maxBps)} (ortanca ${pct(s.summary.medianBps)})` : "—");
+  if (data.current.length === 0) {
+    return <p className="text-xs text-gray-400">Hesaplanacak satış kanalı yok: etkin bayi paketi ya da TL fiyatlı Coin paketi bulunamadı.</p>;
+  }
   return (
     <div className="space-y-3 rounded-xl border border-[#2a2419] p-3">
       <p className="text-xs text-gray-400">

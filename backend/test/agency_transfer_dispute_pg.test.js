@@ -252,30 +252,44 @@ describe('Ajans transferi ve uyuşmazlık kaydı (PostgreSQL + HTTP)', { skip, t
     const h0 = await table(); const a0 = await audit();
     await expect(call('POST', '/api/admin/pay-levels/preview', U.support, {}), 403, 'destek rolü göremez');
     await expect(call('POST', '/api/admin/pay-levels/preview', U.host, {}), 403, 'kullanıcı göremez');
+    // Varsayılan senaryolar kayıtlı paketlerden gelir (CI'da e2e verisiyle değişmiş olabilir): beklenti veritabanından.
+    const saved = (await db.query(`SELECT * FROM host_pay_levels ORDER BY level`)).rows;
+    const hasDealer = (await db.query(`SELECT COUNT(*)::int AS n FROM dealer_packages WHERE active AND price_try > 0`)).rows[0].n > 0;
+    const hasWeb = (await db.query(`SELECT COUNT(*)::int AS n FROM coin_packages WHERE is_active AND price_cents > 0 AND currency = 'TRY'`)).rows[0].n > 0;
     const cur = await expect(call('POST', '/api/admin/pay-levels/preview', U.admin, { kind: 'audio' }), 200);
     assert.equal(cur.proposed, null);
     const keys = cur.current.map((s) => s.key);
-    assert.ok(keys.includes('dealer_low') && keys.includes('dealer_high') && keys.includes('web'), keys.join(','));
-    const low = cur.current.find((s) => s.key === 'dealer_low');
-    assert.equal(low.rows.length, 44);
-    assert.ok(low.summary.minBps > 6000 && low.summary.maxBps < 8500, JSON.stringify(low.summary));
-    const high = cur.current.find((s) => s.key === 'dealer_high');
-    assert.ok(high.summary.maxBps > low.summary.maxBps, 'kademe bonusu oranı yükseltir');
+    assert.equal(keys.includes('dealer_low') && keys.includes('dealer_high'), hasDealer, keys.join(','));
+    assert.equal(keys.includes('web'), hasWeb, keys.join(','));
+    for (const sc of cur.current) assert.equal(sc.rows.length, saved.length, `${sc.key}: her seviye hesaplanır`);
+    if (hasDealer) {
+      const low = cur.current.find((s) => s.key === 'dealer_low'); const high = cur.current.find((s) => s.key === 'dealer_high');
+      assert.ok(high.summary.maxBps >= low.summary.maxBps, 'en cömert paket + kademe bonusu oranı düşürmez');
+    }
+    // Özel senaryo (1 $ = 10.000 Coin, %15 mağaza payı) ile hesap birebir: seviye 1 beklentisi kayıtlı satırdan.
+    const sc = [{ label: 'Deneme 1$=10.000 Coin', coins: '10000', priceCents: 100, storeFeeBps: 1500 }];
+    const one = await expect(call('POST', '/api/admin/pay-levels/preview', U.admin, { kind: 'audio', scenarios: sc }), 200);
+    const custom = one.current.find((s) => s.key === 'custom1');
+    assert.equal(custom.label, 'Deneme 1$=10.000 Coin');
+    assert.equal(custom.storeFeeBps, 1500);
+    assert.equal(custom.coinsPerUsd, 10000);
+    const r1 = saved[0];
+    const gross = (BigInt(r1.diamonds) * 100n) / 10000n; const net = (gross * 8500n) / 10000n;
+    const s1 = BigInt(r1.salary1_cents); const s2 = BigInt(r1.salary2_cents); const ag = BigInt(r1.agency_cents);
+    const pay = (s1 > s2 ? s1 : s2) + ag;
+    assert.equal(custom.rows[0].grossCents, String(gross));
+    assert.equal(custom.rows[0].netCents, String(net));
+    assert.equal(custom.rows[0].payoutCents, String(pay));
+    assert.equal(custom.rows[0].payoutBps, net > 0n ? Number((pay * 10000n) / net) : null);
     // Düzenlenen (kaydedilmemiş) tablo: her ödeme yarıya indirilir → oranlar da yaklaşık yarıya iner.
-    const half = (await db.query(`SELECT * FROM host_pay_levels ORDER BY level`)).rows.map((r) => ({
+    const half = saved.map((r) => ({
       days: r.required_days, hours: r.required_hours, gameHours: r.game_hours, diamonds: String(r.diamonds),
       salary1Cents: String(BigInt(r.salary1_cents) / 2n), salary2Cents: String(BigInt(r.salary2_cents) / 2n), agencyCents: String(BigInt(r.agency_cents) / 2n),
       vipLevel: r.vip_level, vipDays: r.vip_days, badge: r.badge, specialIdDays: r.special_id_days, specialIdCount: r.special_id_count,
     }));
-    const both = await expect(call('POST', '/api/admin/pay-levels/preview', U.admin, {
-      kind: 'audio', levels: half, scenarios: [{ label: 'Deneme 1$=10.000 Coin', coins: '10000', priceCents: 100, storeFeeBps: 1500 }],
-    }), 200);
-    const pl = both.proposed.find((s) => s.key === 'dealer_low');
-    assert.ok(Math.abs(pl.summary.maxBps * 2 - low.summary.maxBps) <= 5, `${pl.summary.maxBps} ~ ${low.summary.maxBps}/2`);
-    const custom = both.current.find((s) => s.key === 'custom1');
-    assert.equal(custom.label, 'Deneme 1$=10.000 Coin');
-    assert.equal(custom.storeFeeBps, 1500);
-    assert.equal(custom.coinsPerUsd, 10000);
+    const both = await expect(call('POST', '/api/admin/pay-levels/preview', U.admin, { kind: 'audio', levels: half, scenarios: sc }), 200);
+    const pc = both.proposed.find((s) => s.key === 'custom1'); const cc = both.current.find((s) => s.key === 'custom1');
+    assert.ok(Math.abs(pc.summary.maxBps * 2 - cc.summary.maxBps) <= 5, `${pc.summary.maxBps} ~ ${cc.summary.maxBps}/2`);
     await expect(call('POST', '/api/admin/pay-levels/preview', U.admin, { levels: [{ diamonds: '0' }, { diamonds: '0' }] }), 400, 'geçersiz tablo');
     await expect(call('POST', '/api/admin/pay-levels/preview', U.admin, { scenarios: [{ coins: 1000, priceCents: 100, storeFeeBps: 99999 }] }), 400, 'geçersiz senaryo');
     assert.equal(await table(), h0, 'kayıtlı maaş tablosu değişmedi');
