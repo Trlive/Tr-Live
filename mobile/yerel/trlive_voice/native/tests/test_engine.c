@@ -416,6 +416,64 @@ int main(int argc, char **argv) {
     tv_destroy(x);
   }
 
+  printf("[16] konuşma düzeyi telafisi (RNNoise'un konuşmadan kıstığını geri verir; gürültüyü yükseltmez)\n");
+  {
+    char er[128];
+    /* a) Gürültülü konuşma + aralar: telafi öğrenilir, 0..3 dB içinde kalır, aralarda artık gürültü konuşmadan az yükselir. */
+    tv_engine *x = tv_create(bd, ld, er, sizeof er);
+    tv_set_enabled(x, 1);
+    float nb[TV_FRAME], peak = 0.f; rng = 7u;
+    for (int f = 0; f < 60; f++) { for (int i = 0; i < TV_FRAME; i++) buf[i] = 900.f * frand(); tv_process(x, 3, TV_FRAME, buf, TV_FRAME); }
+    for (int rep = 0; rep < 6; rep++) {
+      for (int f = 0; f < 120; f++) {
+        vowel(buf, TV_FRAME, 6000.f);
+        for (int i = 0; i < TV_FRAME; i++) { nb[i] = 900.f * frand(); buf[i] += nb[i]; }
+        tv_process(x, 3, TV_FRAME, buf, TV_FRAME);
+      }
+      for (int f = 0; f < 40; f++) { for (int i = 0; i < TV_FRAME; i++) buf[i] = 900.f * frand(); tv_process(x, 3, TV_FRAME, buf, TV_FRAME); }
+    }
+    tv_get_stats(x, &st);
+    const float learned = st.makeup_db;
+    CHECK(learned > 0.05f && learned <= 3.0f + 1e-4f, "gürültülü konuşmada telafi öğrenildi: %.2f dB (0 < x <= 3)", learned);
+    tv_destroy(x);
+
+    /* b) Yalnız gürültü (konuşma yok): telafi 0 dB kalır (gürültü yükseltilmez). */
+    x = tv_create(bd, ld, er, sizeof er);
+    tv_set_enabled(x, 1);
+    for (int f = 0; f < 600; f++) { for (int i = 0; i < TV_FRAME; i++) buf[i] = 2000.f * frand(); tv_process(x, 3, TV_FRAME, buf, TV_FRAME); }
+    tv_get_stats(x, &st);
+    CHECK(st.makeup_db == 0.f, "yalnız gürültüde telafi %.2f dB (beklenen 0)", st.makeup_db);
+    tv_destroy(x);
+
+    /* c) Yüksek seviyeli konuşma: telafili çıkış tepe sınırını (30000) aşmaz. */
+    x = tv_create(bd, ld, er, sizeof er);
+    tv_set_enabled(x, 1);
+    for (int f = 0; f < 60; f++) { for (int i = 0; i < TV_FRAME; i++) buf[i] = 1500.f * frand(); tv_process(x, 3, TV_FRAME, buf, TV_FRAME); }
+    int over = 0; float in_pk = 0.f;
+    for (int rep = 0; rep < 6; rep++) {
+      for (int f = 0; f < 120; f++) {
+        vowel(buf, TV_FRAME, 60000.f);
+        for (int i = 0; i < TV_FRAME; i++) { buf[i] += 1500.f * frand(); if (fabsf(buf[i]) > in_pk) in_pk = fabsf(buf[i]); }
+        tv_process(x, 3, TV_FRAME, buf, TV_FRAME);
+        for (int i = 0; i < TV_FRAME; i++) { const float a = fabsf(buf[i]); if (a > peak) peak = a; if (a > 30000.5f) over++; }
+      }
+      for (int f = 0; f < 40; f++) { for (int i = 0; i < TV_FRAME; i++) buf[i] = 1500.f * frand(); tv_process(x, 3, TV_FRAME, buf, TV_FRAME); }
+    }
+    tv_get_stats(x, &st);
+    CHECK(over == 0, "yüksek seviyede tepe sınırı korundu: giriş tepe %.0f, çıkış tepe %.0f, telafi %.2f dB, aşan örnek %d",
+          in_pk, peak, st.makeup_db, over);
+
+    /* d) Kapatıp açınca telafi sıfırdan başlar (önceki konuşmacının/ortamın düzeyi taşınmaz). */
+    tv_set_enabled(x, 0);
+    for (int f = 0; f < 400; f++) { for (int i = 0; i < TV_FRAME; i++) buf[i] = 0.f; tv_process(x, 3, TV_FRAME, buf, TV_FRAME); }
+    tv_set_enabled(x, 1);
+    for (int i = 0; i < TV_FRAME; i++) buf[i] = 0.f;
+    tv_process(x, 3, TV_FRAME, buf, TV_FRAME);
+    tv_get_stats(x, &st);
+    CHECK(st.active && st.makeup_db == 0.f, "yeniden açılışta telafi sıfırlandı (%.2f dB)", st.makeup_db);
+    tv_destroy(x);
+  }
+
   tv_destroy(e); tv_destroy(el); free(bd); free(bl);
   printf("SONUÇ: %s (%d başarısız)\n", fails ? "BAŞARISIZ" : "TÜM TESTLER GEÇTİ", fails);
   return fails ? 1 : 0;

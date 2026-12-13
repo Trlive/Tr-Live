@@ -94,6 +94,7 @@ class VoiceEngineStats {
     this.delaySamples = 0,
     this.shifts = 0,
     this.shiftsForced = 0,
+    this.makeupDb = 0,
   });
 
   final bool running;
@@ -142,6 +143,10 @@ class VoiceEngineStats {
   /// 3 s sonunda zorunlu yapılanlar.
   final int shifts, shiftsForced;
 
+  /// Konuşma düzeyi telafisi (dB, 0..3): RNNoise'un konuşmadan kıstığı düzeyin geri verilen kısmı. Yalnız konuşma
+  /// anlarından öğrenilir; gürültü tek başınayken 0 kalır.
+  final double makeupDb;
+
   /// [scene] için okunur ad (tanı ekranı/telemetri; kişisel ses verisi içermez).
   String get sceneName {
     const names = ['sessizlik', 'konuşma', 'müzik', 'gürültü', 'ani darbe', 'karma'];
@@ -182,6 +187,7 @@ class VoiceEngineStats {
       delaySamples: i('delaySamples'),
       shifts: i('shifts'),
       shiftsForced: i('shiftsForced'),
+      makeupDb: d('makeupDb'),
     );
   }
 
@@ -189,7 +195,7 @@ class VoiceEngineStats {
   String toString() => 'VoiceEngineStats(running: $running, model: $model, in: $framesIn, processed: $framesProcessed, '
       'bypassed: $framesBypassed, badFormat: $framesBadFormat, overruns: $overruns, avgUs: ${avgUs.toStringAsFixed(1)}, '
       'maxUs: $maxUs, active: $active, autoDisabled: $autoDisabled, music: $musicMode/${musicFloor.toStringAsFixed(2)}, '
-      'scene: $sceneName, delayed: $delayed/$delaySamples, shifts: $shifts/$shiftsForced)';
+      'scene: $sceneName, delayed: $delayed/$delaySamples, shifts: $shifts/$shiftsForced, makeup: ${makeupDb.toStringAsFixed(1)} dB)';
 }
 
 /// Başlatma sonucu: [ok] değilse [reason] (library, controller, model_asset, model_sha256, model_invalid,

@@ -29,6 +29,28 @@
 #define TV_FLOOR_N 100
 #define TV_ABS_QUIET 1074.f /* -60 dBFS ortalama kare (16 bit ölçek: (32768 * 1e-3)^2) */
 
+/* Konuşma düzeyi telafisi. RNNoise, gürültülü bantlarda konuşmanın bir kısmını da kısar: aynı kayıtta konuşma bileşeni
+ * sabit gürültü / kalabalıkta 1,8-2,5 dB, sessiz odada 0,4 dB düşer (tools/audio_eval, speech_gain_db). APM'nin otomatik
+ * kazancı (AGC1) RNNoise'tan ÖNCE çalıştığı için bu kaybı geri alan bir aşama yoktu. Telafi:
+ *  - Yalnız RNNoise'un konuşmadan emin olduğu çerçevelerde (hizalı son 4 çerçevenin VAD'ı > 0,8) öğrenir.
+ *  - Girişteki konuşma enerjisi = giriş enerjisi - konuşmasız anlardan izlenen gürültü enerjisi; çıkıştaki de aynı
+ *    şekilde. Oran konuşmanın kaybını verir; kaldırılan gürültü bu orana karışmaz (gürültü geri yükseltilmez).
+ *  - Tek, geniş bantlı, yavaş değişen kazançtır (konuşma/artık oranı değişmez, pompalama yapmaz); hiçbir zaman kısmaz,
+ *    en fazla +3 dB. Gürültü tahmini oturmadan (en az 200 ms konuşmasız an) ve 0,5 s konuşma görülmeden 0 dB'dir.
+ *  - Tepe koruması: kazançlı çıkış 30000'i (-0,8 dBFS) geçmez; kazanç değişimi çerçeve boyunca doğrusal yayılır.
+ *  - Bastırılamayan gürültüde (kalabalık uğultusu, arka plan müziği: çıkışta konuşma ile artık arası < 25 dB) telafi
+ *    orantılı azalır, 15 dB'de sıfırdır: duyulur artığı konuşmayla birlikte yükseltmesin. */
+#define TV_MK_MAX_DB 3.0f
+#define TV_MK_VAD_SPEECH 0.8f
+#define TV_MK_VAD_PAUSE 0.2f
+#define TV_MK_FORGET 0.995    /* konuşma toplamlarında unutma (~200 konuşma çerçevesi = 2 s) */
+#define TV_MK_NOISE_A 0.05f   /* gürültü enerjisi üstel ortalaması */
+#define TV_MK_MIN_PAUSE 20
+#define TV_MK_MIN_SPEECH 50
+#define TV_MK_PEAK 30000.f
+#define TV_MK_SNR_LO 15.f      /* çıkış konuşma/artık (dB): bunun altında telafi yok */
+#define TV_MK_SNR_HI 25.f      /* bunun üstünde tam telafi */
+
 /* Çıkış kipi. DRY0: kuru, gecikmesiz (yapay zekâ kapalı; ek gecikme yok). WET: RNNoise çıkışı (girişin `dly` örnek
  * gerisinde). DRYD: kuru ama ıslakla aynı gecikmede (hizalı). WET <-> DRYD geçişi hizalı çapraz geçiştir (zaman kayması
  * yok); DRY0 <-> WET/DRYD geçişi 20 ms'lik zaman kaydırmasıdır ve yalnız konuşmasız anda yapılır. */
@@ -76,6 +98,14 @@ struct tv_engine {
   tv_scene scene;
   int scene_on;             /* sınıflandırıcı şu an çalışıyor mu (kapalıyken sıfırlanır) */
   float floor_cur;          /* uygulanan alt sınır */
+
+  /* Konuşma düzeyi telafisi (yalnız ses iş parçacığı; bkz. TV_MK_*) */
+  float vad_h[4];           /* son 4 çerçevenin VAD'ı (çıkış girişin 2-3 çerçeve gerisinde) */
+  double mk_sin, mk_sout;   /* konuşma çerçevelerinde giriş / çıkış konuşma enerjisi (unutmalı toplam) */
+  float mk_so;              /* çıkış konuşma enerjisinin üstel ortalaması (artığa oranı için) */
+  float mk_nin, mk_nout;    /* konuşmasız çerçevelerde giriş / çıkış gürültü enerjisi */
+  int mk_npause, mk_nspeech;
+  float mk_g;               /* uygulanan doğrusal kazanç (son çerçevenin sonu) */
 
   /* İstatistik (ses iş parçacığı yazar, okuma kaba anlık görüntüdür) */
   tv_stats s;
@@ -209,6 +239,74 @@ static void reset_stream(tv_engine *e, int n) {
   e->dly = n > 0 ? align_delay(e, n) : 2 * TV_FRAME;
 }
 
+static void mk_reset(tv_engine *e) {
+  memset(e->vad_h, 0, sizeof e->vad_h);
+  e->mk_sin = e->mk_sout = 0;
+  e->mk_so = 0.f;
+  e->mk_nin = e->mk_nout = 0.f;
+  e->mk_npause = e->mk_nspeech = 0;
+  e->mk_g = 1.f;
+  e->s.makeup_db = 0.f;
+}
+
+/* Konuşma düzeyi telafisi: ıslak çerçeveyi (e->wet) yerinde ölçekler ve tahmini günceller. dd = hizalı kuru giriş. */
+static void makeup_step(tv_engine *e, int n, float vad) {
+  e->vad_h[3] = e->vad_h[2]; e->vad_h[2] = e->vad_h[1]; e->vad_h[1] = e->vad_h[0]; e->vad_h[0] = vad;
+  float vmin = e->vad_h[0], vmax = e->vad_h[0];
+  for (int i = 1; i < 4; i++) { if (e->vad_h[i] < vmin) vmin = e->vad_h[i]; if (e->vad_h[i] > vmax) vmax = e->vad_h[i]; }
+  double ein = 0, eout = 0;
+  float pk = 0.f;
+  for (int i = 0; i < n; i++) {
+    ein += (double)e->dd[i] * e->dd[i];
+    eout += (double)e->wet[i] * e->wet[i];
+    const float a = fabsf(e->wet[i]);
+    if (a > pk) pk = a;
+  }
+  ein /= n; eout /= n;
+  if (e->warm >= TV_MIN_WARM + 4) {
+    if (vmax < TV_MK_VAD_PAUSE) {
+      if (e->mk_npause == 0) { e->mk_nin = (float)ein; e->mk_nout = (float)eout; }
+      else { e->mk_nin += TV_MK_NOISE_A * ((float)ein - e->mk_nin); e->mk_nout += TV_MK_NOISE_A * ((float)eout - e->mk_nout); }
+      if (e->mk_npause < 1000000) e->mk_npause++;
+    } else if (vmin > TV_MK_VAD_SPEECH && e->mk_npause >= TV_MK_MIN_PAUSE && ein > 2.0 * e->mk_nin && ein > TV_ABS_QUIET) {
+      const double si = ein - e->mk_nin;
+      double so = eout - e->mk_nout;
+      if (so < 0.1 * si) so = 0.1 * si; /* çıkışta konuşma neredeyse yok: tek çerçeve oranı uçurmasın */
+      e->mk_sin = e->mk_sin * TV_MK_FORGET + si;
+      e->mk_sout = e->mk_sout * TV_MK_FORGET + so;
+      e->mk_so = e->mk_nspeech == 0 ? (float)so : e->mk_so + 0.02f * ((float)so - e->mk_so);
+      if (e->mk_nspeech < 1000000) e->mk_nspeech++;
+    }
+  }
+  float target_db = 0.f;
+  if (e->mk_nspeech >= TV_MK_MIN_SPEECH && e->mk_sout > 0) {
+    target_db = (float)(10.0 * log10(e->mk_sin / e->mk_sout));
+    if (!(target_db > 0.f)) target_db = 0.f; /* NaN dahil */
+    if (target_db > TV_MK_MAX_DB) target_db = TV_MK_MAX_DB;
+    const float snr = 10.f * log10f((e->mk_so + 1.f) / (e->mk_nout + 1.f));
+    float k = (snr - TV_MK_SNR_LO) / (TV_MK_SNR_HI - TV_MK_SNR_LO);
+    if (!(k > 0.f)) k = 0.f;
+    if (k > 1.f) k = 1.f;
+    target_db *= k;
+  }
+  /* Hedefe yumuşak yaklaşma (~0,2 s) ve tepe koruması (çerçevenin başı da sonu da sınırı aşmasın). */
+  float g1 = e->mk_g + 0.05f * (powf(10.f, target_db / 20.f) - e->mk_g);
+  float g0 = e->mk_g;
+  if (pk > 0.f) {
+    const float lim = TV_MK_PEAK / pk;
+    if (g1 > lim) g1 = lim;
+    if (g0 > lim) g0 = lim;
+  }
+  if (g1 < 1.f) g1 = 1.f;
+  if (g0 < 1.f) g0 = 1.f;
+  if (g0 != 1.f || g1 != 1.f) {
+    const float inv = 1.f / (float)n;
+    for (int i = 0; i < n; i++) e->wet[i] *= g0 + (g1 - g0) * ((float)i * inv);
+  }
+  e->mk_g = g1;
+  e->s.makeup_db = 20.f * log10f(g1);
+}
+
 /* RNNoise (yeniden) başlar: model, yeniden örnekleyiciler ve müzik koruma temiz başlar (bellek ayırmadan). */
 static void rnn_start(tv_engine *e, int n) {
   memcpy(e->st, e->pristine, (size_t)e->st_size);
@@ -216,6 +314,7 @@ static void rnn_start(tv_engine *e, int n) {
   if (n == 160) { tv_rs_reset(&e->up16); tv_rs_reset(&e->down16); }
   e->floor_cur = 0.f;
   if (e->scene_on) { tv_scene_reset(&e->scene); e->scene_on = 0; }
+  mk_reset(e);
   e->rnn_on = 1;
   e->warm = 0;
 }
@@ -317,6 +416,7 @@ int tv_process(tv_engine *e, int num_bands, int num_frames, float *buf, int buf_
     e->s.music_floor = fl;
     music_floor_step(e, vad, x48);
     e->warm++;
+    makeup_step(e, n, vad);
     e->s.frames_processed++;
     e->s.vad = vad;
   } else {

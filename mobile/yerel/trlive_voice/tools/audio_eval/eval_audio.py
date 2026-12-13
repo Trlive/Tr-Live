@@ -30,7 +30,8 @@ Veri: LibriSpeech örnekleri (CC BY 4.0) ve Kevin MacLeod "Vibe Ace" (CC BY 3.0)
 
 Kullanım: eval_audio.py <tv_eval> <model.bin> <veri_klasörü> <çıktı.json> [--quick]
   --quick: yalnız sahne sınıflandırıcı oranları (ayar sırasında hızlı yineleme).
-Son ölçüm: sonuclar/olcum_v2.171.1.json (masaüstü x86_64; telefon ölçümü DEĞİLDİR).
+Son ölçüm: sonuclar/olcum_v2.178.0.json (konuşma düzeyi telafisiyle; önceki: olcum_v2.171.1.json). Masaüstü x86_64;
+telefon ölçümü DEĞİLDİR.
 """
 import json
 import os

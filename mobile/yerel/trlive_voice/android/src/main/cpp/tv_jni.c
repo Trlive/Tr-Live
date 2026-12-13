@@ -72,8 +72,8 @@ JNIEXPORT void JNICALL FN(nativeSetMusicBleed)(JNIEnv *env, jclass cls, jlong h,
 
 /* [frames_in, processed, bypassed, bad_format, nonfinite, overruns, avg_us*1000, max_us, vad*1000, enabled, active,
  *  auto_disabled, music_mode, music_bleed, scene (-1 kapalı), music_floor*1000, mean_gain*1000, frames_music,
- *  delayed, delay_samples, shifts, shifts_forced] */
-#define TV_STATS_LEN 22
+ *  delayed, delay_samples, shifts, shifts_forced, makeup_db*1000] */
+#define TV_STATS_LEN 23
 JNIEXPORT jlongArray JNICALL FN(nativeStats)(JNIEnv *env, jclass cls, jlong h) {
   (void)cls;
   tv_stats s = {0};
@@ -83,7 +83,7 @@ JNIEXPORT jlongArray JNICALL FN(nativeStats)(JNIEnv *env, jclass cls, jlong h) {
                            (jlong)(s.avg_us * 1000.0), (jlong)s.max_us, (jlong)(s.vad * 1000.f), s.enabled, s.active,
                            s.auto_disabled, s.music_mode, s.music_bleed, s.scene, (jlong)(s.music_floor * 1000.f),
                            (jlong)(s.mean_gain * 1000.f), (jlong)s.frames_music, s.delayed, s.delay_samples,
-                           (jlong)s.shifts, (jlong)s.shifts_forced};
+                           (jlong)s.shifts, (jlong)s.shifts_forced, (jlong)(s.makeup_db * 1000.f)};
   jlongArray out = (*env)->NewLongArray(env, TV_STATS_LEN);
   if (out) (*env)->SetLongArrayRegion(env, out, 0, TV_STATS_LEN, v);
   return out;

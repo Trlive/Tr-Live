@@ -58,6 +58,7 @@ typedef struct {
   int delay_samples;          /* o gecikme (örnek, giriş hızında; 48 kHz'de 960 = 20 ms); gecikmesizken 0 */
   uint64_t shifts;            /* yapılan zaman kaydırması (20 ms ekleme/çıkarma) */
   uint64_t shifts_forced;     /* konuşmasız an bulunamadığı için 3 s sonunda zorunlu yapılan kaydırma */
+  float makeup_db;            /* konuşma düzeyi telafisi (0..3 dB; RNNoise'un konuşmadan kıstığını geri verir) */
 } tv_stats;
 
 /* Akıllı müzik koruma: sahne MÜZİK iken bant kazancının alt sınırı (-6 dB) ve KARMA iken (-10 dB). */

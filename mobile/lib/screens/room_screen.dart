@@ -820,7 +820,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   static AudioProfile audioProfile = AudioProfile.balanced;
   bool _denoiseStarted = false; // bu oda için yapay zekâ gürültü azaltma bağlandı mı
   lk.EventsListener<lk.RoomEvent>? _lkListener;
-  final MediaStats _mediaStats = MediaStats(); // yalnızca okuma: ses/video kalite ölçümü (getStats)
+  // Yalnızca okuma: ses/video kalite ölçümü (getStats). Sorunlu oturumun sayısal özeti oda kapanınca mevcut hata kaydına
+  // (Profil > Hata kaydı ve panel) yazılır; ses içeriği yoktur.
+  final MediaStats _mediaStats = MediaStats(report: (s) => ErrorLog.add('Bağlantı · medya kalitesi', s));
 
   static bool _noiseLoaded = false;
 

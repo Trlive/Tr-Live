@@ -333,6 +333,7 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
       m.put("shifts", s[20]);
       m.put("shiftsForced", s[21]);
     }
+    if (s.length >= 23) m.put("makeupDb", s[22] / 1000.0); // konuşma düzeyi telafisi (0..3 dB)
     return m;
   }
 

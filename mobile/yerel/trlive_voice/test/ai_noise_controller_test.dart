@@ -264,7 +264,8 @@ void main() {
 
   test('VoiceEngineStats: gecikme ve kaydırma alanları okunur; eski köprüde varsayılan', () {
     final s = VoiceEngineStats.fromMap(
-        {'running': true, 'delayed': true, 'delaySamples': 960, 'shifts': 3, 'shiftsForced': 1});
+        {'running': true, 'delayed': true, 'delaySamples': 960, 'shifts': 3, 'shiftsForced': 1, 'makeupDb': 1.25});
+    expect(s.makeupDb, 1.25);
     expect(s.delayed, isTrue);
     expect(s.delaySamples, 960);
     expect(s.shifts, 3);
@@ -272,6 +273,7 @@ void main() {
     final o = VoiceEngineStats.fromMap({'running': true});
     expect(o.delayed, isFalse);
     expect(o.delaySamples, 0);
+    expect(o.makeupDb, 0);
   });
 
   test('beklemeden art arda aç/kapat (yarış): son istek kazanır, NS kapatılmaz', () async {
