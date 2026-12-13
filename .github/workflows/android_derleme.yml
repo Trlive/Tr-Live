@@ -87,12 +87,14 @@ jobs:
         shell: bash
         working-directory: ${{ env.APP_DIR }}
         run: |
+          # Bu adımda derlemenin BAŞARISIZ olması beklenir: `shell: bash` -e ile çalışır, bu yüzden çıkış kodu
+          # `|| RC=$?` ile yakalanır (yoksa adım beklenen hatada, denetim satırlarına gelmeden durur).
           set -uo pipefail
           test ! -e android/key.properties || { echo "::error::Depoda android/key.properties var"; exit 1; }
           # Gradle, app/build.gradle.kts yapılandırılırken durur; Dart derlemesi başlamaz (kısa sürer).
+          RC=0
           TRLIVE_IMZA_ZORUNLU=1 flutter build apk --release --target-platform android-arm64 \
-            --dart-define=API_URL="$API_URL" > "$RUNNER_TEMP/imzasiz.txt" 2>&1
-          RC=$?
+            --dart-define=API_URL="$API_URL" > "$RUNNER_TEMP/imzasiz.txt" 2>&1 || RC=$?
           tail -n 25 "$RUNNER_TEMP/imzasiz.txt"
           if ls build/app/outputs/flutter-apk/*.apk >/dev/null 2>&1; then echo "::error::Anahtarsız APK üretildi"; exit 1; fi
           if [ "$RC" = 0 ]; then echo "::error::key.properties yokken Gradle durmadı"; exit 1; fi
