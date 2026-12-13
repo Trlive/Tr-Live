@@ -8,9 +8,13 @@ import '../services/api.dart';
 import '../services/fx_load.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'svga_path.dart';
 
-// SVGA 2.x oynatıcısı (dış paket gerektirmez). Görsel katmanları (konum, ölçek, dönüş, saydamlık) oynatır.
-// Desteklenmeyenler: vektör şekiller, kırpma yolu, matte maskeleri ve gömülü ses.
+// SVGA 2.x oynatıcısı (dış paket gerektirmez). Görsel katmanlar (konum, ölçek, dönüş, saydamlık), vektör şekiller
+// (yol / dikdörtgen / elips / önceki kareyi koru; dolgu, çizgi, uç, birleşim, kesikli çizgi), kırpma yolu ve
+// matte maskeleri (görsel ya da şekil maskesi) oynatılır.
+// Desteklenmeyenler: gömülü ses (hediye sesi ayrı oynatılır) ve SVGA 1.x (ZIP + JSON) biçimi — bu dosyalarda
+// hediyenin durağan simgesi gösterilir.
 
 class _Reader {
   final Uint8List d;
@@ -61,7 +65,10 @@ class _Reader {
     } else if (wire == 1) {
       p += 8;
     } else if (wire == 2) {
-      p += varint();
+      // `p += varint()` YANLIŞ: Dart sol tarafı (eski p) önce okur, varint()'in ilerlettiği p kaybolur;
+      // atlanan her uzunluk önekli alan (ör. dosya başındaki sürüm dizgesi) ayrıştırmayı kaydırırdı.
+      final len = varint();
+      p += len;
     } else if (wire == 5) {
       p += 4;
     } else {
@@ -70,12 +77,53 @@ class _Reader {
   }
 }
 
+/// a b c d tx ty → 4×4 dönüşüm matrisi (çizimde her karede yeniden kurulmaz).
+Float64List _m4(List<double> m) => Float64List.fromList(<double>[m[0], m[1], 0, 0, m[2], m[3], 0, 0, 0, 0, 1, 0, m[4], m[5], 0, 1]);
+
 class _SvgaFrame {
   final double alpha;
   final double w;
   final double h;
-  final Float64List m4; // a b c d tx ty → 4×4 dönüşüm matrisi (çizimde her karede yeniden kurulmaz)
-  _SvgaFrame(this.alpha, this.w, this.h, List<double> m) : m4 = Float64List.fromList(<double>[m[0], m[1], 0, 0, m[2], m[3], 0, 0, 0, 0, 1, 0, m[4], m[5], 0, 1]);
+  final Float64List m4;
+  /// Kırpma yolu (SVG "d", katman koordinatında); null ise kırpma yok.
+  final Float64List? clip;
+  /// Vektör şekiller (KEEP çözülmüş: önceki karenin şekilleri buraya kopyalanmış olarak gelir).
+  final List<_SvgaShape> shapes;
+  _SvgaFrame(this.alpha, this.w, this.h, List<double> m, {this.clip, this.shapes = const []}) : m4 = _m4(m);
+}
+
+/// SVGA ShapeEntity. Tür: 0 yol, 1 dikdörtgen, 2 elips, 3 KEEP (önceki karenin şekilleri).
+class _SvgaShape {
+  _SvgaShape({
+    required this.type,
+    this.d,
+    this.x = 0,
+    this.y = 0,
+    this.w = 0,
+    this.h = 0,
+    this.r = 0,
+    this.fill,
+    this.stroke,
+    this.strokeWidth = 0,
+    this.cap = 0,
+    this.join = 0,
+    this.miter = 0,
+    this.dash = const [0, 0, 0],
+    this.m4,
+  });
+  final int type;
+  final Float64List? d;
+  final double x, y, w, h, r;
+  /// ARGB (0xAARRGGBB) ya da null (yok).
+  final int? fill;
+  final int? stroke;
+  final double strokeWidth;
+  final int cap, join;
+  final double miter;
+  final List<double> dash;
+  final Float64List? m4;
+
+  static const keep = 3;
 }
 
 /// Ayrıştırılmış SVGA (görseller henüz çözülmemiş). Ayrı iş parçacığında üretilir ve bellekte kısa süre saklanır.
@@ -139,6 +187,52 @@ class SvgaMovie {
         spriteByKey = {for (final sp in sprites) sp.key: sp};
 
   Duration get duration => Duration(milliseconds: (frames * 1000 / (fps <= 0 ? 20 : fps)).round().clamp(100, 600000));
+
+  /// Katmanın görseli. Maske katmanları çoğu zaman `xxx.matte` adını taşır ama görseli `xxx` anahtarıyla saklanır
+  /// (SVGA oynatıcıları `.matte` son ekini atarak arar). Eskiden yalnızca tam ad aranıyordu: maske boş çıkıyor ve
+  /// maskelenen katman TAMAMEN kayboluyordu.
+  ui.Image? imageOf(String key) {
+    final hit = images[key];
+    if (hit != null || !key.endsWith('.matte')) return hit;
+    return images[key.substring(0, key.length - 6)];
+  }
+
+  // Yollar ilk çizimde bir kez kurulur (aynı şekil yüzlerce karede tekrar eder).
+  final Map<Float64List, ui.Path> _paths = Map.identity();
+  final Expando<ui.Path> _shapePaths = Expando();
+  final Expando<ui.Path> _dashPaths = Expando();
+
+  ui.Path pathOf(Float64List ops) => _paths[ops] ??= buildSvgPath(ops);
+
+  ui.Path? _shapePath(_SvgaShape sh) {
+    final hit = _shapePaths[sh];
+    if (hit != null) return hit;
+    final ui.Path p;
+    switch (sh.type) {
+      case 0:
+        final d = sh.d;
+        if (d == null || d.isEmpty) return null;
+        p = pathOf(d);
+      case 1:
+        if (sh.w <= 0 || sh.h <= 0) return null;
+        final rect = Rect.fromLTWH(sh.x, sh.y, sh.w, sh.h);
+        p = ui.Path()..addRRect(RRect.fromRectAndRadius(rect, Radius.circular(sh.r.clamp(0, math.min(sh.w, sh.h) / 2))));
+      case 2:
+        if (sh.w <= 0 || sh.h <= 0) return null;
+        p = ui.Path()..addOval(Rect.fromLTRB(sh.x - sh.w, sh.y - sh.h, sh.x + sh.w, sh.y + sh.h));
+      default:
+        return null;
+    }
+    _shapePaths[sh] = p;
+    return p;
+  }
+
+  /// Kesikli çizgi tanımlıysa (SVGA lineDashI/II/III) kesikli yol, değilse yolun kendisi.
+  ui.Path _strokePath(_SvgaShape sh, ui.Path path) {
+    final d = sh.dash;
+    if (d[0] <= 0 && d[1] <= 0) return path;
+    return _dashPaths[sh] ??= dashSvgPath(path, math.max(1, d[0]), math.max(0.1, d[1]), d[2]);
+  }
 
   int _refs = 0;
   bool _disposed = false;
@@ -397,6 +491,8 @@ class SvgaMovie {
     var key = '';
     var matte = '';
     final fr = <_SvgaFrame?>[];
+    // KEEP: "önceki karenin şekillerini kullan". Önceki kare görünmez (alfa 0) olsa bile şekilleri devralınır.
+    var lastShapes = const <_SvgaShape>[];
     while (r.more) {
       final t = r.varint();
       final f = t >> 3;
@@ -404,7 +500,9 @@ class SvgaMovie {
       if (f == 1 && w == 2) {
         key = r.str();
       } else if (f == 2 && w == 2) {
-        fr.add(_parseFrame(r.sub()));
+        final (frame, shapes) = _parseFrame(r.sub(), lastShapes);
+        lastShapes = shapes;
+        fr.add(frame);
       } else if (f == 3 && w == 2) {
         // SpriteEntity.matteKey — bu katmanı maskeleyen katmanın anahtarı.
         matte = r.str();
@@ -415,9 +513,11 @@ class SvgaMovie {
     return _SvgaSprite(key, matte, fr);
   }
 
-  static _SvgaFrame? _parseFrame(_Reader r) {
+  static (_SvgaFrame?, List<_SvgaShape>) _parseFrame(_Reader r, List<_SvgaShape> lastShapes) {
     double alpha = 0, lw = 0, lh = 0;
     var m = <double>[1, 0, 0, 1, 0, 0];
+    Float64List? clip;
+    var shapes = <_SvgaShape>[];
     while (r.more) {
       final t = r.varint();
       final f = t >> 3;
@@ -450,12 +550,137 @@ class SvgaMovie {
             tr.skip(tt & 7);
           }
         }
+      } else if (f == 4 && w == 2) {
+        // FrameEntity.clipPath — SVG yol verisi.
+        final d = r.str();
+        if (d.trim().isNotEmpty) clip = SvgPathOps.parse(d);
+      } else if (f == 5 && w == 2) {
+        // FrameEntity.shapes — vektör şekiller (en çok 256; bozuk dosya belleği doldurmasın).
+        final sh = _parseShape(r.sub());
+        if (sh != null && shapes.length < 256) shapes.add(sh);
       } else {
         r.skip(w);
       }
     }
-    if (alpha <= 0 || lw <= 0 || lh <= 0) return null;
-    return _SvgaFrame(alpha, lw, lh, m);
+    if (shapes.isNotEmpty && shapes.first.type == _SvgaShape.keep) shapes = lastShapes;
+    final List<_SvgaShape> resolved = shapes.where((x) => x.type != _SvgaShape.keep).toList(growable: false);
+    if (alpha <= 0) return (null, resolved);
+    // Görseli olmayan (yalnız şekil) katmanların yerleşim boyutu 0 olabilir; şekli varsa kare atılmaz.
+    if ((lw <= 0 || lh <= 0) && resolved.isEmpty) return (null, resolved);
+    return (_SvgaFrame(alpha, lw, lh, m, clip: clip, shapes: resolved), resolved);
+  }
+
+  /// SVGA rengi: bileşenler 0..1 (bazı dışa aktarıcılar 0..255 yazar; 1'den büyükse öyle kabul edilir).
+  static int? _parseColor(_Reader r) {
+    final c = <double>[0, 0, 0, 0];
+    while (r.more) {
+      final t = r.varint();
+      if (t & 7 == 5 && (t >> 3) >= 1 && (t >> 3) <= 4) {
+        c[(t >> 3) - 1] = r.f32();
+      } else {
+        r.skip(t & 7);
+      }
+    }
+    if (c.any((v) => !v.isFinite)) return null;
+    final scale = c.any((v) => v > 1) ? 1.0 : 255.0;
+    int ch(double v) => (v * scale).round().clamp(0, 255);
+    return (ch(c[3]) << 24) | (ch(c[0]) << 16) | (ch(c[1]) << 8) | ch(c[2]);
+  }
+
+  static List<double> _floats(_Reader r, int n) {
+    final v = List<double>.filled(n, 0);
+    while (r.more) {
+      final t = r.varint();
+      final f = t >> 3;
+      if (t & 7 == 5 && f >= 1 && f <= n) {
+        v[f - 1] = r.f32();
+      } else {
+        r.skip(t & 7);
+      }
+    }
+    return v;
+  }
+
+  static _SvgaShape? _parseShape(_Reader r) {
+    var type = 0;
+    Float64List? d;
+    var rect = const <double>[0, 0, 0, 0, 0];
+    var ell = const <double>[0, 0, 0, 0];
+    int? fill, stroke;
+    double sw = 0, miter = 0;
+    var cap = 0, join = 0;
+    final dash = <double>[0, 0, 0];
+    Float64List? m4;
+    while (r.more) {
+      final t = r.varint();
+      final f = t >> 3;
+      final w = t & 7;
+      if (f == 1 && w == 0) {
+        type = r.varint();
+      } else if (f == 2 && w == 2) {
+        final a = r.sub();
+        while (a.more) {
+          final at = a.varint();
+          if (at >> 3 == 1 && at & 7 == 2) {
+            d = SvgPathOps.parse(a.str());
+          } else {
+            a.skip(at & 7);
+          }
+        }
+      } else if (f == 3 && w == 2) {
+        rect = _floats(r.sub(), 5);
+      } else if (f == 4 && w == 2) {
+        ell = _floats(r.sub(), 4);
+      } else if (f == 10 && w == 2) {
+        final st = r.sub();
+        while (st.more) {
+          final tt = st.varint();
+          final sf = tt >> 3;
+          final sw2 = tt & 7;
+          if (sf == 1 && sw2 == 2) {
+            fill = _parseColor(st.sub());
+          } else if (sf == 2 && sw2 == 2) {
+            stroke = _parseColor(st.sub());
+          } else if (sf == 3 && sw2 == 5) {
+            sw = st.f32();
+          } else if (sf == 4 && sw2 == 0) {
+            cap = st.varint();
+          } else if (sf == 5 && sw2 == 0) {
+            join = st.varint();
+          } else if (sf == 6 && sw2 == 5) {
+            miter = st.f32();
+          } else if (sf >= 7 && sf <= 9 && sw2 == 5) {
+            dash[sf - 7] = st.f32();
+          } else {
+            st.skip(sw2);
+          }
+        }
+      } else if (f == 11 && w == 2) {
+        m4 = _m4(_floats(r.sub(), 6));
+      } else {
+        r.skip(w);
+      }
+    }
+    if (type < 0 || type > 3) return null;
+    final isEllipse = type == 2;
+    final box = isEllipse ? ell : rect;
+    return _SvgaShape(
+      type: type,
+      d: d,
+      x: box[0],
+      y: box[1],
+      w: box[2],
+      h: box[3],
+      r: isEllipse ? 0 : rect[4],
+      fill: fill,
+      stroke: stroke,
+      strokeWidth: sw.isFinite ? sw : 0,
+      cap: cap,
+      join: join,
+      miter: miter.isFinite ? miter : 0,
+      dash: [for (final v in dash) v.isFinite ? v : 0],
+      m4: m4,
+    );
   }
 }
 
@@ -477,23 +702,30 @@ class _SvgaPainter extends CustomPainter {
     final paint = Paint()..filterQuality = FilterQuality.medium;
     final movieRect = Rect.fromLTWH(0, 0, movie.vw, movie.vh);
 
-    // Tek katman çizimi. blend verilirse maske uygulaması için kullanılır.
-    void drawSprite(_SvgaSprite s, {BlendMode? blend}) {
+    // Tek katman çizimi: kırpma yolu → görsel → vektör şekiller (SVGA oynatıcılarıyla aynı sıra).
+    void drawSprite(_SvgaSprite s) {
       if (idx >= s.frames.length) return;
       final f = s.frames[idx];
-      final img = movie.images[s.key];
-      if (f == null || img == null) return;
+      if (f == null) return;
+      final img = movie.imageOf(s.key);
+      if (img == null && f.shapes.isEmpty) return;
+      final alpha = f.alpha.clamp(0.0, 1.0);
       canvas.save();
       canvas.transform(f.m4);
-      paint.color = Color.fromRGBO(255, 255, 255, f.alpha.clamp(0.0, 1.0));
-      paint.blendMode = blend ?? BlendMode.srcOver;
-      canvas.drawImageRect(
-        img,
-        Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
-        Rect.fromLTWH(0, 0, f.w, f.h),
-        paint,
-      );
-      paint.blendMode = BlendMode.srcOver;
+      final clip = f.clip;
+      if (clip != null) canvas.clipPath(movie.pathOf(clip));
+      if (img != null && f.w > 0 && f.h > 0) {
+        paint.color = Color.fromRGBO(255, 255, 255, alpha);
+        canvas.drawImageRect(
+          img,
+          Rect.fromLTWH(0, 0, img.width.toDouble(), img.height.toDouble()),
+          Rect.fromLTWH(0, 0, f.w, f.h),
+          paint,
+        );
+      }
+      for (final sh in f.shapes) {
+        _drawShape(canvas, movie, sh, alpha);
+      }
       canvas.restore();
     }
 
@@ -531,7 +763,11 @@ class _SvgaPainter extends CustomPainter {
         drawSprite(movie.sprites[j]);
         j++;
       }
-      drawSprite(matte, blend: BlendMode.dstIn);
+      // Maske kendi katmanında çizilip tek seferde dstIn ile uygulanır: maske birden çok parçadan (görsel + şekiller)
+      // oluşuyorsa parçaların BİRLEŞİMİ maske olur. (Parça parça dstIn uygulamak kesişimlerini alırdı.)
+      canvas.saveLayer(movieRect, Paint()..blendMode = BlendMode.dstIn);
+      drawSprite(matte);
+      canvas.restore();
       canvas.restore();
       i = j;
     }
@@ -540,6 +776,41 @@ class _SvgaPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _SvgaPainter old) => old.movie != movie || old.fit != fit;
+
+  static final Paint _shapePaint = Paint()..isAntiAlias = true;
+
+  static Color _withAlpha(int argb, double alpha) =>
+      Color.fromARGB(((argb >>> 24) * alpha).round().clamp(0, 255), (argb >> 16) & 0xff, (argb >> 8) & 0xff, argb & 0xff);
+
+  static void _drawShape(Canvas canvas, SvgaMovie movie, _SvgaShape sh, double alpha) {
+    final path = movie._shapePath(sh);
+    if (path == null) return;
+    final m = sh.m4;
+    if (m != null) {
+      canvas.save();
+      canvas.transform(m);
+    }
+    final p = _shapePaint;
+    final fill = sh.fill;
+    if (fill != null && (fill >>> 24) != 0) {
+      p
+        ..style = PaintingStyle.fill
+        ..color = _withAlpha(fill, alpha);
+      canvas.drawPath(path, p);
+    }
+    final stroke = sh.stroke;
+    if (stroke != null && sh.strokeWidth > 0 && (stroke >>> 24) != 0) {
+      p
+        ..style = PaintingStyle.stroke
+        ..color = _withAlpha(stroke, alpha)
+        ..strokeWidth = sh.strokeWidth
+        ..strokeCap = const [StrokeCap.butt, StrokeCap.round, StrokeCap.square][sh.cap.clamp(0, 2)]
+        ..strokeJoin = const [StrokeJoin.miter, StrokeJoin.round, StrokeJoin.bevel][sh.join.clamp(0, 2)]
+        ..strokeMiterLimit = sh.miter > 0 ? sh.miter : 4;
+      canvas.drawPath(movie._strokePath(sh, path), p);
+    }
+    if (m != null) canvas.restore();
+  }
 }
 
 class SvgaLite extends StatefulWidget {
@@ -604,4 +875,13 @@ class _SvgaLiteState extends State<SvgaLite> with SingleTickerProviderStateMixin
     // Ayrı katman: her karede yalnızca animasyon yeniden çizilir, çevresindeki ekran değil.
     return RepaintBoundary(child: CustomPaint(painter: _SvgaPainter(m, _c, widget.fit), size: Size.infinite));
   }
+}
+
+/// Testler için: açılmış animasyonun [frame] numaralı karesini [size] boyutunda çizer.
+@visibleForTesting
+Future<ui.Image> svgaRenderFrame(SvgaMovie movie, int frame, Size size) {
+  final rec = ui.PictureRecorder();
+  final t = movie.frames <= 1 ? 0.0 : (frame + 0.5) / movie.frames;
+  _SvgaPainter(movie, AlwaysStoppedAnimation<double>(t), BoxFit.fill).paint(Canvas(rec), size);
+  return rec.endRecording().toImage(size.width.round(), size.height.round());
 }
