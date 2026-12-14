@@ -51,6 +51,7 @@ class MediaStats {
   int _audioUpTick = 0;
   bool _audioUpBusy = false;
   RemoteInboundAudio? _remoteIn;
+  RemoteInboundAudio? _remoteInBase;
   double? _remoteInLossPct;
 
   // Bağlantı durumu
@@ -97,6 +98,7 @@ class MediaStats {
     _audioUp = null;
     _videoUp = null;
     _remoteIn = null;
+    _remoteInBase = null;
     _remoteInLossPct = null;
     _audioUpTick = 0;
     final rl = _roomListener;
@@ -165,14 +167,15 @@ class MediaStats {
       base: s.packetsSent,
     );
     final ri = _remoteIn;
+    final keepA = keepLossBase(_audioUp?._rawSent, s.packetsSent);
     _audioUp = _UpSample(
       bitrate: e.currentBitrate,
       rttMs: _secToMs(s.roundTripTime) ?? _secToMs(ri?.roundTripTime),
       jitterMs: _secToMs(s.jitter) ?? _secToMs(ri?.jitter),
       lossPct: loss ?? _remoteInLossPct ?? _audioUp?.lossPct,
       codec: _codec(s.mimeType),
-      rawLost: s.packetsLost,
-      rawSent: s.packetsSent,
+      rawLost: keepA ? _audioUp!._rawLost : s.packetsLost,
+      rawSent: keepA ? _audioUp!._rawSent : s.packetsSent,
       fps: _audioUp?.fps,
       width: _audioUp?.width,
       height: _audioUp?.height,
@@ -204,14 +207,15 @@ class MediaStats {
       lost: lostSum,
       base: sentSum,
     );
+    final keepV = keepLossBase(_videoUp?._rawSent, sentSum);
     _videoUp = _UpSample(
       bitrate: e.currentBitrate,
       rttMs: _secToMs(top?.roundTripTime),
       jitterMs: _secToMs(top?.jitter),
       lossPct: loss ?? _videoUp?.lossPct,
       codec: _codec(top?.mimeType),
-      rawLost: lostSum,
-      rawSent: sentSum,
+      rawLost: keepV ? _videoUp!._rawLost : lostSum,
+      rawSent: keepV ? _videoUp!._rawSent : sentSum,
       fps: top?.framesPerSecond,
       width: _int(top?.frameWidth),
       height: _int(top?.frameHeight),
@@ -239,6 +243,7 @@ class MediaStats {
       silent: s.silentConcealedSamples,
       durationSec: s.totalSamplesDuration,
     );
+    final keepD = keepLossBase(prev?._rawRecvBase, _sum(s.packetsReceived, s.packetsLost));
     _downByTrack[track] = _DownSample(
       video: false,
       bitrate: e.currentBitrate,
@@ -246,8 +251,8 @@ class MediaStats {
       fps: null,
       jitterMs: _secToMs(s.jitter),
       concealPct: conceal ?? prev?.concealPct,
-      rawLost: s.packetsLost,
-      rawRecvBase: _sum(s.packetsReceived, s.packetsLost),
+      rawLost: keepD ? prev!._rawLost : s.packetsLost,
+      rawRecvBase: keepD ? prev!._rawRecvBase : _sum(s.packetsReceived, s.packetsLost),
       rawConcealed: s.concealedSamples,
       rawSilentConcealed: s.silentConcealedSamples,
       rawDuration: s.totalSamplesDuration,
@@ -264,13 +269,14 @@ class MediaStats {
       lost: s.packetsLost,
       base: _sum(s.packetsReceived, s.packetsLost),
     );
+    final keepDV = keepLossBase(prev?._rawRecvBase, _sum(s.packetsReceived, s.packetsLost));
     _downByTrack[track] = _DownSample(
       video: true,
       bitrate: e.currentBitrate,
       lossPct: loss ?? prev?.lossPct,
       fps: s.framesPerSecond,
-      rawLost: s.packetsLost,
-      rawRecvBase: _sum(s.packetsReceived, s.packetsLost),
+      rawLost: keepDV ? prev!._rawLost : s.packetsLost,
+      rawRecvBase: keepDV ? prev!._rawRecvBase : _sum(s.packetsReceived, s.packetsLost),
     );
     _recompute();
   }
@@ -355,7 +361,11 @@ class MediaStats {
       if (_disposed || !_trackListeners.containsKey(track)) return;
       final cur = RemoteInboundAudio.parse(reports);
       if (cur == null) return;
-      _remoteInLossPct = cur.lossPctSince(_remoteIn) ?? _remoteInLossPct;
+      final pct = cur.lossPctSince(_remoteInBase);
+      _remoteInLossPct = pct ?? _remoteInLossPct;
+      // Kayıp tabanı: az paketli pencerede korunur (pencere uzar); sayaç geri gittiyse yeni taban. RTT/titreme için
+      // son ölçüm (_remoteIn) her zaman güncellenir.
+      if (pct != null || _remoteInBase == null || !keepLossBase(_remoteInBase!.packetsSent, cur.packetsSent)) _remoteInBase = cur;
       _remoteIn = cur;
     } catch (_) {
       // İz o anda kapandı / bağlantı yenileniyor: bir sonraki ölçüm denenir.
@@ -377,13 +387,27 @@ class MediaStats {
 
   // ---- Yardımcılar ---------------------------------------------------------
 
-  /// Kümülatif kayıp/temel sayaç farkından pencere kaybı yüzdesi. İlk ölçümde
-  /// (önceki yok) null döner; temel artmadıysa 0 döner.
+  /// Kayıp yüzdesinin hesaplandığı en küçük paket sayısı (~1 sn konuşma). Sessizlikte (Opus DTX) 2 sn'de yalnız
+  /// birkaç paket gelir; 5 paketten 2'si kaybolunca pencere "%40 kayıp" görünüyordu (telefonda, panel tanı kaydında
+  /// "indir %40.0"). Pencere bu kadar paket birikene dek uzatılır: önceki taban korunur.
+  static const minLossPackets = 50;
+
+  /// Pencere henüz [minLossPackets] paket biriktirmedi: önceki taban korunmalı. Sayaç geri gittiyse (iz yeniden
+  /// başladı) yeni taban alınır.
+  @visibleForTesting
+  static bool keepLossBase(num? prevBase, num? base) =>
+      prevBase != null && base != null && base >= prevBase && base - prevBase < minLossPackets;
+
+  /// Kümülatif kayıp/temel sayaç farkından pencere kaybı yüzdesi. İlk ölçümde (önceki yok) ya da pencerede
+  /// [minLossPackets]'ten az paket varken null döner (çağıran son geçerli değeri korur).
+  @visibleForTesting
+  static double? windowLossPct({num? prev, num? prevBase, num? lost, num? base}) => _lossPct(prev: prev, prevBase: prevBase, lost: lost, base: base);
+
   static double? _lossPct({num? prev, num? prevBase, num? lost, num? base}) {
     if (prev == null || prevBase == null || lost == null || base == null) return null;
     final dLost = lost - prev;
     final dBase = base - prevBase;
-    if (dBase <= 0) return (dLost > 0) ? 100.0 : 0.0;
+    if (dBase < minLossPackets) return null;
     final pct = (dLost / dBase) * 100.0;
     if (pct.isNaN || pct < 0) return 0.0;
     return pct > 100.0 ? 100.0 : pct.toDouble();
@@ -528,6 +552,7 @@ class RemoteInboundAudio {
   double? lossPctSince(RemoteInboundAudio? prev) {
     final l = packetsLost, s = packetsSent, pl = prev?.packetsLost, ps = prev?.packetsSent;
     if (l != null && s != null && pl != null && ps != null && s > ps) {
+      if (s - ps < MediaStats.minLossPackets) return null; // az paket: oran yanıltıcı (bkz. minLossPackets)
       final pct = (l - pl) / (s - ps) * 100.0;
       if (pct.isNaN || pct < 0) return 0.0;
       return math.min(100.0, pct.toDouble());

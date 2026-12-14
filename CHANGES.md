@@ -11,6 +11,10 @@
   ortak referansı kullanıyordu). Ana uygulamanın güzellik filtresi bu sorunu zaten aynı yolla çözüyordu.
 - Test: JNI testine yeni bölüm (11): ortak referans ikinci motorun boş örneğiyle ezildiğinde de odanın örneği bulunur
   ve iz takılır. Tüm bölümler geçti. Cihazda doğrulanmadı.
+- **Bağlantı ölçümü düzeltmesi (panel tanı kaydı):** "indir %40.0" gibi değerler gerçek kayıp değildi. Sessizlikte (Opus
+  DTX) 2 sn'lik pencerede yalnız ~5 paket gelir; 5 paketten 2'si kaybolunca pencere %40 görünüyor ve ölçüm "zayıf"
+  sayılıyordu. Kayıp artık en az 50 paket (~1 sn konuşma) biriken pencerede hesaplanır; pencere dolana dek uzar
+  (`media_stats.dart`, `minLossPackets`). Yeni testler: `media_stats_test.dart` (20 test geçti).
 
 ## v2.178.2 — 3D ses anahtarı kaldırıldı (kendiliğinden)
 
