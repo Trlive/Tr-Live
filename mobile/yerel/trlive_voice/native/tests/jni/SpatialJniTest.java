@@ -35,13 +35,15 @@ public final class SpatialJniTest {
     final AudioManager am = new AudioManager();
     final Handler main = new Handler(null);
     final FlutterWebRTCPlugin webrtc = new FlutterWebRTCPlugin();
+    final io.flutter.embedding.engine.FlutterEngine engine = new io.flutter.embedding.engine.FlutterEngine();
     final SpatialPlayer sp;
 
     Rig() {
       Context ctx = new Context();
       ctx.service = am;
+      engine.plugins.put(FlutterWebRTCPlugin.class, webrtc);
       FlutterWebRTCPlugin.sharedSingleton = webrtc;
-      sp = new SpatialPlayer(ctx, main);
+      sp = new SpatialPlayer(ctx, main, engine);
     }
 
     org.webrtc.AudioTrack track(String id) {
@@ -276,6 +278,23 @@ public final class SpatialJniTest {
     ok(all, "kapatınca 20 izin hepsi WebRTC çıkışına döndü");
     for (int i = 0; i < 40; i++) {
       r.main.runPending(10);
+      Thread.sleep(10);
+    }
+
+    System.out.println("\n11) İkinci Flutter motoru (ön plan servisi) sharedSingleton'ı ezse de odanın WebRTC örneği kullanılır");
+    Rig r2 = new Rig();
+    org.webrtc.AudioTrack tc = r2.track("C");
+    FlutterWebRTCPlugin.sharedSingleton = new FlutterWebRTCPlugin(); // servis motoru: başlatılmamış, izi yok
+    ok(WebRtcLookup.of(r2.engine) == r2.webrtc, "arama: motorun kendi örneği (sharedSingleton değil)");
+    ok(WebRtcLookup.of(null) == FlutterWebRTCPlugin.sharedSingleton, "motor yoksa eski yol (sharedSingleton)");
+    r2.route(AudioDeviceInfo.TYPE_WIRED_HEADPHONES);
+    Map<String, Object> s5 = r2.sp.set(true, List.of(want("C", 30, 1, true)));
+    ok(Boolean.TRUE.equals(s5.get("engaged")) && tc.sinks.size() == 1 && tc.volume == 0.0,
+        "iz odanın WebRTC örneğinden bulundu ve takıldı " + s5);
+    r2.sp.shutdown();
+    ok(tc.volume == 1.0 && tc.sinks.isEmpty(), "kapatınca iz WebRTC çıkışına döndü");
+    for (int i = 0; i < 40; i++) {
+      r2.main.runPending(10);
       Thread.sleep(10);
     }
 

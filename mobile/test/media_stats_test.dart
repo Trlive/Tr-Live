@@ -112,6 +112,40 @@ void main() {
       expect(same.lossPctSince(prev), closeTo(1.0, 1e-9));
       const backwards = RemoteInboundAudio(packetsLost: 5, packetsSent: 1200);
       expect(backwards.lossPctSince(prev), 0.0);
+      const few = RemoteInboundAudio(packetsLost: 12, packetsSent: 1005); // 5 paketten 2'si
+      expect(few.lossPctSince(prev), isNull, reason: 'az paket: oran yanıltıcı');
+    });
+  });
+
+  group('kayıp penceresi: az paketle yanıltıcı yüzde verilmez (sessizlik/DTX)', () {
+    test('5 paketten 2 kayıp %40 değil, hesaplanmaz; yeterli pakette doğru oran', () {
+      expect(MediaStats.windowLossPct(prev: 0, prevBase: 0, lost: 2, base: 5), isNull);
+      expect(MediaStats.windowLossPct(prev: 0, prevBase: 0, lost: 2, base: MediaStats.minLossPackets - 1), isNull);
+      expect(MediaStats.windowLossPct(prev: 0, prevBase: 0, lost: 2, base: 100), closeTo(2.0, 1e-9));
+      expect(MediaStats.windowLossPct(prev: 10, prevBase: 1000, lost: 10, base: 1000), isNull, reason: 'paket yok');
+      expect(MediaStats.windowLossPct(prev: null, prevBase: null, lost: 2, base: 100), isNull, reason: 'ilk ölçüm');
+    });
+
+    test('pencere dolana dek taban korunur; sayaç geri giderse yeni taban', () {
+      expect(MediaStats.keepLossBase(1000, 1005), isTrue);
+      expect(MediaStats.keepLossBase(1000, 1000 + MediaStats.minLossPackets), isFalse);
+      expect(MediaStats.keepLossBase(1000, 10), isFalse, reason: 'iz yeniden başladı');
+      expect(MediaStats.keepLossBase(null, 10), isFalse);
+      // DTX: 2 sn'de 5'er paket, her pencerede 2 kayıp → taban korunarak 10 pencere sonra 50 paket, 20 kayıp (%40) —
+      // gerçek oran buysa yine doğru gösterilir; tek pencerelik tesadüf ise birikimde seyrelir.
+      num base = 0, lost = 0, bBase = 0, bLost = 0;
+      double? last;
+      for (var i = 0; i < 10; i++) {
+        base += 5;
+        lost += i == 0 ? 2 : 0; // yalnız ilk pencerede 2 kayıp
+        final pct = MediaStats.windowLossPct(prev: bLost, prevBase: bBase, lost: lost, base: base);
+        if (pct != null) last = pct;
+        if (!MediaStats.keepLossBase(bBase, base)) {
+          bBase = base;
+          bLost = lost;
+        }
+      }
+      expect(last, closeTo(4.0, 1e-9), reason: '50 pakette 2 kayıp = %4 (eskiden %40 görünürdü)');
     });
   });
 
