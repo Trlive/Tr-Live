@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:trlive_voice/trlive_voice.dart';
 
 import '../hybrid/feature_flags/feature_flags.dart';
@@ -57,16 +56,15 @@ class SpatialScene {
 /// SFU ve oda sistemi değişmez. Oda müziği (just_audio medya yolu) uzamsallaştırılmaz.
 ///
 /// Açılma koşulları (hepsi): Android + derleme anahtarı `TRLIVE_SPATIAL_AUDIO` (varsayılan açık) + sunucu bayrağı
-/// `trlive_spatial_audio` (migration 143, varsayılan KAPALI) + kullanıcının "3D ses (kulaklık)" anahtarı (varsayılan
-/// kapalı) + sesli oda (canlı video değil) + telefon araması yok. Yerel taraf ayrıca yalnız ses kablolu/USB
+/// `trlive_spatial_audio` (migration 143, varsayılan KAPALI) + sesli oda (canlı video değil) + telefon araması yok. Yerel taraf ayrıca yalnız ses kablolu/USB
 /// kulaklığa gidiyorken devreye girer; hoparlör, ahize ve Bluetooth'ta WebRTC'nin kendi çıkışı sürer (yankı
-/// gidericinin referansı korunur).
+/// gidericinin referansı korunur). Kullanıcıya ayrı bir anahtar gösterilmez: koşullar sağlanınca kendiliğinden
+/// açılır, sağlanmayınca kendiliğinden kapanır; tamamen kapatmak için sunucu bayrağı kullanılır.
 class SpatialAudio {
   SpatialAudio._();
 
   static const bool compiledIn = bool.fromEnvironment('TRLIVE_SPATIAL_AUDIO', defaultValue: true);
   static const flag = 'trlive_spatial_audio';
-  static const _prefKey = 'spatial_audio_v1';
 
   /// Sahne genişliği (metre): koltuk düzeninin soldan sağa uzandığı varsayılan genişlik.
   static const double stageWidthM = 3.0;
@@ -78,29 +76,10 @@ class SpatialAudio {
   /// uygular; 0,35 ile en uzak koltuk ~-6..-7 dB kalır (anlaşılırlık korunur, derinlik hissi kalır).
   static const double distanceScale = 0.35;
 
-  /// Kullanıcı tercihi (kalıcı; varsayılan kapalı).
-  static final ValueNotifier<bool> userOn = ValueNotifier<bool>(false);
-  static bool _loaded = false;
-
   static bool get supported => compiledIn && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  /// Anahtar kullanıcıya gösterilsin mi (sunucu bayrağı açık).
+  /// Uzamsal ses bu cihazda kullanılabilir mi (Android + sunucu bayrağı açık).
   static bool get available => supported && Flags.on(flag);
-
-  static Future<void> load() async {
-    if (_loaded) return;
-    _loaded = true;
-    try {
-      userOn.value = (await SharedPreferences.getInstance()).getBool(_prefKey) ?? false;
-    } catch (_) {}
-  }
-
-  static Future<void> setUserOn(bool v) async {
-    userOn.value = v;
-    try {
-      await (await SharedPreferences.getInstance()).setBool(_prefKey, v);
-    } catch (_) {}
-  }
 
   // ------------------------------------------------------------------ geometri (saf; test edilir)
 
@@ -181,16 +160,14 @@ class SpatialAudio {
   static void bind(SpatialScene? Function() provider) {
     if (!supported) return;
     _provider = provider;
-    userOn.addListener(poke);
     Flags.revision.addListener(poke);
-    unawaited(load().then((_) => poke()));
+    poke();
   }
 
   /// Oda kapanınca: WebRTC'nin kendi çıkışına dönülür, kancalar sökülür.
   static Future<void> unbind() async {
     if (_provider == null) return;
     _provider = null;
-    userOn.removeListener(poke);
     Flags.revision.removeListener(poke);
     _timer?.cancel();
     _timer = null;
@@ -207,7 +184,7 @@ class SpatialAudio {
     });
   }
 
-  static bool get _wanted => available && userOn.value && _provider != null;
+  static bool get _wanted => available && _provider != null;
 
   static Future<void> _sync() async {
     if (!supported) return;

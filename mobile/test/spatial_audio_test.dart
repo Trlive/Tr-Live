@@ -112,12 +112,9 @@ void main() {
       Flags.applyConfig({'flags': <String, bool>{}});
     });
 
-    test('bayrak kapalıyken kullanıcı açsa da yerel tarafa hiç istek gitmez; anahtar varsayılan kapalı', () async {
-      await SpatialAudio.load();
-      expect(SpatialAudio.userOn.value, isFalse);
+    test('bayrak kapalıyken yerel tarafa hiç istek gitmez (kullanıcı anahtarı yok, otomatik)', () async {
       Flags.applyConfig({'flags': <String, bool>{}});
       SpatialAudio.bind(() => inCall ? null : scene);
-      await SpatialAudio.setUserOn(true);
       await settle();
       expect(SpatialAudio.available, isFalse);
       expect(calls, isEmpty);
@@ -126,7 +123,7 @@ void main() {
       expect(calls, isEmpty);
     });
 
-    test('bayrak + anahtar: sahne bir kez gönderilir, değişmeyen sahne yeniden gönderilmez, değişen gönderilir', () async {
+    test('bayrak açık: sahne bir kez gönderilir, değişmeyen sahne yeniden gönderilmez, değişen gönderilir', () async {
       calls.clear();
       Flags.applyConfig({'flags': {SpatialAudio.flag: true}});
       SpatialAudio.bind(() => inCall ? null : scene);
@@ -158,11 +155,11 @@ void main() {
       await settle();
       expect((calls.last.arguments as Map)['enabled'], isTrue);
 
-      await SpatialAudio.setUserOn(false); // kullanıcı kapattı
+      Flags.applyConfig({'flags': <String, bool>{}}); // sunucu bayrağı kapatıldı: oda içindeyken de kapanır
       await settle();
       expect((calls.last.arguments as Map)['enabled'], isFalse);
 
-      await SpatialAudio.setUserOn(true);
+      Flags.applyConfig({'flags': {SpatialAudio.flag: true}});
       await settle();
       expect((calls.last.arguments as Map)['enabled'], isTrue);
 
@@ -171,7 +168,6 @@ void main() {
       await settle();
       expect(calls.length, n + 1);
       expect((calls.last.arguments as Map)['enabled'], isFalse);
-      await SpatialAudio.setUserOn(false);
     });
   });
 }

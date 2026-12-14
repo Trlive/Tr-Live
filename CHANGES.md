@@ -7,6 +7,10 @@
   yeniden başlatılır (bir an kesilir). Yalnız bu durumda olur; iki NS yine üst üste çalışmaz.
 - Durum satırı yedek motordayken nedeni kısa bir kodla gösterir (ör. `[apply_failed / invalidCombination+restart]`).
   Ses ya da kişisel veri içermez.
+- **3D ses anahtarı kaldırıldı.** "Efekt ve ses" panelindeki "3D ses (kulaklık)" anahtarı artık yok. 3D ses kendiliğinden
+  çalışır: sunucu bayrağı `trlive_spatial_audio` açıksa, sesli odada ve ses kablolu/USB stereo kulaklığa gidiyorsa açılır;
+  hoparlör, Bluetooth, mono USB ve telefon aramasında kendiliğinden kapanır (önceki güvenlik kuralları aynı). Tamamen
+  kapatmak için panelden bayrak kapatılır; oda içindeyken de hemen kapanır.
 - Cihazda doğrulanmadı.
 
 ## v2.178.0 — Tespit edilen eksiklerin tamamlanması (imza, derleme, güvenlik, oda ekranı, modüller, hediye, ses, ajans, maaş, ödeme)

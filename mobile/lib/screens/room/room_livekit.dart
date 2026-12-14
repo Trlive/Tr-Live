@@ -468,6 +468,7 @@ extension _RoomLivekit on _RoomScreenState {
     // 1) Deneysel API (livekit_client 2.14.0): çalışma anında işleme ayarı, yakalama yeniden başlatılmadan.
     // 2) Yerleşik (donanım) NS'si olan telefonlarda otomatik kipteki NS değişikliği reddedilebiliyor (emülatörde bu
     //    yol hiç yok): aynı istek NS yazılım kipinde bir kez daha denenir. Yankı giderme ve diğer ayarlar aynı kalır.
+    // ignore: experimental_member_use
     for (final p in [o, o.copyWith(noiseSuppressionMode: lk.AudioProcessingMode.software)]) {
       try {
         await track.setAudioProcessingOptions(p.processing); // ignore: experimental_member_use
