@@ -1,3 +1,12 @@
+## v2.178.2 — 3D ses anahtarı kaldırıldı (kendiliğinden)
+
+- **3D ses anahtarı kaldırıldı.** "Efekt ve ses" panelindeki "3D ses (kulaklık)" anahtarı artık yok. 3D ses kendiliğinden
+  çalışır: sunucu bayrağı `trlive_spatial_audio` açıksa, sesli odada ve ses kablolu/USB stereo kulaklığa gidiyorsa açılır;
+  hoparlör, Bluetooth, mono USB ve telefon aramasında kendiliğinden kapanır (önceki güvenlik kuralları aynı). Tamamen
+  kapatmak için panelden bayrak kapatılır; oda içindeyken de hemen kapanır.
+- Mobile CI'daki `experimental_member_use` uyarısı giderildi (v2.178.1'de analiz adımı bu yüzden kırmızıydı).
+- Cihazda doğrulanmadı.
+
 ## v2.178.1 — Gürültü engelleme: telefonda yapay zekânın devreye girememesi
 
 - Gerçek telefonda (Omix O1) durum satırı "yapay zekâ çalışmıyor, standart gürültü engelleme (WebRTC) açık" gösteriyordu.
