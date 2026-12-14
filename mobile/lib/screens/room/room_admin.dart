@@ -125,7 +125,11 @@ extension _RoomAdmin on _RoomScreenState {
                                   ? const SizedBox.shrink()
                                   : Padding(
                                       padding: const EdgeInsets.only(top: 4),
-                                      child: Text(tx(Denoiser.statusText(st)),
+                                      child: Text(
+                                          // Yedekteyken kısa tanı kodu (neden) satırın sonunda: tek ekran görüntüsü yeter.
+                                          Denoiser.statusCode(st) == null
+                                              ? tx(Denoiser.statusText(st))
+                                              : '${tx(Denoiser.statusText(st))} [${Denoiser.statusCode(st)}]',
                                           style: TextStyle(
                                               color: st == NsStatus.aiActive ? const Color(0xFF12C84A) : Colors.white60, fontSize: 12)),
                                     ),

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:livekit_client/livekit_client.dart' show AudioProcessingException; // ignore: experimental_member_use
 import 'package:trlive_voice/trlive_voice.dart';
 
 import '../hybrid/feature_flags/feature_flags.dart';
@@ -105,6 +106,30 @@ class Denoiser {
 
   /// Kullanıcıya gösterilecek durum; null = gösterilmez (Android dışı / derleme anahtarı kapalı / oda yok).
   static final ValueNotifier<NsStatus?> status = ValueNotifier<NsStatus?>(null);
+
+  /// Mikrofon izine işleme ayarı uygulanırken alınan son hata(lar) (kısa kod; ör. "invalidCombination+restart").
+  /// Ses ya da kişisel veri içermez; yalnız yedeğe düşülen durumda tanı için gösterilir.
+  static String? applyError;
+
+  /// Hata nesnesinden kısa kod (karartılmış derlemede sınıf adı kullanılmaz).
+  static String shortError(Object e) {
+    if (e is AudioProcessingException) return e.reason.name; // ignore: experimental_member_use
+    if (e is TimeoutException) return 'timeout';
+    final s = e.toString();
+    return s.length > 32 ? s.substring(0, 32) : s;
+  }
+
+  /// Yedek motor durumlarında satırın sonuna eklenen kısa tanı kodu (neden + uygulama hatası); diğer durumlarda null.
+  static String? statusCode(NsStatus s) {
+    if (s == NsStatus.aiActive || s == NsStatus.aiStarting || s == NsStatus.off) return null;
+    final parts = <String>[
+      if ((_ctl?.lastReason ?? '').isNotEmpty) _ctl!.lastReason!,
+      if ((applyError ?? '').isNotEmpty) applyError!,
+    ];
+    if (parts.isEmpty) return null;
+    final c = parts.join(' / ');
+    return c.length > 60 ? c.substring(0, 60) : c;
+  }
 
   /// Durum satırı metni (Türkçe kaynak; arayüz tx() ile çevirir).
   static String statusText(NsStatus s) {
