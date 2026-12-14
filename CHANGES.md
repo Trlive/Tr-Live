@@ -1,3 +1,14 @@
+## v2.178.1 — Gürültü engelleme: telefonda yapay zekânın devreye girememesi
+
+- Gerçek telefonda (Omix O1) durum satırı "yapay zekâ çalışmıyor, standart gürültü engelleme (WebRTC) açık" gösteriyordu.
+  Neden telefonda kaydedilmiyordu; en olası neden: yapay zekâ açılırken WebRTC NS çalışma anında kapatılıyor
+  (`setAudioProcessingOptions`), bu istek reddedilirse yapay zekâ hemen bırakılıyordu. Emülatörde yerleşik (donanım) NS olmadığı için bu yol CI'da hiç denenmemişti.
+- Artık: istek reddedilirse NS yazılım kipinde bir kez daha denenir; o da reddedilirse mikrofon izi aynı ayarla bir kez
+  yeniden başlatılır (bir an kesilir). Yalnız bu durumda olur; iki NS yine üst üste çalışmaz.
+- Durum satırı yedek motordayken nedeni kısa bir kodla gösterir (ör. `[apply_failed / invalidCombination+restart]`).
+  Ses ya da kişisel veri içermez.
+- Cihazda doğrulanmadı.
+
 ## v2.178.0 — Tespit edilen eksiklerin tamamlanması (imza, derleme, güvenlik, oda ekranı, modüller, hediye, ses, ajans, maaş, ödeme)
 
 - **Kalıcı imza ve derleme:** `mobile/android/` artık depoda kalıcı (derlemede üretilip yamalanmıyor). APK'lar tek bir kalıcı

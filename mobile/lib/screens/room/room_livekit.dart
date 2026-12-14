@@ -463,12 +463,30 @@ extension _RoomLivekit on _RoomScreenState {
   Future<bool> _applyAiProcessing(bool aiActive) async {
     final track = _lk?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.microphone)?.track;
     if (track is! lk.LocalAudioTrack) return true;
+    final o = AudioProfiles.capture(_RoomScreenState.audioProfile, aiDenoise: aiActive);
+    final errs = <String>[];
+    // 1) Deneysel API (livekit_client 2.14.0): çalışma anında işleme ayarı, yakalama yeniden başlatılmadan.
+    // 2) Yerleşik (donanım) NS'si olan telefonlarda otomatik kipteki NS değişikliği reddedilebiliyor (emülatörde bu
+    //    yol hiç yok): aynı istek NS yazılım kipinde bir kez daha denenir. Yankı giderme ve diğer ayarlar aynı kalır.
+    for (final p in [o, o.copyWith(noiseSuppressionMode: lk.AudioProcessingMode.software)]) {
+      try {
+        await track.setAudioProcessingOptions(p.processing); // ignore: experimental_member_use
+        Denoiser.applyError = errs.isEmpty ? null : errs.join('+');
+        return true;
+      } catch (e) {
+        errs.add(Denoiser.shortError(e));
+      }
+    }
+    // 3) Son çare: mikrofon izi aynı ayarla bir kez yeniden başlatılır (bir an kesilir). Yalnız çalışma anındaki değişiklik
+    //    bu telefonda reddedildiğinde olur; yoksa yapay zekâ hiç devreye giremez ya da yapay zekâ dururken NS açılamazdı.
     try {
-      final o = AudioProfiles.capture(_RoomScreenState.audioProfile, aiDenoise: aiActive);
-      // Deneysel API (livekit_client 2.14.0): çalışma anında işleme ayarı, yakalama yeniden başlatılmadan.
-      await track.setAudioProcessingOptions(o.processing); // ignore: experimental_member_use
+      await track.restartTrack(o);
+      errs.add('restart');
+      Denoiser.applyError = errs.join('+');
       return true;
-    } catch (_) {
+    } catch (e) {
+      errs.add(Denoiser.shortError(e));
+      Denoiser.applyError = errs.join('+');
       return false;
     }
   }
