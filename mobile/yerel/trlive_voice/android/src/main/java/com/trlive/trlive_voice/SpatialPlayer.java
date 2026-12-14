@@ -13,6 +13,8 @@ import android.os.Process;
 
 import com.cloudwebrtc.webrtc.FlutterWebRTCPlugin;
 
+import io.flutter.embedding.engine.FlutterEngine;
+
 import org.webrtc.AudioTrackSink;
 import org.webrtc.MediaStreamTrack;
 
@@ -170,7 +172,11 @@ final class SpatialPlayer {
   private final Runnable poll = this::onPoll;
   private boolean polling;
 
-  SpatialPlayer(Context ctx, Handler main) {
+  /** Odanın çalıştığı Flutter motoru (flutter_webrtc örneği buradan alınır; bkz. WebRtcLookup). */
+  private final FlutterEngine engine;
+
+  SpatialPlayer(Context ctx, Handler main, FlutterEngine engine) {
+    this.engine = engine;
     this.ctx = ctx;
     this.am = (AudioManager) ctx.getSystemService(Context.AUDIO_SERVICE);
     this.main = main;
@@ -258,7 +264,7 @@ final class SpatialPlayer {
       disengage("too_many");
       return;
     }
-    FlutterWebRTCPlugin p = FlutterWebRTCPlugin.sharedSingleton;
+    FlutterWebRTCPlugin p = WebRtcLookup.of(engine);
     if (p == null) {
       disengage("webrtc");
       return;

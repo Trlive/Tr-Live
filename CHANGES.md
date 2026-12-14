@@ -1,3 +1,17 @@
+## v2.178.3 — Gürültü engelleme: gerçek neden bulundu ve düzeltildi ([controller])
+
+- Telefonda (Omix O1, 2.178.2) durum satırı `[controller]` kodunu gösterdi: yapay zekâ motoru WebRTC'nin ses işleme
+  denetleyicisini bulamıyordu. Neden (kaynak koddan kesin): odadayken başlatılan ön plan servisi
+  (flutter_foreground_task) ve yüzen balon kendi Flutter motorlarını açıyor; flutter_webrtc her yeni motorda
+  `FlutterWebRTCPlugin.sharedSingleton`'ı o motorun hiç başlatılmamış örneğiyle değiştiriyor. Eklenti bu ortak
+  referansı kullandığı için odanın gerçek WebRTC örneği yerine boş örneğe bakıyordu. Emülatör testinde bu servisler
+  çalışmadığı için hata hiç görünmedi. v2.178.1'deki "işleme ayarı reddediliyor" tahmini yanlıştı.
+- Düzeltme: eklenti WebRTC örneğini artık kendi Flutter motorunun eklenti listesinden alır (`WebRtcLookup`); bulunamazsa
+  eski yola düşer. Aynı düzeltme 3D ses oynatıcısına ve telefonun yerleşik NS denetimine de uygulandı (onlar da aynı
+  ortak referansı kullanıyordu). Ana uygulamanın güzellik filtresi bu sorunu zaten aynı yolla çözüyordu.
+- Test: JNI testine yeni bölüm (11): ortak referans ikinci motorun boş örneğiyle ezildiğinde de odanın örneği bulunur
+  ve iz takılır. Tüm bölümler geçti. Cihazda doğrulanmadı.
+
 ## v2.178.2 — 3D ses anahtarı kaldırıldı (kendiliğinden)
 
 - **3D ses anahtarı kaldırıldı.** "Efekt ve ses" panelindeki "3D ses (kulaklık)" anahtarı artık yok. 3D ses kendiliğinden

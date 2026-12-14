@@ -20,6 +20,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.RejectedExecutionException;
 
+import io.flutter.embedding.engine.FlutterEngine;
 import io.flutter.embedding.engine.plugins.FlutterPlugin;
 import io.flutter.plugin.common.MethodCall;
 import io.flutter.plugin.common.MethodChannel;
@@ -54,6 +55,13 @@ import io.flutter.plugin.common.MethodChannel;
 public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCallHandler {
   private MethodChannel channel;
   private Context context;
+  /**
+   * Bu eklenti örneğinin bağlı olduğu Flutter motoru. Uygulamada birden çok motor olabilir: odadayken başlatılan ön plan
+   * servisi (flutter_foreground_task) kendi motorunu açar ve bütün eklentileri ona da kaydeder. flutter_webrtc her
+   * kayıtta {@code FlutterWebRTCPlugin.sharedSingleton}'ı yeni (hiç başlatılmamış) örnekle değiştirir; oda ise ana
+   * motordaki örneği kullanır. Bu yüzden WebRTC örneği sharedSingleton'dan değil, aynı motorun eklenti listesinden alınır.
+   */
+  private FlutterEngine flutterEngine;
   private volatile VoiceEngine engine;
   private volatile AudioProcessingController attachedTo;
   private final ExecutorService worker = Executors.newSingleThreadExecutor(r -> {
@@ -82,6 +90,7 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
   @Override
   public void onAttachedToEngine(@NonNull FlutterPluginBinding binding) {
     context = binding.getApplicationContext();
+    flutterEngine = engineOf(binding);
     channel = new MethodChannel(binding.getBinaryMessenger(), "trlive/voice");
     channel.setMethodCallHandler(this);
   }
@@ -98,12 +107,22 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
       stopEngine();
     }
     worker.shutdown();
+    flutterEngine = null;
+  }
+
+  @SuppressWarnings("deprecation") // getFlutterEngine: eklenti listesine erişmenin tek yolu
+  private static FlutterEngine engineOf(FlutterPluginBinding binding) {
+    try {
+      return binding.getFlutterEngine();
+    } catch (Throwable t) {
+      return null;
+    }
   }
 
   /** LiveKit'in de kullandığı flutter_webrtc örneğinin ses işleme denetleyicisi (WebRTC başlatılmadıysa null). */
-  private static AudioProcessingController controller() {
+  private AudioProcessingController controller() {
     try {
-      FlutterWebRTCPlugin p = FlutterWebRTCPlugin.sharedSingleton;
+      FlutterWebRTCPlugin p = WebRtcLookup.of(flutterEngine);
       return p == null ? null : p.getAudioProcessingController();
     } catch (Throwable t) {
       return null; // flutter_webrtc henüz başlatılmadı (ilk oda bağlantısında oluşur)
@@ -181,7 +200,7 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
           return;
         }
         case "platformAudio":
-          submit(result, TrliveVoicePlugin::platformAudio);
+          submit(result, this::platformAudio);
           return;
         case "spatialSet": {
           // Ana iş parçacığında: flutter_webrtc iz nesneleri de burada yönetilir.
@@ -195,7 +214,7 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
               result.success(spatialIdle());
               return;
             }
-            spatial = new SpatialPlayer(context, main);
+            spatial = new SpatialPlayer(context, main, flutterEngine);
           }
           result.success(spatial.set(on, SpatialPlayer.parse(call.argument("sources"))));
           return;
@@ -347,9 +366,9 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
   }
 
   /** flutter_webrtc'nin (LiveKit'in de kullandığı) ses aygıtı modülü; WebRTC başlatılmadıysa null. */
-  private static JavaAudioDeviceModule adm() {
+  private JavaAudioDeviceModule adm() {
     try {
-      FlutterWebRTCPlugin p = FlutterWebRTCPlugin.sharedSingleton;
+      FlutterWebRTCPlugin p = WebRtcLookup.of(flutterEngine);
       return p == null ? null : p.getAudioDeviceModule();
     } catch (Throwable t) {
       return null;
@@ -365,7 +384,7 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
    * "desteklenmiyor" sayılır ve oluşturulmaz, üreticinin ses donanım katmanının (HAL) görüşme kaydına kendiliğinden
    * uyguladığı işleme hiç görünmez. "active=false" telefonda hiç NS olmadığı anlamına GELMEZ.
    */
-  private static Map<String, Object> setPlatformNs(boolean on) {
+  private Map<String, Object> setPlatformNs(boolean on) {
     Map<String, Object> m = new HashMap<>();
     JavaAudioDeviceModule a = adm();
     if (a == null) {
@@ -382,7 +401,7 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
     return m;
   }
 
-  private static Map<String, Object> platformAudio() {
+  private Map<String, Object> platformAudio() {
     Map<String, Object> m = new HashMap<>();
     JavaAudioDeviceModule a = adm();
     m.put("ok", a != null);
