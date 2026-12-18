@@ -46,6 +46,7 @@ void main() {
       }
     });
     Denoiser.channel = MethodChannelVoiceEngine(ch);
+    Denoiser.aiFlagOverride = true; // bu dosya yapay zekâ bayrağı AÇIK davranışını sınar
   });
 
   tearDownAll(() {

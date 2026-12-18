@@ -114,9 +114,9 @@ extension _RoomAdmin on _RoomScreenState {
                     setS(() => nsOn = v);
                     unawaited(_setNoiseSuppression(v));
                   },
-                      note: tx(AudioProfiles.description(AudioProfiles.fromOn(nsOn))),
+                      note: tx(AudioProfiles.description(AudioProfiles.fromOn(nsOn), ai: Denoiser.aiAllowed)),
                       // Gerçek durum (hangi motor çalışıyor; yedek gizlenmez). Yalnız Android'de.
-                      status: Denoiser.supported
+                      status: Denoiser.aiAllowed
                           ? ValueListenableBuilder<NsStatus?>(
                               valueListenable: Denoiser.status,
                               builder: (context, st, _) => st == null

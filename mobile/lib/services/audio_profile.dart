@@ -102,11 +102,13 @@ class AudioProfiles {
   /// Anahtarın durum etiketi.
   static String label(AudioProfile p) => isOn(p) ? 'AÇIK' : 'KAPALI';
 
-  static String description(AudioProfile p) {
+  /// [ai]: yapay zekâ gürültü engelleme bu oturumda kullanılabilir mi (sunucu bayrağı; bkz. Denoiser.aiAllowed).
+  static String description(AudioProfile p, {bool ai = false}) {
     switch (p) {
       case AudioProfile.light:
         return 'Gürültü engelleme kapalı: sesin doğal iletilir (müzik/şarkı için). Yankı giderme ve otomatik ses düzeyi açık kalır.';
       case AudioProfile.balanced:
+        if (!ai) return 'Fan, klima, trafik gibi sabit arka plan seslerini azaltır. Yankı giderme ve otomatik ses düzeyi açık.';
         return 'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.';
     }
   }

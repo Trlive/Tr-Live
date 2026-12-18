@@ -82,6 +82,13 @@ class Denoiser {
   /// Sunucu bayrağı (migration 143; varsayılan kapalı, %0).
   static const musicFlag = 'trlive_smart_music_preservation';
 
+  /// Yapay zekâ gürültü engelleme sunucu bayrağı (v2.179.0). VARSAYILAN KAPALI: sunucuda bu anahtar yoksa ya da kapalıysa
+  /// yapay zekâ motoru hiç başlatılmaz, mikrofon kancası takılmaz, WebRTC işleme ayarına ve telefonun yerleşik NS'sine
+  /// dokunulmaz — ses zinciri v2.163.6 (gürültü engelleme çalışmalarından önceki son sürüm) ile BİREBİR aynıdır.
+  /// Açmak için yönetim panelinde (Özellik bayrakları) bu anahtar oluşturulur; önce seçili test hesaplarıyla
+  /// (allow_user_ids) cihazda dinlenerek denenmelidir. Gerekçe: docs/SES_KALITESI_GERI_YUKLEME.md.
+  static const aiFlag = 'trlive_ai_noise_suppression';
+
   /// Programatik kapatma (testler / tanı). Kalıcı kullanıcı tercihi [AudioProfiles]'tadır.
   static bool enabled = true;
   static int _users = 0; // açık oda sayısı (küçültülmüş oda + yeni oda geçişi)
@@ -93,8 +100,16 @@ class Denoiser {
   static bool? _musicSent, _bleedSent;
   static bool _listening = false;
 
-  /// Yalnız Android (ve derleme anahtarı açıkken).
+  /// Yalnız Android (ve derleme anahtarı açıkken): yerel motor bu cihazda var.
   static bool get supported => compiledIn && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Test: sunucu bayrağı yerine sabit değer (null = gerçek bayrak).
+  @visibleForTesting
+  static bool? aiFlagOverride;
+
+  /// Yapay zekâ gürültü engelleme bu oturumda kullanılabilir mi: yerel motor var VE sunucu bayrağı açık.
+  /// false iken bu sınıf ses zincirine hiçbir şekilde dokunmaz (bkz. [aiFlag]).
+  static bool get aiAllowed => supported && (aiFlagOverride ?? Flags.on(aiFlag));
 
   /// WebRTC NS şu an RNNoise lehine kapalı mı? Mikrofon izi yeniden oluşturulurken yakalama ayarı buna göre seçilir.
   static bool get webRtcNsReplaced => _ctl?.webRtcNsReplaced ?? false;
@@ -152,7 +167,7 @@ class Denoiser {
   /// Şu anki gerçek durum (saf hesap; [status] bununla güncellenir).
   @visibleForTesting
   static NsStatus? computeStatus() {
-    if (!supported || _users == 0) return null;
+    if (!aiAllowed || _users == 0) return null;
     if (!_profileAllows) return NsStatus.off;
     if (_deadlineStrikes >= 2) return NsStatus.devicePerformance;
     final c = _ctl;
@@ -187,6 +202,11 @@ class Denoiser {
     _users++;
     if (applyProcessing != null) _apply = applyProcessing;
     _profileAllows = profileAllows;
+    if (!aiAllowed) {
+      // Bayrak kapalı: v2.163.6 zinciri. İz, oda ayarındaki yakalama seçenekleriyle başladı; burada hiçbir şey uygulanmaz.
+      _refreshStatus();
+      return;
+    }
     _listen(true);
     await _sync(retry: true); // yeni oda: önceki odada geri dönülmüş olsa da bir kez yeniden denenir
     await applyNow();
@@ -218,14 +238,14 @@ class Denoiser {
   /// Geçerli durumu (AÇIK/KAPALI + yapay zekâ etkin mi) yayındaki mikrofon izine ve telefonun yerleşik NS'sine
   /// çalışma anında uygular. İz yeniden başlatılmaz.
   static Future<void> applyNow() async {
-    if (!supported || _users == 0) return;
+    if (!aiAllowed || _users == 0) return;
     await _applyCurrent(webRtcNsReplaced);
   }
 
   /// Mikrofon izi yeniden oluşturuldu (koltuğa yeniden oturma / yeniden yayın): yeni iz [_audioOptions] ile başlar;
   /// yapay zekâ etkinse WebRTC NS ve telefonun NS'si yeniden kapatılır.
   static Future<void> trackRecreated() async {
-    if (!supported) return;
+    if (!aiAllowed) return;
     final c = _ctl;
     if (c != null && c.webRtcNsReplaced) {
       await c.reassert();
@@ -244,7 +264,7 @@ class Denoiser {
   }
 
   static Future<void> _platformNs(bool on) async {
-    if (!supported || _users == 0) return;
+    if (!aiAllowed || _users == 0) return;
     try {
       await _ch.setPlatformNs(on).timeout(const Duration(seconds: 3));
     } catch (_) {/* eski yerel köprü / WebRTC hazır değil: sonraki iz yakalama ayarıyla başlar */}
@@ -262,7 +282,7 @@ class Denoiser {
   }
 
   static Future<void> _syncInner({required bool retry}) async {
-    final want = enabled && _profileAllows && _users > 0 && _deadlineStrikes < 2;
+    final want = aiAllowed && enabled && _profileAllows && _users > 0 && _deadlineStrikes < 2;
     unawaited(_syncMusic());
     var c = _ctl;
     if (!want) {
@@ -297,13 +317,14 @@ class Denoiser {
       playing && !muted && volume > 0.01 && !headset;
 
   /// Müzik koruma istenen durum: derleme anahtarı + sunucu bayrağı + gürültü engelleme AÇIK + oda açık.
-  static bool get musicWanted => supported && musicCompiledIn && Flags.on(musicFlag) && _profileAllows && _users > 0;
+  static bool get musicWanted => aiAllowed && musicCompiledIn && Flags.on(musicFlag) && _profileAllows && _users > 0;
 
   static Future<void> _syncMusic() async {
-    if (!supported) return;
+    // Yapay zekâ kapalıyken (bayrak) yerel motora hiç çağrı gitmez; daha önce bir şey gönderilmişse kapatılır.
+    if (!supported || (!aiAllowed && _musicSent != true && _bleedSent != true)) return;
     final want = musicWanted;
     final ms = MusicService.instance;
-    final bleed = musicBleeds(
+    final bleed = aiAllowed && musicBleeds(
       playing: ms.state.value?['status'] == 'playing',
       muted: ms.muted.value,
       volume: ms.volume.value,

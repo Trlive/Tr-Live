@@ -406,7 +406,8 @@ extension _RoomLivekit on _RoomScreenState {
     final p = AudioProfiles.fromOn(on);
     _RoomScreenState.audioProfile = p;
     await AudioProfiles.save(p);
-    if (Denoiser.supported) {
+    // Yapay zekâ bayrağı kapalıyken (varsayılan) v2.163.6 davranışı: iz yeni yakalama ayarıyla yeniden başlatılır.
+    if (Denoiser.aiAllowed) {
       await Denoiser.profileChanged(profileAllows: on);
       await Denoiser.applyNow();
       return;
