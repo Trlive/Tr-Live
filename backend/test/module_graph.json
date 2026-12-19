@@ -1,6 +1,7 @@
 {
  "edges": [
   "admin -> agencies",
+  "admin -> analytics",
   "admin -> assets",
   "admin -> auth",
   "admin -> contracts",

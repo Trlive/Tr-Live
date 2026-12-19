@@ -64,4 +64,35 @@ void main() {
     expect(ribbon.contains('rocket_boom_global'), isTrue);
     expect(ribbon.contains('RocketArt('), isTrue);
   });
+
+  testWidgets('roket patladı gösterisi: tam ekran açılır, dokunmayı engellemez, ~2.6 sn sonra kendini kaldırır', (tester) async {
+    var taps = 0;
+    await tester.pumpWidget(MaterialApp(builder: secureAssetsBuilder,
+      home: Scaffold(body: Builder(builder: (ctx) => Center(child: ElevatedButton(onPressed: () { taps++; showRocketBoom(ctx, level: 3, mvp: 'Ayşe'); }, child: const Text('x'))))),
+    ));
+    await tester.tap(find.text('x'));
+    await tester.pump();
+    expect(find.byType(RocketBoomShow), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 1400));
+    expect(find.text('LV3 PATLADI!'), findsOneWidget);
+    expect(find.text('MVP: Ayşe'), findsOneWidget);
+    // Gösteri sürerken alttaki düğmeye dokunulabilir; ikinci gösteri birincinin yerini alır (üst üste binmez).
+    await tester.tap(find.text('x'), warnIfMissed: false);
+    await tester.pump();
+    expect(taps, 2);
+    expect(find.byType(RocketBoomShow), findsOneWidget);
+    await tester.pump(RocketBoomShow.duration + const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(find.byType(RocketBoomShow), findsNothing);
+  });
+
+  testWidgets('animasyonları azalt açıksa gösteri açılmaz', (tester) async {
+    await tester.pumpWidget(MaterialApp(builder: secureAssetsBuilder,
+      home: MediaQuery(data: const MediaQueryData(disableAnimations: true),
+        child: Scaffold(body: Builder(builder: (ctx) => Center(child: ElevatedButton(onPressed: () => showRocketBoom(ctx, level: 1), child: const Text('x')))))),
+    ));
+    await tester.tap(find.text('x'));
+    await tester.pump();
+    expect(find.byType(RocketBoomShow), findsNothing);
+  });
 }

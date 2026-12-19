@@ -11,7 +11,7 @@ import { ActionMsg, Field, Tabs, btnSmall, selectCls, useAction } from "@/shared
 
 type Config = Record<string, string | number | boolean>;
 
-type FieldDef = { key: string; label: string; hint?: string; kind: "text" | "multiline" | "int" | "bool" };
+type FieldDef = { key: string; label: string; hint?: string; kind: "text" | "multiline" | "int" | "bool" | "select"; options?: [string, string][] };
 const GROUPS: { title: string; note?: string; fields: FieldDef[] }[] = [
   {
     title: "Uygulama sürümü ve güncelleme",
@@ -20,6 +20,14 @@ const GROUPS: { title: string; note?: string; fields: FieldDef[] }[] = [
       { key: "minAppVersion", label: "En düşük uygulama sürümü", hint: "Bunun altındaki uygulamalar güncelleme ekranına düşer. 0.0.0 = kapalı. Telefonunuzdaki sürümden yüksek yazmayın!", kind: "text" },
       { key: "updateUrl", label: "Güncelleme adresi", hint: "Google Play bağlantısı (https://...)", kind: "text" },
       { key: "updateMessage", label: "Güncelleme mesajı", kind: "multiline" },
+    ],
+  },
+  {
+    title: "Açılış gösterimi",
+    note: "Uygulama açılınca logonun kısa gösterimi. Uygulama arkada yüklenmeye devam eder (açılışı yavaşlatmaz), kullanıcı \"Geç\" ile hemen kapatabilir.",
+    fields: [
+      { key: "brandIntroMode", label: "Ne zaman gösterilsin", kind: "select", options: [["first", "Yalnız ilk kurulumda"], ["daily", "Günde bir kez"], ["always", "Her açılışta"], ["off", "Gösterme"]] },
+      { key: "brandIntroSeconds", label: "Süre (saniye, 2-5)", kind: "int" },
     ],
   },
   {
@@ -173,7 +181,15 @@ export function AppConfig({ only }: { only: string[] }) {
                   </label>
                 ) : (
                   <Field key={f.key} label={f.label} hint={f.hint}>
-                    {f.kind === "multiline" ? (
+                    {f.kind === "select" ? (
+                      <select value={String(form[f.key] ?? "")} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} className={selectCls}>
+                        {(f.options ?? []).map(([v, l]) => (
+                          <option key={v} value={v}>
+                            {l}
+                          </option>
+                        ))}
+                      </select>
+                    ) : f.kind === "multiline" ? (
                       <textarea value={String(form[f.key] ?? "")} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} rows={3} className={inputCls} />
                     ) : (
                       <input

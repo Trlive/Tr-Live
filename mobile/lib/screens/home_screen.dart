@@ -134,6 +134,10 @@ class _HomeScreenState extends State<HomeScreen> {
         toast(context, '🏆 ${tx('{t} oldun!', {'t': e['title'] ?? tx('Etkinlik')})}${e['rewarded'] == true ? ' ${tx('Ödüllerin hesabına eklendi.')}' : ''}');
         return;
       }
+      if (e['type'] == 'hourly_rank_reward') {
+        toast(context, '🏆 ${tx('{t} sıralamasında {r}. oldun! Rozetin profilinde.', {'t': '${e['title'] ?? tx('Saatlik')}', 'r': '${e['rank']}'})}');
+        return;
+      }
       if (e['type'] == 'agency_created') {
         final a = (mapOf(e['agency'])?['name'] ?? tx('Ajans')).toString();
         toast(context, tx('"{a}" ajansının sahibi oldun 🎉 (Profil → Ajans Merkezi)', {'a': a}));

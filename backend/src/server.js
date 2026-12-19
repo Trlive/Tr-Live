@@ -20,6 +20,7 @@ import { playMaintenance } from './modules/payments/play_billing.service.js';
 import { nonOverlapping } from './infrastructure/queue/ticker.js';
 import { runAlertChecks } from './modules/notifications/alerts.service.js';
 import { startWeeklyEventsTicker } from './modules/events/weekly_events.service.js';
+import { startHourlyRankTicker } from './modules/analytics/hourly_rank.service.js';
 import { startNotificationJanitor } from './modules/notifications/notify.service.js';
 import { startDealerDeliveryTicker } from './modules/dealers/dealers.routes.js';
 import { startTransferTicker } from './modules/agencies/agency_ops.service.js';
@@ -89,6 +90,8 @@ const gameTicker = startGameTicker();
 const gameCenterTicker = startGameCenterTicker(); // süresi dolan / sahipsiz Game Center oturumları (iade kuralıyla)
 const providerHealthTicker = startProviderHealthTicker(); // sağlık adresi tanımlı sağlayıcılar (bugün yok → iş yok)
 const eventsTicker = startWeeklyEventsTicker();
+// Saatlik sıralama: biten saati dakikada bir kontrol edip bir kez kapatır (iki sunucuda da güvenli).
+const hourlyTicker = startHourlyRankTicker();
 const notifyJanitor = startNotificationJanitor();
 const relationTicker = startRelationRefundTicker();
 const guardianTicker = startGuardianTicker();
@@ -165,6 +168,7 @@ async function shutdown(signal) {
   clearInterval(gameCenterTicker);
   clearInterval(providerHealthTicker);
   clearInterval(eventsTicker);
+  clearInterval(hourlyTicker);
   clearInterval(notifyJanitor);
   clearInterval(relationTicker);
   clearInterval(guardianTicker);

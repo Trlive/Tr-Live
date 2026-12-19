@@ -33,6 +33,8 @@ router.get('/app/config', optionalAuth, async (req, res) => {
     minAppVersion: c.minAppVersion, latestAppVersion: c.latestAppVersion, updateUrl: c.updateUrl || null, updateMessage: c.updateMessage,
     roomNotice: c.roomNotice || '', flyTextCoins: c.flyTextCoins, roomActivitiesEnabled: c.roomActivitiesEnabled !== false, cardGameEnabled: c.cardGameEnabled !== false, serverVersion: SERVER_VERSION,
     termsVersion: TERMS_VERSION, legalSite: LEGAL_SITE,
+    // Açılış marka gösterimi. Uygulama son bilinen değeri saklar; ilk açılışta ağı beklemez.
+    brandIntro: { mode: c.brandIntroMode, seconds: c.brandIntroSeconds },
     // Telefon doğrulaması (Firebase): uygulama bu değerlerle Firebase'i başlatır. Kapalıysa null.
     phoneVerify: phoneVerifyOn(c) && c.firebaseApiKey && c.firebaseAppId
       ? { projectId: c.firebaseProjectId, apiKey: c.firebaseApiKey, appId: c.firebaseAppId, senderId: c.firebaseSenderId || '' }

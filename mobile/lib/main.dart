@@ -24,6 +24,7 @@ import 'services/push_service.dart';
 import 'services/session.dart';
 import 'services/socket_service.dart';
 import 'widgets/app_theme.dart';
+import 'widgets/brand_intro.dart';
 import 'widgets/common.dart';
 import 'services/effect_prefs.dart';
 import 'services/screen_guard.dart';
@@ -94,6 +95,7 @@ Future<void> _boot() async {
   // Uygulama ekranda mı: arka plandayken periyodik sorgular durur (pil/internet).
   AppVisibility.instance.init();
   // Özellik bayrakları (hibrit katmanın geri alma düğmesi) uygulama öne geldiğinde de tazelenir; en çok dakikada bir.
+  Flags.onConfig = (c) => unawaited(BrandIntro.remember(c));
   AppVisibility.foreground.addListener(() {
     if (AppVisibility.isForeground) unawaited(Flags.refreshIfStale());
   });
@@ -265,6 +267,9 @@ class _BootState extends State<_Boot> {
       SocketService.instance.start();
       ErrorLog.flushSaved();
       _go(const HomeScreen());
+      // Açılış marka gösterimi: ana sayfanın üstüne bindirilir (ana sayfa altta yüklenir), "Geç" ile kapanır.
+      final ov = navigatorKey.currentState?.overlay;
+      if (ov != null) unawaited(BrandIntro.maybeShow(ov));
       // Zorunlu olmayan "yeni sürüm var" bildirimi (ana sayfa açıldıktan biraz sonra).
       Future.delayed(const Duration(seconds: 3), () {
         final c = navigatorKey.currentState?.overlay?.context;

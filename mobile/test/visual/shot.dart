@@ -8,6 +8,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tr_live/widgets/app_theme.dart';
+import '../support/secure_root.dart';
 
 const shotsDir = String.fromEnvironment('SHOTS');
 const _flutterRoot = String.fromEnvironment('FLUTTER_ROOT');
@@ -38,7 +39,7 @@ Future<void> shot(WidgetTester tester, String name, Widget child, {Size size = c
   final key = GlobalKey();
   await tester.pumpWidget(RepaintBoundary(
     key: key,
-    child: MaterialApp(debugShowCheckedModeBanner: false, theme: buildAppTheme(), home: child),
+    child: MaterialApp(debugShowCheckedModeBanner: false, theme: buildAppTheme(), builder: secureAssetsBuilder, home: child),
   ));
   await tester.pump();
   // Görselleri çöz (test ortamında gerçek zamanlı bekleme gerekir).

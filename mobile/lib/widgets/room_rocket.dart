@@ -271,6 +271,7 @@ class RoomRocketDockState extends State<RoomRocketDock> {
       final lv = (e['level'] as num?)?.toInt() ?? 1;
       final mvp = mapOf(e['mvp'])?['displayName'];
       setState(() => _boom = mvp == null ? tx('LV{n} roketi patladı!', {'n': lv}) : tx('LV{n} roketi patladı! MVP: {name}', {'n': lv, 'name': mvp}));
+      showRocketBoom(context, level: lv, mvp: mvp?.toString());
       _boomTimer?.cancel();
       _boomTimer = Timer(const Duration(seconds: 6), () {
         if (mounted) setState(() => _boom = null);
@@ -285,6 +286,190 @@ class RoomRocketDockState extends State<RoomRocketDock> {
     if (r == null || r['enabled'] == false) return const SizedBox.shrink();
     return RocketDockView(rocket: r, boom: _boom, onTap: () => showRocketSheet(context, widget.roomId));
   }
+}
+
+/// Oda içi "roket patladı" gösterisi: tam ekran, dokunmaları engellemez, ~2.6 sn sonra kendini kaldırır.
+/// Roket alttan yükselir, seviye renklerinde parçacık patlaması ve "LV n PATLADI!" yazısı çıkar.
+/// Sistemde "animasyonları azalt" açıksa gösterilmez (köşedeki yazılı bildirim yine görünür).
+/// Aynı anda tek gösteri: yenisi gelirse eskisi kaldırılır.
+OverlayEntry? _boomEntry;
+
+void showRocketBoom(BuildContext context, {required int level, String? mvp}) {
+  if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return;
+  final overlay = Overlay.maybeOf(context);
+  if (overlay == null) return;
+  _boomEntry?.remove();
+  late final OverlayEntry entry;
+  entry = OverlayEntry(
+    builder: (_) => RocketBoomShow(
+      level: level,
+      mvp: mvp,
+      onDone: () {
+        if (_boomEntry == entry) _boomEntry = null;
+        if (entry.mounted) entry.remove();
+      },
+    ),
+  );
+  _boomEntry = entry;
+  overlay.insert(entry);
+}
+
+class RocketBoomShow extends StatefulWidget {
+  final int level;
+  final String? mvp;
+  final VoidCallback onDone;
+  const RocketBoomShow({super.key, required this.level, this.mvp, required this.onDone});
+
+  static const Duration duration = Duration(milliseconds: 2600);
+
+  @override
+  State<RocketBoomShow> createState() => _RocketBoomShowState();
+}
+
+class _RocketBoomShowState extends State<RocketBoomShow> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: RocketBoomShow.duration)
+    ..addStatusListener((s) {
+      if (s == AnimationStatus.completed) widget.onDone();
+    })
+    ..forward();
+  late final List<_Spark> _sparks = _makeSparks(widget.level);
+
+  static List<_Spark> _makeSparks(int level) {
+    final rnd = math.Random(level * 7919);
+    final t = rocketTheme(level);
+    final colors = [t.accent, t.bar.first, t.bar.last, const Color(0xFFFFFFFF), const Color(0xFFFFD54F)];
+    return List.generate(96, (i) {
+      final a = (i / 96) * math.pi * 2 + rnd.nextDouble() * 0.3;
+      return _Spark(a, 0.55 + rnd.nextDouble() * 0.6, 2.0 + rnd.nextDouble() * 3.5, colors[i % colors.length]);
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = rocketTheme(widget.level);
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _c,
+        builder: (context, _) {
+          final v = _c.value;
+          // 0–0.38 yükseliş, 0.38 patlama, 0.85–1 sönme.
+          final rise = Curves.easeInCubic.transform((v / 0.38).clamp(0.0, 1.0));
+          final burst = ((v - 0.38) / 0.62).clamp(0.0, 1.0);
+          final fade = v < 0.85 ? 1.0 : (1 - (v - 0.85) / 0.15).clamp(0.0, 1.0);
+          final flash = v < 0.38 ? 0.0 : (1 - ((v - 0.38) / 0.12)).clamp(0.0, 1.0);
+          final textIn = Curves.elasticOut.transform(((v - 0.42) / 0.3).clamp(0.0, 1.0));
+          return LayoutBuilder(builder: (context, box) {
+            final w = box.maxWidth, h = box.maxHeight;
+            final cy = h * 0.40;
+            return Opacity(
+              opacity: fade,
+              child: Stack(children: [
+                Positioned.fill(child: ColoredBox(color: Colors.black.withValues(alpha: 0.35 * (v < 0.38 ? v / 0.38 : 1)))),
+                if (v < 0.38)
+                  Positioned(
+                    left: w / 2 - 50,
+                    top: h - 40 - (h - 40 - cy) * rise - 60,
+                    child: RocketArt(level: widget.level, size: 120, glow: true),
+                  ),
+                if (v >= 0.38)
+                  Positioned.fill(child: CustomPaint(painter: _BoomPainter(_sparks, Offset(w / 2, cy), burst, flash, t.glow))),
+                if (v >= 0.42)
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    top: cy + 70,
+                    child: Transform.scale(
+                      scale: 0.4 + 0.6 * textIn,
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        Text(
+                          tx('LV{n} PATLADI!', {'n': widget.level}),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 34,
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.5,
+                            shadows: [Shadow(color: t.glow, blurRadius: 18), Shadow(color: t.accent, blurRadius: 6)],
+                          ),
+                        ),
+                        if (widget.mvp != null) ...[
+                          const SizedBox(height: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(20),
+                              gradient: LinearGradient(colors: t.bar),
+                            ),
+                            child: Text(
+                              tx('MVP: {name}', {'name': widget.mvp}),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(color: Colors.black, fontWeight: FontWeight.w800, fontSize: 14),
+                            ),
+                          ),
+                        ],
+                      ]),
+                    ),
+                  ),
+              ]),
+            );
+          });
+        },
+      ),
+    );
+  }
+}
+
+class _Spark {
+  final double angle, reach, radius;
+  final Color color;
+  const _Spark(this.angle, this.reach, this.radius, this.color);
+}
+
+class _BoomPainter extends CustomPainter {
+  final List<_Spark> sparks;
+  final Offset c;
+  final double p, flash;
+  final Color glow;
+  _BoomPainter(this.sparks, this.c, this.p, this.flash, this.glow);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final maxR = size.shortestSide * 0.48;
+    if (flash > 0) {
+      canvas.drawCircle(c, maxR * (0.25 + 0.5 * (1 - flash)), Paint()
+        ..shader = RadialGradient(colors: [Colors.white.withValues(alpha: flash), glow.withValues(alpha: 0.6 * flash), glow.withValues(alpha: 0)])
+            .createShader(Rect.fromCircle(center: c, radius: maxR)));
+    }
+    // Halka şok dalgası.
+    final ring = Curves.easeOutCubic.transform((p / 0.5).clamp(0.0, 1.0));
+    if (ring < 1) {
+      canvas.drawCircle(c, maxR * ring, Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 6 * (1 - ring)
+        ..color = glow.withValues(alpha: 1 - ring));
+    }
+    final e = Curves.easeOutQuart.transform(p);
+    final paint = Paint();
+    for (final s in sparks) {
+      final d = maxR * s.reach * e;
+      final pos = c + Offset(math.cos(s.angle) * d, math.sin(s.angle) * d + 60 * p * p);
+      final a = (1 - p).clamp(0.0, 1.0);
+      paint.color = s.color.withValues(alpha: a);
+      canvas.drawCircle(pos, s.radius * (1 - 0.5 * p), paint);
+      paint.color = s.color.withValues(alpha: a * 0.35);
+      canvas.drawCircle(pos - Offset(math.cos(s.angle) * 8 * e, math.sin(s.angle) * 8 * e), s.radius * 0.7, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BoomPainter o) => o.p != p || o.flash != flash;
 }
 
 /// Köşe roketinin görünümü (veri dışarıdan): görsel + Lv rozeti + ilerleme + "0 / 1M".

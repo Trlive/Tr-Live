@@ -19,6 +19,7 @@ import 'feed_screen.dart';
 import 'messages_screen.dart';
 import '../widgets/level_badge.dart';
 import 'social_screens.dart';
+import '../widgets/hourly_rank.dart';
 
 class UserProfileScreen extends StatefulWidget {
   final String userId;
@@ -234,6 +235,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           LevelPill(level: p['giftLevel'] ?? 1, send: false, height: 18),
           if (p['broadcaster'] != null) _pill(Icons.podcasts, 'Yayıncı', const Color(0xFFB0003A)),
           if (p['hostBadge'] != null) HostBadgeChip(badge: p['hostBadge']?.toString(), height: 18),
+          if (mapOf(p['hourlyBadge']) != null) HourlyBadgeChip(badge: mapOf(p['hourlyBadge']), height: 18),
         ]),
         const SizedBox(height: 4),
         IdBadge(user: {'publicId': p['publicId'], 'specialId': p['specialId'], 'idColor': p['idColor'], 'wipLevel': wip?['level'], 'nameColor': features?['nameColor']}, fontSize: 12, color: _dim),

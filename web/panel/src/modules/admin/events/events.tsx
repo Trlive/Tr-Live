@@ -7,6 +7,7 @@ import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, inputCls } from "@/shared/components/ui";
 import { ActionMsg, Field, Tabs, btnGhost, btnSmall, selectCls, useAction } from "@/shared/components/kit";
 import RocketAdmin from "@/modules/admin/events/rocket";
+import HourlyRankAdmin from "@/modules/admin/events/hourly";
 import { UserPicker, type AdminUser } from "@/modules/admin/users/user-picker";
 
 type Reward = { type: "coins" | "wip" | "item"; amount?: number; level?: number; days?: number; category?: string; itemKey?: string; name?: string };
@@ -18,7 +19,7 @@ const label = (r: Reward) =>
   r.type === "coins" ? `${fmtNumber(r.amount ?? 0)} Coin` : r.type === "wip" ? `WIP ${r.level} · ${r.days} gün` : `${r.name ?? r.itemKey} · ${r.days} gün`;
 
 export default function AdminEvents() {
-  const [tab, setTab] = useState<"weekly" | "official" | "checkin" | "rocket">("weekly");
+  const [tab, setTab] = useState<"weekly" | "official" | "checkin" | "rocket" | "hourly">("weekly");
   return (
     <div>
       <PageHeader icon={<CalendarDays size={18} />} kicker="Etkinlik ve duyuru" title="Etkinlikler ve Ödüller" description="Haftalık sıralama etkinlikleri, resmi etkinlik yoklaması ve günlük giriş ödülü." />
@@ -28,6 +29,7 @@ export default function AdminEvents() {
           { key: "official", label: "Resmi etkinlikler" },
           { key: "checkin", label: "Günlük giriş ödülü" },
           { key: "rocket", label: "Oda roketi" },
+          { key: "hourly", label: "Saatlik sıralama" },
         ]}
         value={tab}
         onChange={setTab}
@@ -36,6 +38,7 @@ export default function AdminEvents() {
       {tab === "official" && <Official />}
       {tab === "checkin" && <Checkin />}
       {tab === "rocket" && <RocketAdmin />}
+      {tab === "hourly" && <HourlyRankAdmin />}
     </div>
   );
 }

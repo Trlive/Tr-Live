@@ -32,3 +32,14 @@ test('doğrulama ayarları: Firebase ve SMTP alanları denetlenir', () => {
   assert.throws(() => validateConfigPatch({ smtpFrom: 'adres-degil' }));
   assert.throws(() => validateConfigPatch({ smtpHost: 'smtp host' }));
 });
+
+test('açılış marka gösterimi: varsayılan yalnız ilk kurulum, 5 sn; geçersiz değer reddedilir', async () => {
+  const { CONFIG_DEFAULTS, validateConfigPatch } = await import('../src/modules/system/app_config.service.js');
+  assert.equal(CONFIG_DEFAULTS.brandIntroMode, 'first');
+  assert.equal(CONFIG_DEFAULTS.brandIntroSeconds, 5);
+  for (const m of ['first', 'daily', 'always', 'off']) assert.deepEqual(validateConfigPatch({ brandIntroMode: m }), { brandIntroMode: m });
+  assert.throws(() => validateConfigPatch({ brandIntroMode: 'hep' }), /first, daily, always ya da off/);
+  assert.deepEqual(validateConfigPatch({ brandIntroSeconds: 3 }), { brandIntroSeconds: 3 });
+  assert.throws(() => validateConfigPatch({ brandIntroSeconds: 9 }), /2-5/);
+  assert.throws(() => validateConfigPatch({ brandIntroSeconds: 1 }), /2-5/);
+});

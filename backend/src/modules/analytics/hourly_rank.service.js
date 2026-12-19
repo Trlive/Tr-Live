@@ -1,0 +1,230 @@
+import { query, tx } from '../../infrastructure/database/database.js';
+import { hub } from '../../infrastructure/websocket/realtime.js';
+import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
+import { publicUser } from '../../shared/utils/views.js';
+import { loadPublicRows, equipIfNone, announceUserChange } from '../users/users.service.js';
+
+// Saatlik sıralama: yayıncı (hediye ALAN) ve destekçi (hediye GÖNDEREN).
+//
+// Kurallar (günlük/haftalık sıralamayla aynı):
+//  - Puan = hediye değeri: COALESCE(diamond_amount, coin_amount). Şanslı hediyede alıcı payı sayılır.
+//  - Kendine gönderilen hediye sayılmaz. Banlı / silinmiş hesap ödül almaz.
+//  - gift_transactions yalnız eklenir (güncelleme/silme yok), bu yüzden kapanmış saatin sonucu finans kaydıyla
+//    birebir aynıdır ve sonradan değişmez.
+// Saat sınırları UTC'dir (Türkiye UTC+3, tam saat farkı olduğu için saat başları aynıdır); uygulama yerel saatle gösterir.
+// Varsayılan YALNIZ GÖRÜNTÜ: ödül kapalı (sonuçlar yine kaydedilir, "Geçen saat" ekranı için).
+// Yönetim açarsa ödül KOZMETİKTİR: süreli rozet + (seçilirse) katalogdan süreli eşya. Coin / Elmas / para verilmez.
+
+export const HOURLY_KINDS = ['receivers', 'senders'];
+export const KIND_TITLES = { receivers: 'Saatin Yayıncısı', senders: 'Saatin Destekçisi' };
+export const TOP_N = 10;
+const HOUR_MS = 3600e3;
+const AMOUNT = 'COALESCE(gt.diamond_amount, gt.coin_amount)';
+
+// Yönetimin ödül olarak seçebileceği eşya türleri (hepsi süreli kozmetik).
+export const HOURLY_ITEM_KINDS = {
+  frame: 'Çerçeve', entrance_effect: 'Giriş efekti', vehicle: 'Araç', chat_bubble: 'Sohbet balonu',
+  mic_wave: 'Mikrofon dalgası', mini_card: 'Profil kartı', room_card: 'Oda kartı',
+};
+export const DEFAULT_TIERS = [
+  { from: 1, to: 1, badgeHours: 24, items: [] },
+  { from: 2, to: 3, badgeHours: 12, items: [] },
+  { from: 4, to: 10, badgeHours: 6, items: [] },
+];
+
+export const hourStart = (d = new Date()) => new Date(Math.floor(d.getTime() / HOUR_MS) * HOUR_MS);
+
+/** Bir saatin [başlangıç, bitiş) aralığındaki ilk N (canlı liste ve kapanış aynı sorguyu kullanır). */
+export async function hourlyRanking(kind, start, end, { limit = TOP_N, run = query } = {}) {
+  if (!HOURLY_KINDS.includes(kind)) throw new Error('Geçersiz tür');
+  const col = kind === 'senders' ? 'sender_id' : 'receiver_id';
+  // Eşit puanda önce ulaşan öne geçer (son hediyesinin zamanı daha erken olan): sıralama her çağrıda aynı çıkar.
+  return (await run(
+    `SELECT gt.${col} AS user_id, SUM(${AMOUNT})::bigint AS total, MAX(gt.created_at) AS last_at
+       FROM gift_transactions gt JOIN users u ON u.id = gt.${col} AND u.account_status = 'active'
+      WHERE gt.sender_id <> gt.receiver_id AND gt.created_at >= $1 AND gt.created_at < $2
+      GROUP BY gt.${col} HAVING SUM(${AMOUNT}) > 0
+      ORDER BY total DESC, last_at ASC, gt.${col} ASC LIMIT $3`,
+    [start, end, limit],
+  )).rows;
+}
+
+export async function getHourlyConfig(run = query) {
+  const r = (await run(`SELECT enabled, min_total, tiers, updated_at FROM hourly_rank_config WHERE id = TRUE`)).rows[0];
+  if (!r) return { enabled: false, minTotal: 1, tiers: DEFAULT_TIERS, updatedAt: null };
+  return { enabled: r.enabled, minTotal: Number(r.min_total), tiers: Array.isArray(r.tiers) ? r.tiers : DEFAULT_TIERS, updatedAt: r.updated_at };
+}
+
+export const tierFor = (tiers, rank) => tiers.find((t) => rank >= t.from && rank <= t.to) ?? null;
+
+const bad = (msg) => Object.assign(new Error(msg), { status: 400 });
+const intIn = (v, lo, hi, name) => {
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < lo || n > hi) throw bad(`${name} ${lo}-${hi} arasında olmalı.`);
+  return n;
+};
+
+/**
+ * Yönetimden gelen kademeleri doğrular. Kademeler 1'den başlar, boşluksuz ve çakışmasız ilerler, en fazla 10. sıraya
+ * kadar gider. Eşyaların adı ve görseli kayıt anında saklanır. Coin/Elmas türü YOKTUR (bilinçli: ticari onay gerekir).
+ */
+export async function validateTiers(input, run = query) {
+  if (!Array.isArray(input) || !input.length || input.length > TOP_N) throw bad('Kademeler 1-10 öğelik liste olmalı.');
+  const out = [];
+  let next = 1;
+  for (const t of input) {
+    const from = intIn(t?.from, 1, TOP_N, 'Başlangıç sırası');
+    const to = intIn(t?.to, from, TOP_N, 'Bitiş sırası');
+    if (from !== next) throw bad(`Kademeler ${next}. sıradan boşluksuz devam etmeli.`);
+    next = to + 1;
+    const badgeHours = intIn(t?.badgeHours ?? 0, 0, 168, 'Rozet süresi (saat)');
+    const itemsIn = t?.items ?? [];
+    if (!Array.isArray(itemsIn) || itemsIn.length > 3) throw bad('Her kademeye en fazla 3 eşya eklenebilir.');
+    const items = [];
+    for (const it of itemsIn) {
+      if (it?.type === 'coins' || it?.type === 'diamonds') throw bad('Saatlik sıralamada Coin/Elmas ödülü verilemez.');
+      const category = String(it?.category ?? '');
+      if (!HOURLY_ITEM_KINDS[category]) throw bad('Eşya türü geçersiz.');
+      const key = String(it?.itemKey ?? '').slice(0, 80);
+      const hours = intIn(it?.hours, 1, 720, 'Eşya süresi (saat)');
+      let row;
+      if (category === 'frame') row = (await run(`SELECT name, image_url AS url FROM frames WHERE id::text = $1`, [key])).rows[0];
+      else if (category === 'entrance_effect') row = (await run(`SELECT name, animation_url AS url FROM entrance_effects WHERE id::text = $1`, [key])).rows[0];
+      else row = (await run(`SELECT name, image_url AS url FROM store_items WHERE id::text = $1 AND category = $2`, [key, category])).rows[0];
+      if (!row) throw bad(`${HOURLY_ITEM_KINDS[category]} bulunamadı.`);
+      items.push({ category, itemKey: key, name: row.name, assetUrl: row.url ?? null, hours });
+    }
+    out.push({ from, to, badgeHours, items });
+  }
+  return out;
+}
+
+/** Süreli eşya verir; aynı eşya hâlâ duruyorsa süresi uzar (mağaza ve roket ödülüyle aynı anahtar düzeni). */
+async function grantItem(run, userId, it, reason) {
+  const existing = (await run(
+    `SELECT id FROM inventory_items WHERE user_id = $1 AND item_type = $2 AND item_key = $3 AND is_active = TRUE
+        AND expires_at IS NOT NULL AND expires_at > NOW() LIMIT 1`,
+    [userId, it.category, it.itemKey],
+  )).rows[0];
+  if (existing) {
+    await run(`UPDATE inventory_items SET expires_at = expires_at + ($2::int * INTERVAL '1 hour') WHERE id = $1`, [existing.id, it.hours]);
+    return;
+  }
+  const ins = await run(
+    `INSERT INTO inventory_items(user_id, item_type, item_key, item_name, expires_at, metadata)
+     VALUES($1,$2,$3,$4, NOW() + ($5::int * INTERVAL '1 hour'), $6) RETURNING id`,
+    [userId, it.category, it.itemKey, it.name, it.hours, JSON.stringify({ assetUrl: it.assetUrl, hourlyReward: reason })],
+  );
+  await equipIfNone(run, userId, it.category, ins.rows[0].id);
+}
+
+/**
+ * Biten saati kapatır (bir kez): her tür için ilk 10'u kaydeder, rozet süresini ve eşyaları verir.
+ * Dönüş: kazananlar, ya da saat zaten kapatılmışsa null. İki sunucu aynı anda çağırsa da kapanış satırı tek olur.
+ */
+export async function settleHour(hour, { notify = true } = {}) {
+  const start = hourStart(new Date(hour));
+  const end = new Date(start.getTime() + HOUR_MS);
+  if (end > new Date()) throw new Error('Saat henüz bitmedi');
+  const winners = await tx(async (c) => {
+    const run = (q, p) => c.query(q, p);
+    const ins = await run(`INSERT INTO hourly_rank_settlements(hour) VALUES($1) ON CONFLICT (hour) DO NOTHING RETURNING hour`, [start]);
+    if (!ins.rowCount) return null;
+    const cfg = await getHourlyConfig(run);
+    const out = [];
+    for (const kind of HOURLY_KINDS) {
+      const top = await hourlyRanking(kind, start, end, { run });
+      for (let i = 0; i < top.length; i += 1) {
+        const rank = i + 1;
+        const row = top[i];
+        const eligible = cfg.enabled && BigInt(row.total) >= BigInt(cfg.minTotal);
+        const tier = eligible ? tierFor(cfg.tiers, rank) : null;
+        const badgeHours = tier?.badgeHours ?? 0;
+        await run(
+          `INSERT INTO hourly_rank_results(hour, kind, rank, user_id, total, badge_until, rewards)
+           VALUES($1,$2,$3,$4,$5, CASE WHEN $6::int > 0 THEN NOW() + ($6::int * INTERVAL '1 hour') END, $7)`,
+          [start, kind, rank, row.user_id, String(row.total), badgeHours, JSON.stringify(tier?.items ?? [])],
+        );
+        let granted = 0;
+        for (const it of tier?.items ?? []) {
+          // Bir eşya sorun çıkarırsa (ör. katalogdan silinmiş) diğerleri ve sonuç yine kaydedilir.
+          await run('SAVEPOINT hourly_reward');
+          try {
+            await grantItem(run, row.user_id, it, `${KIND_TITLES[kind]} ${rank}. (${start.toISOString()})`);
+            await run('RELEASE SAVEPOINT hourly_reward');
+            granted += 1;
+          } catch (error) {
+            await run('ROLLBACK TO SAVEPOINT hourly_reward');
+            console.error('[saatlik] eşya verilemedi:', kind, rank, error.message);
+          }
+        }
+        if (tier) out.push({ userId: row.user_id, kind, rank, badgeHours, granted });
+      }
+    }
+    return out;
+  });
+  if (!winners) return null;
+  if (notify) {
+    for (const w of winners) {
+      hub.sendToUser(w.userId, { type: 'hourly_rank_reward', kind: w.kind, rank: w.rank, hour: start.toISOString(), title: KIND_TITLES[w.kind], badgeHours: w.badgeHours, items: w.granted });
+      announceUserChange(w.userId);
+    }
+  }
+  return winners;
+}
+
+/** Kapanmamış son saatleri kapatır (sunucu kısa süre kapalı kaldıysa en fazla 3 saat geriye bakar). */
+export async function settleDueHours(now = new Date()) {
+  const cur = hourStart(now).getTime();
+  let total = 0;
+  for (let back = 3; back >= 1; back -= 1) {
+    const w = await settleHour(new Date(cur - back * HOUR_MS));
+    if (w) total += w.length;
+  }
+  return total;
+}
+
+export function startHourlyRankTicker() {
+  const run = nonOverlapping(() => settleDueHours().then((n) => {
+    if (n) console.log(`[saatlik] saat kapatıldı, ${n} ödül sahibi.`);
+  }).catch((e) => console.error('[saatlik] kapanış hatası:', e.message)));
+  setTimeout(run, 25e3).unref();
+  // Dakikada bir: saat başından en geç ~1 dakika sonra sonuç açıklanır.
+  const t = setInterval(run, 60e3);
+  t.unref();
+  return t;
+}
+
+/** Bir saatin sonucu (uygulama ve panel). hour verilmezse son kapanan saat. */
+export async function hourResults(kind, hour, viewerId = null) {
+  const h = hour
+    ? hourStart(new Date(hour))
+    : (await query(`SELECT hour FROM hourly_rank_settlements ORDER BY hour DESC LIMIT 1`)).rows[0]?.hour ?? null;
+  if (!h) return { hour: null, entries: [] };
+  const rows = (await query(
+    `SELECT rank, user_id, total, badge_until FROM hourly_rank_results WHERE hour = $1 AND kind = $2 ORDER BY rank`,
+    [h, kind],
+  )).rows;
+  const users = new Map((await loadPublicRows(rows.map((r) => r.user_id))).map((u) => [u.id, u]));
+  return {
+    hour: new Date(h).toISOString(),
+    entries: rows.filter((r) => users.has(r.user_id)).map((r) => ({
+      rank: r.rank, total: String(r.total), user: publicUser(users.get(r.user_id), viewerId), badgeUntil: r.badge_until,
+    })),
+  };
+}
+
+export async function recentHours(limit = 24) {
+  return (await query(`SELECT hour FROM hourly_rank_settlements ORDER BY hour DESC LIMIT $1`, [limit])).rows.map((r) => new Date(r.hour).toISOString());
+}
+
+export async function myHourlyRewards(userId, limit = 50) {
+  return (await query(
+    `SELECT hour, kind, rank, total, badge_until, rewards FROM hourly_rank_results WHERE user_id = $1 ORDER BY hour DESC, kind LIMIT $2`,
+    [userId, limit],
+  )).rows.map((r) => ({
+    hour: new Date(r.hour).toISOString(), kind: r.kind, title: KIND_TITLES[r.kind], rank: r.rank, total: String(r.total),
+    badgeUntil: r.badge_until, badgeActive: Boolean(r.badge_until && new Date(r.badge_until) > new Date()),
+    items: (r.rewards ?? []).map((it) => ({ category: it.category, kindLabel: HOURLY_ITEM_KINDS[it.category], name: it.name, imageUrl: it.assetUrl, hours: it.hours })),
+  }));
+}

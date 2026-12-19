@@ -1025,5 +1025,11 @@
 "Yalnız ödenmiş siparişe iade / ters ibraz açılabilir.": "A refund / chargeback can only be opened for a paid order.",
 "Yasal ad en az iki kelime (ad ve soyad) olmalı.": "The legal name must have at least two words (first and last name).",
 "Ülke kodu iki harf olmalı.": "The country code must be two letters.",
-"Alıcı adı en az 3 karakter olmalı.": "The recipient name must be at least 3 characters."
+"Alıcı adı en az 3 karakter olmalı.": "The recipient name must be at least 3 characters.",
+"Saat geçersiz.": "Invalid hour.",
+"Saatlik sıralamada Coin/Elmas ödülü verilemez.": "Coin/Diamond rewards cannot be given in the hourly ranking.",
+"Her kademeye en fazla 3 eşya eklenebilir.": "Each tier can have at most 3 items.",
+"Eşya türü geçersiz.": "Invalid item type.",
+"Kademeler 1-10 öğelik liste olmalı.": "Tiers must be a list of 1-10 items.",
+"Açılış gösterimi: first, daily, always ya da off olmalı.": "Brand intro must be first, daily, always or off."
 }

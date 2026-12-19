@@ -10,6 +10,10 @@ export const CONFIG_DEFAULTS = Object.freeze({
   latestAppVersion: '0.0.0',
   updateUrl: '',
   updateMessage: 'Uygulamanın yeni bir sürümü var. Devam etmek için lütfen güncelleyin.',
+  // Açılış marka gösterimi (uygulama arkada yüklenir, "Geç" ile kapanır): first = yalnız ilk kurulumda,
+  // daily = günde bir, always = her açılış, off = hiç. Süre 2-5 sn.
+  brandIntroMode: 'first',
+  brandIntroSeconds: 5,
   // Otomatik moderasyon
   blockLinks: true,
   blockPhones: true,
@@ -182,6 +186,8 @@ export function validateConfigPatch(body) {
       if (typeof v !== 'string' || (v && !/^https:\/\/[^\s]{4,300}$/.test(v))) throw fail('İndirme bağlantısı https ile başlamalı.');
     } else if (k === 'updateMessage') {
       if (typeof v !== 'string' || v.length > 300) throw fail('Mesaj en fazla 300 karakter olmalı.');
+    } else if (k === 'brandIntroMode') {
+      if (!['first', 'daily', 'always', 'off'].includes(v)) throw fail('Açılış gösterimi: first, daily, always ya da off olmalı.');
     } else if (k === 'roomNotice') {
       if (typeof v !== 'string' || v.length > 500) throw fail('Oda uyarı duyurusu en fazla 500 karakter olmalı.');
     } else if (k === 'checkinCoins' || k === 'checkinSilver') {
@@ -224,7 +230,7 @@ export function validateConfigPatch(body) {
       const limits = {
         strikeLimit: [1, 20], strikeWindowMin: [1, 1440], muteMinutes: [1, 1440], maxMuteMinutes: [1, 10080],
         luckyRtpBps: [0, 9000], luckyJackpotShareBps: [0, 8000], luckyReceiverBps: [0, 5000], luckyMaxWin: [1, 1000000000], luckyAnnounceMultiplier: [10, 1000],
-        flyTextCoins: [0, 1000000], ludoEntrySilver: [0, 100000000], tekEntrySilver: [0, 100000000], checkinItemDays: [1, 90], smtpPort: [1, 65535],
+        flyTextCoins: [0, 1000000], brandIntroSeconds: [2, 5], ludoEntrySilver: [0, 100000000], tekEntrySilver: [0, 100000000], checkinItemDays: [1, 90], smtpPort: [1, 65535],
         usdWithdrawMinCents: [100, 100000000], usdDealerMinCents: [100, 100000000], usdDealerCoinsPerUsd: [1, 100000000],
         usdCoinsPerUsd: [1, 100000000], usdExchangeMinCents: [1, 100000000], payUsdtRateKurus: [100, 100000000], usdCoinsPerUsdOthers: [0, 100000000], usdDailyOutCents: [0, 100000000000], payOrderTtlMin: [5, 1440],
         mediaMp4MaxWidth: [180, 1080], mediaMp4MaxHeight: [180, 1920], mediaMp4MaxFps: [10, 30], mediaMp4MaxKb: [256, 40960],
