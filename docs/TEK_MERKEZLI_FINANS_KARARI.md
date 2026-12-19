@@ -179,7 +179,7 @@ Her geçiş `payment_dispute_events` tablosuna eklenir. Durum geriye yalnız tan
 | Kısmi iadeler sipariş tutarını aşıyor | `payment_reversals` ekleme tetikleyicisi sipariş satırını `FOR UPDATE` kilitler ve `Σ amount_minor + yeni ≤ order.amount_minor` koşulunu denetler. Servis aynı kontrolü yapar; tetikleyici ikinci kilittir |
 | İade sonrası ters ibraz | Ters ibraz tutarı `≤ amount_minor − Σ iade` |
 | Coin iki kez geri alınıyor | Hedef Coin = verilen Coin × tutar / sipariş tutarı (aşağı yuvarlanır), önceki geri alımlar düşülür |
-| Kilitlenme (deadlock) | Sabit sıra: `payment_orders` → `users` (id sırasıyla) → `dealer_accounts` → borç satırları. Mevcut `fulfillOrder` sırasıyla uyumlu (`payments.service.js:209,256`) |
+| Kilitlenme (deadlock) | Sabit sıra: `payment_orders` → `users` (id sırasıyla) → `dealer_accounts` → borç satırları. Mevcut `fulfillOrder` sırasıyla uyumlu (`payments.service.js:209,257`) |
 
 ### 7.4 Harcanmış Coin'in izi ve taraf etkileri
 
