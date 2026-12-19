@@ -194,7 +194,7 @@ Ayrıntı ve ön koşullar: `docs/FINANCIAL_REMEDIATION_PLAN.md`.
 
 | PR | İçerik | Durum | Ön koşul |
 |---|---|---|---|
-| PR-1 | Fasulye + bayi stok mutabakatı | **KODLANDI**, yerel PG testleri geçti, CI: e2e sürüyor; canlıda çalışmadı | — |
+| PR-1 | Fasulye + bayi stok mutabakatı | **TAMAMLANDI VE TEST EDİLDİ** (yerel PG 4/4, CI tamamı geçti); canlıda çalışmadı | — |
 | PR-2 | IBAN/hesap maskeleme (log + panel) | Bekliyor | — |
 | PR-8 | `agency_commissions` yazımını kapatma + arşiv etiketi | Bekliyor | Canlı sayım (owner) |
 | PR-3 | Sipariş anlık görüntü (ülke, para birimi, kur) + `fx_rates` | Bekliyor | — |
