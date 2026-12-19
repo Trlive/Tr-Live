@@ -4,7 +4,7 @@
   gürültü engelleme yolu. v2.178.3'te motor telefonda ilk kez gerçekten çalıştı. Masaüstü ölçümünde (gerçek WebRTC m150
   APM) RNNoise zinciri konuşmayı 2,1–5,3 dB daha fazla kısıyor, bozulmayı 2,3–4,1 dB artırıyor, 14 ms gecikme ekliyor.
 - Yapay zekâ gürültü engelleme yeni sunucu bayrağı `trlive_ai_noise_suppression` arkasına alındı, VARSAYILAN KAPALI
-  (migration yok; anahtar sunucuda yoksa kapalı). Kapalıyken ses zinciri v2.163.6 ile birebir aynı: motor yok,
+  (migration 149: bayrak kapalı ve %0 eklenir, mevcut satıra dokunulmaz; anahtar yoksa da kapalı sayılır). Kapalıyken ses zinciri v2.163.6 ile birebir aynı: motor yok,
   çalışma anında işleme ayarı yok, yerleşik NS'ye dokunulmuyor; anahtar eski sürümdeki gibi izi yeniden başlatıyor.
 - Ayrıntı ve tablolar: docs/SES_KALITESI_GERI_YUKLEME.md. Yeni test: mobile/test/denoiser_flag_off_test.dart.
 - Cihazda ve dinlenerek doğrulanmadı.

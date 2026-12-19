@@ -32,8 +32,8 @@ Kullanıcının "ses boğuldu / kısıldı" şikâyetiyle uyumlu. (SİMÜLASYOND
 
 ## 3. Yapılan düzeltme (UYGULANDI, OTOMATİK TEST EDİLDİ)
 
-- Yeni sunucu bayrağı `trlive_ai_noise_suppression`, **varsayılan KAPALI** (sunucuda anahtar yoksa kapalı sayılır;
-  migration yok). Kapalıyken:
+- Yeni sunucu bayrağı `trlive_ai_noise_suppression`, **varsayılan KAPALI**. Migration 149 bayrağı kapalı ve %0 olarak ekler (satır varsa dokunmaz;
+  geri alma: `tools/sql/geri_al_149_ai_noise_flag.sql`). Sunucuda anahtar yoksa da kapalı sayılır. Kapalıyken:
   - yapay zekâ motoru başlatılmaz, mikrofon kancası takılmaz;
   - oda girişinde mikrofon izine çalışma anında işleme ayarı uygulanmaz;
   - telefonun yerleşik NS'sine dokunulmaz; müzik koruma motoruna çağrı gitmez;
