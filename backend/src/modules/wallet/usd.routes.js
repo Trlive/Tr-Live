@@ -24,7 +24,9 @@ router.post('/withdrawals', userLimit('usd_withdraw', 20, 3600e3), idempotent('u
   const method = text(req.body?.method, 'Ödeme yöntemi', { min: 2, max: 60, required: true });
   const account = text(req.body?.account, 'Ödeme bilgisi', { min: 4, max: 300, required: true });
   // İsteğe bağlı ayrı alıcı adı (verilmezse account metnindeki IBAN dışı kısım alıcı adı sayılır).
-  const holderName = text(req.body?.holderName, 'Alıcı adı', { min: 3, max: 120, required: false }) || null;
+  // text() 'min > 0' iken boş değeri "gerekli" sayar; alan isteğe bağlı olduğu için alt sınır ayrıca denetlenir.
+  const holderName = text(req.body?.holderName, 'Alıcı adı', { max: 120 });
+  if (holderName && holderName.length < 3) throw fail('Alıcı adı en az 3 karakter olmalı.');
   res.status(201).json({ withdrawal: await requestWithdrawal(req.user.id, { cents, method, account, holderName }), wallet: await walletOf(req.user.id) });
 });
 router.post('/withdrawals/:id/cancel', userLimit('usd_cancel', 20, 3600e3), async (req, res) => {
