@@ -38,10 +38,33 @@ crypt() {   # şifreleme / doğrulama panel imajındaki Node ile (openssl enc GC
   elif docker exec trlive-panel-1 true >/dev/null 2>&1; then docker exec -i trlive-panel-1 node /app/backup_crypto.mjs "$@"
   else docker run --rm -i --network none --entrypoint node trlive-panel /app/backup_crypto.mjs "$@"; fi
 }
+backup_finkeys() {
+  # Finans şifreleme anahtarlarının owner açık anahtarıyla şifreli kopyası (aynı TRLB2 biçimi; çözülünce gzip'li env
+  # satırları). Anahtar kaybolursa şifreli IBAN / yasal adlar geri okunamaz; bu dosya ve owner'ın özel anahtarı yeter.
+  local FK="$ROOT/backups/trlive-finkeys.enc" T W
+  grep -q '^FIN_' "$ROOT/env/secrets.env" 2>/dev/null || return 0
+  T=$(mktemp -d /dev/shm/trlb.XXXXXX 2>/dev/null || mktemp -d); chmod 700 "$T"
+  openssl rand 32 > "$T/k"
+  if { cat "$T/k"; grep '^FIN_' "$ROOT/env/secrets.env" | gzip -6; } | crypt encrypt > "$T/b" \
+     && { cat "$T/k"; cat "$T/b"; } | crypt decrypt | gzip -t 2>/dev/null; then
+    W=$(openssl pkeyutl -encrypt -pubin -inkey "$PUB" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 \
+        -pkeyopt rsa_mgf1_md:sha256 -in "$T/k" | base64 -w0)
+    if [ -n "$W" ] && { printf 'TRLB2\n%s\n' "$W"; cat "$T/b"; } > "$FK.tmp" && mv "$FK.tmp" "$FK"; then
+      log "Finans anahtar yedeği tamam: $FK"; rm -rf "$T"; return 0
+    fi
+  fi
+  rm -rf "$T" "$FK.tmp"; log "UYARI: finans anahtar yedeği alınamadı."; return 1
+}
 ENC_REQUIRED=0
 { [ -e "$ROOT/env/backup_encryption" ] || [ -e "$PUB" ]; } && ENC_REQUIRED=1
 DRILL_OK=0
 [ -s "$ROOT/state/backup_drill_ok" ] && DRILL_OK=1
+# --keys-only: yalnız finans anahtar yedeği (install.sh, eski çekim hesaplarını şifrelemeden önce çağırır).
+if [ "${1:-}" = --keys-only ]; then
+  trap - EXIT
+  { [ "$ENC_REQUIRED" = 1 ] && [ -s "$PUB" ]; } || { log "Yedek şifrelemesi kurulu değil; finans anahtar yedeği alınamaz."; exit 1; }
+  backup_finkeys; exit $?
+fi
 if [ "$ENC_REQUIRED" = 1 ]; then
   if ! { [ -s "$PUB" ] && openssl pkey -pubin -in "$PUB" -noout 2>/dev/null; }; then
     log "HATA: yedek şifrelemesi kurulu ama açık anahtar yok ya da bozuk. Yedek ALINMADI (şifresiz yedek alınmaz)."
@@ -84,6 +107,7 @@ if [ "$ENC_REQUIRED" = 1 ]; then
   fi
   F="$E"
   SUFFIX=".sql.gz.enc"
+  backup_finkeys || true   # anahtar yedeği alınamazsa veritabanı yedeği yine geçerli (uyarı yazılır)
 else
 
 # 1) Yerel yedek (şifreleme kurulmadıysa). Sessizce bozuk/boş yedek bırakmamak için üç denetim yapılır; başarısızsa hata verilir ve ESKİ YEDEKLER SİLİNMEZ.
@@ -127,6 +151,10 @@ if ! rclone copyto "$F" "$REMOTE/trlive-$STAMP$SUFFIX" --s3-no-check-bucket; the
   log "HATA: uzak kopya yüklenemedi (yerel yedek duruyor)."; exit 3
 fi
 log "Uzak kopya tamam: $REMOTE/trlive-$STAMP$SUFFIX"
+if [ "$ENC_REQUIRED" = 1 ] && [ -s "$ROOT/backups/trlive-finkeys.enc" ]; then
+  rclone copyto "$ROOT/backups/trlive-finkeys.enc" "$REMOTE/keys/trlive-finkeys.enc" --s3-no-check-bucket \
+    || log "UYARI: finans anahtar yedeği uzağa yüklenemedi."
+fi
 # Uzak kopya da aynı kurala uyar: şifreleme kurulduysa yalnızca şifreli dosya yüklenir (yukarıda $F). Şifresiz uzak yedekler
 # prova başarılı olana kadar yaşından bağımsız korunur; prova başarılıysa silinir.
 if [ "$ENC_REQUIRED" = 1 ] && [ "$DRILL_OK" = 1 ]; then

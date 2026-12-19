@@ -103,6 +103,17 @@ if [ ! -f "$ENVD/panel.env" ]; then
   fi
   printf "PANEL_PASSWORD='%s'\n" "$PW" > "$ENVD/panel.env"
 fi
+# Finans veri şifreleme anahtarları (IBAN, yasal ad; backend/src/modules/finance/fin_crypto.js). Bir kez üretilir, sonra
+# ASLA değiştirilmez ya da üzerine yazılmaz: kaybolursa şifreli veriler geri okunamaz. Yedek şifrelemesi kuruluysa her
+# günlük yedekte owner'ın açık anahtarıyla şifreli kopyası alınır (backup.sh → trlive-finkeys.enc). Rotasyon:
+# docs/FINANS_ANAHTAR_YONETIMI.md.
+if ! grep -q '^FIN_DATA_KEYS=' "$ENVD/secrets.env"; then
+  log "Finans şifreleme anahtarları üretiliyor"
+  printf "FIN_DATA_KEYS='{\"k1\":\"%s\"}'\nFIN_DATA_KEY_ID='k1'\n" "$(openssl rand -base64 32)" >> "$ENVD/secrets.env"
+fi
+if ! grep -q '^FIN_HASH_KEY=' "$ENVD/secrets.env"; then
+  printf "FIN_HASH_KEY='%s'\n" "$(openssl rand -base64 32)" >> "$ENVD/secrets.env"
+fi
 touch "$ENVD/extra.env"
 # Web panel kapıları (v2.153.1): her panelin kuruluma özel, tahmin edilemez giriş bağlantısı. Bağlantıyla gelmeyen kişiye
 # /yonetim/admin, /yonetim/agency, /yonetim/dealer sayfaları "bulunamadı" (404) döner. Sunucu panelindeki "Bağlantıları
@@ -189,6 +200,9 @@ DATABASE_SSL='false'
 # Tek sunucuda PostgreSQL max_connections=100: 5'lik varsayılan havuz canlı yayın yükünde sorguları sıraya sokar. extra.env'deki değer bunu ezer.
 DATABASE_POOL_MAX='20'
 JWT_SECRET='${JWT_SECRET}'
+FIN_DATA_KEYS='${FIN_DATA_KEYS}'
+FIN_DATA_KEY_ID='${FIN_DATA_KEY_ID}'
+FIN_HASH_KEY='${FIN_HASH_KEY}'
 LIVEKIT_URL='wss://lk.${DOMAIN}'
 LIVEKIT_API_URL='http://host.docker.internal:7880'
 LIVEKIT_API_KEY='${LIVEKIT_API_KEY}'
@@ -429,6 +443,21 @@ if [ "$MODE" = --apply ]; then
 fi
 # Mali işlem sahiplerini (finance_owners, migration 128) OWNER_USER_IDS ile eşitle (kurulumda hemen tanınsın).
 bash "$SRC/deploy/oracle/finance_owners.sh" >/dev/null 2>&1 || true
+# Eski çekim taleplerindeki düz metin ödeme bilgisini şifrele (docs/FINANS_ANAHTAR_YONETIMI.md). Yalnız: yedek şifrelemesi
+# kuruluysa ve finans anahtarlarının şifreli yedeği o an başarıyla alındıysa (anahtar kaybı = veri kaybı). Backend ayağa
+# kalkıp migration'lar bitince çalışır; işlenecek satır kalmayınca hiçbir şey yapmaz. Başarısızsa bir sonraki kurulumda
+# yeniden denenir. Çıktıda ödeme bilgisi yoktur (yalnız sayılar).
+fin_encrypt_legacy() {
+  [ -s "$ENVD/backup_pub.pem" ] || { log "Çekim hesabı şifreleme: yedek şifrelemesi kurulu değil, atlandı."; return 0; }
+  local i ok=0
+  for i in $(seq 1 24); do curl -fsS -m 5 http://127.0.0.1:3000/health >/dev/null 2>&1 && { ok=1; break; }; sleep 5; done
+  [ "$ok" = 1 ] || { log "Çekim hesabı şifreleme: backend hazır değil, sonraki kurulumda denenecek."; return 0; }
+  bash "$SRC/deploy/oracle/backup.sh" --keys-only >>"$STATE/install.log" 2>&1 \
+    || { log "Çekim hesabı şifreleme: anahtar yedeği alınamadı, atlandı."; return 0; }
+  $COMPOSE exec -T backend sh -c 'DATABASE_URL="${MIGRATION_DATABASE_URL:-$DATABASE_URL}" node tools/encrypt_withdrawal_accounts.mjs --apply --anahtar-yedegi-alindi' \
+    2>&1 | sed 's/^/    /' | while IFS= read -r l; do log "Çekim hesabı şifreleme: $l"; done || true
+}
+fin_encrypt_legacy || true
 # LiveKit ayarı değiştiyse ses sunucusu yeniden okusun.
 if [ -n "$LK_OLD" ] && [ "$(md5sum "$ENVD/livekit.yaml" | cut -d' ' -f1)" != "$LK_OLD" ]; then
   log "LiveKit ayarı değişti, ses sunucusu yeniden başlatılıyor"

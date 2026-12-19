@@ -10,6 +10,11 @@
 - **Kalan bayraklar:** `game_center`, `sdui_home`, `room_rocket` (açık; acil kapatma düğmesi). Finans anahtarları
   kapalı kalır: şifreleme anahtarı ve hukuki onay olmadan açılırsa çekim ve siparişleri durdurur.
 - Cihazda dinlenerek doğrulanmadı.
+- **Finans canlıya geçişi kendiliğinden:** güncellemeden önce otomatik veritabanı yedeği (alınamazsa sürüm uygulanmaz);
+  finans şifreleme anahtarları kurulumda bir kez üretilir (üzerine yazılmaz) ve günlük şifreli yedekte owner açık
+  anahtarıyla saklanır (`trlive-finkeys.enc`); TCMB kuru açılışta hemen çekilir; eski çekim hesapları (yedek şifrelemesi
+  kuruluysa) kendiliğinden şifrelenir. Kur zorunluluğu ve kimlik kapıları panelden owner kararıyla açılır (varsayılan
+  kapalı). Ayrıntı: `docs/FINANS_ANAHTAR_YONETIMI.md`.
 
 ## Sunucu + panel: finans altyapısı (kur, sipariş görüntüsü, KYC, iade/ters ibraz, muhasebe)
 

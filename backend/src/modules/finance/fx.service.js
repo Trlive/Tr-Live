@@ -135,9 +135,12 @@ export async function fetchCba({ fetchImpl = fetch, date = new Date() } = {}) {
   return recordRate({ quote: 'AZN', rateMicro: p.rateMicro, source: 'cba', sourceRef: p.sourceRef, validFrom: cbaValidFrom(p.bulletinDate) });
 }
 
-/** Saatlik tur: fx_auto_fetch açıksa TCMB kurunu çeker (aynı bülten tekrar yazılmaz). AZN yalnız altyapı: çekilmez. */
-export function startFxTicker(nonOverlapping, intervalMs = 3600e3) {
-  const t = setInterval(nonOverlapping(async () => {
+/**
+ * Saatlik tur: fx_auto_fetch açıksa TCMB kurunu çeker (aynı bülten tekrar yazılmaz). AZN yalnız altyapı: çekilmez.
+ * İlk çekim açılıştan kısa süre sonra yapılır (kur için bir saat beklenmez; elle kur girmek gerekmez).
+ */
+export function startFxTicker(nonOverlapping, intervalMs = 3600e3, firstDelayMs = 15e3) {
+  const tick = nonOverlapping(async () => {
     try {
       if (!(await getSwitches()).fx_auto_fetch) return;
       const out = await fetchTcmb();
@@ -145,7 +148,10 @@ export function startFxTicker(nonOverlapping, intervalMs = 3600e3) {
     } catch (e) {
       log.error('fx_fetch_failed', { message: e.message });
     }
-  }), intervalMs);
+  });
+  const t = setInterval(tick, intervalMs);
   t.unref();
+  // Testte (NODE_ENV=test) açılışta dış ağa çıkılmaz; saatlik tur yine aynıdır.
+  if (process.env.NODE_ENV !== 'test') setTimeout(tick, firstDelayMs).unref();
   return t;
 }
