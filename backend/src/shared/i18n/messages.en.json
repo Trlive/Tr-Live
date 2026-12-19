@@ -795,6 +795,7 @@
 "Çok fazla Coin yükleme yaptınız; biraz sonra tekrar deneyin.": "You made too many Coin loads; try again shortly.",
 "Çok fazla hatalı deneme. Yeni kod isteyin.": "Too many wrong attempts. Request a new code.",
 "Çok fazla hatalı deneme. {0} dakika sonra tekrar deneyin.": "Too many wrong attempts. Try again in {0} minutes.",
+"Çok fazla hatalı doğrulama kodu. {0} dakika sonra tekrar deneyin.": "Too many wrong attempts. Try again in {0} minutes.",
 "Çok fazla hatalı şifre denemesi. Biraz sonra tekrar deneyin.": "Too many wrong password attempts. Try again shortly.",
 "Çok fazla istek gönderildi. Lütfen biraz bekleyin.": "Too many requests. Please wait a moment.",
 "Çok hızlı işlem yapıyorsunuz. Lütfen biraz bekleyin.": "You are acting too fast. Please wait a moment.",

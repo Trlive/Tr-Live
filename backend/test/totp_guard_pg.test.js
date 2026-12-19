@@ -92,6 +92,9 @@ describe('2FA kod kilidi ve tek kullanım (PostgreSQL)', { skip, timeout: 120000
     const c = totp.codeFor(u.secret, step);
     assert.equal(await tf.verifyLogin(u.id, c, { now: NOW }), true);
     assert.equal(await tf.verifyLogin(u.id, c, { now: NOW }), true);
+    // yetkili işlem onayı aynı kodla yapılan girişi engellemez; giriş kodu yakar
+    assert.equal(await tf.verifyLogin(u.id, c, { now: NOW, singleUse: true }), true);
+    assert.equal(await tf.verifyLogin(u.id, c, { now: NOW, singleUse: true }), false);
   });
 
   test('G5 kurtarma kodu tek kullanımlık', async () => {

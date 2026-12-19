@@ -752,6 +752,7 @@
 "Çok fazla Coin yükleme yaptınız; biraz sonra tekrar deneyin.": "Você fez cargas de Moedas demais; tente novamente em instantes.",
 "Çok fazla hatalı deneme. Yeni kod isteyin.": "Tentativas erradas demais. Peça um novo código.",
 "Çok fazla hatalı deneme. {0} dakika sonra tekrar deneyin.": "Tentativas erradas demais. Tente novamente em {0} minutos.",
+"Çok fazla hatalı doğrulama kodu. {0} dakika sonra tekrar deneyin.": "Tentativas erradas demais. Tente novamente em {0} minutos.",
 "Çok fazla hatalı şifre denemesi. Biraz sonra tekrar deneyin.": "Tentativas de senha erradas demais. Tente novamente em instantes.",
 "Çok fazla istek gönderildi. Lütfen biraz bekleyin.": "Solicitações demais. Aguarde um momento.",
 "Çok hızlı işlem yapıyorsunuz. Lütfen biraz bekleyin.": "Você está agindo rápido demais. Aguarde um momento.",

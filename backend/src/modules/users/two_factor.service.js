@@ -108,7 +108,8 @@ export async function verifyLogin(userId, code, { now = Date.now(), singleUse = 
       await db.query(
         `UPDATE totp_guard SET fails = 0, locked_until = NULL, last_step = COALESCE($2::bigint, last_step), updated_at = NOW()
           WHERE user_id = $1`,
-        [userId, step === null ? null : String(step)],
+        // Yalnız GİRİŞ kodu "kullanıldı" sayılır; yetkili işlem onayı girişin kodunu yakmaz.
+        [userId, step === null || !singleUse ? null : String(step)],
       );
       return true;
     }

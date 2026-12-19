@@ -22,7 +22,12 @@
     <!-- requestLegacyExternalStorage: Android 10'da taranan müzik dosyalarına yol ile erişim (11+ için etkisiz).
          usesCleartextTraffic burada YOK (Android varsayılanı: http kapalı). Yalnız test için http gerekiyorsa
          apk_build.yml "allow_http" kutusu src/http_test/AndroidManifest.xml dosyasını devreye alır (app/build.gradle.kts). -->
+    <!-- allowBackup=false: oturum belirteçleri Keystore anahtarıyla şifreli; Google yedeğinden başka cihaza geri yüklenen
+         şifreli depolama çözülemez ve uygulama bozuk oturumla açılırdı. Ayrıca uygulama verisi bulut yedeğine çıkmaz (SEC-02). -->
     <application android:requestLegacyExternalStorage="true"
+        android:allowBackup="false"
+        android:fullBackupContent="false"
+        tools:replace="android:allowBackup"
         android:label="TR Live"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
