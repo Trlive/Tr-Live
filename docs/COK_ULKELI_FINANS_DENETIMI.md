@@ -1,5 +1,7 @@
 # TR Live — Çok Ülkeli Finans Mimarisi (Türkiye + Azerbaycan): Düzeltilmiş Tasarım ve İkinci Denetim
 
+> **Not (2026-12-19):** Geçerli yönetim kararları ve tek merkezli ekonomi tasarımı `docs/TEK_MERKEZLI_FINANS_KARARI.md` (v3) belgesindedir. Bu belgedeki §E pazar tablosu ve AZN paket önerileri ilk aşamada **pasiftir**.
+
 Sürüm: 2 (2026-12-19) · Önceki sürüm: commit `ffaee2c` (bu belge onun yerini alır) · Kod tabanı: `ccr-80e047e0-denetim`
 
 > **Kapsam:** yalnız denetim ve mimari tasarım.
