@@ -30,7 +30,19 @@ kodu, yayın ayarları ve yakalama seçenekleri **aynı**. Değişen tek şey ya
 bozulmayı (SI-SDR) **2,3–4,1 dB** artırıyor, kalabalıkta çıkış düzeyini **1,5 dB** düşürüyor ve **14 ms** ek gecikme ekliyor.
 Kullanıcının "ses boğuldu / kısıldı" şikâyetiyle uyumlu. (SİMÜLASYONDA ÖLÇÜLDÜ)
 
-## 3. Yapılan düzeltme (UYGULANDI, OTOMATİK TEST EDİLDİ)
+## 3a. v2.180.0 güncellemesi: bayraklar kaldırıldı, tek anahtar (UYGULANDI, OTOMATİK TEST EDİLDİ, CİHAZDA DOĞRULANMADI)
+
+Ürün sahibinin kararı: tek anahtar "Gürültü engelleme". WebRTC gürültü bastırması **her zaman kendiliğinden açık**
+(v2.163.6 zinciri, A). Anahtar yalnız yapay zekâyı (RNNoise) açar; açıkken WebRTC NS'nin yerine geçer (iki NS üst
+üste çalışmaz). Varsayılan KAPALI, tercih cihazda kalıcı. Anahtar KAPALI iken zincire hiç dokunulmaz (A ile birebir).
+- Sunucu bayrakları kaldırıldı: `trlive_ai_noise_suppression`, `trlive_smart_music_preservation`, `trlive_spatial_audio`
+  (migration 156, denetim kaydıyla; geri alma `tools/sql/geri_al_156_ses_bayraklari.sql`).
+- Müzik koruma yapay zekâ açıkken kendiliğinden; 3D ses kablolu/USB kulaklıkta kendiliğinden (anahtar yok).
+- Acil kapatma derleme anahtarlarıyla kalır (`TRLIVE_AI_NOISE_SUPPRESSION`, `TRLIVE_SMART_MUSIC_PRESERVATION`,
+  `TRLIVE_SPATIAL_AUDIO`, varsayılan açık).
+- Aşağıdaki 3. bölüm v2.179.0 durumunu anlatır (tarihçe).
+
+## 3. Yapılan düzeltme — v2.179.0 (tarihçe)
 
 - Yeni sunucu bayrağı `trlive_ai_noise_suppression`, **varsayılan KAPALI**. Migration 149 bayrağı kapalı ve %0 olarak ekler (satır varsa dokunmaz;
   geri alma: `tools/sql/geri_al_149_ai_noise_flag.sql`). Sunucuda anahtar yoksa da kapalı sayılır. Kapalıyken:

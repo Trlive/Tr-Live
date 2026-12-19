@@ -1,115 +1,62 @@
 import 'package:livekit_client/livekit_client.dart' as lk;
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Mikrofon ses işleme profili. v2.171.0'dan itibaren kullanıcıya TEK anahtar gösterilir:
-/// **Gürültü engelleme: AÇIK / KAPALI** (bkz. [AudioProfiles.isOn], [AudioProfiles.fromOn]).
+/// Mikrofon ses işleme ayarı ve kullanıcıya gösterilen TEK anahtar: **Gürültü engelleme**.
 ///
-/// - **AÇIK = Dengeli** ([AudioProfile.balanced], varsayılan): Android'de yapay zekâ gürültü engelleme (RNNoise,
-///   bkz. Denoiser) ve otomatik sahne analizi devrededir; yapay zekâ etkinken WebRTC gürültü bastırması ve WebRTC'nin
-///   denetleyebildiği yerleşik NS efekti KAPALIDIR (uygulamanın açtığı tek NS RNNoise'tur). Yapay zekâ çalışamazsa (yükleme hatası, cihaz yetişemedi...)
-///   bu profilin WebRTC ayarları devreye girer: gürültü bastırma + yankı + otomatik ses düzeyi + süzgeç + tık
-///   bastırma + ses izolasyonu (eski anahtar AÇIK durumuyla BİREBİR aynı).
-/// - **KAPALI = Hafif** ([AudioProfile.light]): yapay zekâ kapalı, WebRTC gürültü bastırması kapalı, WebRTC'nin
-///   denetleyebildiği yerleşik NS efekti kapalı. Yankı giderme (AEC) ve otomatik ses düzeyi (AGC) AÇIK kalır.
-///   Müzik/şarkı ve telefondan uzakta konuşma için en doğal ses. Üreticinin ses katmanının (HAL) kendiliğinden
-///   uyguladığı işleme uygulamaya görünmez; "telefonda hiçbir NS yok" garanti edilmez (bkz. Denoiser, "Sınır").
-///
-/// Eski üçüncü kademe "Güçlü" (AGC kapalı + yazılım NS) v2.171.0'da kaldırıldı: kayıtlı 'strong' değeri AÇIK'a
-/// (Dengeli) taşınır — güçlü bastırmayı artık yapay zekâ motoru sağlar.
-enum AudioProfile { light, balanced }
-
+/// - **Standart gürültü bastırma (WebRTC) her zaman ve kendiliğinden açıktır**: gürültü bastırma + yankı giderme +
+///   otomatik ses düzeyi + süzgeç + tık bastırma + ses izolasyonu. Bu, sesin kaliteli olduğu v2.163.6'daki
+///   "gürültü engelleme açık" ayarıyla BİREBİR aynıdır ([capture]).
+/// - **Anahtar yalnız yapay zekâyı açar** (Android, RNNoise; bkz. Denoiser). Yapay zekâ etkinken WebRTC gürültü
+///   bastırması onun yerine geçer (iki gürültü bastırıcı üst üste çalışmaz); yankı giderme ve otomatik ses düzeyi
+///   açık kalır. Yapay zekâ çalışamazsa standart bastırma kendiliğinden geri gelir.
+/// - Varsayılan: anahtar KAPALI (yapay zekâ kapalı, standart bastırma açık). Eski sürümlerin kayıtlı "gürültü
+///   engelleme" ayarları (audio_profile / noise_cancel) yapay zekâ tercihi sayılmaz; herkes KAPALI'dan başlar.
 class AudioProfiles {
   AudioProfiles._();
 
-  static const _key = 'audio_profile';
-  static const _legacyKey = 'noise_cancel'; // eski ikili ayar (true=Dengeli, false=Hafif)
+  static const _aiKey = 'ai_noise_suppression';
 
-  /// Profilin LiveKit mikrofon yakalama ayarları. Saf fonksiyon (yan etkisiz).
+  /// LiveKit mikrofon yakalama ayarları. Saf fonksiyon (yan etkisiz).
   ///
-  /// [aiDenoise] = true: yapay zekâ gürültü azaltma (RNNoise, bkz. Denoiser) WebRTC gürültü bastırmasının yerini aldı.
-  /// Yalnız gürültü bastırma (ve ona bağlı ses izolasyonu) kapanır; yankı giderme, otomatik ses düzeyi ve süzgeç
-  /// profildeki gibi kalır. İki gürültü bastırıcı üst üste çalışmasın diye.
-  static lk.AudioCaptureOptions capture(AudioProfile p, {bool aiDenoise = false}) {
-    final base = _capture(p);
+  /// [aiDenoise] = true: yapay zekâ gürültü azaltma WebRTC gürültü bastırmasının yerini aldı. Yalnız gürültü bastırma
+  /// (ve ona bağlı ses izolasyonu) kapanır; yankı giderme, otomatik ses düzeyi ve süzgeç aynı kalır.
+  static lk.AudioCaptureOptions capture({bool aiDenoise = false}) {
+    // ÖNEMLİ: v2.163.6'daki _audioOptions (noiseCancel=true) ile birebir aynı olmalı.
+    const base = lk.AudioCaptureOptions(
+      noiseSuppression: true,
+      echoCancellation: true,
+      autoGainControl: true,
+      highPassFilter: true,
+      typingNoiseDetection: true,
+      voiceIsolation: true,
+    );
     if (!aiDenoise) return base;
     return base.copyWith(noiseSuppression: false, voiceIsolation: false);
   }
 
-  static lk.AudioCaptureOptions _capture(AudioProfile p) {
-    switch (p) {
-      case AudioProfile.light:
-        return const lk.AudioCaptureOptions(
-          noiseSuppression: false,
-          echoCancellation: true,
-          autoGainControl: true,
-          highPassFilter: false,
-          typingNoiseDetection: false,
-          voiceIsolation: false,
-        );
-      case AudioProfile.balanced:
-        // ÖNEMLİ: eski _audioOptions (noiseCancel=true) ile birebir aynı olmalı.
-        return const lk.AudioCaptureOptions(
-          noiseSuppression: true,
-          echoCancellation: true,
-          autoGainControl: true,
-          highPassFilter: true,
-          typingNoiseDetection: true,
-          voiceIsolation: true,
-        );
+  /// Kayıtlı yapay zekâ tercihini yükler (yoksa KAPALI).
+  static Future<bool> loadAi() async {
+    try {
+      final sp = await SharedPreferences.getInstance();
+      return sp.getBool(_aiKey) ?? false;
+    } catch (_) {
+      return false;
     }
   }
 
-  static AudioProfile fromName(String? s) {
-    switch (s) {
-      case 'light':
-        return AudioProfile.light;
-      case 'strong': // kaldırılan üçüncü kademe (v2.171.0): AÇIK'a taşınır
-      case 'balanced':
-      default:
-        return AudioProfile.balanced;
-    }
-  }
-
-  /// Gürültü engelleme anahtarı açık mı (Dengeli = AÇIK, Hafif = KAPALI).
-  static bool isOn(AudioProfile p) => p != AudioProfile.light;
-
-  /// Anahtar değerinden profil.
-  static AudioProfile fromOn(bool on) => on ? AudioProfile.balanced : AudioProfile.light;
-
-  /// Kayıtlı profili yükler. Yeni anahtar yoksa eski ikili ayardan geçiş:
-  /// açık→Dengeli, kapalı→Hafif. Hiçbiri yoksa Dengeli (varsayılan).
-  static Future<AudioProfile> load() async {
+  /// Yapay zekâ tercihini kaydeder (uygulama kapanıp açılınca hatırlanır).
+  static Future<void> saveAi(bool on) async {
     try {
       final sp = await SharedPreferences.getInstance();
-      final v = sp.getString(_key);
-      if (v != null) return fromName(v);
-      final legacy = sp.getBool(_legacyKey);
-      if (legacy != null) return legacy ? AudioProfile.balanced : AudioProfile.light;
-    } catch (_) {}
-    return AudioProfile.balanced;
-  }
-
-  /// Profili kaydeder. Eski ikili anahtarı da uyumlu tutar (açık = Hafif değil),
-  /// böylece eski sürüme dönülse bile davranış tutarlı kalır.
-  static Future<void> save(AudioProfile p) async {
-    try {
-      final sp = await SharedPreferences.getInstance();
-      await sp.setString(_key, p.name);
-      await sp.setBool(_legacyKey, p != AudioProfile.light);
+      await sp.setBool(_aiKey, on);
     } catch (_) {}
   }
 
   /// Anahtarın durum etiketi.
-  static String label(AudioProfile p) => isOn(p) ? 'AÇIK' : 'KAPALI';
+  static String label(bool on) => on ? 'AÇIK' : 'KAPALI';
 
-  /// [ai]: yapay zekâ gürültü engelleme bu oturumda kullanılabilir mi (sunucu bayrağı; bkz. Denoiser.aiAllowed).
-  static String description(AudioProfile p, {bool ai = false}) {
-    switch (p) {
-      case AudioProfile.light:
-        return 'Gürültü engelleme kapalı: sesin doğal iletilir (müzik/şarkı için). Yankı giderme ve otomatik ses düzeyi açık kalır.';
-      case AudioProfile.balanced:
-        if (!ai) return 'Fan, klima, trafik gibi sabit arka plan seslerini azaltır. Yankı giderme ve otomatik ses düzeyi açık.';
-        return 'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.';
-    }
-  }
+  /// Anahtarın altındaki açıklama (Türkçe kaynak; arayüz tx() ile çevirir).
+  static String description(bool on) => on
+      ? 'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.'
+      : 'Standart gürültü bastırma her zaman açık. Açarsan yapay zekâ da devreye girer.';
 }

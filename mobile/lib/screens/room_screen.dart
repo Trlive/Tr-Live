@@ -815,9 +815,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   bool get _isOwnerOrCohost => _myRole == 'owner' || _myRole == 'cohost';
 
   // ---------- Gürültü engelleme / ses profili ----------
-  /// Gürültü engelleme anahtarı (AÇIK = Dengeli, KAPALI = Hafif). Merkezî tanım: [AudioProfiles].
-  /// Varsayılan AÇIK; kalıcıdır (oda değişse, uygulama kapanıp açılsa da korunur).
-  static AudioProfile audioProfile = AudioProfile.balanced;
+  /// Gürültü engelleme anahtarı = yapay zekâ (RNNoise). WebRTC gürültü bastırması her zaman açık.
+  /// Varsayılan KAPALI; kalıcıdır (oda değişse, uygulama kapanıp açılsa da korunur). Merkezî tanım: [AudioProfiles].
+  static bool aiNoise = false;
   bool _denoiseStarted = false; // bu oda için yapay zekâ gürültü azaltma bağlandı mı
   lk.EventsListener<lk.RoomEvent>? _lkListener;
   // Yalnızca okuma: ses/video kalite ölçümü (getStats). Sorunlu oturumun sayısal özeti oda kapanınca mevcut hata kaydına
@@ -826,14 +826,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
 
   static bool _noiseLoaded = false;
 
-  // Mikrofon yakalama ayarları anahtara göre merkezden üretilir (bkz. [AudioProfiles]).
-  //  - AÇIK (varsayılan): eski "gürültü engelleme açık" düzeniyle BİREBİR aynı; yapay zekâ etkinken yalnız WebRTC NS
-  //    kapalıdır (tek gürültü bastırıcı).
-  //  - KAPALI: gürültü bastırma yok (yankı giderme + otomatik ses düzeyi açık).
-  // Yapay zekâ gürültü azaltma (Denoiser) WebRTC NS'nin yerini aldıysa yeni iz NS kapalı başlar; yapay zekâ
-  // çalışmıyorken webRtcNsReplaced hep false'tur ve sonuç öncekiyle birebir aynıdır.
-  static lk.AudioCaptureOptions get _audioOptions =>
-      AudioProfiles.capture(audioProfile, aiDenoise: Denoiser.webRtcNsReplaced);
+  // Mikrofon yakalama ayarları merkezden üretilir (bkz. [AudioProfiles]): v2.163.6 zinciri (WebRTC NS + AEC + AGC).
+  // Yapay zekâ (Denoiser) WebRTC NS'nin yerini aldıysa yeni iz NS kapalı başlar (tek gürültü bastırıcı); yapay zekâ
+  // çalışmıyorken webRtcNsReplaced hep false'tur ve zincir v2.163.6 ile birebir aynıdır.
+  static lk.AudioCaptureOptions get _audioOptions => AudioProfiles.capture(aiDenoise: Denoiser.webRtcNsReplaced);
 
   /// Kamera çözünürlük katmanı. Şarj modu 360p; canlıda güçlü cihazda (tier 2) 720p (HD açıksa 1080p),
   /// diğer durumlarda 540p. 1080p yalnızca güçlü cihaz + canlı + kullanıcı onayı (EffectPrefs.hdVideo) ile;

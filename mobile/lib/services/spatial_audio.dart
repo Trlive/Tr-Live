@@ -4,7 +4,6 @@ import 'dart:math' as math;
 import 'package:flutter/foundation.dart';
 import 'package:trlive_voice/trlive_voice.dart';
 
-import '../hybrid/feature_flags/feature_flags.dart';
 import '../widgets/seat_picker.dart';
 
 /// Oda ekranındaki bir uzak ses izi.
@@ -55,16 +54,14 @@ class SpatialScene {
 /// (yerel: `yerel/trlive_voice` SpatialPlayer + tv_spatial). İşlenmiş ses yukarı akışa (SFU) gönderilmez, LiveKit
 /// SFU ve oda sistemi değişmez. Oda müziği (just_audio medya yolu) uzamsallaştırılmaz.
 ///
-/// Açılma koşulları (hepsi): Android + derleme anahtarı `TRLIVE_SPATIAL_AUDIO` (varsayılan açık) + sunucu bayrağı
-/// `trlive_spatial_audio` (migration 143, varsayılan KAPALI) + sesli oda (canlı video değil) + telefon araması yok. Yerel taraf ayrıca yalnız ses kablolu/USB
+/// Açılma koşulları (hepsi): Android + derleme anahtarı `TRLIVE_SPATIAL_AUDIO` (varsayılan açık) + sesli oda (canlı video değil) + telefon araması yok. Yerel taraf ayrıca yalnız ses kablolu/USB
 /// kulaklığa gidiyorken devreye girer; hoparlör, ahize ve Bluetooth'ta WebRTC'nin kendi çıkışı sürer (yankı
 /// gidericinin referansı korunur). Kullanıcıya ayrı bir anahtar gösterilmez: koşullar sağlanınca kendiliğinden
-/// açılır, sağlanmayınca kendiliğinden kapanır; tamamen kapatmak için sunucu bayrağı kullanılır.
+/// açılır, sağlanmayınca kendiliğinden kapanır. Sunucu bayrağı yoktur.
 class SpatialAudio {
   SpatialAudio._();
 
   static const bool compiledIn = bool.fromEnvironment('TRLIVE_SPATIAL_AUDIO', defaultValue: true);
-  static const flag = 'trlive_spatial_audio';
 
   /// Sahne genişliği (metre): koltuk düzeninin soldan sağa uzandığı varsayılan genişlik.
   static const double stageWidthM = 3.0;
@@ -78,8 +75,8 @@ class SpatialAudio {
 
   static bool get supported => compiledIn && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
-  /// Uzamsal ses bu cihazda kullanılabilir mi (Android + sunucu bayrağı açık).
-  static bool get available => supported && Flags.on(flag);
+  /// Uzamsal ses bu cihazda kullanılabilir mi (Android + derleme anahtarı açık).
+  static bool get available => supported;
 
   // ------------------------------------------------------------------ geometri (saf; test edilir)
 
@@ -160,7 +157,6 @@ class SpatialAudio {
   static void bind(SpatialScene? Function() provider) {
     if (!supported) return;
     _provider = provider;
-    Flags.revision.addListener(poke);
     poke();
   }
 
@@ -168,7 +164,6 @@ class SpatialAudio {
   static Future<void> unbind() async {
     if (_provider == null) return;
     _provider = null;
-    Flags.revision.removeListener(poke);
     _timer?.cancel();
     _timer = null;
     await _sync();

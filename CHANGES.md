@@ -1,3 +1,16 @@
+## 2.180.0 — Ses: bayraklar kaldırıldı, tek "Gürültü engelleme" anahtarı
+
+- **Tek anahtar:** Efekt ve ses → "Gürültü engelleme: AÇIK / KAPALI". WebRTC gürültü bastırması her zaman
+  kendiliğinden açık (v2.163.6 zinciri). Anahtar yalnız yapay zekâyı (RNNoise) açar; açıkken WebRTC NS'nin yerine
+  geçer, iki NS üst üste çalışmaz. Varsayılan KAPALI. KAPALI iken zincire hiç dokunulmaz. Geçiş mikrofonu yeniden
+  başlatmaz. Yerel motoru olmayan cihazda anahtar gösterilmez (standart NS yine açık).
+- **Bayraklar kaldırıldı (migration 156):** `trlive_ai_noise_suppression`, `trlive_smart_music_preservation`,
+  `trlive_spatial_audio`. Müzik koruma yapay zekâ açıkken, 3D ses kablolu/USB kulaklıkta kendiliğinden çalışır.
+  Geri alma: `tools/sql/geri_al_156_ses_bayraklari.sql`.
+- **Kalan bayraklar:** `game_center`, `sdui_home`, `room_rocket` (açık; acil kapatma düğmesi). Finans anahtarları
+  kapalı kalır: şifreleme anahtarı ve hukuki onay olmadan açılırsa çekim ve siparişleri durdurur.
+- Cihazda dinlenerek doğrulanmadı.
+
 ## Sunucu + panel: finans altyapısı (kur, sipariş görüntüsü, KYC, iade/ters ibraz, muhasebe)
 
 Bütün davranış değişiklikleri `finance_switches` anahtarlarıyla **varsayılan KAPALI**; fiyat, Coin/Elmas oranı, maaş,

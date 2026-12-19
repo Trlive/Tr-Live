@@ -879,6 +879,8 @@ const kEn = <String, String>{
   'Yapay zekâ ile fan, klima, trafik, klavye gibi arka plan seslerini bastırır; ortamı kendisi algılar.': 'Uses AI to suppress background sounds like fans, AC, traffic and keyboards; detects the environment by itself.',
   'Gürültü engelleme kapalı: sesin doğal iletilir (müzik/şarkı için). Yankı giderme ve otomatik ses düzeyi açık kalır.': 'Noise suppression off: your voice is sent naturally (for music/singing). Echo cancellation and automatic volume stay on.',
   'Durum: gürültü engelleme kapalı': 'Status: noise suppression off',
+  'Durum: standart gürültü engelleme (WebRTC) açık': 'Status: standard noise suppression (WebRTC) is on',
+  'Standart gürültü bastırma her zaman açık. Açarsan yapay zekâ da devreye girer.': 'Standard noise suppression is always on. Turn this on to add AI as well.',
   'Durum: yapay zekâ gürültü engelleme çalışıyor': 'Status: AI noise suppression is running',
   'Durum: yapay zekâ başlatılıyor (bu sırada standart gürültü engelleme açık)': 'Status: starting AI (standard noise suppression is on meanwhile)',
   'Durum: yapay zekâ çalışmıyor, standart gürültü engelleme (WebRTC) açık': 'Status: AI is not running; standard noise suppression (WebRTC) is on',
