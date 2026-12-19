@@ -1,0 +1,19 @@
+{
+  "tarih": "2026-12-19",
+  "tur": "SİMÜLASYON — yerel makinede gerçek WebRTC ses trafiği (gerçek ağ yok: kayıp/jitter/gecikme yok)",
+  "ortam": {
+    "makine": "4 vCPU x86_64 kapsayıcı, 15 GB RAM; yük üreticisi ve sunucu AYNI makinede",
+    "sunucu": "livekit-server v1.13.11 (canlıyla aynı sürüm), rtc.udp_port 7882 (canlı Oracle ayarıyla aynı)",
+    "yuk_uretici": "livekit-cli v2.20.2 pkg/loadtester (tools/livekit_load/main.go)",
+    "ses": "Opus 64 kbps, 20 ms, mono, sürekli konuşma (DTX yok = en kötü durum)"
+  },
+  "kosular": [
+    {"mikrofon": 10, "dinleyici": 100, "iz": "1000/1000", "kayip": "0%", "toplam_bit_hizi": "40.0 Mbps", "sunucu_cpu_medyan_yuzde": 13.6, "sunucu_cpu_en_yuksek_yuzde": 15.8, "sunucu_rss_mb_en_yuksek": 438, "not": "sunucu önceki koşulardan sonra yeniden başlatılmadan"},
+    {"mikrofon": 10, "dinleyici": 300, "iz": "3000/3000", "kayip": "0%", "toplam_bit_hizi": "109.6 Mbps", "sunucu_cpu_medyan_yuzde": 99.1, "sunucu_cpu_en_yuksek_yuzde": 114, "sunucu_rss_mb_en_yuksek": 1154},
+    {"mikrofon": 10, "dinleyici": 600, "iz": "6000/6000", "kayip": "0.154%", "toplam_bit_hizi": "114.2 Mbps", "sunucu_cpu_medyan_yuzde": 115, "sunucu_cpu_en_yuksek_yuzde": 133, "sunucu_rss_mb_en_yuksek": 2187, "not": "GÜVENİLMEZ: test makinesi doydu (bit hızı 300 dinleyiciyle aynı kaldı); kayıp yük üreticisinden olabilir"},
+    {"mikrofon": 3, "dinleyici": 600, "iz": "1800/1800", "kayip": "0%", "toplam_bit_hizi": "68.2 Mbps", "sunucu_cpu_medyan_yuzde": 72.3, "sunucu_cpu_en_yuksek_yuzde": 88.3, "sunucu_rss_mb_en_yuksek": 1333, "not": "gerçekçi oda: aynı anda ~3 kişi konuşuyor"},
+    {"mikrofon": 10, "dinleyici": 100, "ayar": "ESKİ deploy/livekit.yaml: port_range 50000-50100", "iz": "400/1000", "hata": "100 dinleyicinin 60'ı bağlanamadı", "sonuc": "deploy/livekit.yaml tek porta (7882) çevrildi"}
+  ],
+  "calistirilmayan": ["10 mikrofon + 1500 dinleyici: bu makine yetersiz (600'de doydu). Ayrı, güçlü bir yük makinesi ve canlıyla aynı donanımda test sunucusu gerekir."],
+  "yorum": "Ölçülen eğilim: sürekli konuşan 10 mikrofonda 100 dinleyici başına ~0,33 x86 çekirdek ve ~0,35 GB. Bu bir ÖLÇÜM DEĞİL, kaba bir öngörüdür: 1500 dinleyici en kötü durumda ~5 çekirdek / ~5 GB isteyebilir; canlı sunucu 2 OCPU Ampere ve aynı makinede PostgreSQL + Node da çalışıyor."
+}

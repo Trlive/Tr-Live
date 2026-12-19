@@ -2,8 +2,10 @@
 port: 7880
 rtc:
   tcp_port: 7881
-  port_range_start: 50000
-  port_range_end: 50100
+  # Tüm UDP medya TEK porttan (7882; canlı Oracle kurulumu deploy/oracle/install.sh ile aynı). Eski 50000-50100 aralığı
+  # her bağlantıya ayrı port ayırdığı için ~50 katılımcıda doluyordu: 10 mikrofon + 100 dinleyici yük testinde 100
+  # dinleyicinin 60'ı bağlanamadı (400/1000 iz); tek portla 1000/1000 (tools/livekit_load/sonuclar.json).
+  udp_port: 7882
   use_external_ip: true
 keys:
   CHANGE_ME: CHANGE_ME_LONG_SECRET   # "API_KEY: API_SECRET"

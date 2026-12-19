@@ -1,3 +1,11 @@
+## Sunucu kurulum + kapasite ölçümü (uygulama değişmedi)
+
+- `deploy/livekit.yaml` (genel/yedek kurulum) UDP medyayı 50000–50100 aralığından veriyordu: yük testinde 10 mikrofon +
+  100 dinleyicide 100 dinleyicinin 60'ı bağlanamadı. Canlı Oracle kurulumundaki gibi tek UDP porta (7882) çevrildi;
+  `deploy/ufw.sh` güncellendi. Canlı Oracle kurulumu (`deploy/oracle/`) zaten tek port kullanıyordu, etkilenmez.
+- `tools/livekit_load/`: canlıyla aynı LiveKit sürümüne karşı gerçek ses trafiğiyle oda kapasitesi testi ve sonuçları.
+- Rapor: `docs/MEDYA_MUHENDISLIGI_RAPORU.md` (13 başlık, statülü).
+
 ## v2.179.0 — Ses kalitesi geri yüklendi (v2.163.6 zinciri varsayılan)
 
 - Regresyon analizi: SDK, MainActivity ve yayın ayarları v2.163.6 (`f65169b`) ile aynı; değişen tek şey yapay zekâ
