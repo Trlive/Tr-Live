@@ -191,6 +191,26 @@ FINANCE_DATABASE_URL='postgresql://trlive_finance:${_fin_pw}@postgres:5432/trliv
   fi
   unset _app_pw _mig_pw _fin_pw
 fi
+# <lk-external>
+# Ayrı medya sunucusu (isteğe bağlı; büyük odalar için, deploy/livekit-sfu/README.md). extra.env'e üçü birden yazılırsa
+# uygulama o LiveKit'e bağlanır ve bu makinedeki LiveKit durdurulur (işlemci veritabanı ve uygulamaya kalır):
+#   LIVEKIT_EXTERNAL_URL=wss://sfu.alanadi.com   LIVEKIT_EXTERNAL_KEY=...   LIVEKIT_EXTERNAL_SECRET=... (en az 32 karakter)
+# Eksik ya da geçersizse hiçbir şey değişmez (yerel LiveKit sürer). Geri dönüş: üç satırı silip "Kaydet ve uygula".
+xenv() { (grep -E "^$1=" "$ENVD/extra.env" 2>/dev/null || true) | tail -n 1 | cut -d= -f2- | tr -d "'\" \r\n"; }
+LK_EXT_URL=$(xenv LIVEKIT_EXTERNAL_URL); LK_EXT_KEY=$(xenv LIVEKIT_EXTERNAL_KEY); LK_EXT_SECRET=$(xenv LIVEKIT_EXTERNAL_SECRET)
+LK_EXTERNAL=0
+LK_PUB_URL="wss://lk.${DOMAIN}"; LK_API_URL="http://host.docker.internal:7880"; LK_KEY="$LIVEKIT_API_KEY"; LK_SECRET="$LIVEKIT_API_SECRET"
+if [ -n "$LK_EXT_URL$LK_EXT_KEY$LK_EXT_SECRET" ]; then
+  if [[ $LK_EXT_URL =~ ^wss://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{2,5})?/?$ ]] && [[ $LK_EXT_KEY =~ ^[A-Za-z0-9_-]{3,64}$ ]] \
+     && [[ $LK_EXT_SECRET =~ ^[A-Za-z0-9_-]{32,128}$ ]]; then
+    LK_EXTERNAL=1; LK_PUB_URL="${LK_EXT_URL%/}"; LK_API_URL="https://${LK_PUB_URL#wss://}"; LK_KEY="$LK_EXT_KEY"; LK_SECRET="$LK_EXT_SECRET"
+    log "Medya: ayrı LiveKit sunucusu kullanılıyor ($LK_PUB_URL); bu makinedeki LiveKit durdurulacak."
+  else
+    log "UYARI: LIVEKIT_EXTERNAL_* ayarı eksik ya da geçersiz; bu makinedeki LiveKit kullanılmaya devam ediyor."
+  fi
+fi
+unset LK_EXT_SECRET
+# </lk-external>
 cat > "$ENVD/stack.env" <<EOF
 NODE_ENV='production'
 PORT='3000'
@@ -203,10 +223,10 @@ JWT_SECRET='${JWT_SECRET}'
 FIN_DATA_KEYS='${FIN_DATA_KEYS}'
 FIN_DATA_KEY_ID='${FIN_DATA_KEY_ID}'
 FIN_HASH_KEY='${FIN_HASH_KEY}'
-LIVEKIT_URL='wss://lk.${DOMAIN}'
-LIVEKIT_API_URL='http://host.docker.internal:7880'
-LIVEKIT_API_KEY='${LIVEKIT_API_KEY}'
-LIVEKIT_API_SECRET='${LIVEKIT_API_SECRET}'
+LIVEKIT_URL='${LK_PUB_URL}'
+LIVEKIT_API_URL='${LK_API_URL}'
+LIVEKIT_API_KEY='${LK_KEY}'
+LIVEKIT_API_SECRET='${LK_SECRET}'
 TRUST_PROXY='1'
 # Tarayıcıdan API'ye istek atabilecek adresler. '*' üretimde kabul edilmiyor (denetim S-05).
 CORS_ORIGIN='https://${DOMAIN}'
@@ -401,6 +421,7 @@ if turn_requested "$ENVD/extra.env"; then
 else
   rm -f "$STATE/turn-failed" "$STATE/turn-cert.md5"
 fi
+[ "$LK_EXTERNAL" = 1 ] && TURN_ON=0   # ayrı medya sunucusunda TURN orada kurulur (deploy/livekit-sfu)
 cp "$ENVD/livekit.yaml" "$ENVD/livekit.yaml.noturn"   # geri dönüş kopyası: TURN'süz ayar
 if [ "$TURN_ON" = 1 ]; then
   printf '%s {\n  respond "TURN" 200\n}\n' "$TURN_HOST" >> "$ENVD/Caddyfile"   # Caddy bu ad için sertifika alsın
@@ -435,6 +456,10 @@ else
 fi
 log "Servisler derleniyor ve başlatılıyor (ilk seferde birkaç dakika sürer)"
 $COMPOSE up -d --build --remove-orphans
+if [ "$LK_EXTERNAL" = 1 ]; then
+  $COMPOSE stop livekit >/dev/null 2>&1 || true
+  log "Bu makinedeki LiveKit durduruldu (medya ayrı sunucuda)."
+fi
 if [ "$MODE" = --apply ]; then
   # Ayar dosyası değişince Caddy yeniden okusun. Uygulama sunucusu yalnızca panelden "Kaydet ve uygula" ile yeniden
   # başlatılır; GitHub güncellemesinde imaj değiştiyse compose zaten yeniler (her yüklemede gereksiz kesinti olmasın).
@@ -459,7 +484,7 @@ fin_encrypt_legacy() {
 }
 fin_encrypt_legacy || true
 # LiveKit ayarı değiştiyse ses sunucusu yeniden okusun.
-if [ -n "$LK_OLD" ] && [ "$(md5sum "$ENVD/livekit.yaml" | cut -d' ' -f1)" != "$LK_OLD" ]; then
+if [ "$LK_EXTERNAL" = 0 ] && [ -n "$LK_OLD" ] && [ "$(md5sum "$ENVD/livekit.yaml" | cut -d' ' -f1)" != "$LK_OLD" ]; then
   log "LiveKit ayarı değişti, ses sunucusu yeniden başlatılıyor"
   $COMPOSE restart livekit
   LK_RESTARTED=1

@@ -30,6 +30,7 @@ import '../services/background_service.dart';
 import '../services/beauty.dart';
 import '../services/call_guard.dart';
 import '../services/room_audio.dart';
+import '../services/rtc_config.dart';
 import '../hybrid/feature_flags/feature_flags.dart';
 import '../game_center/gc_models.dart';
 import '../game_center/gc_room.dart';

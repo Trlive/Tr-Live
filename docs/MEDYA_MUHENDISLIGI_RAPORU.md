@@ -137,3 +137,18 @@ Migration yok. Canlı sunucu/veritabanı değişmedi.
 | P1 | Cihazda yönlendirme ve ağ geçişi testleri (bölüm 12) | Cihaz gerekli |
 | P2 | H.264 donanım kodlama denemesi (görüntülü odalar) | Cihaz gerekli |
 | P3 | iOS platformu | Ayrı proje |
+
+## 14. v2.181.0 eki — ağ geçişi, ayrı medya sunucusu, 1000 dinleyici
+
+| Konu | Durum |
+|---|---|
+| Wi-Fi ↔ mobil geçişte sürekli ICE toplama (`mobile/lib/services/rtc_config.dart`, oda + Video PK) | UYGULANDI, DERLENDİ, OTOMATİK TEST EDİLDİ (3 test). Telefonda ağ geçişi: BEKLİYOR |
+| livekit_client 2.15.0 + flutter_webrtc 1.7.0 | Ayrı deney dalı `ccr-80e047e0-deney-livekit-2.15`; analyze temiz, 250/250 test. Ana dala ALINMADI (cihazda üstünlük kanıtı yok) |
+| zeroPlayoutDelay / tek PeerConnection | ANALİZ EDİLDİ: 2.14'te yok; 2.15'te yalnız `LiveKitClient.initialize` ile açılır, uygulama çağırmıyor → kapalı. Cihaz A/B'si olmadan açılmayacak |
+| Ayrı SFU sunucusu (`deploy/livekit-sfu/`, `install.sh` LIVEKIT_EXTERNAL_*) | UYGULANDI, OTOMATİK TEST EDİLDİ (9 test); üretilen yapılandırma gerçek livekit-server 1.13.11 ile (Redis'li ve Redis'siz) başlatıldı. Üretim: BEKLİYOR |
+| 3 mikrofon + 1000 dinleyici | SİMÜLASYONDA DOĞRULANDI: 3000/3000 iz, %0 kayıp, 100 Mbps, sunucu medyan 0,83 çekirdek, 2,2 GB (yük üreticisi aynı makinede, makine sınırda) |
+| 10+1000, 10+1500, 3+1500 | BEKLİYOR: ayrı yük makinesi gerekir (komutlar README'de) |
+
+1500 kişilik oda tahmini (ölçülen iz başı maliyetten doğrusal; doğrulanmadı): 3 konuşmacı ≈ 4500 iz, ~450 Mbps,
+~1,5 çekirdek, ~3,5 GB; 10 konuşmacı ≈ 15000 iz, ~1,5 Gbps, ~5 çekirdek, ~4–5 GB. Önerilen ayrı SFU: 8 çekirdek /
+16 GB, ≥2 Gbps. Bir oda tek SFU düğümünde yaşar; Redis yalnız farklı odaları düğümlere dağıtır.

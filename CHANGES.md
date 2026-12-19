@@ -1,3 +1,19 @@
+## 2.181.0 — Medya: ağ geçişinde hızlı kurtarma, ayrı medya sunucusu, 1000 dinleyici ölçümü
+
+- **Wi-Fi ↔ mobil veri geçişi (uygulama):** LiveKit bağlantıları artık ICE adaylarını sürekli topluyor
+  (`gather_continually`, `mobile/lib/services/rtc_config.dart`). Önceden 2.14.0 adayları bir kez topluyordu; ağ
+  değişince ses, PeerConnection kopup SDK yeniden bağlanana kadar gelmiyordu. Şimdi yeni ağın adayları hemen sunucuya
+  gider. SDK yükseltilmedi: flutter_webrtc 1.6.3'ün Android tarafı bu ayarı zaten okuyor, 2.14.0 yalnız yazmıyordu.
+  Ses zinciri, kodek, gecikme ayarları değişmedi. Telefonda ağ geçişiyle doğrulanmadı.
+- **livekit_client 2.15.0 deneyi:** ayrı dalda (`ccr-80e047e0-deney-livekit-2.15`, flutter_webrtc 1.7.0). Ana dala
+  alınmadı: cihazda mevcut sürümden iyi olduğu gösterilmedi. Ağ geçişi kazancı yukarıdaki değişiklikle zaten alındı.
+- **Ayrı medya sunucusu (sunucu):** `deploy/livekit-sfu/` (kurulum betiği, compose, kapasite ve kurulum kılavuzu).
+  Ana sunucuda extra.env'e `LIVEKIT_EXTERNAL_URL/KEY/SECRET` yazılınca uygulama o sunucuya bağlanır, yerel LiveKit
+  durur. Ayar yoksa kurulum birebir eskisi gibi. Geri dönüş: üç satırı silmek.
+- **Ölçüm:** 3 mikrofon + 1000 dinleyici (gerçek WebRTC): 3000/3000 iz, %0 kayıp, sunucu 0,83 çekirdek, 2,2 GB.
+  1500 dinleyici bu test makinesinde ölçülemedi (yük üreticisi makineyi dolduruyor); hesap ve test adımları
+  `deploy/livekit-sfu/README.md`.
+
 ## 2.180.0 — Ses: bayraklar kaldırıldı, tek "Gürültü engelleme" anahtarı
 
 - **Tek anahtar:** Efekt ve ses → "Gürültü engelleme: AÇIK / KAPALI". WebRTC gürültü bastırması her zaman

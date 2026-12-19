@@ -185,7 +185,7 @@ extension _RoomLivekit on _RoomScreenState {
         if (e.track is lk.AudioTrack) SpatialAudio.poke();
       });
       // Yapay zekâ gürültü azaltma etkinken yeni mikrofon izi (koltuğa yeniden oturma) profilin NS ayarıyla
-      // başlayabilir: WebRTC NS hemen yeniden kapatılır (iki NS üst üste binmesin). Bayrak kapalıyken etkisiz.
+      // başlayabilir: WebRTC NS hemen yeniden kapatılır (iki NS üst üste binmesin). Yapay zekâ kapalıyken etkisiz.
       listener.on<lk.LocalTrackPublishedEvent>((e) {
         if (gen == _lkGen && e.publication.source == lk.TrackSource.microphone) unawaited(Denoiser.trackRecreated());
       });
@@ -203,7 +203,8 @@ extension _RoomLivekit on _RoomScreenState {
         toast(context, tx('İnternet bağlantınız zayıf; ses/görüntü takılabilir.'), error: true);
       });
       _lkListener = listener;
-      await created.connect(url, token);
+      // Sürekli ICE toplama: Wi-Fi ↔ mobil veri geçişinde ses yeni ağdan hemen devam eder (services/rtc_config.dart).
+      await created.connect(url, token, connectOptions: trConnectOptions);
       if (!mounted || _closing || gen != _lkGen) {
         created.removeListener(_onLkChanged);
         _disposeLkListener();
