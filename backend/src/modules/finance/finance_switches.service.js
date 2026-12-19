@@ -27,18 +27,18 @@ const VALIDATORS = {
 export async function getSwitches(run = query) {
   const rows = (await run(`SELECT key, value, updated_by, updated_at FROM finance_switches`)).rows;
   const out = { ...SWITCH_DEFAULTS };
-  for (const r of rows) if (r.key in out && VALIDATORS[r.key]?.(r.value)) out[r.key] = r.value;
+  for (const r of rows) if (Object.hasOwn(out, r.key) && VALIDATORS[r.key]?.(r.value)) out[r.key] = r.value;
   return out;
 }
 
 export async function getSwitch(key, run = query) {
-  if (!(key in SWITCH_DEFAULTS)) throw new Error(`Bilinmeyen finans anahtarı: ${key}`);
+  if (!Object.hasOwn(SWITCH_DEFAULTS, key)) throw new Error(`Bilinmeyen finans anahtarı: ${key}`);
   return (await getSwitches(run))[key];
 }
 
 /** Owner değişikliği: değer doğrulanır, eski/yeni değer denetim kaydına yazılır. */
 export async function setSwitch(actorId, key, value) {
-  if (!(key in SWITCH_DEFAULTS)) throw fail('Bilinmeyen anahtar.');
+  if (!Object.hasOwn(SWITCH_DEFAULTS, key)) throw fail('Bilinmeyen anahtar.');
   if (!VALIDATORS[key](value)) throw fail('Geçersiz değer.');
   const before = await getSwitch(key);
   await query(

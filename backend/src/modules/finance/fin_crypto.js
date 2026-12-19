@@ -53,7 +53,7 @@ export function encryptField(plain, aad) {
   const s = state();
   if (!s.active) throw notReady();
   const iv = crypto.randomBytes(12);
-  const c = crypto.createCipheriv('aes-256-gcm', s.keys.get(s.active), iv);
+  const c = crypto.createCipheriv('aes-256-gcm', s.keys.get(s.active), iv, { authTagLength: 16 });
   c.setAAD(Buffer.from(`${aad}:${s.active}`));
   const ct = Buffer.concat([c.update(String(plain), 'utf8'), c.final()]);
   return { enc: Buffer.concat([Buffer.from([VERSION]), iv, c.getAuthTag(), ct]), keyId: s.active };
@@ -65,7 +65,7 @@ export function decryptField(buf, keyId, aad) {
   if (!k) throw Object.assign(new Error(`Şifre çözme anahtarı "${keyId}" sunucuda yok.`), { status: 503, appCode: 'fin_crypto_unavailable' });
   const b = Buffer.from(buf);
   if (b[0] !== VERSION || b.length < 29) throw new Error('Şifreli veri biçimi tanınmadı.');
-  const d = crypto.createDecipheriv('aes-256-gcm', k, b.subarray(1, 13));
+  const d = crypto.createDecipheriv('aes-256-gcm', k, b.subarray(1, 13), { authTagLength: 16 });
   d.setAAD(Buffer.from(`${aad}:${keyId}`));
   d.setAuthTag(b.subarray(13, 29));
   return Buffer.concat([d.update(b.subarray(29)), d.final()]).toString('utf8');

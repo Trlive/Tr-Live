@@ -29,6 +29,13 @@ export const PUBLIC = [
   [/^\/api\/(health|ready|version|config|app-config|legal|i18n|status)/, 'sistem bilgisi'],
   [/^\/api\/system\//, 'sistem bilgisi'],
   [/^\/(health|ready|robots\.txt|$)/, 'sağlık / kök'],
+  // Bilerek misafire açık içerik (2026-12-19 taramasında tek tek incelendi): yalnız herkese açık alanlar döner.
+  [/^\/api\/app\/config$/, 'uygulama yapılandırması (gizli değer içermez)'],
+  [/^\/api\/banners$/, 'ana sayfa afişleri'],
+  [/^\/api\/posts(\/:id\/comments)?$/, 'herkese açık gönderi akışı (gizli hesaplar süzülür)'],
+  [/^\/api\/push\/latest$/, 'son genel duyuru (IP sınırlı)'],
+  [/^\/api\/rooms(\/countries)?$/, 'herkese açık oda listesi (şifreli / gizli odalar süzülür)'],
+  [/^\/api\/client-errors$/, 'istemci hata bildirimi (IP başına 30/saat, gövde kırpılır)'],
 ];
 
 const fill = (p) => p.replace(/:([A-Za-z_]\w*)\??/g, (_, n) => (/id$/i.test(n) ? randomUUID() : 'x1'));

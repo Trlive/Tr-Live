@@ -63,7 +63,7 @@ router.post('/fin/fx/:id/reject', requireOwner, async (req, res) => {
 // ---------------- Finans anahtarları ----------------
 router.put('/fin/switches/:key', requireOwner, async (req, res) => {
   const key = text(req.params.key, 'Anahtar', { max: 40, required: true });
-  if (!(key in SWITCH_DEFAULTS)) throw fail('Bilinmeyen anahtar.', 404);
+  if (!Object.hasOwn(SWITCH_DEFAULTS, key)) throw fail('Bilinmeyen anahtar.', 404);
   res.json({ switches: await setSwitch(req.user.id, key, req.body?.value) });
 });
 

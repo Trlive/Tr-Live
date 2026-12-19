@@ -160,3 +160,21 @@ test('USD senaryo: 51 TL tabanı, kalemler bir kez düşülür, başa baş kurda
   assert.ok(dealer.dealerShare > 0, 'bayi payı bilgi olarak hesaplanır');
   assert.ok(Math.abs(dealer.grossUsd - dealer.vat - dealer.store - dealer.provider - dealer.streamer - dealer.agency - dealer.referral - dealer.net) < 1e-9, 'bayi payı platform giderine eklenmez');
 });
+
+test('finans anahtarı: Object prototipi adları (constructor, toString, __proto__) bilinmeyen anahtar sayılır', async () => {
+  const { setSwitch, getSwitch } = await import('../src/modules/finance/finance_switches.service.js');
+  for (const k of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) {
+    await assert.rejects(setSwitch('00000000-0000-0000-0000-000000000000', k, true), /Bilinmeyen anahtar/, k);
+    await assert.rejects(getSwitch(k), /Bilinmeyen finans anahtarı/, k);
+  }
+});
+
+test('fin_crypto: kısaltılmış GCM etiketi reddedilir', async () => {
+  const crypto = await import('node:crypto');
+  const key = crypto.randomBytes(32); const iv = crypto.randomBytes(12);
+  const c = crypto.createCipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
+  c.update('x'); c.final();
+  const short = c.getAuthTag().subarray(0, 4);
+  const d = crypto.createDecipheriv('aes-256-gcm', key, iv, { authTagLength: 16 });
+  assert.throws(() => d.setAuthTag(short));
+});
