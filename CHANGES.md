@@ -21,8 +21,9 @@
   yayıncıya 403, tam bilgi + tek denetim kaydı, kayıtta tam değer yok, bilinmeyen talep 404). Bilerek bozulan kodu
   testler yakaladı (IBAN kuralı kapatılınca 2 test, sahte INSERT eklenince 2 test düştü).
 - **Mutabakat yarış düzeltmesi (`wallet/reconcile.service.js`):** günlük kontrol taban alırken aynı anda bir
-  kullanıcı/bayi silinirse çalışma FK hatasıyla (23503) tümden düşüyordu (CI'da bir kez görüldü). Taban okuması artık
-  `FOR KEY SHARE … SKIP LOCKED` ile yapılır (silinmekte olan satır atlanır, sonraki çalışmada alınır); fark kayıtları
+  kullanıcı/bayi silinirse çalışma FK hatasıyla (23503) tümden düşüyordu (CI'da bir kez görüldü). Tabanı olmayan satırlar artık
+  önce ayrı sorguda `FOR KEY SHARE … SKIP LOCKED` ile kilitlenir (yalnız users / dealer_accounts; defter tablolarına
+  kilit konmaz), taban aynı işlemde yazılır (silinmekte olan satır atlanır, sonraki çalışmada alınır); fark kayıtları
   silinmiş satırı süzer; FK yarışı/kilitlenme (40P01) için en çok 3 deneme. Yerel yarış denemesi (25 çalışma, eşzamanlı
   2000 silme): eski kod 25/25 düştü, yeni kod 25/25 geçti. Hesaplama ve bakiyeler değişmedi.
 - Belgeler: `docs/USD_REFERANSLI_FINANS.md` (USD referanslı finans analizi, TASLAK). Güncellendi: `OPEN_RISKS.md`

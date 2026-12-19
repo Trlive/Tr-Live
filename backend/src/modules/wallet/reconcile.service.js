@@ -28,6 +28,19 @@ const longQuery = (sql, params = []) => tx(async (c) => {
 });
 
 /**
+ * Taban alma: önce tabanı olmayan satırlar ayrı sorguda FOR KEY SHARE … SKIP LOCKED ile kilitlenir (o anda silinmekte
+ * olan satır atlanır, yaşarsa sonraki çalışmada alınır), sonra aynı işlemde yalnız bu kimlikler için taban yazılır.
+ * Kilit deyim/işlem bitene kadar silmeyi bekletir, FK kontrolü düşmez. Kilit sorgusu yalnız users / dealer_accounts
+ * okur (yalnızca eklenebilir defter tablolarına satır kilidi konmaz; db_roles_grants testi).
+ */
+const lockedBaseline = (lockSql, insertSql) => tx(async (c) => {
+  await c.query(`SET LOCAL statement_timeout = '10min'`);
+  const ids = (await c.query(lockSql)).rows.map((r) => r.id);
+  if (!ids.length) return { rowCount: 0, rows: [] };
+  return c.query(insertSql, [ids]);
+});
+
+/**
  * Taban/fark INSERT…SELECT'i okurken başka bir işlem kullanıcıyı (veya bayiyi) silerse FK kontrolü 23503 ile düşer
  * ve bütün mutabakat çalışması başarısız sayılır; aynı silmeyle kilitlenme (40P01) de olabilir. Bu deyimler tekrar
  * çalıştırılabilir (ON CONFLICT / NOT EXISTS / EXISTS süzgeci, tek deyim = ya hep ya hiç); yeni denemede silinen
@@ -78,38 +91,45 @@ export async function runReconciliation({ manual = false, startedBy = null } = {
   )).rows[0];
   try {
     // 1) Tabanı olmayan kullanıcılar için taban al. Bakiye ve defter toplamı aynı sorguda okunur.
-    //    FOR KEY SHARE … SKIP LOCKED: o anda silinmekte olan satır atlanır (yaşarsa sonraki çalışmada tabanı alınır);
-    //    okunan satır deyim bitene kadar silinemez, böylece FK kontrolü (23503) düşmez. Kilit yalnız tabanı olmayan
-    //    (yeni) satırlara alınır; bakiye güncellemelerini (FOR NO KEY UPDATE) beklemez.
-    const added = await retryOnFkRace(() => longQuery(
+    //    Kilit yalnız tabanı olmayan (yeni) satırlara alınır; FOR KEY SHARE bakiye güncellemelerini beklemez.
+    const added = await retryOnFkRace(() => lockedBaseline(
+      `SELECT u.id FROM users u
+        WHERE NOT EXISTS (SELECT 1 FROM wallet_recon_baseline b WHERE b.user_id = u.id)
+          FOR KEY SHARE SKIP LOCKED`,
       `INSERT INTO wallet_recon_baseline(user_id, coins, diamonds, led_coins, led_diamonds, led_activity)
        SELECT u.id, u.coins, u.diamonds, COALESCE(w.c, 0), COALESCE(w.d, 0), COALESCE(a.a, 0)
          FROM users u
          LEFT JOIN (SELECT user_id, SUM(coin_amount) AS c, SUM(diamond_amount) AS d
-                      FROM wallet_transactions GROUP BY user_id) w ON w.user_id = u.id
-         LEFT JOIN (SELECT user_id, SUM(amount) AS a FROM activity_ledger GROUP BY user_id) a ON a.user_id = u.id
-        WHERE NOT EXISTS (SELECT 1 FROM wallet_recon_baseline b WHERE b.user_id = u.id)
-          FOR KEY SHARE OF u SKIP LOCKED
+                      FROM wallet_transactions WHERE user_id = ANY($1::uuid[]) GROUP BY user_id) w ON w.user_id = u.id
+         LEFT JOIN (SELECT user_id, SUM(amount) AS a FROM activity_ledger
+                     WHERE user_id = ANY($1::uuid[]) GROUP BY user_id) a ON a.user_id = u.id
+        WHERE u.id = ANY($1::uuid[])
        ON CONFLICT (user_id) DO NOTHING`,
     ));
     // 1b) Fasulye tabanı (ayrı tablo; Fasulye defteri usd_transactions).
-    const addedUsd = await retryOnFkRace(() => longQuery(
+    const addedUsd = await retryOnFkRace(() => lockedBaseline(
+      `SELECT u.id FROM users u
+        WHERE NOT EXISTS (SELECT 1 FROM recon_usd_baseline b WHERE b.user_id = u.id)
+          FOR KEY SHARE SKIP LOCKED`,
       `INSERT INTO recon_usd_baseline(user_id, usd_cents, led_usd)
        SELECT u.id, u.usd_cents, COALESCE(t.s, 0)
          FROM users u
-         LEFT JOIN (SELECT user_id, SUM(amount_cents) AS s FROM usd_transactions GROUP BY user_id) t ON t.user_id = u.id
-        WHERE NOT EXISTS (SELECT 1 FROM recon_usd_baseline b WHERE b.user_id = u.id)
-          FOR KEY SHARE OF u SKIP LOCKED
+         LEFT JOIN (SELECT user_id, SUM(amount_cents) AS s FROM usd_transactions
+                     WHERE user_id = ANY($1::uuid[]) GROUP BY user_id) t ON t.user_id = u.id
+        WHERE u.id = ANY($1::uuid[])
        ON CONFLICT (user_id) DO NOTHING`,
     ));
     // 1c) Bayi stoğu tabanı.
-    await retryOnFkRace(() => longQuery(
+    await retryOnFkRace(() => lockedBaseline(
+      `SELECT d.id FROM dealer_accounts d
+        WHERE NOT EXISTS (SELECT 1 FROM recon_dealer_baseline b WHERE b.dealer_id = d.id)
+          FOR KEY SHARE SKIP LOCKED`,
       `INSERT INTO recon_dealer_baseline(dealer_id, coin_balance, led_net)
        SELECT d.id, d.coin_balance, COALESCE(t.net, 0)
          FROM dealer_accounts d
-         LEFT JOIN (SELECT dealer_id, ${DEALER_NET} AS net FROM dealer_transactions GROUP BY dealer_id) t ON t.dealer_id = d.id
-        WHERE NOT EXISTS (SELECT 1 FROM recon_dealer_baseline b WHERE b.dealer_id = d.id)
-          FOR KEY SHARE OF d SKIP LOCKED
+         LEFT JOIN (SELECT dealer_id, ${DEALER_NET} AS net FROM dealer_transactions
+                     WHERE dealer_id = ANY($1::uuid[]) GROUP BY dealer_id) t ON t.dealer_id = d.id
+        WHERE d.id = ANY($1::uuid[])
        ON CONFLICT (dealer_id) DO NOTHING`,
     ));
 
