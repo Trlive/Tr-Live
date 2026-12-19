@@ -74,14 +74,14 @@ Bu hata test sırasında yakalandı ve düzeltildi.
 
 | # | Senaryo | Nasıl | Sonuç |
 |---|---|---|---|
-| 1 | APK'yı açıp assets klasörünü incelemek | 2.181.0 APK açıldı | Önce: 162/162 görsel düz (DOĞRULANDI). Sonra: derleme dönüştürücüsü her dosyayı `TRLA…` ile şifreliyor, test derlemesinde doğrulandı (`build/unit_test_assets`). Gerçek APK'da: **CI'DA DOĞRULANACAK** (`apk_dogrula.sh` şifresiz bir dosyada bile APK'yı reddeder; eski APK'ya uygulanınca 162 dosyayı yakaladı). |
+| 1 | APK'yı açıp assets klasörünü incelemek | 2.181.0 APK açıldı | Önce: 162/162 görsel düz (DOĞRULANDI). Sonra: derleme dönüştürücüsü her dosyayı `TRLA…` ile şifreliyor, test derlemesinde doğrulandı (`build/unit_test_assets`). Gerçek APK'da: **DOĞRULANDI (CI)**. `android_derleme` (commit b3fcb22) release APK'sında "arayüz görselleri: 162 dosyanın tamamı şifreli"; `apk_dogrula.sh` şifresiz bir dosyada bile APK'yı reddeder. |
 | 2 | APK'dan hediye/efekt animasyonu çıkarmak | `.svga/.vap/animations` araması | APK'da yok (DOĞRULANDI). CI bundan sonra da engeller. |
 | 3 | Dosya yöneticisiyle önbelleğe bakmak | Kod incelemesi | Önbellekler uygulamaya özel klasörde (`Directory.systemTemp` → Android app cache). Root'suz dosya yöneticisi göremez. Root'lu cihazda dosyalar düz: **AÇIK RİSK** (aşağıda). |
 | 4 | Ağ trafiğinden dosya almak (girişsiz) | `media_access_pg.test.js` M1, M5, M7 (gerçek HTTP) | Girişsiz: dosya 401, 304 yolu 401, varlık listesi 401 (DOĞRULANDI). |
 | 5 | Süresi dolmuş bağlantı / token | M3, M4, M9 | Süresi dolmuş JWT 401. Başka anahtarla imzalı JWT 401. `alg:none` 401. 13 saatlik çerez 401. Süresi uzatılmış çerez 401. R2 adresi 10 dakikalık imzalı (`X-Amz-Expires=600`). İmza AWS resmî örneğiyle birebir aynı (`s3_presign.test.js`). (DOĞRULANDI) |
 | 6 | Başka hesap adına erişim | M4 | Çerezdeki hesap kimliği değiştirilince imza tutmuyor → 401 (DOĞRULANDI). Not: varlıklar kişiye özel değil, oturumu olan herkes görebilir. Hesap başına sınır ve sayaç bu yüzden var. |
 | 7 | Toplu indirme (giriş yapmış hesapla) | M6 | Saatte 1500 sonrası 429. Sayaç tabloya yazılıyor, aynı sayılar iki kez eklenmiyor, yönetim listesinde görünüyor. Kullanıcı içeriği sınırdan etkilenmiyor. (DOĞRULANDI) |
-| 8 | Değiştirilmiş (yeniden imzalı) APK | `app_integrity_test.dart` + CI gömme denetimi | Eşleştirme mantığı birim testli (DOĞRULANDI). Gerçek telefonda yeniden imzalı APK: **CİHAZDA DOĞRULANMADI**. |
+| 8 | Değiştirilmiş (yeniden imzalı) APK | `app_integrity_test.dart` + CI gömme denetimi | Eşleştirme mantığı birim testli. Sertifika parmak izi CI'daki release APK'sının `libapp.so` dosyasında bulundu (DOĞRULANDI). Gerçek telefonda yeniden imzalı APK: **CİHAZDA DOĞRULANMADI**. |
 | 9 | Testler gerçekten hata yakalıyor mu? | Koruma geçici bozuldu | Girişsiz 401 kapatılınca 9 testten 5'i düştü. 304 denetimi kaldırılınca M5 düştü. Kod geri alındı. |
 
 Diğer test sonuçları:
@@ -90,6 +90,8 @@ Diğer test sonuçları:
 - Mobil: 259/259 geçti (yeni: şifreli görsel çözülüp çiziliyor; Game Center ve roket testleri artık şifreli gerçek
   görselleri çiziyor). `flutter analyze` hatasız.
 - Panel: `tsc` temiz.
+- CI (b3fcb22 + 5c727eb): backend birim (Node 20/22), PG testleri, e2e, mobil analiz/test, panel, native, eklenti,
+  emülatör ve Android derle-ve-kur (aynı anahtarla üzerine kurulum dahil) yeşil.
 
 ## 4. Performans ve maliyet
 
