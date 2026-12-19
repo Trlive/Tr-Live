@@ -1,0 +1,46 @@
+# TR Live — Finans İyileştirme Planı (PR sırası)
+
+Tarih: 2026-12-19 · Kararlar: `docs/FINANCIAL_DECISIONS.md` · Riskler: `docs/OPEN_RISKS.md`
+
+> Kurallar her PR için geçerlidir:
+> - Coin/Elmas oranı, hediye fiyatı, maaş tablosu, ajans ve bayi komisyonları değişmez.
+> - Yeni Coin cüzdanı veya ikinci Coin defteri yok. Migration'lar yalnız ekleyicidir; geri alma betiği `tools/sql/geri_al_<no>.sql`.
+> - Her PR gerçek PostgreSQL testleriyle gelir; CI'da `--test-force-exit` listesine eklenir.
+> - Çalışma dalında yapılır; ana dala birleştirme = canlı güncelleme (migration otomatik çalışır). Birleştirme owner kararıdır.
+> - Canlı finansal işlem açan hiçbir adım, OPEN_RISKS R-01…R-04 doğrulanmadan yapılmaz.
+
+## Durum etiketleri
+- **TAMAMLANDI VE TEST EDİLDİ** (yerel PostgreSQL + CI) · **KODLANDI, TEST BEKLİYOR** · **BEKLİYOR** · **DIŞ BAĞIMLILIK**
+
+## Sıra
+
+| Sıra | PR | İçerik | Karar | Durum | Ön koşul |
+|---|---|---|---|---|---|
+| 1 | PR-1 | Fasulye + bayi stok günlük mutabakatı (salt okunur), migration 150 | — | **TAMAMLANDI VE TEST EDİLDİ** (yerel PG 4/4; CI: unit, panel, analiz geçti, e2e o sırada sürüyordu). Canlıda çalışmadı | — |
+| 2 | PR-2 | IBAN / hesap bilgisini loglarda ve panelde maskeleme | G7 | BEKLİYOR | — |
+| 3 | PR-8 | `agency_commissions` yeni yazımını kapatma (`REVOKE INSERT` veya reddeden tetikleyici), panelde "arşiv" etiketi. Satır ve tablo silinmez | G8 | BEKLİYOR | Owner'ın salt okunur sayımı (OPEN_RISKS §4) |
+| 4 | PR-3 | Sipariş anlık görüntü sütunları (müşteri ülkesi + kaynağı, tahsilat para birimi, kur referansı), `fx_rates` (TCMB/CBA, kaynak-zaman-değer; sessiz eski kur yok) | G1, G3 | BEKLİYOR | — |
+| 5 | PR-4 | Play `regionCode` okuma, ülke çözümleyici, çelişki inceleme kuyruğu (Coin yüklemesi durmaz) | G1, G1-a | BEKLİYOR | PR-3 |
+| 6 | PR-5 | Ödeme adaptör kaydı: PayTR, USDT, havale **davranış değişmeden** | — | BEKLİYOR | PR-3 |
+| 7 | PR-7a | KYC çekim kapısı (`kyc_status = approved`), alıcı hesabı tablosu (şifreli IBAN, mod-97, sahiplik durumu), üçüncü kişi istisnası (belge + owner 2FA), toplu/tek ödeme KYC tutarlılığı | G7 | BEKLİYOR | PR-2; R-04 hukuki teyit; mevcut yayıncılara geçiş duyurusu (owner) |
+| 8 | PR-6 | İade/ters ibraz durum makinesi, ekleme-yalnız ters kayıt, borç + mahsup, kısmi iade tavanı, tekrar bildirimde tek borç, ban; 365 gün cihaz taraması → **elle inceleme listesi** (otomatik yasak yok) | G4, G4-a | BEKLİYOR | PR-3, PR-5 |
+| 9 | PR-9 | Sağlayıcının zorunlu tuttuğu rezervi izleme (yalnız sağlayıcı ekstresinden; TR Live rezervi yok, hiçbir bakiye bloke edilmez) | G5 | BEKLİYOR | Sağlayıcı sözleşmesi (DIŞ BAĞIMLILIK) |
+| 10 | PR-10 | Bayi gerçek tahsilat para birimi alanları; TL karşılığı G3 kurundan | G6 | BEKLİYOR | PR-3 |
+| 11 | PR-T | TR + AZ ortak işlem testleri (hediye, maaş, ajans, bayi, ülke raporu) | G1, G6 | BEKLİYOR | PR-3, PR-4 |
+| 12 | PR-11 | Çift taraflı muhasebe gölge görünümü + mutabakat raporu | — | BEKLİYOR | PR-6 |
+| — | PR-1b (öneri) | Mutabakat tabanlarını uygulama rolü için ekleme-yalnız yapma (`db_roles.sql`) | — | Öneri, karar yok | — |
+| — | Otomatik cihaz yasağı | Güçlü cihaz kanıtı (ör. Play Integrity) eklenince | G4-a | DIŞ BAĞIMLILIK | Güçlü eşleşme + test |
+| — | Gelecek | AZN fiyat/ödeme katmanı | G2 | Uygulanmayacak (ilk aşama) | Yönetim kararı + sözleşme |
+
+## Kaldırılan iş
+
+- **"İade rezervi gölge defteri (%10 / 120 gün)"** bu plandan **çıkarıldı** (G5 son kararı, 19.12.2026). Yerine PR-9 yalnız sağlayıcı rezervini izler.
+
+## Owner'dan beklenenler (kod dışı)
+
+1. Canlıda `agency_commissions` salt okunur sayımı (PR-8 için).
+2. Avukat: USDT (R-01), KYC/KVKK (R-04). Mali müşavir: vergi (R-03). PayTR: yabancı kart yazılı teyidi (R-02).
+3. Sağlayıcı sözleşmelerinden zorunlu rezerv/bekletme maddeleri (PR-9).
+4. KYC kapısı açılmadan önce mevcut yayıncılara duyuru metni ve geçiş süresi (PR-7a).
+5. Fasulye → bayi aktarımının KYC kapısına dahil edilip edilmeyeceği (R-07).
+6. Riskli çekim için sayısal eşikler (gün, tutar) — kararlarda yok, uydurulmadı.

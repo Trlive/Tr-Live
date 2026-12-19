@@ -18,7 +18,8 @@ Durum etiketleri: **VAR** (kodda kanıtlı) · **YOK** · **DOĞRULANMADI** · *
 | **G2 – AZN fiyatlandırma** | **İlk aşamadan çıkarıldı**; gelecekte açılabilir (yalnız fiyat/ödeme katmanı) | §3, Ek-A |
 | **G3 – Kur** (TCMB / CBA, kaynak-zaman-değer, sipariş anında sabit, sessiz eski kur yok, referans ≠ tahsilat kuru) | **Geçerli.** İlk aşamada yalnız raporlama ve USDT için gerekir | §6 |
 | **G4 – Ters ibraz** (ekleme-yalnız ters kayıt, borç, negatif bakiye yok, mahsup, kısıtlama, ban, ilişkili cihaz yasağı, kazanılırsa geri alma) | **Geçerli, TR ve AZ için aynı** | §7 |
-| G5–G8 | **Açık karar** (değişmedi) | §10 |
+| G4-a – Cihaz | **Geçerli:** 365 gün geriye tarama; güçlü cihaz eşleşmesi olmadan otomatik cihaz yasağı yok | §7.5 |
+| G5–G8 | **Kararlaştı (19.12.2026).** Ayrıntı: `docs/FINANCIAL_DECISIONS.md`. G5'in önceki "%10 / 120 gün" hâli İPTAL | §10 |
 | v2 §E "TR/AZ pazar tablosu", §C.2 `coin_packages.market_code` | **Pasif.** Gelecek genişleme için saklanır | §3 |
 
 ---
@@ -205,8 +206,10 @@ Her geçiş `payment_dispute_events` tablosuna eklenir. Durum geriye yalnız tan
 ### 7.5 İlişkili cihaz yasağı tasarımı
 
 - `device_bans(device_hash, source_dispute_id, status, created_by, lifted_by, created_at)`, ekleme-yalnız olay günlüğüyle.
-- **Kapsam:** banlanan hesabın son N gün içinde kullandığı `device_id` değerleri (`user_sessions`). O cihazlardan giriş ve oturum açılamaz. N owner kararıdır.
-- **Sınır:** `device_id` istemciden geldiği için atlatılabilir. Güçlü cihaz kanıtı (örneğin Play Integrity) kodda yok, ayrı bağımlılıktır.
+- **Kapsam (G4-a):** banlanan hesabın son **365 gün** içinde kullandığı cihazlar (`user_sessions`) taranır.
+- **Güçlü cihaz eşleşmesi olmadan otomatik yasak yok.** `device_id` istemciden geldiği için güçlü sayılmaz; ilk aşamada tarama yalnız elle inceleme listesi üretir, yasağı yetkili kişi koyar.
+- Otomatik yasak ancak güçlü cihaz kanıtı (örneğin Play Integrity) kodlanıp test edildikten sonra açılabilir (ayrı bağımlılık).
+- 365 günlük tarama için oturum kayıtlarının saklama süresi doğrulanmalı (`docs/OPEN_RISKS.md` R-09).
 - **Kazanılırsa:** cihaz yasakları `lifted` olur.
 
 ### 7.6 Mutabakat gereksinimleri
@@ -252,16 +255,15 @@ Her geçiş `payment_dispute_events` tablosuna eklenir. Durum geriye yalnız tan
 ## 10. Açık kararlar
 
 - ~~G1-a~~ **Karar verildi:** Coin yüklemesi durmaz, yalnız inceleme kuyruğu (§2.3).
-- **G4-a (yeni):** İlişkili cihaz yasağında geriye bakış süresi (N gün) ve aynı cihazdaki diğer hesaplar için kural.
-- **G5:** İade rezervi oranı ve süresi.
-- **G6:** AZ bayilerinin stok maliyeti para birimi. Tek ekonomide büyük olasılıkla TRY; owner teyidi gerekir.
-- **G7:** Çekimde KYC eşiği ve hesap/sahip doğrulama zorunluluğu.
-- **G8:** Ölü `agency_commissions` tablosunun geleceği.
+- ~~G4-a~~ **Karar verildi:** 365 gün tarama, güçlü eşleşme olmadan otomatik yasak yok (§7.5).
+- ~~G5–G8~~ **Karar verildi (19.12.2026):** `docs/FINANCIAL_DECISIONS.md`. G5: sabit iade rezervi yok; önceki %10 / 120 gün önerisi İPTAL.
 - **Hukuki öncelik:** USDT kanalı (TCMB 2021 yönetmeliği) ve PayTR yabancı kart teyidi.
 
 ---
 
 ## 11. Güncellenmiş PR sırası
+
+> G5–G8 sonrası güncel sıra: `docs/FINANCIAL_REMEDIATION_PLAN.md` (bu tablonun yerini alır).
 
 | PR | İçerik | Ön koşul |
 |---|---|---|
@@ -270,7 +272,7 @@ Her geçiş `payment_dispute_events` tablosuna eklenir. Durum geriye yalnız tan
 | PR-3 | Sipariş anlık görüntü sütunları (§2.1), `NOT VALID` kısıtlar, `fx_rates` (G3) | — |
 | PR-4 | Play `regionCode` okuma + ülke çözümleyici + ülke raporu | PR-3 |
 | PR-5 | Adaptör kayıt defteri (PayTR, USDT ve havale davranış değişmeden) | PR-3 |
-| PR-6 | G4: itiraz durum makinesi, ters kayıt, borç/mahsup, kısıt, ban, cihaz yasağı, blokaj | PR-3, G4-a |
+| PR-6 | G4: itiraz durum makinesi, ters kayıt, borç/mahsup, kısıt, ban, 365 gün cihaz taraması (elle inceleme), itiraz bazlı blokaj | PR-3, PR-5 |
 | PR-T | TR + AZ ortak işlem testleri (§9) | PR-3, PR-4, PR-6 |
 | PR-7 | Gölge çift taraflı defter | PR-6 |
 | Gelecek | AZN paketleri / yerel ödeme kanalı (G2) | Yönetim kararı + sözleşme |

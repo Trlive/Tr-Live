@@ -1,6 +1,6 @@
 # TR Live — Çok Ülkeli Finans Mimarisi (Türkiye + Azerbaycan): Düzeltilmiş Tasarım ve İkinci Denetim
 
-> **Not (2026-12-19):** Geçerli yönetim kararları ve tek merkezli ekonomi tasarımı `docs/TEK_MERKEZLI_FINANS_KARARI.md` (v3) belgesindedir. Bu belgedeki §E pazar tablosu ve AZN paket önerileri ilk aşamada **pasiftir**.
+> **Not (2026-12-19):** Geçerli yönetim kararları: G1–G8 tek rapor `docs/FINANCIAL_DECISIONS.md`; tek merkezli ekonomi tasarımı `docs/TEK_MERKEZLI_FINANS_KARARI.md` (v3); PR sırası `docs/FINANCIAL_REMEDIATION_PLAN.md`; açık riskler `docs/OPEN_RISKS.md`. Aşağıdaki G bölümündeki karar listesi artık **kararlaştırılmıştır** (madde 5 dahil: sabit iade rezervi yok, önceki %10 / 120 gün önerisi İPTAL). Bu belgedeki §E pazar tablosu ve AZN paket önerileri ilk aşamada **pasiftir**.
 
 Sürüm: 2 (2026-12-19) · Önceki sürüm: commit `ffaee2c` (bu belge onun yerini alır) · Kod tabanı: `ccr-80e047e0-denetim`
 
@@ -440,7 +440,7 @@ Her PR kendi testlerini getirir. Mevcut testler gevşetilmez.
 
 ## G. Dış bağımlılıklar ve şirket sahibinden gereken kararlar
 
-**Kararlar (owner):**
+**Kararlar (owner)** — hepsi 19.12.2026 itibarıyla verildi; güncel hâli `docs/FINANCIAL_DECISIONS.md`:
 1. Pazar belirleme kuralı. Örnek seçenekler: Play ülkesi / IP / telefon ülke kodu / beyan; hangisi öncelikli.
 2. AZN paket fiyatları ve bonusları.
 3. Kur kaynağı (merkez bankası / elle) ve onay yetkisi.
@@ -449,10 +449,10 @@ Her PR kendi testlerini getirir. Mevcut testler gevşetilmez.
    - borçlu hesabın kısıtları;
    - hediye blokaj süresi;
    - masum alıcıdan geri alma yapılıp yapılmayacağı.
-5. İade rezervi: muhasebe oranı ve süresi.
-6. AZ bayilerinin stok maliyeti para birimi.
-7. Çekimde KYC eşiği ve L3/L4 doğrulamanın zorunlu olup olmadığı.
-8. `agency_commissions` ölü tablosunun gelecekte kaldırılıp kaldırılmayacağı.
+5. İade rezervi → **Sabit rezerv yok;** iade/ters ibraz G4 ile; sağlayıcının zorunlu rezervi ayrı izlenir. (%10 / 120 gün önerisi İPTAL.)
+6. AZ bayilerinin stok maliyeti para birimi → **TRY;** gerçek tahsilat para birimi ayrıca kaydedilir.
+7. Çekimde KYC → **Zorunlu;** IBAN sahipliği doğrulanır (L3/L4), üçüncü kişiye ödeme yok; sabit eşik yok, mevcut asgari tutar korunur.
+8. `agency_commissions` → **Silinmez;** kullanılmadığı kanıtlandı (yazan kod yok), yeni yazım kapatılacak, geçmiş arşiv.
 
 **Dış bağımlılıklar:**
 - Avukat görüşü (L1–L4, iki ülke).
