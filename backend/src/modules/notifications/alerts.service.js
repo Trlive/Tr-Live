@@ -17,8 +17,14 @@ import { poolStats, query } from '../../infrastructure/database/database.js';
 import { errorWindow, snapshot } from '../../infrastructure/observability/metrics.js';
 import { log } from '../../infrastructure/observability/log.js';
 import { notifyUser } from './notify.service.js';
+import { livekitHealth } from '../../infrastructure/livekit/livekit.js';
 
 const num = (key, fallback) => Number(process.env[key] ?? fallback);
+
+// Dış bağımlılıklar testte değiştirilebilsin diye tek nesnede.
+export const deps = { livekitHealth };
+let mediaFails = 0;
+export function _resetAlertState() { mediaFails = 0; }
 
 /** Kurallar: her biri {key, severity, title, detail} döndürür ya da sorun yoksa null. */
 const RULES = [
@@ -123,6 +129,35 @@ const RULES = [
         severity: 'warn',
         title: `${total} hak ediş ${limit} gündür ödenmedi`,
         detail: Object.fromEntries(r.rows.map((x) => [x.kind, x.n])),
+      };
+    },
+  },
+  {
+    key: 'media_server',
+    async check() {
+      // Ses/görüntü sunucusu (LiveKit) yanıt vermiyorsa odalara kimse bağlanamaz; API sağlıklı görünse bile.
+      // Tek seferlik gecikme alarm çalmasın: art arda iki başarısız denetimde açılır.
+      const h = await deps.livekitHealth();
+      if (!h.configured || h.ok) { mediaFails = 0; return null; }
+      mediaFails += 1;
+      if (mediaFails < num('ALERT_MEDIA_FAILS', 2)) return null;
+      return { severity: 'critical', title: 'Ses/görüntü sunucusuna ulaşılamıyor', detail: { error: h.error, latencyMs: h.latencyMs, fails: mediaFails } };
+    },
+  },
+  {
+    key: 'media_abuse',
+    async check() {
+      // Saatlik indirme sınırına takılan hesaplar: hediye/efekt dosyalarını toplu çekme denemesi olabilir.
+      const r = await query(
+        `SELECT user_id::text, SUM(hits)::bigint AS hits, SUM(denied)::bigint AS denied
+           FROM media_access_stats WHERE hour >= date_trunc('hour', NOW()) - interval '1 hour' AND denied > 0
+          GROUP BY user_id ORDER BY SUM(denied) DESC LIMIT 10`,
+      );
+      if (!r.rows.length) return null;
+      return {
+        severity: 'warn',
+        title: `${r.rows.length} hesap medya indirme sınırına takıldı`,
+        detail: { users: r.rows.map((x) => ({ userId: x.user_id, hits: Number(x.hits), denied: Number(x.denied) })) },
       };
     },
   },

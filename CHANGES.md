@@ -11,6 +11,9 @@
   değişmedi. CI, şifresiz görsel ya da APK içinde animasyon bulursa APK'yı reddeder.
 - **Kurcalama kilidi:** farklı imzayla yeniden paketlenmiş APK açılmaz (sertifika parmak izi derlemede gömülür).
 - Ayrıntı ve saldırı testleri: `docs/security/VARLIK_KORUMA.md`.
+- **Yeni alarmlar:** ses/görüntü sunucusu art arda iki denetimde yanıt vermezse kritik alarm; medya indirme sınırına
+  takılan hesaplar için uyarı. İkisi de yöneticilere bildirim gönderir (`alerts.service.js`).
+- Nihai üretim hazırlık raporu: `docs/NIHAI_URETIM_HAZIRLIK.md` (karar, kalan işler, ikinci sunucu durumu).
 
 ## 2.181.0 — Medya: ağ geçişinde hızlı kurtarma, ayrı medya sunucusu, 1000 dinleyici ölçümü
 
