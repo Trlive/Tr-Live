@@ -12,7 +12,7 @@ dependencies:
     sdk: flutter
   # Kanca (AudioProcessingController.capturePostProcessing) bu sürümün iç Java API'sidir; LiveKit 2.14.0 da 1.6.3'ü
   # sabitler. Farklı bir sürüme geçişte kaynak yeniden doğrulanmadan kullanılmasın diye aralık dar tutulur.
-  flutter_webrtc: '>=1.6.3 <1.7.0'
+  flutter_webrtc: '>=1.6.3 <1.8.0'
 
 dev_dependencies:
   flutter_test:

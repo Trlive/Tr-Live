@@ -51,10 +51,10 @@ android {
 
 dependencies {
     // flutter_webrtc (LiveKit'in kullandığı örnek) ve onun WebRTC kütüphanesi YALNIZ derleme içindir: pakete ikinci bir
-    // WebRTC kopyası girmez. Sürüm, flutter_webrtc 1.6.3'ün android/build.gradle'ındakiyle birebir aynıdır.
+    // WebRTC kopyası girmez. Sürüm, flutter_webrtc 1.7.0'ın android/build.gradle'ındakiyle birebir aynıdır.
     def fw = rootProject.findProject(":flutter_webrtc")
     if (fw != null) {
         compileOnly(fw)
     }
-    compileOnly("io.github.webrtc-sdk:android:150.7871.04")
+    compileOnly("io.github.webrtc-sdk:android:150.7871.09")
 }

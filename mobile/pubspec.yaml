@@ -11,7 +11,9 @@ dependencies:
   http: ^1.5.0
   shared_preferences: ^2.5.3
   # 2.13.2: flutter_webrtc 1.6.3 (gürültü azaltma eklentisinin istediği sürüm; ayrıca TURN/TLS güvenlik düzeltmesi).
-  livekit_client: ^2.13.2
+  # DENEY DALI: 2.15.0 (sürekli ICE toplama varsayılan; flutter_webrtc 1.7.0). zeroPlayoutDelay/WARP yalnız
+  # LiveKitClient.initialize ile açılır — uygulama onu çağırmaz, kapalı kalır. Tek PeerConnection varsayılan kapalı.
+  livekit_client: 2.15.0
   web_socket_channel: ^3.0.3
   lottie: ^3.3.1
   # Yerel kopya (0.1.2): VAP kendi sesini çalmasın diye sessize alındı (yerel/flutter_vap_kit).
