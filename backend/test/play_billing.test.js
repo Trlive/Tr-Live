@@ -13,7 +13,9 @@ test('hesap etiketi: kullanıcıya özgü, 64 karakter, ham kimliği içermez', 
 test('satın alma değerlendirmesi: durum, hesap, adet', () => {
   const u = 'u1';
   assert.deepEqual(judgePurchase({ purchaseState: 0, orderId: 'GPA.1', obfuscatedExternalAccountId: accountTag(u) }, u),
-    { ok: true, quantity: 1, orderId: 'GPA.1', alreadyConsumed: false });
+    { ok: true, quantity: 1, orderId: 'GPA.1', alreadyConsumed: false, regionCode: null });
+  assert.equal(judgePurchase({ purchaseState: 0, regionCode: 'AZ' }, u).regionCode, 'AZ', 'Play satın alma ülkesi (G1 sinyali)');
+  assert.equal(judgePurchase({ purchaseState: 0, regionCode: 'az1' }, u).regionCode, null, 'biçimsiz ülke kodu alınmaz');
   assert.equal(judgePurchase({ purchaseState: 2 }, u).code, 'pending');
   assert.equal(judgePurchase({ purchaseState: 1 }, u).code, 'cancelled');
   assert.equal(judgePurchase({ purchaseState: 0, obfuscatedExternalAccountId: accountTag('baska') }, u).code, 'wrong_account');

@@ -185,7 +185,7 @@ extension _RoomLivekit on _RoomScreenState {
         if (e.track is lk.AudioTrack) SpatialAudio.poke();
       });
       // Yapay zekâ gürültü azaltma etkinken yeni mikrofon izi (koltuğa yeniden oturma) profilin NS ayarıyla
-      // başlayabilir: WebRTC NS hemen yeniden kapatılır (iki NS üst üste binmesin). Bayrak kapalıyken etkisiz.
+      // başlayabilir: WebRTC NS hemen yeniden kapatılır (iki NS üst üste binmesin). Yapay zekâ kapalıyken etkisiz.
       listener.on<lk.LocalTrackPublishedEvent>((e) {
         if (gen == _lkGen && e.publication.source == lk.TrackSource.microphone) unawaited(Denoiser.trackRecreated());
       });
@@ -203,7 +203,8 @@ extension _RoomLivekit on _RoomScreenState {
         toast(context, tx('İnternet bağlantınız zayıf; ses/görüntü takılabilir.'), error: true);
       });
       _lkListener = listener;
-      await created.connect(url, token);
+      // Sürekli ICE toplama: Wi-Fi ↔ mobil veri geçişinde ses yeni ağdan hemen devam eder (services/rtc_config.dart).
+      await created.connect(url, token, connectOptions: trConnectOptions);
       if (!mounted || _closing || gen != _lkGen) {
         created.removeListener(_onLkChanged);
         _disposeLkListener();
@@ -225,9 +226,9 @@ extension _RoomLivekit on _RoomScreenState {
         _denoiseStarted = true;
         unawaited(Denoiser.roomStarted(
           applyProcessing: _applyAiProcessing,
-          profileAllows: AudioProfiles.isOn(_RoomScreenState.audioProfile),
+          profileAllows: _RoomScreenState.aiNoise,
         ));
-        // 3D uzamsal ses (sunucu bayrağı + kullanıcı anahtarı; yalnız sesli oda ve kablolu/USB kulaklık).
+        // 3D uzamsal ses: kendiliğinden (yalnız sesli oda ve kablolu/USB kulaklık; anahtar ve bayrak yok).
         SpatialAudio.bind(_spatialScene);
       }
     } catch (e) {
@@ -391,33 +392,20 @@ extension _RoomLivekit on _RoomScreenState {
   static Future<void> _loadNoisePref() async {
     if (_RoomScreenState._noiseLoaded) return;
     _RoomScreenState._noiseLoaded = true;
-    // Merkezî yükleme + eski ayarlardan geçiş (eski ikili anahtar ve kaldırılan "Güçlü" kademe; bkz. AudioProfiles.load).
-    _RoomScreenState.audioProfile = await AudioProfiles.load();
+    _RoomScreenState.aiNoise = await AudioProfiles.loadAi();
   }
 
-  /// Gürültü engelleme anahtarı (AÇIK / KAPALI): tercihi kaydeder ve yayındaki mikrofona uygular.
+  /// Gürültü engelleme anahtarı (AÇIK / KAPALI) = yapay zekâ. Tercihi kaydeder ve yayındaki mikrofona uygular.
   ///
-  /// Android: mikrofon izi YENİDEN BAŞLATILMAZ (ses kesilmez). WebRTC işleme ayarı çalışma anında değişir
-  /// ([_applyAiProcessing]), WebRTC'nin denetleyebildiği yerleşik NS efekti açılır/kapanır, yapay zekâ motoru başlar/durur
-  /// (bkz. Denoiser). Diğer platformlarda yerel motor yoktur: iz yeni ayarla yeniden başlatılır (önceki davranış).
-  /// Anahtar kayıt yolunu DEĞİŞTİRMEZ (v2.172.0; bkz. AudioProcessing): KAPALI'dan sonra uygulama yeniden açılsa da
-  /// kayıt tek kanallı standart yolda kalır ve AÇIK'a dönülünce yapay zekâ motoru çalışabilir.
+  /// WebRTC gürültü bastırması her zaman açıktır; anahtar yalnız yapay zekâyı (RNNoise) açar/kapatır. Mikrofon izi
+  /// YENİDEN BAŞLATILMAZ (ses kesilmez): WebRTC işleme ayarı çalışma anında değişir ([_applyAiProcessing]).
+  /// Yerel motoru olmayan cihazda anahtar gösterilmez (bkz. room_admin); burada yalnız tercih kaydedilir.
   Future<void> _setNoiseSuppression(bool on) async {
-    final p = AudioProfiles.fromOn(on);
-    _RoomScreenState.audioProfile = p;
-    await AudioProfiles.save(p);
-    if (Denoiser.supported) {
-      await Denoiser.profileChanged(profileAllows: on);
-      await Denoiser.applyNow();
-      return;
-    }
-    final track = _lk?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.microphone)?.track;
-    if (track is lk.LocalAudioTrack) {
-      try {
-        await track.restartTrack(_RoomScreenState._audioOptions);
-        if (track.muted) await track.disable(); // kapalı mikrofon yeniden başlatınca açılmasın
-      } catch (_) {/* sonraki açılışta yeni ayar geçerli olur */}
-    }
+    _RoomScreenState.aiNoise = on;
+    await AudioProfiles.saveAi(on);
+    if (!Denoiser.aiAllowed) return;
+    await Denoiser.profileChanged(profileAllows: on);
+    await Denoiser.applyNow();
   }
 
   /// 3D uzamsal ses için anlık sahne (bkz. SpatialAudio). Video odasında, kapanırken ve telefon araması sürerken null:
@@ -457,13 +445,13 @@ extension _RoomLivekit on _RoomScreenState {
   }
 
   /// Yapay zekâ gürültü azaltma (Denoiser) için WebRTC işleme ayarını yayındaki mikrofon izine uygular:
-  /// [aiActive] = true → yalnız WebRTC gürültü bastırma kapanır (AEC/AGC/süzgeç profildeki gibi kalır);
-  /// false → profilin normal ayarı. İz yeniden başlatılmaz (ses kesilmez). Yayında mikrofon yoksa yapılacak bir şey
+  /// [aiActive] = true → yalnız WebRTC gürültü bastırma kapanır (AEC/AGC/süzgeç aynı kalır);
+  /// false → v2.163.6 ayarı (WebRTC NS açık). İz yeniden başlatılmaz (ses kesilmez). Yayında mikrofon yoksa yapılacak bir şey
   /// yoktur: bir sonraki iz [_RoomScreenState._audioOptions] ile doğru ayarla başlar.
   Future<bool> _applyAiProcessing(bool aiActive) async {
     final track = _lk?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.microphone)?.track;
     if (track is! lk.LocalAudioTrack) return true;
-    final o = AudioProfiles.capture(_RoomScreenState.audioProfile, aiDenoise: aiActive);
+    final o = AudioProfiles.capture(aiDenoise: aiActive);
     final errs = <String>[];
     // 1) Deneysel API (livekit_client 2.14.0): çalışma anında işleme ayarı, yakalama yeniden başlatılmadan.
     // 2) Yerleşik (donanım) NS'si olan telefonlarda otomatik kipteki NS değişikliği reddedilebiliyor (emülatörde bu

@@ -10,8 +10,9 @@ import { ActionMsg, Pager, Tabs, UserLink, btnGhost, btnSmall, roomHref, selectC
 import { AuditTable, GiftIcon, txTypeText } from "@/modules/admin/users/user-history";
 import Reconcile from "./reconcile";
 import Budgets from "./budgets";
+import FinOps from "./fin-ops";
 
-type TabKey = "actions" | "wallet" | "reconcile" | "budgets" | "gifts" | "packages";
+type TabKey = "actions" | "wallet" | "reconcile" | "budgets" | "gifts" | "packages" | "finops";
 
 export default function AdminFinance() {
   const [tab, setTab] = useState<TabKey>("actions");
@@ -26,6 +27,7 @@ export default function AdminFinance() {
           { key: "budgets", label: "Basım bütçesi" },
           { key: "gifts", label: "Hediye akışı" },
           { key: "packages", label: "Coin paketleri" },
+          { key: "finops", label: "Kur ve finans güvenliği" },
         ]}
         value={tab}
         onChange={setTab}
@@ -36,6 +38,7 @@ export default function AdminFinance() {
       {tab === "budgets" && <Budgets />}
       {tab === "gifts" && <Gifts />}
       {tab === "packages" && <Packages />}
+      {tab === "finops" && <FinOps />}
     </div>
   );
 }

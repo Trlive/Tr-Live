@@ -28,6 +28,7 @@ import { featuresFor, minLevelFor, wipLabel } from '../system/wip.service.js';
 import { addGiftExp, CP_GIFT_MULTIPLIER_BPS } from '../relations/cp.service.js';
 import { addGuardianPoints } from '../users/guardian.service.js';
 import { addFamilyContribBatch } from '../families/family.service.js';
+import { assertNotRestricted } from '../finance/disputes.service.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -176,6 +177,8 @@ router.post('/rooms/:roomId/gifts/send', userLimit('gift', 180, 60e3), idempoten
     const locked = (await c.query(`SELECT id, coins FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [lockIds])).rows;
     const senderRow = locked.find((u) => u.id === senderId);
     if (!senderRow || BigInt(senderRow.coins) < totalCoins) throw fail('Yetersiz Coin.');
+    // G4: incelenen ters ibraz nedeniyle owner'ın açtığı geçici hediye kısıtlaması (kısmi indeksli tek satır sorgusu).
+    await assertNotRestricted((t, p) => c.query(t, p), senderId, 'gift_send');
 
     const sent = (await c.query(
       `UPDATE users SET coins = coins - $1, total_sent_coins = total_sent_coins + $3, updated_at = NOW()

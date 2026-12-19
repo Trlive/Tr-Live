@@ -17,7 +17,7 @@ const LEVELS = { debug: 10, info: 20, warn: 30, error: 40 };
 const MIN = LEVELS[process.env.LOG_LEVEL] ?? LEVELS.info;
 
 // Değeriyle birlikte maskelenecek alan adları (küçük harfe çevrilip karşılaştırılır).
-const SECRET_KEYS = /^(token|refresh_?token|access_?token|password|pass|secret|authorization|cookie|api_?key|idempotency-?key|signature)$/i;
+const SECRET_KEYS = /^(token|refresh_?token|access_?token|password|pass|secret|authorization|cookie|api_?key|idempotency-?key|signature|iban|account)$/i;
 
 function clean(value, depth = 0) {
   if (value == null) return value;

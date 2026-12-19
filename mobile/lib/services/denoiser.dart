@@ -4,7 +4,6 @@ import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart' show AudioProcessingException; // ignore: experimental_member_use
 import 'package:trlive_voice/trlive_voice.dart';
 
-import '../hybrid/feature_flags/feature_flags.dart';
 import 'fx_load.dart';
 import 'headset_audio.dart';
 import 'music_service.dart';
@@ -12,10 +11,10 @@ import 'music_service.dart';
 /// Yapay zekâ gürültü engelleme (RNNoise 0.2, yerel eklenti `yerel/trlive_voice`) ve akıllı müzik koruma.
 ///
 /// ## Kullanıcı arayüzü
-/// Tek anahtar: **Gürültü engelleme: AÇIK / KAPALI** (kalıcı tercih [AudioProfiles] içinde; oda değişse ve uygulama
-/// kapanıp açılsa da korunur). AÇIK = yapay zekâ motoru + otomatik sahne analizi; KAPALI = yapay zekâ kapalı, WebRTC
-/// gürültü bastırması kapalı, WebRTC'nin denetleyebildiği yerleşik NS efekti kapalı; yankı giderme (AEC) ve otomatik
-/// ses düzeyi (AGC) açık. Geçiş mikrofon izini yeniden başlatmaz (ses kesilmez).
+/// Tek anahtar: **Gürültü engelleme: AÇIK / KAPALI** (kalıcı tercih [AudioProfiles] içinde; varsayılan KAPALI).
+/// WebRTC gürültü bastırması HER ZAMAN kendiliğinden açıktır (v2.163.6 zinciri). Anahtar yalnız yapay zekâyı açar:
+/// AÇIK = RNNoise + otomatik sahne analizi, WebRTC NS'nin YERİNE geçer (iki NS üst üste çalışmaz). KAPALI = zincire
+/// hiç dokunulmaz. Geçiş mikrofon izini yeniden başlatmaz (ses kesilmez). Sunucu bayrağı yoktur.
 ///
 /// ## Nerede çalışır (Android)
 /// LiveKit'in kullandığı flutter_webrtc örneğinin mikrofon "işleme sonrası" kancasında: WebRTC ses işleme modülünün
@@ -28,7 +27,7 @@ import 'music_service.dart';
 ///   Uygulamanın açtığı tek NS RNNoise'tur (üreticinin ses katmanı için aşağıdaki sınıra bakın).
 /// - AÇIK ama yapay zekâ çalışamıyor (yükleme hatası, cihaz yetişemedi, doğrulanıyor): WebRTC'nin kendi NS'si (cihaz
 ///   destekliyorsa yerleşik, değilse yazılım — WebRTC ikisinden birini seçer). Önceki "Dengeli" davranışı.
-/// - KAPALI: uygulamanın açtığı hiçbir NS yok (üreticinin ses katmanı için aşağıdaki sınıra bakın).
+/// - KAPALI: yapay zekâ yok; WebRTC NS (standart) açık, zincir v2.163.6 ile aynı.
 ///
 /// ## Sınır: telefonun kendi ses işlemesi
 /// Uygulama yalnız WebRTC'nin gördüğü Android NoiseSuppressor efektini kapatabilir. WebRTC (m150, WebRtcAudioEffects)
@@ -44,17 +43,17 @@ import 'music_service.dart';
 /// Anahtarın altında tek satır: yapay zekâ çalışıyor / başlatılıyor / yedek WebRTC NS (motor hatası, desteklenmeyen
 /// ses biçimi, cihaz yetişemedi) / kapalı. Yedek motor gizlenmez. Ses ya da konuşma içeriği tutulmaz.
 ///
-/// ## Akıllı müzik koruma (sunucu bayrağı `trlive_smart_music_preservation`, varsayılan KAPALI)
-/// Açıkken yerel sahne sınıflandırıcı müzik/karma sahnede RNNoise bant kazancına alt sınır koyar (müzik daha az
+/// ## Akıllı müzik koruma (kendiliğinden; yalnız yapay zekâ açıkken)
+/// Yapay zekâ çalışırken yerel sahne sınıflandırıcı müzik/karma sahnede RNNoise bant kazancına alt sınır koyar (müzik daha az
 /// bastırılır). Otomatik kısma (ducking) YOKTUR; oyuncu ses düzeyine dokunulmaz. Oda müziği hoparlörden çalıyorsa
 /// (kulaklık yok) mikrofona sızan müzik korunmaz — yankı gibi geri dönmesin diye bastırma tam çalışır.
 ///
 /// ## Derleme anahtarları (acil durum; varsayılan açık)
 /// `--dart-define=TRLIVE_AI_NOISE_SUPPRESSION=false`: yapay zekâ motoru hiç başlatılmaz (AÇIK = WebRTC NS).
-/// `--dart-define=TRLIVE_SMART_MUSIC_PRESERVATION=false`: müzik koruma sunucu bayrağından bağımsız kapalı.
+/// `--dart-define=TRLIVE_SMART_MUSIC_PRESERVATION=false`: müzik koruma kapalı.
 /// Gürültü engellemenin gerçek durumu (kullanıcıya gösterilir).
 enum NsStatus {
-  /// Anahtar KAPALI: uygulamanın denetleyebildiği NS'lerin hepsi kapalı.
+  /// Anahtar KAPALI: yapay zekâ kapalı, standart gürültü bastırma (WebRTC) açık.
   off,
 
   /// Yapay zekâ (RNNoise) çalışıyor; WebRTC NS kapalı.
@@ -79,13 +78,13 @@ class Denoiser {
   static const bool compiledIn = bool.fromEnvironment('TRLIVE_AI_NOISE_SUPPRESSION', defaultValue: true);
   static const bool musicCompiledIn = bool.fromEnvironment('TRLIVE_SMART_MUSIC_PRESERVATION', defaultValue: true);
 
-  /// Sunucu bayrağı (migration 143; varsayılan kapalı, %0).
-  static const musicFlag = 'trlive_smart_music_preservation';
-
   /// Programatik kapatma (testler / tanı). Kalıcı kullanıcı tercihi [AudioProfiles]'tadır.
   static bool enabled = true;
   static int _users = 0; // açık oda sayısı (küçültülmüş oda + yeni oda geçişi)
-  static bool _profileAllows = true; // gürültü engelleme AÇIK mı
+  // Kullanıcının "Gürültü engelleme" anahtarı: yalnız yapay zekâyı açar. KAPALI iken (varsayılan) ses zincirine hiç
+  // dokunulmaz; standart WebRTC gürültü bastırması yakalama ayarıyla zaten açıktır (v2.163.6 zinciri).
+  static bool _profileAllows = false;
+  static bool _chainTouched = false; // bu oda oturumunda işleme ayarı / yerleşik NS en az bir kez değiştirildi mi
   static ApplyWebRtcProcessing? _apply;
   static AiNoiseController? _ctl;
   static int _deadlineStrikes = 0; // bu oturumda cihazın gerçek zamanda yetişemediği deneme sayısı
@@ -93,8 +92,11 @@ class Denoiser {
   static bool? _musicSent, _bleedSent;
   static bool _listening = false;
 
-  /// Yalnız Android (ve derleme anahtarı açıkken).
+  /// Yalnız Android (ve derleme anahtarı açıkken): yerel motor bu cihazda var.
   static bool get supported => compiledIn && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
+
+  /// Yapay zekâ gürültü engelleme bu cihazda kullanılabilir mi (yerel motor var). Sunucu bayrağı yoktur.
+  static bool get aiAllowed => supported;
 
   /// WebRTC NS şu an RNNoise lehine kapalı mı? Mikrofon izi yeniden oluşturulurken yakalama ayarı buna göre seçilir.
   static bool get webRtcNsReplaced => _ctl?.webRtcNsReplaced ?? false;
@@ -135,7 +137,7 @@ class Denoiser {
   static String statusText(NsStatus s) {
     switch (s) {
       case NsStatus.off:
-        return 'Durum: gürültü engelleme kapalı';
+        return 'Durum: standart gürültü engelleme (WebRTC) açık';
       case NsStatus.aiActive:
         return 'Durum: yapay zekâ gürültü engelleme çalışıyor';
       case NsStatus.aiStarting:
@@ -152,7 +154,7 @@ class Denoiser {
   /// Şu anki gerçek durum (saf hesap; [status] bununla güncellenir).
   @visibleForTesting
   static NsStatus? computeStatus() {
-    if (!supported || _users == 0) return null;
+    if (!aiAllowed || _users == 0) return null;
     if (!_profileAllows) return NsStatus.off;
     if (_deadlineStrikes >= 2) return NsStatus.devicePerformance;
     final c = _ctl;
@@ -182,12 +184,21 @@ class Denoiser {
   static set channel(MethodChannelVoiceEngine c) => _ch = c;
 
   /// Oda ses bağlantısı kurulunca çağrılır. [applyProcessing] o odanın mikrofon izine WebRTC işleme ayarını uygular;
-  /// [profileAllows] gürültü engellemenin AÇIK olup olmadığı.
-  static Future<void> roomStarted({ApplyWebRtcProcessing? applyProcessing, bool profileAllows = true}) async {
+  /// [profileAllows] "Gürültü engelleme" anahtarı (yapay zekâ) AÇIK mı.
+  static Future<void> roomStarted({ApplyWebRtcProcessing? applyProcessing, bool profileAllows = false}) async {
     _users++;
     if (applyProcessing != null) _apply = applyProcessing;
     _profileAllows = profileAllows;
+    if (!aiAllowed) {
+      _refreshStatus();
+      return;
+    }
     _listen(true);
+    if (!_profileAllows) {
+      // Yapay zekâ KAPALI: v2.163.6 zinciri. İz standart yakalama ayarıyla (WebRTC NS açık) başladı; hiçbir şey uygulanmaz.
+      _refreshStatus();
+      return;
+    }
     await _sync(retry: true); // yeni oda: önceki odada geri dönülmüş olsa da bir kez yeniden denenir
     await applyNow();
     _refreshStatus();
@@ -199,6 +210,7 @@ class Denoiser {
     await _sync();
     if (_users == 0) {
       _apply = null;
+      _chainTouched = false;
       _listen(false);
     }
     _refreshStatus();
@@ -209,7 +221,7 @@ class Denoiser {
     await _sync();
   }
 
-  /// Gürültü engelleme anahtarı değişti (KAPALI'da yapay zekâ ve tüm NS kapalı). Ardından [applyNow] çağrılmalı.
+  /// "Gürültü engelleme" anahtarı değişti (AÇIK = yapay zekâ; KAPALI = yalnız standart WebRTC NS). Ardından [applyNow].
   static Future<void> profileChanged({required bool profileAllows}) async {
     _profileAllows = profileAllows;
     await _sync();
@@ -218,33 +230,32 @@ class Denoiser {
   /// Geçerli durumu (AÇIK/KAPALI + yapay zekâ etkin mi) yayındaki mikrofon izine ve telefonun yerleşik NS'sine
   /// çalışma anında uygular. İz yeniden başlatılmaz.
   static Future<void> applyNow() async {
-    if (!supported || _users == 0) return;
+    if (!aiAllowed || _users == 0) return;
+    // Yapay zekâ hiç açılmadıysa zincir başlangıçtaki gibidir: dokunulmaz (v2.163.6 ile birebir).
+    if (!_profileAllows && !_chainTouched) return;
     await _applyCurrent(webRtcNsReplaced);
   }
 
   /// Mikrofon izi yeniden oluşturuldu (koltuğa yeniden oturma / yeniden yayın): yeni iz [_audioOptions] ile başlar;
-  /// yapay zekâ etkinse WebRTC NS ve telefonun NS'si yeniden kapatılır.
+  /// yapay zekâ etkinse WebRTC NS ve telefonun NS'si yeniden kapatılır. Değilse yeni iz zaten standart ayardadır.
   static Future<void> trackRecreated() async {
-    if (!supported) return;
+    if (!aiAllowed) return;
     final c = _ctl;
-    if (c != null && c.webRtcNsReplaced) {
-      await c.reassert();
-    } else {
-      await _platformNs(_profileAllows && !webRtcNsReplaced);
-    }
+    if (c != null && c.webRtcNsReplaced) await c.reassert();
   }
 
   static Future<bool> _applyCurrent(bool aiActive) async {
     final f = _apply;
     if (f == null) return true; // oda yok: sonraki iz yakalama ayarıyla başlar
+    _chainTouched = true;
     final ok = await f(aiActive);
-    // Telefonun yerleşik NS'si: yalnız AÇIK ve yapay zekâ etkin DEĞİLKEN (WebRTC'nin kendi NS seçimi) açık kalabilir.
-    await _platformNs(_profileAllows && !aiActive);
+    // Telefonun yerleşik NS'si: yapay zekâ etkin değilken açık (standart zincir); etkinken kapalı (tek NS).
+    await _platformNs(!aiActive);
     return ok;
   }
 
   static Future<void> _platformNs(bool on) async {
-    if (!supported || _users == 0) return;
+    if (!aiAllowed || _users == 0) return;
     try {
       await _ch.setPlatformNs(on).timeout(const Duration(seconds: 3));
     } catch (_) {/* eski yerel köprü / WebRTC hazır değil: sonraki iz yakalama ayarıyla başlar */}
@@ -262,7 +273,7 @@ class Denoiser {
   }
 
   static Future<void> _syncInner({required bool retry}) async {
-    final want = enabled && _profileAllows && _users > 0 && _deadlineStrikes < 2;
+    final want = aiAllowed && enabled && _profileAllows && _users > 0 && _deadlineStrikes < 2;
     unawaited(_syncMusic());
     var c = _ctl;
     if (!want) {
@@ -296,14 +307,15 @@ class Denoiser {
   static bool musicBleeds({required bool playing, required bool muted, required double volume, required bool headset}) =>
       playing && !muted && volume > 0.01 && !headset;
 
-  /// Müzik koruma istenen durum: derleme anahtarı + sunucu bayrağı + gürültü engelleme AÇIK + oda açık.
-  static bool get musicWanted => supported && musicCompiledIn && Flags.on(musicFlag) && _profileAllows && _users > 0;
+  /// Müzik koruma istenen durum (kendiliğinden): yapay zekâ anahtarı AÇIK + oda açık. Sunucu bayrağı yoktur.
+  static bool get musicWanted => aiAllowed && musicCompiledIn && _profileAllows && _users > 0;
 
   static Future<void> _syncMusic() async {
-    if (!supported) return;
+    // Yapay zekâ kapalıyken yerel motora hiç çağrı gitmez; daha önce bir şey gönderilmişse kapatılır.
+    if (!supported || (!_profileAllows && _musicSent != true && _bleedSent != true)) return;
     final want = musicWanted;
     final ms = MusicService.instance;
-    final bleed = musicBleeds(
+    final bleed = aiAllowed && _profileAllows && musicBleeds(
       playing: ms.state.value?['status'] == 'playing',
       muted: ms.muted.value,
       volume: ms.volume.value,
@@ -329,7 +341,7 @@ class Denoiser {
     if (on == _listening || !supported) return;
     _listening = on;
     final ms = MusicService.instance;
-    final ls = <Listenable>[ms.state, ms.muted, ms.volume, HeadsetAudio.instance.connected, Flags.revision];
+    final ls = <Listenable>[ms.state, ms.muted, ms.volume, HeadsetAudio.instance.connected];
     for (final l in ls) {
       if (on) {
         l.addListener(_onChange);

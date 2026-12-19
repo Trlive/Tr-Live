@@ -103,6 +103,17 @@ if [ ! -f "$ENVD/panel.env" ]; then
   fi
   printf "PANEL_PASSWORD='%s'\n" "$PW" > "$ENVD/panel.env"
 fi
+# Finans veri şifreleme anahtarları (IBAN, yasal ad; backend/src/modules/finance/fin_crypto.js). Bir kez üretilir, sonra
+# ASLA değiştirilmez ya da üzerine yazılmaz: kaybolursa şifreli veriler geri okunamaz. Yedek şifrelemesi kuruluysa her
+# günlük yedekte owner'ın açık anahtarıyla şifreli kopyası alınır (backup.sh → trlive-finkeys.enc). Rotasyon:
+# docs/FINANS_ANAHTAR_YONETIMI.md.
+if ! grep -q '^FIN_DATA_KEYS=' "$ENVD/secrets.env"; then
+  log "Finans şifreleme anahtarları üretiliyor"
+  printf "FIN_DATA_KEYS='{\"k1\":\"%s\"}'\nFIN_DATA_KEY_ID='k1'\n" "$(openssl rand -base64 32)" >> "$ENVD/secrets.env"
+fi
+if ! grep -q '^FIN_HASH_KEY=' "$ENVD/secrets.env"; then
+  printf "FIN_HASH_KEY='%s'\n" "$(openssl rand -base64 32)" >> "$ENVD/secrets.env"
+fi
 touch "$ENVD/extra.env"
 # Web panel kapıları (v2.153.1): her panelin kuruluma özel, tahmin edilemez giriş bağlantısı. Bağlantıyla gelmeyen kişiye
 # /yonetim/admin, /yonetim/agency, /yonetim/dealer sayfaları "bulunamadı" (404) döner. Sunucu panelindeki "Bağlantıları
@@ -180,6 +191,26 @@ FINANCE_DATABASE_URL='postgresql://trlive_finance:${_fin_pw}@postgres:5432/trliv
   fi
   unset _app_pw _mig_pw _fin_pw
 fi
+# <lk-external>
+# Ayrı medya sunucusu (isteğe bağlı; büyük odalar için, deploy/livekit-sfu/README.md). extra.env'e üçü birden yazılırsa
+# uygulama o LiveKit'e bağlanır ve bu makinedeki LiveKit durdurulur (işlemci veritabanı ve uygulamaya kalır):
+#   LIVEKIT_EXTERNAL_URL=wss://sfu.alanadi.com   LIVEKIT_EXTERNAL_KEY=...   LIVEKIT_EXTERNAL_SECRET=... (en az 32 karakter)
+# Eksik ya da geçersizse hiçbir şey değişmez (yerel LiveKit sürer). Geri dönüş: üç satırı silip "Kaydet ve uygula".
+xenv() { (grep -E "^$1=" "$ENVD/extra.env" 2>/dev/null || true) | tail -n 1 | cut -d= -f2- | tr -d "'\" \r\n"; }
+LK_EXT_URL=$(xenv LIVEKIT_EXTERNAL_URL); LK_EXT_KEY=$(xenv LIVEKIT_EXTERNAL_KEY); LK_EXT_SECRET=$(xenv LIVEKIT_EXTERNAL_SECRET)
+LK_EXTERNAL=0
+LK_PUB_URL="wss://lk.${DOMAIN}"; LK_API_URL="http://host.docker.internal:7880"; LK_KEY="$LIVEKIT_API_KEY"; LK_SECRET="$LIVEKIT_API_SECRET"
+if [ -n "$LK_EXT_URL$LK_EXT_KEY$LK_EXT_SECRET" ]; then
+  if [[ $LK_EXT_URL =~ ^wss://[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{2,5})?/?$ ]] && [[ $LK_EXT_KEY =~ ^[A-Za-z0-9_-]{3,64}$ ]] \
+     && [[ $LK_EXT_SECRET =~ ^[A-Za-z0-9_-]{32,128}$ ]]; then
+    LK_EXTERNAL=1; LK_PUB_URL="${LK_EXT_URL%/}"; LK_API_URL="https://${LK_PUB_URL#wss://}"; LK_KEY="$LK_EXT_KEY"; LK_SECRET="$LK_EXT_SECRET"
+    log "Medya: ayrı LiveKit sunucusu kullanılıyor ($LK_PUB_URL); bu makinedeki LiveKit durdurulacak."
+  else
+    log "UYARI: LIVEKIT_EXTERNAL_* ayarı eksik ya da geçersiz; bu makinedeki LiveKit kullanılmaya devam ediyor."
+  fi
+fi
+unset LK_EXT_SECRET
+# </lk-external>
 cat > "$ENVD/stack.env" <<EOF
 NODE_ENV='production'
 PORT='3000'
@@ -189,10 +220,13 @@ DATABASE_SSL='false'
 # Tek sunucuda PostgreSQL max_connections=100: 5'lik varsayılan havuz canlı yayın yükünde sorguları sıraya sokar. extra.env'deki değer bunu ezer.
 DATABASE_POOL_MAX='20'
 JWT_SECRET='${JWT_SECRET}'
-LIVEKIT_URL='wss://lk.${DOMAIN}'
-LIVEKIT_API_URL='http://host.docker.internal:7880'
-LIVEKIT_API_KEY='${LIVEKIT_API_KEY}'
-LIVEKIT_API_SECRET='${LIVEKIT_API_SECRET}'
+FIN_DATA_KEYS='${FIN_DATA_KEYS}'
+FIN_DATA_KEY_ID='${FIN_DATA_KEY_ID}'
+FIN_HASH_KEY='${FIN_HASH_KEY}'
+LIVEKIT_URL='${LK_PUB_URL}'
+LIVEKIT_API_URL='${LK_API_URL}'
+LIVEKIT_API_KEY='${LK_KEY}'
+LIVEKIT_API_SECRET='${LK_SECRET}'
 TRUST_PROXY='1'
 # Tarayıcıdan API'ye istek atabilecek adresler. '*' üretimde kabul edilmiyor (denetim S-05).
 CORS_ORIGIN='https://${DOMAIN}'
@@ -387,6 +421,7 @@ if turn_requested "$ENVD/extra.env"; then
 else
   rm -f "$STATE/turn-failed" "$STATE/turn-cert.md5"
 fi
+[ "$LK_EXTERNAL" = 1 ] && TURN_ON=0   # ayrı medya sunucusunda TURN orada kurulur (deploy/livekit-sfu)
 cp "$ENVD/livekit.yaml" "$ENVD/livekit.yaml.noturn"   # geri dönüş kopyası: TURN'süz ayar
 if [ "$TURN_ON" = 1 ]; then
   printf '%s {\n  respond "TURN" 200\n}\n' "$TURN_HOST" >> "$ENVD/Caddyfile"   # Caddy bu ad için sertifika alsın
@@ -421,6 +456,10 @@ else
 fi
 log "Servisler derleniyor ve başlatılıyor (ilk seferde birkaç dakika sürer)"
 $COMPOSE up -d --build --remove-orphans
+if [ "$LK_EXTERNAL" = 1 ]; then
+  $COMPOSE stop livekit >/dev/null 2>&1 || true
+  log "Bu makinedeki LiveKit durduruldu (medya ayrı sunucuda)."
+fi
 if [ "$MODE" = --apply ]; then
   # Ayar dosyası değişince Caddy yeniden okusun. Uygulama sunucusu yalnızca panelden "Kaydet ve uygula" ile yeniden
   # başlatılır; GitHub güncellemesinde imaj değiştiyse compose zaten yeniler (her yüklemede gereksiz kesinti olmasın).
@@ -429,8 +468,23 @@ if [ "$MODE" = --apply ]; then
 fi
 # Mali işlem sahiplerini (finance_owners, migration 128) OWNER_USER_IDS ile eşitle (kurulumda hemen tanınsın).
 bash "$SRC/deploy/oracle/finance_owners.sh" >/dev/null 2>&1 || true
+# Eski çekim taleplerindeki düz metin ödeme bilgisini şifrele (docs/FINANS_ANAHTAR_YONETIMI.md). Yalnız: yedek şifrelemesi
+# kuruluysa ve finans anahtarlarının şifreli yedeği o an başarıyla alındıysa (anahtar kaybı = veri kaybı). Backend ayağa
+# kalkıp migration'lar bitince çalışır; işlenecek satır kalmayınca hiçbir şey yapmaz. Başarısızsa bir sonraki kurulumda
+# yeniden denenir. Çıktıda ödeme bilgisi yoktur (yalnız sayılar).
+fin_encrypt_legacy() {
+  [ -s "$ENVD/backup_pub.pem" ] || { log "Çekim hesabı şifreleme: yedek şifrelemesi kurulu değil, atlandı."; return 0; }
+  local i ok=0
+  for i in $(seq 1 24); do curl -fsS -m 5 http://127.0.0.1:3000/health >/dev/null 2>&1 && { ok=1; break; }; sleep 5; done
+  [ "$ok" = 1 ] || { log "Çekim hesabı şifreleme: backend hazır değil, sonraki kurulumda denenecek."; return 0; }
+  bash "$SRC/deploy/oracle/backup.sh" --keys-only >>"$STATE/install.log" 2>&1 \
+    || { log "Çekim hesabı şifreleme: anahtar yedeği alınamadı, atlandı."; return 0; }
+  $COMPOSE exec -T backend sh -c 'DATABASE_URL="${MIGRATION_DATABASE_URL:-$DATABASE_URL}" node tools/encrypt_withdrawal_accounts.mjs --apply --anahtar-yedegi-alindi' \
+    2>&1 | sed 's/^/    /' | while IFS= read -r l; do log "Çekim hesabı şifreleme: $l"; done || true
+}
+fin_encrypt_legacy || true
 # LiveKit ayarı değiştiyse ses sunucusu yeniden okusun.
-if [ -n "$LK_OLD" ] && [ "$(md5sum "$ENVD/livekit.yaml" | cut -d' ' -f1)" != "$LK_OLD" ]; then
+if [ "$LK_EXTERNAL" = 0 ] && [ -n "$LK_OLD" ] && [ "$(md5sum "$ENVD/livekit.yaml" | cut -d' ' -f1)" != "$LK_OLD" ]; then
   log "LiveKit ayarı değişti, ses sunucusu yeniden başlatılıyor"
   $COMPOSE restart livekit
   LK_RESTARTED=1

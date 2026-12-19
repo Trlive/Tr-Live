@@ -87,6 +87,8 @@ export default function AdminUsd() {
 function WithdrawalRow({ w, onDone }: { w: W; onDone: () => void }) {
   const { busy, msg, run } = useAction();
   const [note, setNote] = useState("");
+  // Liste maskeli gelir. Tam IBAN / adres yalnız istenince alınır; her görüntüleme sunucuda denetim kaydına yazılır.
+  const [full, setFull] = useState<string | null>(null);
   return (
     <div className="rounded-xl border border-[#30291e] p-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -98,7 +100,27 @@ function WithdrawalRow({ w, onDone }: { w: W; onDone: () => void }) {
       </div>
       <div className="mt-3 rounded-lg bg-[#171717] p-3 text-sm">
         <div className="text-gray-400">{w.method}</div>
-        <div className="break-all font-mono text-white">{w.account}</div>
+        <div className="break-all font-mono text-white">{full ?? w.account}</div>
+        {full === null ? (
+          <button
+            type="button"
+            className="mt-2 text-xs text-[#d7b56d] disabled:opacity-60"
+            disabled={busy}
+            onClick={() =>
+              run("", async () => {
+                const r = await api<{ account: string }>(`/api/admin/usd/withdrawals/${w.id}/account`);
+                setFull(r.account);
+                return false;
+              })
+            }
+          >
+            Tam ödeme bilgisini göster (kayda geçer)
+          </button>
+        ) : (
+          <button type="button" className="mt-2 text-xs text-gray-400" onClick={() => setFull(null)}>
+            Gizle
+          </button>
+        )}
       </div>
       {w.adminNote && <p className="mt-2 text-sm text-gray-400">Not: {w.adminNote}</p>}
       {w.status !== "pending" && (

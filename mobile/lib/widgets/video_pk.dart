@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 
 import '../services/api.dart';
+import '../services/rtc_config.dart';
 import 'common.dart';
 import 'room_pk.dart';
 
@@ -389,7 +390,7 @@ class _PkPeerVideoState extends State<PkPeerVideo> {
       _hostId = t['hostId']?.toString() ?? widget.hostId;
       room = lk.Room(roomOptions: const lk.RoomOptions(adaptiveStream: true, dynacast: false));
       room.addListener(_changed);
-      await room.connect(url, token, connectOptions: const lk.ConnectOptions(autoSubscribe: false));
+      await room.connect(url, token, connectOptions: const lk.ConnectOptions(autoSubscribe: false, rtcConfiguration: TrRtcConfiguration()));
       if (stale()) {
         room.removeListener(_changed);
         await room.disconnect();

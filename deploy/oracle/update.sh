@@ -83,6 +83,18 @@ if [ "$changed" = true ] || [ "$retry" = true ] || [ "${1:-}" = --from-panel ]; 
   note "uygulanıyor (yeni sürüm: $changed, yeniden deneme: $retry)"
   touch "$STATE/apply-attempt"
   FROM_PANEL=0; [ "${1:-}" = --from-panel ] && FROM_PANEL=1
+  # Yeni sürüm (migration'lar) uygulanmadan ÖNCE veritabanı yedeği alınır. Yedek alınamazsa sürüm UYGULANMAZ (eski sürüm
+  # çalışmaya devam eder; 20 dakika sonra yeniden denenir). Yalnız ayar değişikliğinde (sürüm aynı) ve ilk kurulumda
+  # (henüz uygulanmış sürüm yok, veritabanı da yok) yedek beklenmez.
+  if [ -n "$APPLIED" ] && [ "$APPLIED" != "$HEADNOW" ] && [ -z "${TRLIVE_SKIP_PRE_BACKUP:-}" ]; then
+    if BACKUP_STAMP="$(date +%F)-pre-$(echo "$HEADNOW" | cut -c1-7)" bash "${TRLIVE_BACKUP_SH:-$SRC/deploy/oracle/backup.sh}" >> "$STATE/update.log" 2>&1 \
+       || [ $? = 3 ]; then
+      note "güncelleme öncesi yedek alındı"
+    else
+      note "HATA: güncelleme öncesi yedek alınamadı; yeni sürüm UYGULANMADI (20 dk sonra yeniden denenecek)."
+      exit 1
+    fi
+  fi
   # Derleme hatasında compose eski konteynerleri DEĞİŞTİRMEZ: install.sh hata döner, eski sürüm çalışmaya devam eder.
   if apply_once "$FROM_PANEL" && wait_health; then
     echo "$HEADNOW" > "$STATE/applied"

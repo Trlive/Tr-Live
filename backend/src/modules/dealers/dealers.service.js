@@ -1,6 +1,7 @@
 import { fail } from '../../shared/errors/http.js';
 import { addFamilyContrib } from '../families/family.service.js';
 import { costOut, toScaled4, fromScaled4 } from '../payments/payments.rules.js';
+import { offsetCoinDebt } from '../finance/disputes.service.js';
 
 // Bayi bakiyesinden kullanıcıya Coin satışı. Çağıran, bir transaction (client "c") içinde olmalıdır.
 // priceTry: bayinin müşteriden aldığı bedel (isteğe bağlı; gelir-gider raporu için). Stok maliyeti ağırlıklı ortalamayla düşer.
@@ -41,7 +42,9 @@ export async function dealerSell(c, { dealerId, userId, coins, actorId, descript
   );
   // Aile katkısı: yükleme 1 Coin = 1.
   await addFamilyContrib((t, p) => c.query(t, p), userId, coins);
-  return { dealerBalance: (balance - coins).toString(), userBalance: after.toString(), transactionId: sale.id };
+  // G4: kullanıcının önceki iade/ters ibraz borcu varsa bu yüklemeden mahsup edilir (bayi stoğu etkilenmez).
+  const off = await offsetCoinDebt(c, userId, { refType: 'dealer_sale', refId: sale.id });
+  return { dealerBalance: (balance - coins).toString(), userBalance: off.balance.toString(), transactionId: sale.id };
 }
 
 /** Zamanı gelen gecikmeli satışları kullanıcıya teslim eder (tek işlem, satır kilitli; iki kez teslim edilmez).
@@ -75,7 +78,8 @@ export async function deliverScheduled(c, limit = 50) {
       [t.admin_id, t.user_id, t.dealer_id, coins.toString(), before.toString(), after.toString(), JSON.stringify({ dealerName: t.dealer_name, scheduled: true })],
     );
     await addFamilyContrib((q, p) => c.query(q, p), t.user_id, coins);
-    out.push({ userId: t.user_id, coins: coins.toString(), dealerName: t.dealer_name, userBalance: after.toString() });
+    const off = await offsetCoinDebt(c, t.user_id, { refType: 'dealer_sale', refId: t.id });
+    out.push({ userId: t.user_id, coins: coins.toString(), dealerName: t.dealer_name, userBalance: off.balance.toString() });
   }
   return out;
 }

@@ -55,9 +55,10 @@ function usedAppFlags() {
   return [...keys].sort();
 }
 
-test('uygulamada okunan her bayrak canlı: sdui_home, game_center ve iki ses motoru bayrağı; eski derleme bayrağı yok', () => {
+test('uygulamada okunan her bayrak canlı: yalnız sdui_home ve game_center; ses bayrakları ve eski derleme bayrağı yok', () => {
   const dart = walk(join(root, 'mobile/lib'), ['.dart']).map((f) => readFileSync(f, 'utf8')).join('\n');
-  assert.deepEqual(usedAppFlags(), ['game_center', 'sdui_home', 'trlive_smart_music_preservation', 'trlive_spatial_audio']);
+  assert.deepEqual(usedAppFlags(), ['game_center', 'sdui_home']);
+  assert.doesNotMatch(dart, /trlive_ai_noise_suppression|trlive_smart_music_preservation|trlive_spatial_audio/, 'ses bayrakları kaldırıldı (2.180.0)');
   assert.doesNotMatch(dart, /TRLIVE_RNNOISE/, 'RNNoise derleme bayrağı kaldırıldı');
 });
 
@@ -79,6 +80,27 @@ test('migration 143: ses motoru bayrakları KAPALI ve %0 başlar, mevcut satıra
   const back = readFileSync(new URL('../../tools/sql/geri_al_143_audio_engine_flags.sql', import.meta.url), 'utf8');
   assert.match(back, /DELETE FROM feature_flags WHERE key IN \('trlive_smart_music_preservation', 'trlive_spatial_audio'\)/);
   assert.match(back, /DELETE FROM schema_migrations WHERE version = '143'/);
+});
+
+test('migration 149: yapay zekâ gürültü engelleme bayrağı KAPALI ve %0 başlar, mevcut satıra dokunmaz; geri alma betiği var', () => {
+  const sql = readFileSync(new URL('../src/migrations/149_ai_noise_flag.sql', import.meta.url), 'utf8');
+  assert.match(sql, /\('trlive_ai_noise_suppression', '[^']+', false, 0\)/);
+  assert.match(sql, /ON CONFLICT \(key\) DO NOTHING/);
+  assert.doesNotMatch(sql, /UPDATE|DELETE|DROP/i);
+  const back = readFileSync(new URL('../../tools/sql/geri_al_149_ai_noise_flag.sql', import.meta.url), 'utf8');
+  assert.match(back, /DELETE FROM feature_flags WHERE key = 'trlive_ai_noise_suppression'/);
+  assert.match(back, /DELETE FROM schema_migrations WHERE version = '149'/);
+});
+
+test('migration 156: üç ses bayrağı denetim kaydıyla silinir, başka bayrağa dokunulmaz; geri alma betiği var', () => {
+  const sql = readFileSync(new URL('../src/migrations/156_audio_flags_cleanup.sql', import.meta.url), 'utf8');
+  const keys = "\\('trlive_ai_noise_suppression', 'trlive_smart_music_preservation', 'trlive_spatial_audio'\\)";
+  assert.match(sql, new RegExp(`INSERT INTO feature_flag_audit[^;]*'delete'[^;]*WHERE f\\.key IN ${keys}`));
+  assert.match(sql, new RegExp(`DELETE FROM feature_flags WHERE key IN ${keys}`));
+  assert.doesNotMatch(sql, /UPDATE|DROP|game_center|sdui_home/i);
+  const back = readFileSync(new URL('../../tools/sql/geri_al_156_ses_bayraklari.sql', import.meta.url), 'utf8');
+  assert.match(back, /ON CONFLICT \(key\) DO NOTHING/);
+  assert.match(back, /DELETE FROM schema_migrations WHERE version = '156'/);
 });
 
 test('alternatif/test APK altyapısı yok: ayrı paket adı, test iş akışı ve betiği silindi', () => {

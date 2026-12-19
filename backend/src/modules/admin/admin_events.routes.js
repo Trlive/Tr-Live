@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { transferPeriod } from '../wallet/salary_transfer.service.js';
 import { salaryStatus } from '../wallet/instant_salary.service.js';
 import { BROADCASTER_CONTRACT_SQL, agencyContractSql } from '../contracts/contracts.rules.js';
+import { PAYOUT_HELD_SQL } from '../finance/disputes.service.js';
 import { SALARY_PAYABLE_SQL, STATEMENT_TABLES, agencyStatementJson, announceUserChange, normalizePhone, assistantStatementJson, closePeriod, creditPeriod, creditStatement, fail, hostStatementJson, isWalletPeriod, loadConfig, notifyUser, oneOf, parsePeriodKey, periodKey, previousPeriod, query, referralStatementJson, requireSuperAdmin, text, tx, uuid } from './admin.shared.js';
 
 export const router = Router();
@@ -175,6 +176,11 @@ router.post('/statements/:kind/:id/pay', requireSuperAdmin, async (req, res) => 
       const ok = (await c.query(ownerSql, [kind === 'host' ? row.user_id : row.agency_id])).rows[0]?.ok;
       if (!ok) throw fail(kind === 'host' ? 'Yayıncı, yayıncı sözleşmesini henüz onaylamadı.' : 'Ajans sahibi, ajans sözleşmesini henüz onaylamadı.', 409);
     }
+    // G4: owner'ın 'payout' kısıtlaması varsa (cüzdan dönemi olsun olmasın) özet ödenmez, 'pending' kalır.
+    const recipient = kind === 'host' || kind === 'assistant' ? row.user_id : (await c.query(`SELECT owner_id FROM agencies WHERE id = $1`, [row.agency_id])).rows[0]?.owner_id;
+    if (recipient && (await c.query(`SELECT ${PAYOUT_HELD_SQL('$1::uuid')} AS held`, [recipient])).rows[0].held) {
+      throw Object.assign(fail('Bu hesabın hakediş ödemesi inceleme nedeniyle bekletiliyor.', 409), { appCode: 'payout_held' });
+    }
     // Cüzdan döneminde "öde" = tutarı alıcının dolar cüzdanına yatır (platform dışı ödeme yapılmaz).
     const wallet = await isWalletPeriod(c, row.period_id);
     if (wallet) await creditStatement(c, kind, row, req.user.id);
@@ -204,11 +210,13 @@ router.post('/payouts/:id/pay-all', requireSuperAdmin, async (req, res) => {
           `UPDATE host_statements h SET status = 'paid', paid_at = NOW(), paid_by = $2, pay_note = $3 FROM users u
            -- Koşul creditPeriod ile AYNI kaynaktan: ayrışırsa özet "ödendi" olur ama para yatmaz.
            WHERE h.period_id = $1 AND h.status = 'pending' AND u.id = h.user_id AND (h.salary_cents = 0 OR (${SALARY_PAYABLE_SQL}))
+             AND NOT ${PAYOUT_HELD_SQL('h.user_id')}
            RETURNING h.id, h.salary_cents AS amount`, [periodId, req.user.id, note],
         )
       : await c.query(
-          `UPDATE ${t.table} SET status = 'paid', paid_at = NOW(), paid_by = $2, pay_note = $3 WHERE period_id = $1 AND status = 'pending'
-           RETURNING id, ${t.amount} AS amount`, [periodId, req.user.id, note],
+          `UPDATE ${t.table} s SET status = 'paid', paid_at = NOW(), paid_by = $2, pay_note = $3 WHERE s.period_id = $1 AND s.status = 'pending'
+             AND NOT ${PAYOUT_HELD_SQL(kind === 'assistant' ? 's.user_id' : '(SELECT a.owner_id FROM agencies a WHERE a.id = s.agency_id)')}
+           RETURNING s.id, s.${t.amount} AS amount`, [periodId, req.user.id, note],
         );
     const left = (await c.query(`SELECT COUNT(*)::int AS n FROM ${t.table} WHERE period_id = $1 AND status = 'pending'`, [periodId])).rows[0].n;
     const total = r.rows.reduce((s, x) => s + BigInt(x.amount ?? 0), 0n) + (walletOut?.cents ?? 0n);

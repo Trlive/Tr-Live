@@ -7,7 +7,7 @@ import { idempotent } from '../../middleware/validation/idempotency.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import {
   walletOf, requestWithdrawal, cancelWithdrawal, transferDealers, transferToDealer, centsOf, exchangeToCoins, beansText,
-  payWithdrawal, rejectWithdrawal, adminAdjust, adminOverview,
+  payWithdrawal, rejectWithdrawal, adminAdjust, adminOverview, withdrawalAccount,
 } from './usd_wallet.service.js';
 
 // Dolar cüzdanı (yayıncı / ajans sahibi): bakiye, admin'e gönderim (çekim talebi) ve Coin bayisine gönderim.
@@ -17,12 +17,17 @@ router.use(requireAuth);
 router.get('/me', async (req, res) => { res.json(await walletOf(req.user.id)); });
 router.get('/dealers', async (req, res) => { res.json({ dealers: await transferDealers(req.user.id) }); });
 
-// Admin'e gönderim: { amountCents, method, account }. Ödeme bilgisi (IBAN / cüzdan adresi vb.) yalnızca admin'e görünür.
+// Admin'e gönderim: { amountCents, method, account }. Ödeme bilgisi (IBAN / cüzdan adresi vb.) yanıtlarda maskelidir;
+// tam hali yalnız tam yetkili admin'e, kayıt altına alınan ayrı uçtan (/api/admin/usd/withdrawals/:id/account) verilir.
 router.post('/withdrawals', userLimit('usd_withdraw', 20, 3600e3), idempotent('usd_withdraw'), async (req, res) => {
   const cents = centsOf(req.body?.amountCents);
   const method = text(req.body?.method, 'Ödeme yöntemi', { min: 2, max: 60, required: true });
   const account = text(req.body?.account, 'Ödeme bilgisi', { min: 4, max: 300, required: true });
-  res.status(201).json({ withdrawal: await requestWithdrawal(req.user.id, { cents, method, account }), wallet: await walletOf(req.user.id) });
+  // İsteğe bağlı ayrı alıcı adı (verilmezse account metnindeki IBAN dışı kısım alıcı adı sayılır).
+  // text() 'min > 0' iken boş değeri "gerekli" sayar; alan isteğe bağlı olduğu için alt sınır ayrıca denetlenir.
+  const holderName = text(req.body?.holderName, 'Alıcı adı', { max: 120 });
+  if (holderName && holderName.length < 3) throw fail('Alıcı adı en az 3 karakter olmalı.');
+  res.status(201).json({ withdrawal: await requestWithdrawal(req.user.id, { cents, method, account, holderName }), wallet: await walletOf(req.user.id) });
 });
 router.post('/withdrawals/:id/cancel', userLimit('usd_cancel', 20, 3600e3), async (req, res) => {
   res.json({ withdrawal: await cancelWithdrawal(req.user.id, uuid(req.params.id, 'Talep')), wallet: await walletOf(req.user.id) });
@@ -58,6 +63,11 @@ adminRouter.post('/withdrawals/:id/pay', idempotent('usd_admin_pay'), async (req
 adminRouter.post('/withdrawals/:id/reject', idempotent('usd_admin_reject'), async (req, res) => {
   const note = text(req.body?.note, 'Ret nedeni', { min: 2, max: 300, required: true });
   res.json({ withdrawal: await rejectWithdrawal(req.user.id, uuid(req.params.id, 'Talep'), note) });
+});
+// Tam ödeme bilgisi (IBAN / adres): listelerde maskelidir; ödeme anında ayrı istenir ve her görüntüleme denetim kaydına yazılır.
+adminRouter.get('/withdrawals/:id/account', userLimit('usd_account_view', 200, 3600e3), async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await withdrawalAccount(req.user.id, uuid(req.params.id, 'Talep')));
 });
 adminRouter.get('/users/:userId', async (req, res) => { res.json(await walletOf(uuid(req.params.userId, 'Kullanıcı'))); });
 // Elle düzeltme: amountCents işaretli tam sayı (ör. -500 = 5 dolar düş). Not zorunludur.

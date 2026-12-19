@@ -1,0 +1,20 @@
+# TR Live ayrı medya sunucusu (LiveKit SFU). kur.sh yazar ve başlatır; elle düzenlemeyin.
+services:
+  livekit:
+    # Ana kurulumla aynı sürüm (deploy/oracle/compose.yml). Yükseltme bilerek, iki yerde birlikte yapılır.
+    image: livekit/livekit-server:v1.13.11
+    restart: unless-stopped
+    command: --config /etc/livekit.yaml
+    network_mode: host
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+      - caddy_data:/caddy-data:ro   # TURN/TLS sertifikası (Caddy alır)
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    network_mode: host
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+volumes:
+  caddy_data:

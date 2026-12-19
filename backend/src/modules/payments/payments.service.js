@@ -18,6 +18,8 @@ import {
   newOrderNo, tryToKurus, kurusToTry, microToUsdt, usdtAmountMicro, tierFor, nextTier, quoteBonus,
 } from './payments.rules.js';
 import { availableProviders, paytrCheckout, usdtAddress, fetchUsdtIncoming } from './providers.js';
+import { orderSnapshot } from '../finance/snapshot.service.js';
+import { offsetCoinDebt, offsetDealerDebt, assertNotRestricted } from '../finance/disputes.service.js';
 
 const BANK_TTL_MIN = 48 * 60;
 
@@ -145,6 +147,11 @@ export async function createOrder({ kind, provider, packageCode, dealer = null, 
     bonus = q.bonus; detail = { ...q.detail, campaignTitle: camp?.title ?? null }; title = `${coins} Coin`;
   }
   if (priceKurus <= 0n) throw fail('Bu paket ücretsiz; ödeme gerekmez.');
+  // G4: incelenen ters ibraz nedeniyle satın alma kısıtlaması (owner açtıysa). Kısıtlama yoksa davranış aynı.
+  if (kind === 'user' && targetUserId) await assertNotRestricted(query, targetUserId, 'purchase');
+  // Sipariş anı finans kaydı: pazar, beyan edilen ülke, TRY fiyatın USD referansı ve kur sürümü (migration 152).
+  // Kur zorunluysa (finance_switches.fx_required_for_orders) ve geçerli kur yoksa sipariş burada durur.
+  const snap = await orderSnapshot({ userId: targetUserId, priceMinor: priceKurus });
   const ttl = provider === 'bank' ? BANK_TTL_MIN : Math.max(5, Number(cfg.payOrderTtlMin) || 30);
   const base = {
     order_no: newOrderNo(), kind, user_id: targetUserId, dealer_id: dealer?.id ?? null, buyer_user_id: buyerUserId,
@@ -163,10 +170,12 @@ export async function createOrder({ kind, provider, packageCode, dealer = null, 
   }
   const insert = (amt) => query(
     `INSERT INTO payment_orders(order_no, kind, user_id, dealer_id, buyer_user_id, package_code, coins, bonus_coins, bonus_detail, price_try,
-       amount_minor, currency, provider, pay_data, email, ip, expires_at)
-     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16, NOW() + ($17::int * INTERVAL '1 minute')) RETURNING *`,
+       amount_minor, currency, provider, pay_data, email, ip, expires_at,
+       market_code, user_declared_country, usd_ref_cents, fx_rate_id, fx_rate_micro, fx_quote)
+     VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16, NOW() + ($17::int * INTERVAL '1 minute'),$18,$19,$20,$21,$22,$23) RETURNING *`,
     [base.order_no, kind, base.user_id, base.dealer_id, buyerUserId, base.package_code, coins.toString(), bonus.toString(), JSON.stringify(detail),
-      base.price_try, amt.toString(), currency, provider, JSON.stringify(payData), email, ip, ttl],
+      base.price_try, amt.toString(), currency, provider, JSON.stringify(payData), email, ip, ttl,
+      snap.market_code, snap.user_declared_country, snap.usd_ref_cents, snap.fx_rate_id, snap.fx_rate_micro, snap.fx_quote],
   );
   let order;
   if (provider === 'usdt_trc20') {
@@ -251,8 +260,9 @@ export async function fulfillOrder(c, { orderNo, provider, providerRef, amountMi
       [adminId, d.owner_user_id, o.id, total.toString(), (BigInt(after) - total).toString(), String(after),
         JSON.stringify({ orderNo: o.order_no, provider: o.provider, providerRef, priceTry: o.price_try, source })],
     );
-    await event(c.query.bind(c), o.id, o.provider, 'credited', true, { providerRef, source, coins: total.toString() });
-    return { already: false, order: paid, credited: { dealerId: d.id, ownerId: d.owner_user_id, coins: total.toString(), balance: String(after) } };
+    const off = await offsetDealerDebt(c, d.id, { refType: 'payment_order', refId: o.order_no, orderId: o.id });
+    await event(c.query.bind(c), o.id, o.provider, 'credited', true, { providerRef, source, coins: total.toString(), ...(off.offset > 0n ? { debtOffset: off.offset.toString() } : {}) });
+    return { already: false, order: paid, credited: { dealerId: d.id, ownerId: d.owner_user_id, coins: total.toString(), balance: String(BigInt(after) - off.offset) } };
   }
   const u = (await c.query(`SELECT coins FROM users WHERE id = $1 FOR UPDATE`, [o.user_id])).rows[0];
   if (!u) throw fail('Kullanıcı bulunamadı.', 404);
@@ -269,8 +279,10 @@ export async function fulfillOrder(c, { orderNo, provider, providerRef, amountMi
       JSON.stringify({ orderNo: o.order_no, provider: o.provider, providerRef, priceTry: o.price_try, source })],
   );
   await addFamilyContrib((t, p) => c.query(t, p), o.user_id, BigInt(o.coins));
-  await event(c.query.bind(c), o.id, o.provider, 'credited', true, { providerRef, source, coins: total.toString() });
-  return { already: false, order: paid, credited: { userId: o.user_id, coins: total.toString(), balance: after.toString() } };
+  // G4: önceki iade/ters ibrazdan kalan Coin borcu varsa bu yüklemeden mahsup edilir (borç yoksa hiçbir şey yazılmaz).
+  const off = await offsetCoinDebt(c, o.user_id, { refType: 'payment_order', refId: o.order_no });
+  await event(c.query.bind(c), o.id, o.provider, 'credited', true, { providerRef, source, coins: total.toString(), ...(off.offset > 0n ? { debtOffset: off.offset.toString() } : {}) });
+  return { already: false, order: paid, credited: { userId: o.user_id, coins: total.toString(), balance: off.balance.toString() } };
 }
 
 export const providerName = (p) => ({ paytr: 'Kart', usdt_trc20: 'USDT', bank: 'Havale' }[p] ?? p);
