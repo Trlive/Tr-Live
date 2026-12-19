@@ -162,6 +162,33 @@ class Api {
     return query == null || query.isEmpty ? u : u.replace(queryParameters: {...u.queryParameters, ...query});
   }
 
+  /// Korumalı medya (hediye, çerçeve, giriş efekti) yalnız oturumla verilir (sunucu: media_access.service.js).
+  /// Yalnız KENDİ sunucumuzun `/media/` adreslerine erişim token'ı eklenir; başka sunucuya (CDN, üçüncü taraf) token gitmez.
+  /// Sunucu dosyayı depoya (R2) yönlendirirse Dart HttpClient başka kökene giden yönlendirmede bu başlığı zaten düşürür.
+  static Map<String, String> mediaHeaders(String? url) {
+    final t = token;
+    if (t == null || url == null || !isOwnMedia(url)) return const {};
+    return {'Authorization': 'Bearer $t'};
+  }
+
+  static final Uri _base = Uri.parse(baseUrl);
+
+  static bool isOwnMedia(String url) {
+    final u = Uri.tryParse(url);
+    if (u == null) return false;
+    final own = !u.hasScheme || (u.scheme == _base.scheme && u.host == _base.host && u.port == _base.port);
+    return own && u.path.startsWith('/media/');
+  }
+
+  /// Token'ı gerekiyorsa tazeleyip başlığı verir (indirme öncesi).
+  static Future<Map<String, String>> freshMediaHeaders(String? url) async {
+    if (url == null || !isOwnMedia(url)) return const {};
+    try {
+      await ensureFreshToken();
+    } catch (_) {}
+    return mediaHeaders(url);
+  }
+
   /// Sunucu "/uploads/xyz.png" gibi göreli adres döndürebilir.
   static String? absoluteUrl(String? url) {
     if (url == null || url.isEmpty) return null;

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../services/api.dart';
 import 'anim_asset.dart';
 import 'net_image.dart';
 
@@ -60,7 +61,7 @@ class _MicWaveState extends State<MicWave> with SingleTickerProviderStateMixin {
 DecorationImage? cardBackground(String? url) => url == null
     ? null
     : DecorationImage(
-        image: NetworkImage(url),
+        image: NetworkImage(url, headers: Api.mediaHeaders(url)),
         fit: BoxFit.cover,
         colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: 0.35), BlendMode.darken),
         onError: (_, __) {},
@@ -85,6 +86,7 @@ class CardBackdrop extends StatelessWidget {
             alignment: Alignment.topCenter,
             child: Image.network(
               u,
+              headers: Api.mediaHeaders(u),
               width: double.infinity,
               fit: BoxFit.fitWidth,
               alignment: Alignment.topCenter,

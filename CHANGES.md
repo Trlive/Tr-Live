@@ -1,3 +1,17 @@
+## 2.182.0 — Güvenlik denetimi düzeltmeleri + dijital varlık koruması
+
+- **Güvenlik denetimi** (`docs/security/`, 10 belge): 6 bulgu (P2: 3, P3: 3). Düzeltilip test edilenler: 2FA kaba
+  kuvvet/tekrar (SEC-03, migration 157), prototip anahtarları (SEC-04), uygulama yedeği kapalı (SEC-02; APK denetimi
+  CI'da). Açık: eski imza anahtarı git geçmişinde (SEC-01), KYC anahtarları owner/hukuk kararı (SEC-06).
+- **Korumalı medya:** hediye, çerçeve, efekt ve simgeler (`/media/<uuid>`) artık yalnız oturumla verilir. Varlık listesi
+  girişli. Ortak önbellekte saklanmaz. R2'de 10 dakikalık imzalı adres kullanılır. Hesap başına saatte 1500 sınırı ve
+  sayacı var (migration 158, `GET /api/admin/media-access`). Panel HttpOnly çerez kullanır. Zorunluluk panelde en
+  düşük sürüm ≥ 2.182.0 yapılınca açılır; eski uygulamalar o ana kadar bozulmaz.
+- **APK görselleri şifreli:** 162 arayüz görseli derlemede ChaCha20 ile şifrelenir ve bellekte çözülür. Tasarım
+  değişmedi. CI, şifresiz görsel ya da APK içinde animasyon bulursa APK'yı reddeder.
+- **Kurcalama kilidi:** farklı imzayla yeniden paketlenmiş APK açılmaz (sertifika parmak izi derlemede gömülür).
+- Ayrıntı ve saldırı testleri: `docs/security/VARLIK_KORUMA.md`.
+
 ## 2.181.0 — Medya: ağ geçişinde hızlı kurtarma, ayrı medya sunucusu, 1000 dinleyici ölçümü
 
 - **Wi-Fi ↔ mobil veri geçişi (uygulama):** LiveKit bağlantıları artık ICE adaylarını sürekli topluyor

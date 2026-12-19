@@ -734,7 +734,7 @@ class _RewardTile extends StatelessWidget {
         SizedBox(
           width: 42,
           height: 42,
-          child: url == null ? fallback : Image.network(url, fit: BoxFit.contain, errorBuilder: (_, __, ___) => fallback),
+          child: url == null ? fallback : Image.network(url, headers: Api.mediaHeaders(url), fit: BoxFit.contain, errorBuilder: (_, __, ___) => fallback),
         ),
         const SizedBox(height: 3),
         Text(isCoin ? 'X${item['coins']}' : '${item['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),

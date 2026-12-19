@@ -1,0 +1,10 @@
+name: trlive_asset_cipher
+description: TR Live paketli arayüz görsellerini derleme sırasında şifreler (Flutter asset transformer) ve uygulamada çözer.
+publish_to: none
+version: 1.0.0
+
+environment:
+  sdk: '>=3.8.0 <4.0.0'
+
+dependencies:
+  crypto: ^3.0.6

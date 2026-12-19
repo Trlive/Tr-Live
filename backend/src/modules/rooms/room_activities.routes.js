@@ -18,7 +18,7 @@ router.get('/', ipLimit('room_activities', 600, 3600e3), async (req, res) => {
   const nonce = crypto.randomBytes(16).toString('base64');
   res.set({
     // Bu sayfa yalnızca kendi betiğini (nonce) çalıştırır, yalnızca kendi sunucusuna bağlanır; çerçeveye alınamaz.
-    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
+    'Content-Security-Policy': `default-src 'none'; script-src 'nonce-${nonce}'; style-src 'nonce-${nonce}'; connect-src 'self'; img-src 'self' data: blob: https:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`,
     'Cache-Control': 'no-store',
     'X-Content-Type-Options': 'nosniff',
     'Referrer-Policy': 'no-referrer',

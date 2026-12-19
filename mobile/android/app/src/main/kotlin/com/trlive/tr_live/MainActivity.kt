@@ -215,6 +215,25 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(info)
                 }
+                "signingCertSha256" -> {
+                    // Uygulamayı imzalayan sertifikaların SHA-256 özeti (büyük harf onaltılık). Dart tarafı resmî anahtarın
+                    // parmak iziyle karşılaştırır (services/app_integrity.dart): yeniden paketlenmiş APK başka anahtarla imzalıdır.
+                    val hashes = try {
+                        val sigs: Array<android.content.pm.Signature>? = if (Build.VERSION.SDK_INT >= 28) {
+                            val si = packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo
+                            if (si == null) null else if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+                        } else {
+                            @Suppress("DEPRECATION")
+                            packageManager.getPackageInfo(packageName, PackageManager.GET_SIGNATURES).signatures
+                        }
+                        sigs?.map { s ->
+                            java.security.MessageDigest.getInstance("SHA-256").digest(s.toByteArray()).joinToString("") { b -> "%02X".format(b) }
+                        } ?: emptyList()
+                    } catch (e: Exception) {
+                        emptyList<String>()
+                    }
+                    result.success(hashes)
+                }
                 "isMetered" -> {
                     // Mobil veri / kotalı bağlantı mı (Wi-Fi değilse true). Hediye dosyaları yalnızca kotasız ağda önceden iner.
                     val metered = try {

@@ -27,7 +27,8 @@ export function renderActivitiesPage({ roomId, appVersion, nonce, items }) {
   const list = items
     ? [ACTIVITIES[0], ...items.map((i) => ({ id: i.id, icon: i.icon, title: i.title, desc: i.subtitle, soon: !i.ready, link: i.ready }))]
     : ACTIVITIES;
-  const icon = (ic) => (/^(https:\/\/|\/)/.test(ic) ? `<img src="${esc(ic)}" alt="">` : esc(ic));
+  // /media/ simgesi korumalı olabilir (yalnız oturumla verilir): sayfa uygulamadan bileti alınca biletle yeniden indirir.
+  const icon = (ic) => (/^(https:\/\/|\/)/.test(ic) ? `<img src="${esc(ic)}" alt=""${/^\/media\//.test(ic) ? ' data-m="1"' : ''}>` : esc(ic));
   const cards = list.map((a) => `
     <button class="card" data-id="${esc(a.id)}"${a.soon ? ' disabled' : ''}${a.game ? ' data-game="1"' : ''}${a.link ? ' data-act="1"' : ''}>
       <span class="ico">${a.game ? a.icon : icon(a.icon)}</span>
@@ -72,7 +73,17 @@ em{font-style:normal;font-size:11px;color:#1c1405;background:#f2b92a;border-radi
     try { window.TRLive && window.TRLive.postMessage(JSON.stringify({ type: type, roomId: ROOM_ID })); } catch (e) {}
   }
   // Uygulamadan oturum bileti: yalnızca bellekte tutulur, depolamaya yazılmaz.
-  window.TRLiveAuth = { set: function (t) { token = t; loadBalance(); } };
+  window.TRLiveAuth = { set: function (t) { token = t; loadBalance(); loadIcons(); } };
+  // Korumalı simgeler (hediye görseli vb.) <img> isteğinde bilet taşımaz: biletle indirilip bellekte gösterilir.
+  function loadIcons() {
+    if (!token) return;
+    Array.prototype.forEach.call(document.querySelectorAll('img[data-m]'), function (i) {
+      fetch(i.getAttribute('src'), { headers: { Authorization: 'Bearer ' + token } })
+        .then(function (r) { return r.ok ? r.blob() : null; })
+        .then(function (b) { if (b) { i.src = URL.createObjectURL(b); i.removeAttribute('data-m'); } })
+        .catch(function () {});
+    });
+  }
   function api(path) {
     var h = { Authorization: 'Bearer ' + token };
     if (APP_VERSION) h['X-App-Version'] = APP_VERSION;

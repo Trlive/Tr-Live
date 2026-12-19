@@ -1,5 +1,6 @@
 // Rusça çeviriler: anahtar = Türkçe kaynak metin. Eksik anahtar İngilizceye düşer (kEn).
 const kRu = <String, String>{
+  'Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.': 'Это приложение было изменено. В целях безопасности используйте только официальное приложение TR Live.',
   'Oda duyurusu: ': 'Объявление комнаты: ',
   'Tümü okundu': 'Отметить всё как прочитанное',
   'Yenile': 'Обновить',

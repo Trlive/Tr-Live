@@ -8,6 +8,7 @@ import 'package:lottie/lottie.dart';
 import '../services/call_guard.dart';
 import '../services/effect_prefs.dart';
 import '../services/fx_load.dart';
+import '../services/api.dart';
 import '../services/media_cache.dart';
 import '../services/room_audio.dart';
 import 'common.dart' show kFrameScale, frameScaleOf;
@@ -222,7 +223,7 @@ class _AnimAssetState extends State<AnimAsset> {
       if (path != null) {
         await p.setFilePath(path);
       } else {
-        await p.setUrl(widget.url);
+        await p.setUrl(widget.url, headers: Api.mediaHeaders(widget.url));
       }
     } catch (_) {
       // Ses izi yok ya da açılamadı: animasyon sessiz oynar.
@@ -349,13 +350,13 @@ class _AnimAssetState extends State<AnimAsset> {
   Widget _network(AnimAsset w, String ext, String fmt) {
     if (ext == 'svga' || fmt == 'svga') return SvgaLite(url: w.url, fit: w.fit, repeat: w.repeat, onDone: w.onDone == null ? null : _finish, onFail: w.onFail == null ? null : _fail);
     if (ext == 'mp4' || fmt == 'mp4') {
-      return VapPlayer.network(w.url, fit: w.fit, loop: w.repeat, onComplete: w.repeat ? null : _finish, onError: (err) {
+      return VapPlayer.network(w.url, headers: Api.mediaHeaders(w.url), fit: w.fit, loop: w.repeat, onComplete: w.repeat ? null : _finish, onError: (err) {
         _fail(tx('MP4 oynatılamadı: {v1}', {'v1': err}));
         _finish();
       });
     }
     if (ext == 'json' || fmt == 'lottie') {
-      return Lottie.network(w.url, fit: w.fit, repeat: w.repeat, errorBuilder: (_, err, ___) {
+      return Lottie.network(w.url, headers: Api.mediaHeaders(w.url), fit: w.fit, repeat: w.repeat, errorBuilder: (_, err, ___) {
         _fail(tx('Lottie açılamadı: {v1}', {'v1': err}));
         return const SizedBox.shrink();
       });

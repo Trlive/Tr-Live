@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tr_live/widgets/room_rocket.dart';
+import 'support/secure_root.dart';
 
 void main() {
   test('seviye teması: 5 seviye, sınır dışı seviye güvenli', () {
@@ -31,7 +32,7 @@ void main() {
       ],
       'top': const [],
     };
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(MaterialApp(builder: secureAssetsBuilder,
       home: Scaffold(
         body: SingleChildScrollView(
           child: Column(children: [

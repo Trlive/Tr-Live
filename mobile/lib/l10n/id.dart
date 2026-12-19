@@ -1,5 +1,6 @@
 // Endonezce çeviriler: anahtar = Türkçe kaynak metin. Eksik anahtar İngilizceye düşer (kEn).
 const kId = <String, String>{
+  'Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.': 'Aplikasi ini telah dimodifikasi. Demi keamanan Anda, gunakan hanya aplikasi resmi TR Live.',
   'Oda duyurusu: ': 'Pengumuman ruang: ',
   'Tümü okundu': 'Tandai semua sudah dibaca',
   'Yenile': 'Muat ulang',

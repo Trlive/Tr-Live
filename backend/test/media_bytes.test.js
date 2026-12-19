@@ -77,7 +77,8 @@ test('bu arada geri alınan dosya (UPDATE 0 satır) silinmiş sayılmaz', async 
 test('regresyon koruması: /media/:file bayt sütununu koşulsuz seçmez', () => {
   const app = fs.readFileSync(new URL('../src/app.js', import.meta.url), 'utf8');
   assert.ok(!/SELECT mime, data, storage_key/.test(app), 'taşınmış dosyada da bayt okunuyor');
-  assert.match(app, /CASE WHEN storage_key IS NULL OR NOT \$2::boolean THEN data END AS data/);
+  // Taşınmış dosyada bayt okunmaz; önbellek doğrulamasında (If-None-Match → $3=false) hiç okunmaz (korumalı medya, 2026-12-19).
+  assert.match(app, /CASE WHEN \$3::boolean AND \(storage_key IS NULL OR NOT \$2::boolean\) THEN data END AS data/);
 });
 
 const KEY = 'media/0b8e6a4c-1d2f-4a5b-9c3d-7e8f9a0b1c2d.png';

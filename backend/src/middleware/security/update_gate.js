@@ -10,6 +10,8 @@
 export const WEB_PANEL_PREFIXES = Object.freeze([
   'admin', 'agency-center', 'agencies', 'agency-disputes', 'agency-requests', 'agency-transfers', 'announcements',
   'auth', 'broadcaster', 'dealer', 'me', 'users', 'wip',
+  // Panelin korumalı görsel çerezi (/api/media/session). Uygulama bu yolu kullanmaz; muafiyet yalnız oturum sahibine çerez verir.
+  'media',
 ]);
 
 /** path: /api altındaki yol (req.path), ör. '/admin/users'. */

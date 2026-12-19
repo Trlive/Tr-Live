@@ -368,7 +368,7 @@ class SvgaMovie {
     if (file != null) {
       raw = await file.readAsBytes();
     } else {
-      final r = await Api.client.get(Uri.parse(url!)).timeout(const Duration(seconds: 60));
+      final r = await Api.client.get(Uri.parse(url!), headers: await Api.freshMediaHeaders(url)).timeout(const Duration(seconds: 60));
       if (r.statusCode != 200) throw Exception('svga indirilemedi (${r.statusCode})');
       raw = r.bodyBytes;
     }

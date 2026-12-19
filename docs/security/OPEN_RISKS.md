@@ -11,6 +11,20 @@ güvenlik çalışmasından doğan veya onu sınırlayan maddeler vardır.
 | SEC-05 | P3 | OLASI | Çok IP'den yavaş şifre denemesi; giriş sayaçları süreç belleğinde (iki süreç ayrı sayar) | Gerekirse DB/Redis tabanlı hesap sayacı. Bugünkü sınırlar + 2FA ile kabul edildi | Ürün kararı |
 | SEC-06 | P2 | DOĞRULANDI | KYC anahtarları varsayılan kapalı: kapalıyken para çekimi ve bayi aktarımı kimlik istemez (`docs/OPEN_RISKS.md` R-05, R-07) | Hukuk onayı sonrası panelden anahtarları açmak. Kendiliğinden açılmaz (kural gereği) | Owner + hukuk |
 
+## 1b. Dijital varlık koruması (v2.182.0) — açık kalanlar
+
+Ayrıntı: `VARLIK_KORUMA.md` §6.
+
+| No | Risk | Durum |
+|---|---|---|
+| AV-R1 | APK arayüz görsellerinin şifre anahtarı uygulamada gömülü; tersine mühendislikle çözülebilir | Kabul edildi (yalnız zorlaştırır) |
+| AV-R2 | Giriş yapmış kullanıcı görebildiğini kaydedebilir (saatte 1500'e kadar, ekran kaydı) | Sınır + sayaç + yönetim listesi ile izlenir |
+| AV-R3 | İptal edilen oturumun JWT'si ≤1 saat (eski tip tokenlarda daha uzun) medya alabilir | Kabul edildi (performans) |
+| AV-R4 | `/uploads/` altındaki eski dosyalar herkese açık | Canlıda salt okunur sayım önerildi |
+| AV-R5 | Root'lu cihazda uygulama önbelleği düz dosya | Kabul edildi (VAP düz dosya ister) |
+| AV-R6 | Zorunluluk ancak panelde en düşük sürüm ≥ 2.182.0 yapılınca açılır | Owner adımı |
+| AV-R7 | Şifreli görseller, korumalı medya ve yeniden imzalı APK kilidi telefonda denenmedi | CİHAZDA DOĞRULANMADI |
+
 ## 2. Test edilemeyen alanlar (güvenli sayılmaz)
 
 | Alan | Neden | Ne gerekir |

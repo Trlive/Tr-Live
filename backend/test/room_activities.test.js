@@ -30,3 +30,19 @@ test('ilk mini oyun listede ve ücretsiz (Coin hareketi içermez)', () => {
   assert.ok(html.includes('data-game="1"') && html.includes('startMemory'));
   assert.doesNotMatch(html, /fetch\('\/api\/(gift|games|lucky)/);
 });
+
+test('korumalı /media/ simgesi biletle yeniden indirilir; https ve emoji simgeye dokunulmaz', () => {
+  const html = renderActivitiesPage({
+    roomId: '00000000-0000-4000-8000-000000000001', appVersion: '2.182.0', nonce: 'n1',
+    items: [
+      { id: 'a', icon: '/media/0b8e6a4c-1d2f-4a5b-9c3d-7e8f9a0b1c2d.png', title: 'A', subtitle: '', ready: true },
+      { id: 'b', icon: 'https://ornek.com/x.png', title: 'B', subtitle: '', ready: true },
+      { id: 'c', icon: '🎲', title: 'C', subtitle: '', ready: true },
+    ],
+  });
+  assert.match(html, /<img src="\/media\/0b8e6a4c-1d2f-4a5b-9c3d-7e8f9a0b1c2d\.png" alt="" data-m="1">/);
+  assert.match(html, /<img src="https:\/\/ornek\.com\/x\.png" alt="">/);
+  assert.match(html, /function loadIcons\(\)/);
+  assert.match(html, /Authorization: 'Bearer ' \+ token/);
+  assert.match(html, /token = t; loadBalance\(\); loadIcons\(\);/);
+});

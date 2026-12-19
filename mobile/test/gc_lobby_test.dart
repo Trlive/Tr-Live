@@ -4,6 +4,7 @@ import 'package:tr_live/game_center/gc_detail.dart';
 import 'package:tr_live/game_center/gc_home.dart';
 import 'package:tr_live/game_center/gc_lobby.dart';
 import 'package:tr_live/game_center/gc_models.dart';
+import 'support/secure_root.dart';
 
 // Sunucunun 2.175 oturum görünümüne benzer ham JSON (alan adları sessionView ile aynı).
 Map<String, dynamic> _json({
@@ -36,7 +37,7 @@ Future<void> _pump(WidgetTester tester, Widget w) async {
   tester.view.physicalSize = const Size(390, 1600) * 2;
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(home: Scaffold(body: SingleChildScrollView(child: w))));
+  await tester.pumpWidget(MaterialApp(builder: secureAssetsBuilder, home: Scaffold(body: SingleChildScrollView(child: w))));
   await tester.pump();
 }
 
@@ -179,7 +180,7 @@ void main() {
     });
 
     testWidgets('animasyon azaltılmışsa geri sayım animasyonsuz çizilir', (tester) async {
-      await tester.pumpWidget(const MediaQuery(data: MediaQueryData(disableAnimations: true), child: MaterialApp(home: Scaffold(body: GcCountdown(seconds: 2)))));
+      await tester.pumpWidget(const MediaQuery(data: MediaQueryData(disableAnimations: true), child: MaterialApp(builder: secureAssetsBuilder, home: Scaffold(body: GcCountdown(seconds: 2)))));
       expect(find.text('2'), findsOneWidget);
       expect(find.byType(AnimatedSwitcher), findsNothing);
     });
@@ -240,7 +241,7 @@ void main() {
     const g = GcGame(id: 'g1', slug: 'ludo', title: 'Ludo', engine: 'ludo', providerKind: 'internal_room', playModes: ['room'], minPlayers: 2, maxPlayers: 4, maintenance: true);
 
     testWidgets('kartta "Bakımda", "Oyna" yok', (tester) async {
-      await tester.pumpWidget(const MaterialApp(home: Scaffold(body: SizedBox(width: 180, height: 240, child: GcCoverCard(game: g)))));
+      await tester.pumpWidget(const MaterialApp(builder: secureAssetsBuilder, home: Scaffold(body: SizedBox(width: 180, height: 240, child: GcCoverCard(game: g)))));
       expect(find.text('Bakımda'), findsOneWidget);
       expect(find.text('Oyna'), findsNothing);
     });
@@ -250,7 +251,7 @@ void main() {
       tester.view.physicalSize = const Size(390, 2000) * 2;
       tester.view.devicePixelRatio = 2;
       addTearDown(tester.view.reset);
-      await tester.pumpWidget(MaterialApp(home: Scaffold(body: GcDetailView(game: g, mode: 'room', onPlay: () => played++))));
+      await tester.pumpWidget(MaterialApp(builder: secureAssetsBuilder, home: Scaffold(body: GcDetailView(game: g, mode: 'room', onPlay: () => played++))));
       expect(find.textContaining('kısa bir bakımda'), findsOneWidget);
       await tester.tap(find.text('Bakımda'));
       expect(played, 0);

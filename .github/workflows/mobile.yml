@@ -52,6 +52,10 @@ jobs:
           echo "Bilgi (info) satırı: $(grep -cE '^\s*info •' analyze.txt)"
           exit $code
       - run: flutter test
+      # Paketli görsel şifreleme (derleme dönüştürücüsü): RFC 8439 test vektörü + gidiş-dönüş.
+      - name: Görsel şifreleme aracı testi
+        working-directory: mobile/tools/asset_cipher
+        run: dart pub get && dart run test/asset_cipher_test.dart
 
   # v2.178: Flutter (pub.dev) bağımlılıklarının bilinen açıkları — OSV veritabanı, pubspec.lock üzerinden.
   # Kural backend'deki npm audit ile aynı: yüksek/kritik (ve seviyesi bilinmeyen) durdurur, düşük/orta uyarı yazar;

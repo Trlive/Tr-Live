@@ -21,7 +21,8 @@ Tarih: 2026-12-19 · Dal: `tr-live-security-hardening`
 3. SEC-01: Owner, Play Console'da eski sertifikanın kullanılmadığını teyit etmeli.
 4. Veritabanı yedeği alınmış ve geri yükleme denenmiş olmalı (`update.sh` yedek almadan migration uygulamaz).
 5. Sunucuda salt okunur altyapı kontrolleri (`INFRASTRUCTURE_SECURITY_AUDIT.md`).
-6. Telefonda: giriş, 2FA (10 hatalı denemede 429 ve 15 dk bekleme), oyun eklentisi onayı, uygulama yedeği kapalı.
+6. Varlık koruması (v2.182.0): CI `apk_dogrula.sh` şifreli görsel + sertifika gömme denetimi yeşil; 2.182.0 dağıtıldıktan sonra panelde en düşük sürüm 2.182.0 (`VARLIK_KORUMA.md` §7).
+7. Telefonda: giriş, 2FA (10 hatalı denemede 429 ve 15 dk bekleme), oyun eklentisi onayı, uygulama yedeği kapalı.
 
 ## 3. Ticari yayın öncesi ek koşullar (bu dalın dışında)
 

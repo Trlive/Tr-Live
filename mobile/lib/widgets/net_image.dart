@@ -50,7 +50,10 @@ class ImageDiskCache {
           } catch (_) {/* yok: indirilecek */}
         }
         final uri = Uri.parse(url);
-        final r = await _client.get(uri).timeout(const Duration(seconds: 45));
+        var r = await _client.get(uri, headers: await Api.freshMediaHeaders(url)).timeout(const Duration(seconds: 45));
+        if (r.statusCode == 401 && Api.isOwnMedia(url) && await Api.refreshSession()) {
+          r = await _client.get(uri, headers: Api.mediaHeaders(url)).timeout(const Duration(seconds: 45));
+        }
         if (r.statusCode != 200 || r.bodyBytes.isEmpty) throw NetworkImageLoadException(statusCode: r.statusCode, uri: uri);
         final bytes = r.bodyBytes;
         if (dir != null && f != null) unawaited(_store(dir, f, bytes));

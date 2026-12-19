@@ -1,6 +1,7 @@
 // Hintçe çeviriler. Anahtar: Türkçe kaynak metin (tx() ile aynı). Eksik metin İngilizce, o da yoksa Türkçe görünür.
 // {x} biçimindeki yer tutucular tx(..., {'x': değer}) ile doldurulur. Bu dosya /home/claude/gen/gen_dicts.py ile üretilir.
 const kHi = <String, String>{
+  'Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.': 'यह ऐप संशोधित किया गया है। अपनी सुरक्षा के लिए केवल आधिकारिक TR Live ऐप का उपयोग करें।',
   '{n} gün': '{n} दिन',
   'Etkinlik': 'इवेंट',
   'Popüler': 'लोकप्रिय',

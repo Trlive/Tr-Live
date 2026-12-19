@@ -1,6 +1,7 @@
 // İngilizce çeviriler. Anahtar: Türkçe kaynak metin (tx() ile aynı). Eksik metin İngilizce, o da yoksa Türkçe görünür.
 // {x} biçimindeki yer tutucular tx(..., {'x': değer}) ile doldurulur. Bu dosya /home/claude/gen/gen_dicts.py ile üretilir.
 const kEn = <String, String>{
+  'Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.': 'This app has been modified. For your security, use only the official TR Live app.',
   '{n} gün': '{n} days',
   'Etkinlik': 'Event',
   'Popüler': 'Popular',

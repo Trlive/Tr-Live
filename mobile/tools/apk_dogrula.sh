@@ -63,4 +63,17 @@ unzip -Z1 "$APK" > "$TMP/liste.txt"
 if grep -Eiq '\.symbols$|(^|/)semboller/' "$TMP/liste.txt"; then hata "APK içinde hata ayıklama sembolü var"; fi
 if grep -Eiq '\.(jks|keystore|p12)$|(^|/)key\.properties$' "$TMP/liste.txt"; then hata "APK içinde anahtar dosyası var"; fi
 
+# Arayüz görselleri şifreli olmalı (tools/asset_cipher): APK'yı açan biri düz görsel bulmamalı. Her dosya 'TRLA' ile başlar.
+GORSEL="$(grep -E '^assets/flutter_assets/assets/(images|figma)/' "$TMP/liste.txt" || true)"
+[ -n "$GORSEL" ] || hata "APK'da arayüz görseli bulunamadı (assets/images, assets/figma)"
+DUZ=0; SAY=0
+while IFS= read -r f; do
+  SAY=$((SAY + 1))
+  [ "$(unzip -p "$APK" "$f" | head -c 4)" = "TRLA" ] || { echo "  şifresiz: $f"; DUZ=$((DUZ + 1)); }
+done <<< "$GORSEL"
+[ "$DUZ" = 0 ] || hata "$DUZ arayüz görseli APK'da şifresiz"
+echo "arayüz görselleri: $SAY dosyanın tamamı şifreli"
+# Hediye / çerçeve / giriş efekti animasyonları APK'ya konmaz: sunucudan oturumla gelir.
+if grep -Eiq '\.(svga|vap)$|^assets/flutter_assets/assets/animations/.+\.(mp4|json|webp)$' "$TMP/liste.txt"; then hata "APK içinde animasyon varlığı var (sunucudan gelmeli)"; fi
+
 echo "APK doğrulandı: $PAKET $VNAME ($VCODE) · ABI: ${ABILER[*]} · imzalayan sertifika SHA-256: $APK_CERT"

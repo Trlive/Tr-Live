@@ -48,6 +48,7 @@ import { closeStaleMicSessions } from './modules/rooms/mic.service.js';
 import { seedAssetPacks } from './modules/assets/asset_packs.service.js';
 import { loadBans, startFirewallJanitor, wsClientIp, isBanned, noteViolation } from './middleware/security/firewall.js';
 import { startOffloadTicker } from './modules/media/offload.service.js';
+import { startMediaAccessTicker, flushCounters as flushMediaAccess } from './modules/media/media_access.service.js';
 import { backfillHashes } from './modules/assets/manifest.service.js';
 
 const server = http.createServer(app);
@@ -83,6 +84,7 @@ const scoreboardTicker = startScoreboardTicker();
 const reconcileTicker = startReconcileTicker(); // günlük bakiye ↔ defter mutabakatı
 const dealerDeliveryTicker = startDealerDeliveryTicker();
 const offloadTicker = startOffloadTicker({ backfillHashes }); // medyayı veritabanından R2'ye taşır (R2 kapalıysa iş yapmaz)
+const mediaAccessTicker = startMediaAccessTicker(); // korumalı medya indirme sayaçlarını dakikada bir tabloya yazar
 const gameTicker = startGameTicker();
 const gameCenterTicker = startGameCenterTicker(); // süresi dolan / sahipsiz Game Center oturumları (iade kuralıyla)
 const providerHealthTicker = startProviderHealthTicker(); // sağlık adresi tanımlı sağlayıcılar (bugün yok → iş yok)
@@ -157,6 +159,8 @@ async function shutdown(signal) {
   clearInterval(fxTicker);
   clearInterval(financeChecksTicker);
   clearInterval(offloadTicker);
+  clearInterval(mediaAccessTicker);
+  await flushMediaAccess().catch(() => {});
   clearInterval(gameTicker);
   clearInterval(gameCenterTicker);
   clearInterval(providerHealthTicker);

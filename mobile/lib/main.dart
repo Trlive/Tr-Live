@@ -10,6 +10,8 @@ import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/update_screen.dart';
 import 'services/api.dart';
+import 'services/app_integrity.dart';
+import 'services/secure_assets.dart';
 import 'services/denoiser.dart';
 import 'services/app_visibility.dart';
 import 'hybrid/feature_flags/feature_flags.dart';
@@ -156,7 +158,22 @@ Future<void> _boot() async {
       navigatorKey.currentState?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const _Boot()), (_) => false);
     });
   });
-  runApp(const TRLiveApp());
+  // Paketli görseller şifreli: bütün ekranlar çözen paketten okur (services/secure_assets.dart).
+  runApp(DefaultAssetBundle(bundle: SecureAssetBundle.instance, child: const TRLiveApp()));
+  // Değiştirilmiş (yeniden imzalanmış) APK açılmaz (services/app_integrity.dart). Yalnız resmî APK derlemesinde etkin.
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    if (await AppIntegrity.check()) return;
+    _updateShown = true;
+    navigatorKey.currentState?.pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => UpdateRequiredScreen(
+          message: tx('Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.'),
+          onRetry: () {},
+        ),
+      ),
+      (_) => false,
+    );
+  });
   // Yönetimden "herkese telefon bildirimi". İzin penceresi açılış ekranı çizilmeden açılırsa bazı telefonlarda
   // uygulama logoda takılı kalıyordu: ilk kare çizildikten birkaç saniye sonra başlatılır.
   WidgetsBinding.instance.addPostFrameCallback((_) {
