@@ -99,7 +99,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE trlive_owner IN SCHEMA public GRANT SELECT ON 
 -- panelden tekrar çalıştırılır (tekrar çalıştırılabilir).
 --
 -- 1) Yalnızca eklenebilir defterler: uygulama okur ve ekler; geçmiş satırları DEĞİŞTİREMEZ, SİLEMEZ, BOŞALTAMAZ.
--- @append-only: wallet_transactions, gift_transactions, usd_transactions, usd_coin_exchanges, usd_dealer_transfers, period_diamond_conversions, agency_commissions, payment_events, game_wallet_tx, activity_ledger, financial_audit_logs, gc_wallet_tx
+-- @append-only: wallet_transactions, gift_transactions, usd_transactions, usd_coin_exchanges, usd_dealer_transfers, period_diamond_conversions, agency_commissions, payment_events, game_wallet_tx, activity_ledger, financial_audit_logs, gc_wallet_tx, coin_debt_offsets
 -- 2) Durum alanları güncellenen kayıtlar: yalnızca listelenen sütunlar güncellenebilir (tutar / kişi / tarih sütunları
 --    değiştirilemez); silme yok.
 -- @update usd_withdrawals: status, admin_note, decided_by, decided_at
@@ -116,13 +116,21 @@ ALTER DEFAULT PRIVILEGES FOR ROLE trlive_owner IN SCHEMA public GRANT SELECT ON 
 -- @update dealer_api_orders: transaction_id
 -- @update payment_orders: pay_data, status, note, paid_at, provider_ref, decided_by
 -- @update play_purchases: consumed, status, voided_at, clawback_coins
+-- @update fx_rates: status, approved_by, approved_at
+-- @update finance_switches: value, updated_by, updated_at
+-- @update kyc_profiles: legal_name_enc, legal_name_hash, key_id, id_country, document_type, document_ref, status, verified_by, verified_at, note
+-- @update payout_accounts: method_label, status, evidence_ref, decided_by, decided_at, decision_note
+-- @update payment_disputes: status, decided_by, decided_at, note, evidence_ref, coins_reversed, coins_debt
+-- @update coin_debts: coins_recovered, status, closed_by, closed_at, note
+-- @update finance_restrictions: lifted_at, lifted_by, lift_note
+-- @update device_review_queue: status, decided_by, decided_at, note
 -- 3) Bakiye tabloları: bakiye sütunları her işlemde güncellendiği için tablo düzeyinde UPDATE gerekir (risk ve önlem:
 --    teslim raporu). Silme yok. agencies: maaş kayıtları ona ON DELETE CASCADE ile bağlı; silinirse geçmiş de silinirdi.
 -- @no-delete: users, dealer_accounts, agencies
 DO $$
 DECLARE t text;
 BEGIN
-  FOREACH t IN ARRAY string_to_array('wallet_transactions,gift_transactions,usd_transactions,usd_coin_exchanges,usd_dealer_transfers,period_diamond_conversions,agency_commissions,payment_events,game_wallet_tx,activity_ledger,financial_audit_logs,gc_wallet_tx', ',') LOOP
+  FOREACH t IN ARRAY string_to_array('wallet_transactions,gift_transactions,usd_transactions,usd_coin_exchanges,usd_dealer_transfers,period_diamond_conversions,agency_commissions,payment_events,game_wallet_tx,activity_ledger,financial_audit_logs,gc_wallet_tx,coin_debt_offsets', ',') LOOP
     IF to_regclass(t) IS NOT NULL THEN
       EXECUTE format('REVOKE UPDATE, DELETE, TRUNCATE, REFERENCES, TRIGGER ON %I FROM trlive_app', t);
       EXECUTE format('GRANT SELECT, INSERT ON %I TO trlive_app', t);
@@ -149,7 +157,15 @@ BEGIN
     ('dealer_topup_requests', 'status, reviewed_by, reviewed_at, review_note'),
     ('dealer_api_orders', 'transaction_id'),
     ('payment_orders', 'pay_data, status, note, paid_at, provider_ref, decided_by'),
-    ('play_purchases', 'consumed, status, voided_at, clawback_coins')
+    ('play_purchases', 'consumed, status, voided_at, clawback_coins'),
+    ('fx_rates', 'status, approved_by, approved_at'),
+    ('finance_switches', 'value, updated_by, updated_at'),
+    ('kyc_profiles', 'legal_name_enc, legal_name_hash, key_id, id_country, document_type, document_ref, status, verified_by, verified_at, note'),
+    ('payout_accounts', 'method_label, status, evidence_ref, decided_by, decided_at, decision_note'),
+    ('payment_disputes', 'status, decided_by, decided_at, note, evidence_ref, coins_reversed, coins_debt'),
+    ('coin_debts', 'coins_recovered, status, closed_by, closed_at, note'),
+    ('finance_restrictions', 'lifted_at, lifted_by, lift_note'),
+    ('device_review_queue', 'status, decided_by, decided_at, note')
   ) v(tbl, cols) LOOP
     IF to_regclass(r.tbl) IS NOT NULL THEN
       -- Tablo düzeyindeki UPDATE kaldırılınca sütun düzeyindekiler de kalkar; sonra yalnızca izinli sütunlar verilir.

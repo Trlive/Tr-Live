@@ -27,6 +27,8 @@ import { startSalaryTransferTicker } from './modules/wallet/salary_transfer.serv
 import { startInstantSalaryTicker } from './modules/wallet/instant_salary.service.js';
 import { startAutoCloseTicker } from './modules/wallet/period_autoclose.service.js';
 import { startPaymentTicker } from './modules/payments/payments.service.js';
+import { startFxTicker } from './modules/finance/fx.service.js';
+import { startFinanceChecksTicker } from './modules/finance/finance_checks.service.js';
 import { startPrivacySweeper } from './modules/users/privacy.service.js';
 import { startRelationRefundTicker } from './modules/relations/cp.routes.js';
 import { startGuardianTicker } from './modules/users/guardian.service.js';
@@ -121,6 +123,10 @@ const instantSalaryTicker = startInstantSalaryTicker(nonOverlapping);
 const autoCloseTicker = startAutoCloseTicker(nonOverlapping);
 // Ödeme siparişleri: süre aşımı + USDT (TRC20) zincir kontrolü, dakikada bir.
 const paymentTicker = startPaymentTicker(nonOverlapping);
+// Kur: saatte bir TCMB (finance_switches.fx_auto_fetch; aynı bülten tekrar yazılmaz, bant dışı değişim owner onayına düşer).
+const fxTicker = startFxTicker(nonOverlapping);
+// Ek finans mutabakatı (çift ödeme / eksik kayıt / borç-mahsup / muhasebe fişi denkliği), günde bir; yalnız okur.
+const financeChecksTicker = startFinanceChecksTicker(nonOverlapping);
 loadBans().then((n) => n && console.log(`${n} aktif IP yasağı yüklendi.`)).catch((e) => console.error('IP yasakları yüklenemedi:', e.message));
 promoteBootstrapAdmins().catch((e) => console.error('ADMIN_USERNAMES uygulanamadı:', e.message));
 seedThemeImages().then((n) => n && console.log(`${n} oda teması görseli yüklendi.`)).catch((e) => console.error('Tema görselleri yüklenemedi:', e.message));
@@ -148,6 +154,8 @@ async function shutdown(signal) {
   clearInterval(dealerDeliveryTicker);
   clearInterval(autoCloseTicker);
   clearInterval(paymentTicker);
+  clearInterval(fxTicker);
+  clearInterval(financeChecksTicker);
   clearInterval(offloadTicker);
   clearInterval(gameTicker);
   clearInterval(gameCenterTicker);

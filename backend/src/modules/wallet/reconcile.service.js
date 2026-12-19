@@ -59,7 +59,9 @@ export async function retryOnFkRace(fn, tries = 3) {
  * 'scheduled' iken düşer: 'cancelled' ve 'refunded' satışta Coin stoğa geri döner (net sıfır).
  * Listede olmayan tür tahminle işaretlenmez; ayrıca sayılır ve bayi farkı olarak raporlanır.
  */
-export const DEALER_PLUS_TYPES = ['stock_purchase', 'bonus', 'credit', 'promo', 'admin_topup', 'usd_transfer', 'sub_transfer_in'];
+// 'reversal' ve 'debt_offset' (G4, disputes.service.js) İŞARETLİ yazılır: geri alma / mahsup eksi, ters ibraz lehine
+// sonuçlanınca iade artı. Bu yüzden coin_amount olduğu gibi toplanır (artı listesinde).
+export const DEALER_PLUS_TYPES = ['stock_purchase', 'bonus', 'credit', 'promo', 'admin_topup', 'usd_transfer', 'sub_transfer_in', 'reversal', 'debt_offset'];
 export const DEALER_MINUS_TYPES = ['sale', 'sub_transfer_out'];
 const sqlList = (a) => a.map((t) => `'${t}'`).join(',');
 const DEALER_NET = `COALESCE(SUM(CASE WHEN type IN (${sqlList(DEALER_PLUS_TYPES)}) THEN coin_amount

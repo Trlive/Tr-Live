@@ -99,7 +99,7 @@ jobs:
       # Ajans transferi + uyuşmazlık kaydı (migration 148) ve bayi / web yükleme ödemeleri (PayTR imzası, eşzamanlı tekrar,
       # USDT izleyici, tutar / para birimi uyuşmazlığı kanıtı) gerçek HTTP uçlarıyla; maaş geri dönüş önizlemesi yalnız okur.
       # Mutabakat (migration 150): Coin/Elmas, Fasulye ve bayi stoğu; gerçek bayi satış/iptal/iade/aktarım yolları fark üretmez.
-      - run: node --test --test-force-exit test/reconcile.test.js test/event_prize_guard.test.js test/internal_api_pg.test.js test/game_center_pg.test.js test/db_jit_pg.test.js test/game_center_lobby_pg.test.js test/game_wallet_gateway_pg.test.js test/game_center_access_pg.test.js test/agency_transfer_dispute_pg.test.js test/dealer_payments_pg.test.js
+      - run: node --test --test-force-exit test/reconcile.test.js test/event_prize_guard.test.js test/internal_api_pg.test.js test/game_center_pg.test.js test/db_jit_pg.test.js test/game_center_lobby_pg.test.js test/game_wallet_gateway_pg.test.js test/game_center_access_pg.test.js test/agency_transfer_dispute_pg.test.js test/dealer_payments_pg.test.js test/finance_infra_pg.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test?sslmode=disable
       # Migration 134-137 provası (veri dolu e2e veritabanında): geri al → uygula → geri al → yeniden uygula; para ve

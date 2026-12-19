@@ -14,6 +14,8 @@ import { log } from '../../infrastructure/observability/log.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import { addFamilyContrib } from '../families/family.service.js';
+import { orderSnapshot } from '../finance/snapshot.service.js';
+import { offsetCoinDebt, recordPlayRefund } from '../finance/disputes.service.js';
 import { judgePurchase, parseServiceAccount, serviceJwt } from './play_billing.rules.js';
 
 const API = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications';
@@ -83,7 +85,7 @@ export async function playProducts() {
  * ({ already: true }); tüketilmemişse tüketme yeniden denenir (uygulama açılışında yarım kalan satın almalar gönderilir).
  */
 export async function verifyAndCredit(userId, productId, token) {
-  const pkg = (await query(`SELECT coins, bonus_coins FROM coin_packages WHERE play_product_id = $1`, [productId])).rows[0];
+  const pkg = (await query(`SELECT coins, bonus_coins, price_cents, currency FROM coin_packages WHERE play_product_id = $1`, [productId])).rows[0];
   if (!pkg) throw fail('Bu ürün satışta değil.', 404);
   const prev = (await query(`SELECT user_id, consumed, status FROM play_purchases WHERE purchase_token = $1`, [token])).rows[0];
   if (prev) {
@@ -102,11 +104,18 @@ export async function verifyAndCredit(userId, productId, token) {
   if (!v.ok && v.code === 'pending') return { pending: true, message: v.message }; // ödeme tamamlanınca uygulama yeniden gönderir
   if (!v.ok) throw fail(v.message, 400);
   const total = (BigInt(pkg.coins) + BigInt(pkg.bonus_coins)) * BigInt(v.quantity);
+  // Sipariş anı kaydı (migration 152). Google'ın gerçek tahsilat tutarı sunucuya gelmez: panelde kayıtlı TRY liste fiyatı ×
+  // adet "liste fiyatı" olarak yazılır ve USD referansı ondan hesaplanır. Parası ödenmiş satın alma kur yok diye reddedilmez.
+  const listMinor = pkg.currency === 'TRY' && pkg.price_cents != null ? BigInt(pkg.price_cents) * BigInt(v.quantity) : null;
+  const snap = await orderSnapshot({ userId, priceMinor: listMinor, enforce: false });
   const out = await tx(async (c) => {
     const ins = await c.query(
-      `INSERT INTO play_purchases(purchase_token, order_id, user_id, product_id, quantity, coins, consumed)
-       VALUES($1,$2,$3,$4,$5,$6,$7) ON CONFLICT DO NOTHING RETURNING purchase_token`,
-      [token, v.orderId, userId, productId, v.quantity, total.toString(), v.alreadyConsumed],
+      `INSERT INTO play_purchases(purchase_token, order_id, user_id, product_id, quantity, coins, consumed,
+         market_code, user_declared_country, payment_country, list_price_minor, list_currency, usd_ref_cents, fx_rate_id, fx_rate_micro)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15) ON CONFLICT DO NOTHING RETURNING purchase_token`,
+      [token, v.orderId, userId, productId, v.quantity, total.toString(), v.alreadyConsumed,
+        snap.market_code, snap.user_declared_country, v.regionCode ?? null, listMinor === null ? null : listMinor.toString(),
+        listMinor === null ? null : 'TRY', snap.usd_ref_cents, snap.fx_rate_id, snap.fx_rate_micro],
     );
     if (!ins.rowCount) return { already: true };
     const u = (await c.query(`SELECT coins FROM users WHERE id = $1 FOR UPDATE`, [userId])).rows[0];
@@ -123,7 +132,8 @@ export async function verifyAndCredit(userId, productId, token) {
       [userId, total.toString(), before.toString(), after.toString(), JSON.stringify({ orderId: v.orderId, productId, quantity: v.quantity }), v.orderId],
     );
     await addFamilyContrib((t, p) => c.query(t, p), userId, BigInt(pkg.coins) * BigInt(v.quantity));
-    return { already: false, balance: after.toString() };
+    const off = await offsetCoinDebt(c, userId, { refType: 'play_purchase', refId: v.orderId ?? token.slice(0, 40) });
+    return { already: false, balance: off.balance.toString() };
   });
   if (out.already) return verifyAndCredit(userId, productId, token); // aynı anda iki istek: ikincisi ilkinin sonucunu döndürür
   if (!v.alreadyConsumed) await consume(productId, token);
@@ -155,6 +165,8 @@ async function clawback(token, voidedAtMs) {
        VALUES(NULL,$1,'play_refund','play_purchase',NULL,$2,$3,$4,$5)`,
       [p.user_id, (-take).toString(), before.toString(), after.toString(), JSON.stringify({ orderId: p.order_id, owed: (BigInt(p.coins) - take).toString() })],
     );
+    // G4: bakiye yetmeyen kısım artık kaybolmaz → iade kaydı + Coin borcu (sonraki yüklemelerden mahsup edilir).
+    await recordPlayRefund(c, p, take);
     log.warn('play_refund_clawback', { orderId: p.order_id, coins: String(p.coins), taken: take.toString() });
     return true;
   });

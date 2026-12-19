@@ -2,7 +2,7 @@
 
 > **Durum: TASLAK — yönetim onayı bekliyor.** Bu belge için kod, migration, fiyat, maaş, komisyon, ödeme sağlayıcısı ayarı
 > ve canlı veritabanı **değiştirilmedi**. Rakamlar koddaki varsayılan değerlerden hesaplandı. Canlı panelde değiştirilmiş
-> olabilirler (**DOĞRULANMADI**). Kur varsayımı 1 $ = 43 TL'dir (önceki belgelerle aynı); gerçek kur canlıdan alınmalıdır.
+> olabilirler (**DOĞRULANMADI**). §4'teki kalem karşılıkları 1 $ = 43 TL ile hesaplanmıştı; §5 senaryoları 51 TL planlama tabanına göre güncellendi. Gerçek kur canlıda `fx_rates` tablosundan gelir.
 >
 > Korunan kararlar: G1–G8, G4-a (365 gün; güçlü eşleşme olmadan otomatik cihaz yasağı yok), G5 (sabit %10/120 gün rezerv
 > **yok**), TR+AZ ortak Coin/Elmas ekonomisi, 1 Coin = 1 Elmas. Bkz. `docs/FINANCIAL_DECISIONS.md`.
@@ -120,24 +120,34 @@ Varsayımlar (hepsi **doğrulanmadı**, mali müşavir ve sözleşme teyidi gere
   sorgu, §8).
 - Sunucu, destek, pazarlama, vergi dışı giderler **dahil değil**. Bu bir brüt katkı marjıdır.
 
-Marj = (net gelir − maaş gideri) ÷ net gelir. 1 milyon Coin başına:
+Marj = (net gelir − yayıncı − ajans − davet) ÷ net gelir. 1 milyon Coin başına. **Planlama tabanı 1 $ = 51,00 TL**
+(yönetim kararı, ANA KOMUT §2); 52 / 53 / 55 / 60 stres senaryosudur. 51 TL koda **sabit yazılmadı**: siparişte kullanılan
+kur `fx_rates` tablosundaki geçerli sürümdür (§7.1). Hesap `backend/tools/usd_scenarios.mjs` ile yeniden üretilir; kalem kalem
+tam döküm (KDV, mağaza, ödeme kuruluşu, yayıncı, ajans, davet, bayi payı) `docs/USD_KUR_SENARYOLARI.md` dosyasındadır.
 
 | Kanal | Kur (TL/$) | Net gelir $ | En kötü | Normal | İyimser |
 |---|---|---|---|---|---|
-| Perakende web 7.000 paketi | 40 | 123 | %22,7 | %53,6 | %72,9 |
-| | **43** | **114** | **%16,9** | **%50,1** | **%70,9** |
-| | 50 | 98 | %3,3 | %42,0 | %66,2 |
-| | 60 | 82 | **%−16,0** | %30,4 | %59,4 |
-| Google Play 7.000 paketi (aynı TL fiyat) | 40 | 105 | %9,6 | %45,8 | %68,4 |
-| | **43** | **98** | **%2,9** | **%41,7** | **%66,0** |
-| | 50 | 84 | **%−12,9** | %32,2 | %60,5 |
-| | 60 | 70 | **%−35,5** | %18,7 | %52,6 |
-| Bayi 480K = 2.500 TL | 40 | 109 | %12,6 | %47,6 | %69,4 |
-| | **43** | **101** | **%6,1** | **%43,6** | **%67,1** |
-| | 50 | 87 | **%−9,2** | %34,5 | %61,8 |
-| | 60 | 72 | **%−31,1** | %21,4 | %54,1 |
+| Perakende web 7.000 (PayTR) | **51** | **96** | **%1,4** | **%40,8** | **%65,5** |
+|  | 52 | 94 | **%−0,5** | %39,7 | %64,8 |
+|  | 53 | 93 | **%−2,5** | %38,5 | %64,1 |
+|  | 55 | 89 | **%−6,3** | %36,2 | %62,8 |
+|  | 60 | 82 | **%−16,0** | %30,4 | %59,4 |
+| Google Play 7.000 | **51** | **82** | **%−15,2** | **%30,9** | **%59,7** |
+|  | 52 | 81 | **%−17,5** | %29,5 | %58,9 |
+|  | 53 | 79 | **%−19,7** | %28,2 | %58,1 |
+|  | 55 | 76 | **%−24,2** | %25,5 | %56,5 |
+|  | 60 | 70 | **%−35,5** | %18,7 | %52,6 |
+| Bayi 480K = 2.500 TL | **51** | **85** | **%−11,4** | **%33,2** | **%61,0** |
+|  | 52 | 83 | **%−13,6** | %31,9 | %60,2 |
+|  | 53 | 82 | **%−15,8** | %30,5 | %59,5 |
+|  | 55 | 79 | **%−20,1** | %27,9 | %58,0 |
+|  | 60 | 72 | **%−31,1** | %21,4 | %54,1 |
 
 **Başa baş kur (en kötü durum):** perakende web ≈ 51,7 · bayi ≈ 45,8 · Play ≈ 44,3 TL/$.
+
+**51 TL tabanında sonuç:** en kötü durumda (satılan Coin'in tamamı en cömert maaş seviyesine dönerse) yalnız perakende web
+başa baş noktasının hemen altında kalıyor (%1,4); **Google Play ve bayi kanalı zararda**. 52 TL'de web de zarara geçiyor.
+Normal ve iyimser senaryolar 60 TL'de bile pozitif. Bu tablo karar girdisidir; fiyat, maaş ve komisyon **değiştirilmedi**.
 
 Okuma:
 - Fiyatlar TL'de sabit kaldıkça her %10 kur artışı, en kötü durum marjını kanala göre 12–20 puan düşürüyor.
