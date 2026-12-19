@@ -1,3 +1,29 @@
+## Sunucu + panel: IBAN / ödeme bilgisi maskeleme (PR-2) ve G8 salt okunur sayım hazırlığı
+
+- **Maskeleme (`middleware/security/redact.js` → `maskAccount`, IBAN kuralı):** çekim talebindeki ödeme bilgisi
+  (IBAN, cüzdan adresi, hesap/kart numarası) artık hiçbir listede tam dönmez: kullanıcının kendi cüzdan yanıtında,
+  talep yanıtında, yönetim listesinde ve işlem anahtarı önbelleğinde (`idempotency_keys.response`, 24 saatte silinir)
+  maskelidir. Örnek: `Ahmet Yılmaz TR12 **** **** **** **** **90 12`. Alıcı adı görünür kalır.
+- **Kayıtlar:** sunucu kayıtlarında metin içindeki IBAN'lar maskelenir; `account` / `iban` alanları değeriyle gizlenir.
+  UUID ve özet değerleri etkilenmez.
+- **Tam bilgi:** yalnız tam yetkili yönetici, ödeme anında ayrı istekle görür
+  (`GET /api/admin/usd/withdrawals/:id/account`, `Cache-Control: no-store`). Her görüntüleme `financial_audit_logs`'a
+  `usd_withdraw_account_view` olarak yazılır; kayda yalnız maskeli değer girer. Panel → Fasulye Cüzdanı: "Tam ödeme
+  bilgisini göster (kayda geçer)" düğmesi.
+- Veritabanında değer hâlâ düz metindir; şifreleme ve IBAN biçim/sahiplik kontrolü PR-7a'dadır. Para akışı, çekim
+  kuralları, tutarlar değişmedi.
+- **G8 hazırlığı:** sunucu paneli → Mutabakat kanıtı → "Taban al" artık her defterin satır sayısını ve
+  `agency_commissions` için bekleyen/ödenmiş/toplam/ilk/son satırını salt okunur oturumda yazar. Ayrıntılı kontrol:
+  `tools/sql/salt_okunur_agency_commissions.sql` (READ ONLY + ROLLBACK, istatistik sıfırlanmaz). Canlıda çalıştırılmadı.
+- **Kilit testi:** `test/agency_commissions_guard.test.js`. Uygulama kodunun bu tabloya yazmadığını/okumadığını ve
+  ajans priminin tek ödeme yolunun `agency_statements → agency_bonus` olduğunu doğrular; yeni referans eklenirse düşer.
+- Testler: `test/redact.test.js` 4/4, `test/agency_commissions_guard.test.js` 3/3, e2e "dolar cüzdanı" (maskeli liste,
+  yayıncıya 403, tam bilgi + tek denetim kaydı, kayıtta tam değer yok, bilinmeyen talep 404). Bilerek bozulan kodu
+  testler yakaladı (IBAN kuralı kapatılınca 2 test, sahte INSERT eklenince 2 test düştü).
+- Belgeler: `docs/USD_REFERANSLI_FINANS.md` (USD referanslı finans analizi, TASLAK). Güncellendi: `OPEN_RISKS.md`
+  (SEC-G7-1/2, R-16…R-18), `FINANCIAL_REMEDIATION_PLAN.md`, `FINANCIAL_DECISIONS.md`. `TEK_MERKEZLI_FINANS_KARARI.md`
+  Ek-A'daki en kötü durum hesabındaki hata düzeltildi.
+
 ## Sunucu: Fasulye ve bayi stoğu mutabakatı (PR-1, uygulama değişmedi)
 
 - Günlük mutabakat artık Coin ve Elmas'a ek olarak **Fasulye** (`users.usd_cents` ↔ `usd_transactions`) ve **bayi stoğunu**

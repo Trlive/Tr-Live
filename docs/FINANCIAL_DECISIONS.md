@@ -137,14 +137,14 @@ Ayrıntı: `docs/TEK_MERKEZLI_FINANS_KARARI.md`. Burada yalnız güncel durum:
 ### 5.2 Mevcut kod — karara AYKIRI noktalar
 | Konu | Bugün | Kanıt |
 |---|---|---|
-| Çekim kapısı | **Yalnız telefon doğrulaması** | `modules/wallet/usd_wallet.service.js:205-215` (`phone_verified_at`) |
+| Çekim kapısı | **Yalnız telefon doğrulaması** | `modules/wallet/usd_wallet.service.js:208-219` (`phone_verified_at`) |
 | Önceki owner kararı | "Kimlik fotoğrafı istenmeyecek, telefon yeterli" | `usd_wallet.service.js:146-152` yorumu. **G7 bu kararı değiştiriyor;** belge ve kod yorumları güncellenmeli |
 | KYC durumu | Alan VAR, iş akışı elle | `users.kyc_status` none/pending/approved/rejected (`006…sql:100`); kullanıcı talep eder (`modules/users/me.routes.js:358`), süper admin onaylar (`modules/admin/admin_events.routes.js:262-267`) |
 | Tutarsızlık | Tek tek maaş ödemesi KYC ister, toplu ödeme istemez | `admin_events.routes.js:167-169` ↔ `usd_wallet.service.js:144-158` |
 | Hesap bilgisi | Serbest metin, kontrol yok | `usd_withdrawals.account TEXT`, `method VARCHAR(60)` (`075_usd_wallet.sql`) |
 | Ad-soyad eşleşmesi | YOK | — |
 | Asgari tutar | VAR, korunur | `usdWithdrawMinCents: 1000` (`modules/system/app_config.service.js:93`) |
-| **Fasulye → bayi aktarımı** | Telefon/KYC kapısı **YOK** | `usd_wallet.service.js:265-268`. Bayi karşılığını platform dışında nakit öderse bu fiilen bir çekim yoludur (OPEN_RISKS R-07) |
+| **Fasulye → bayi aktarımı** | Telefon/KYC kapısı **YOK** | `usd_wallet.service.js:284-288`. Bayi karşılığını platform dışında nakit öderse bu fiilen bir çekim yoludur (OPEN_RISKS R-07) |
 
 ### 5.3 Teknik tasarım (kod yok)
 - Tek kapı fonksiyonu `assertPayoutEligible(userId, { channel })`: `kyc_status = 'approved'` + doğrulanmış alıcı hesabı + risk bayrağı yok. `requestWithdrawal` ve (karar verilirse) `transferToDealer` aynı kapıyı kullanır.
@@ -195,7 +195,7 @@ Ayrıntı ve ön koşullar: `docs/FINANCIAL_REMEDIATION_PLAN.md`.
 | PR | İçerik | Durum | Ön koşul |
 |---|---|---|---|
 | PR-1 | Fasulye + bayi stok mutabakatı | **TAMAMLANDI VE TEST EDİLDİ** (yerel PG 4/4, CI tamamı geçti); canlıda çalışmadı | — |
-| PR-2 | IBAN/hesap maskeleme (log + panel) | Bekliyor | — |
+| PR-2 | IBAN/hesap maskeleme (log + API + panel; kayıtlı tam görüntüleme) | Kodlandı ve test edildi (yerel) | — |
 | PR-8 | `agency_commissions` yazımını kapatma + arşiv etiketi | Bekliyor | Canlı sayım (owner) |
 | PR-3 | Sipariş anlık görüntü (ülke, para birimi, kur) + `fx_rates` | Bekliyor | — |
 | PR-4 | Play `regionCode` + ülke çözümleyici + inceleme kuyruğu (G1-a) | Bekliyor | PR-3 |
@@ -206,3 +206,14 @@ Ayrıntı ve ön koşullar: `docs/FINANCIAL_REMEDIATION_PLAN.md`.
 | PR-10 | Bayi tahsilat para birimi/ülke alanları (G6) | Bekliyor | PR-3 |
 | PR-T | TR+AZ ortak işlem testleri | Bekliyor | PR-3, PR-4 |
 | PR-11 | Çift taraflı muhasebe gölge görünümü | Bekliyor | PR-6, PR-9 |
+
+## 8. Ek yönlendirme: USD referanslı finans (19.12.2026)
+
+- **Yönlendirme:** TRY gerçek tahsilat para birimi kalır; USD ortak hesaplama ve değer referansı olur. G1–G8 aynen
+  korunur; G5'te iptal edilen sabit rezerv geri gelmez.
+- **Durum:** TASARIM / ONAY BEKLİYOR. Kod, fiyat, maaş ve komisyon değişmedi.
+- **Bulgu:** gider tarafı (maaş, ajans primi, Fasulye) zaten USD, gelir tarafı TL. Kur riski şirkette.
+- **Düzeltme:** `TEK_MERKEZLI_FINANS_KARARI.md` Ek-A'daki en kötü durum marjı (%−2/−4) ajans primini iki kez saydığı
+  için hatalıydı.
+- Ayrıntı ve hesaplar: `docs/USD_REFERANSLI_FINANS.md`.
+

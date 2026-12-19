@@ -11,6 +11,7 @@
 import crypto from 'node:crypto';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
+import { maskAccount } from '../../middleware/security/redact.js';
 import { getConfig } from '../system/app_config.service.js';
 import { BROADCASTER_CONTRACT_SQL, agencyContractSql } from '../contracts/contracts.rules.js';
 
@@ -174,8 +175,10 @@ export async function creditPeriod(c, periodId, adminId, { kinds = null, note = 
 }
 
 const txJson = (t) => ({ id: t.id, type: t.type, amountCents: String(t.amount_cents), balanceAfter: String(t.balance_after), note: t.note, createdAt: t.created_at });
+// Ödeme bilgisi (IBAN / cüzdan adresi) hiçbir listede tam dönmez: kullanıcıya da yönetime de maskeli gider.
+// Ödemeyi yapacak yönetici tam değeri withdrawalAccount() ile ayrı ve kayıt altına alınan bir istekle görür.
 export const withdrawalJson = (w) => ({
-  id: w.id, amountCents: String(w.amount_cents), method: w.method, account: w.account, status: w.status,
+  id: w.id, amountCents: String(w.amount_cents), method: w.method, account: maskAccount(w.account), status: w.status,
   adminNote: w.admin_note ?? null, decidedAt: w.decided_at, createdAt: w.created_at,
   ...(w.username !== undefined ? { userId: w.user_id, username: w.username, displayName: w.display_name ?? null } : {}),
 });
@@ -248,6 +251,22 @@ async function closeWithdrawal(id, status, { actorId, note = null, ownerId = nul
     return withdrawalJson(row);
   });
 }
+/**
+ * Çekim talebinin TAM ödeme bilgisini döndürür (yalnız tam yetkili yönetici; rota katmanı denetler).
+ * Her görüntüleme financial_audit_logs'a yazılır; kayda ödeme bilgisinin kendisi yazılmaz, yalnız maskeli hali.
+ */
+export async function withdrawalAccount(adminId, id) {
+  return tx(async (c) => {
+    const w = (await c.query(`SELECT id, user_id, method, account, status FROM usd_withdrawals WHERE id = $1`, [id])).rows[0];
+    if (!w) throw fail('Talep bulunamadı.', 404);
+    await c.query(
+      `INSERT INTO financial_audit_logs(admin_id, user_id, action, reference_type, reference_id, metadata) VALUES($1,$2,'usd_withdraw_account_view','usd_withdrawal',$3,$4)`,
+      [adminId, w.user_id, w.id, JSON.stringify({ method: w.method, status: w.status, accountMasked: maskAccount(w.account) })],
+    );
+    return { id: w.id, method: w.method, account: w.account };
+  });
+}
+
 export const payWithdrawal = (adminId, id, note) => closeWithdrawal(id, 'paid', { actorId: adminId, note });
 export const rejectWithdrawal = (adminId, id, note) => closeWithdrawal(id, 'rejected', { actorId: adminId, note });
 export const cancelWithdrawal = (userId, id) => closeWithdrawal(id, 'cancelled', { actorId: userId, ownerId: userId });

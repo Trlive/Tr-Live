@@ -339,6 +339,7 @@
     "GET /wallet/tx",
     "GET /weekly-events",
     "GET /with/:userId  ×2",
+    "GET /withdrawals/:id/account",
     "PATCH /",
     "PATCH /:familyId",
     "PATCH /:id  ×2",
@@ -688,7 +689,7 @@
     "USE /:id/panel",
     "USE /v1  ×2"
   ],
-  "total": 681,
+  "total": 682,
   "files": {
     "modules/admin/admin.routes.js": 1,
     "modules/admin/admin_activity.routes.js": 4,
@@ -760,6 +761,6 @@
     "modules/users/users.routes.js": 7,
     "modules/users/verify.routes.js": 6,
     "modules/users/wip.routes.js": 3,
-    "modules/wallet/usd.routes.js": 11
+    "modules/wallet/usd.routes.js": 12
   }
 }

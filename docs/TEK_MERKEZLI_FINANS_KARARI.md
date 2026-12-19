@@ -281,6 +281,11 @@ Her geçiş `payment_dispute_events` tablosuna eklenir. Durum geriye yalnız tan
 
 ## Ek-A. Gelecek AZN fiyatlandırması için analiz (uygulanmayacak)
 
+> **DÜZELTME (19.12.2026):** Bu ekteki "en kötü durum marjı" hesabı **hatalıdır**. Ajans primi, zaten primi içeren
+> Elmas/$ oranının üstüne bir kez daha (%26) eklenmişti. Koddaki formülle (`paytable.rules.js:172-184`) 43 TL/$'da en kötü
+> durum marjı perakende web ≈ %+17, bayi ≈ %+6, Play ≈ %+3'tür. Aşağıdaki AZN oran tablosu da bu yüzden geçersizdir ve
+> AZN fiyatlandırması açılırsa yeniden hesaplanmalıdır. Doğru hesap: `docs/USD_REFERANSLI_FINANS.md` §5.
+
 **Varsayımlar:**
 - 1 $ = 43 TL (`docs/MAAS_COIN_CIZELGESI.md` ile aynı).
 - 1 $ = 1,70 AZN (CBA resmî kuru, uygulamada canlıdan alınmalı).

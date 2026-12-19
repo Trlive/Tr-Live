@@ -17,7 +17,7 @@ Tarih: 2026-12-19 · Kararlar: `docs/FINANCIAL_DECISIONS.md` · Riskler: `docs/O
 | Sıra | PR | İçerik | Karar | Durum | Ön koşul |
 |---|---|---|---|---|---|
 | 1 | PR-1 | Fasulye + bayi stok günlük mutabakatı (salt okunur), migration 150 | — | **TAMAMLANDI VE TEST EDİLDİ** (yerel PG 4/4; CI: unit, e2e (gerçek PostgreSQL), panel, analiz hepsi geçti — commit 2202139). Canlıda çalışmadı | — |
-| 2 | PR-2 | IBAN / hesap bilgisini loglarda ve panelde maskeleme | G7 | BEKLİYOR | — |
+| 2 | PR-2 | IBAN / hesap bilgisini loglarda, API yanıtlarında ve panelde maskeleme; tam değer yalnız tam yetkili yöneticiye ayrı ve denetim kaydına yazılan istekle | G7 | KODLANDI VE TEST EDİLDİ (yerel); CI sonucu commit sonrası | — |
 | 3 | PR-8 | `agency_commissions` yeni yazımını kapatma (`REVOKE INSERT` veya reddeden tetikleyici), panelde "arşiv" etiketi. Satır ve tablo silinmez | G8 | BEKLİYOR | Owner'ın salt okunur sayımı (OPEN_RISKS §4) |
 | 4 | PR-3 | Sipariş anlık görüntü sütunları (müşteri ülkesi + kaynağı, tahsilat para birimi, kur referansı), `fx_rates` (TCMB/CBA, kaynak-zaman-değer; sessiz eski kur yok) | G1, G3 | BEKLİYOR | — |
 | 5 | PR-4 | Play `regionCode` okuma, ülke çözümleyici, çelişki inceleme kuyruğu (Coin yüklemesi durmaz) | G1, G1-a | BEKLİYOR | PR-3 |
@@ -38,9 +38,25 @@ Tarih: 2026-12-19 · Kararlar: `docs/FINANCIAL_DECISIONS.md` · Riskler: `docs/O
 
 ## Owner'dan beklenenler (kod dışı)
 
-1. Canlıda `agency_commissions` salt okunur sayımı (PR-8 için).
+1. Canlıda `agency_commissions` salt okunur sayımı (PR-8 için): sunucu paneli → Mutabakat kanıtı → Taban al; satır `G8 ajans komisyonları …`. Ayrıntılı: `tools/sql/salt_okunur_agency_commissions.sql`.
 2. Avukat: USDT (R-01), KYC/KVKK (R-04). Mali müşavir: vergi (R-03). PayTR: yabancı kart yazılı teyidi (R-02).
 3. Sağlayıcı sözleşmelerinden zorunlu rezerv/bekletme maddeleri (PR-9).
 4. KYC kapısı açılmadan önce mevcut yayıncılara duyuru metni ve geçiş süresi (PR-7a).
 5. Fasulye → bayi aktarımının KYC kapısına dahil edilip edilmeyeceği (R-07).
 6. Riskli çekim için sayısal eşikler (gün, tutar) — kararlarda yok, uydurulmadı.
+
+## USD referanslı finans (19.12.2026 eki)
+
+Yönetim yönlendirmesi: TRY gerçek tahsilat para birimi kalır, USD hesaplama referansı olur. Tasarım ve hesaplar
+`docs/USD_REFERANSLI_FINANS.md` belgesinde (TASLAK, onay bekliyor). Bu belge yukarıdaki sırayı şöyle genişletir:
+
+| PR | İçerik | Durum | Bağımlılık |
+|---|---|---|---|
+| PR-3U | `fx_rates` (yalnız ekleme) + sipariş anlık görüntüsü: USD referans, kur sürümü, gerçek tahsilat, sağlayıcı komisyonu, Play tutarı | BEKLİYOR | Kur kaynağı ve bant kararı |
+| PR-3P | USD referanslı fiyat önizlemesi (salt okunur) + maaş önizlemesinin kur tablosuna bağlanması | BEKLİYOR | PR-3U |
+| PR-3F | Onaylı fiyat güncelleme (owner + 2FA, bant, yuvarlama) | BEKLİYOR | USD liste fiyatı onayı |
+| PR-U1 | Çekim ödemesinde TL kuru / TL tutarı / kaynak kaydı | BEKLİYOR | PR-3U |
+| PR-U2 | Finans raporu (USD ve TRY ayrı) | BEKLİYOR | PR-3U, PR-U1 |
+
+Her PR için test, regresyon ve geri alma: `docs/USD_REFERANSLI_FINANS.md` §9 ve §11.
+
