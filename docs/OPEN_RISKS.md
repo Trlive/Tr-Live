@@ -38,9 +38,22 @@ Tarih: 2026-12-19 · Bağlı belge: `docs/FINANCIAL_DECISIONS.md` (G1–G8) · Y
 
 | No | Bulgu | Durum |
 |---|---|---|
-| SEC-G7-1 (R-05) | Para çekme kimlik doğrulaması olmadan, yalnız telefonla açılıyor | AÇIK; düzeltme PR-7a (duyuru tarihi owner kararı) |
-| SEC-G7-2 (R-07) | Fasulye → bayi aktarımı kimliksiz nakit çıkış yolu olabilir | AÇIK; PR-7a kapsamına alınması önerilir (owner kararı) |
+| SEC-G7-1 (R-05) | Para çekme kimlik doğrulaması olmadan, yalnız telefonla açılıyor | KODLANDI VE TEST EDİLDİ (9ee2cbe): `withdraw_kyc_required` açıldığında çekim owner onaylı kimlik + doğrulanmış hesap ister. Anahtar KAPALI olduğu için canlıda hâlâ AÇIK |
+| SEC-G7-2 (R-07) | Fasulye → bayi aktarımı kimliksiz nakit çıkış yolu olabilir | KODLANDI VE TEST EDİLDİ: `dealer_transfer_kyc_required` açıldığında aktarım kimlik ister. Anahtar KAPALI; açma kararı owner'da |
 | SEC-PR2 (R-06) | IBAN ve hesap bilgisi loglarda, API'de, panel listesinde ve işlem anahtarı önbelleğinde açık görünüyordu | PR-2 ile maskelendi (kod + test); canlıda değil |
+
+### 9ee2cbe sonrası kalan teknik açıklar (19.12.2026)
+
+| No | Açık | Etki | Durum |
+|---|---|---|---|
+| R-19 | Sağlayıcı komisyonu (`provider_fee_minor`) sütunu var, yazan kod yok | Rapor `without_fee` sayar; net kâr sağlayıcı ekstresi girilmeden bilinmez | BEKLİYOR (sağlayıcı raporu biçimi) |
+| R-20 | PayTR %3,5 ve Play %15 komisyon oranları senaryoda VARSAYIM; diğer işletme gideri 0 alındı | `USD_KUR_SENARYOLARI.md` marjları kesin değil | DOĞRULANMADI |
+| R-21 | `chargeback_reversal` / `refund_reversal` / borç mahsup türleri `finance_guard` tetikleyicisiyle korunmuyor; koruma yalnız owner+MFA uç kontrolünde | Uygulama sunucusu ele geçirilirse bu türlerle bakiye değiştirilebilir | Bilinen sınır; DB korumasına alma ayrı karar |
+| R-22 | Play iadesinde bakiyeyi aşan kısım artık Coin borcu olur (önceden sessizce kayboluyordu) | Davranış değişikliği: borç sonraki yüklemelerden mahsup edilir | Bilerek; G4 |
+| R-23 | `agency_transfer_dispute` T5 (eşzamanlı iki davet kabulü) CI'da bir kez düştü, tekrarında geçti | Finansla ilgisiz, mevcut eşzamanlılık testi | İzleniyor (kararsız test) |
+| R-24 | Çekim ödenirken TL kuru / TL tutarı kaydedilmiyor (R-18) | Kur farkı raporu eksik | BEKLİYOR (PR-U1) |
+| R-25 | G1-a çelişki inceleme kuyruğu yok (beyan ülkesi ≠ ödeme ülkesi) | Rapor ikisini ayrı gösterir, kuyruk oluşmaz | BEKLİYOR (PR-4 kalanı) |
+| R-26 | Panel ekranı otomatik test edilmedi (yalnız tsc + eslint + build) | Arayüz hataları canlı öncesi elle denenmeli | BEKLİYOR (test ortamında elle deneme) |
 
 ## 3. Bilerek kabul edilen sınırlar
 

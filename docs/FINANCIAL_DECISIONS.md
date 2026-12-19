@@ -197,15 +197,15 @@ Ayrıntı ve ön koşullar: `docs/FINANCIAL_REMEDIATION_PLAN.md`.
 | PR-1 | Fasulye + bayi stok mutabakatı | **TAMAMLANDI VE TEST EDİLDİ** (yerel PG 4/4, CI tamamı geçti); canlıda çalışmadı | — |
 | PR-2 | IBAN/hesap maskeleme (log + API + panel; kayıtlı tam görüntüleme) | Tamamlandı ve test edildi (yerel + CI; canlıya alınmadı) | — |
 | PR-8 | `agency_commissions` yazımını kapatma + arşiv etiketi | Bekliyor | Canlı sayım (owner) |
-| PR-3 | Sipariş anlık görüntü (ülke, para birimi, kur) + `fx_rates` | Bekliyor | — |
-| PR-4 | Play `regionCode` + ülke çözümleyici + inceleme kuyruğu (G1-a) | Bekliyor | PR-3 |
+| PR-3 | Sipariş anlık görüntü (ülke, para birimi, kur) + `fx_rates` | Tamamlandı ve test edildi (9ee2cbe; anahtar kapalı) | — |
+| PR-4 | Play `regionCode` + ülke çözümleyici + inceleme kuyruğu (G1-a) | Kısmen (regionCode kaydı var; inceleme kuyruğu yok) | PR-3 |
 | PR-5 | Ödeme adaptör kaydı (davranış değişmeden) | Bekliyor | PR-3 |
-| PR-7a | KYC çekim kapısı + alıcı hesabı tablosu (G7) | Bekliyor | PR-2; G7 hukuki teyit; geçiş duyurusu |
-| PR-6 | İade/ters ibraz durum makinesi, borç, ban (G4) | Bekliyor | PR-3, PR-5; cihaz yasağı için G4-a |
+| PR-7a | KYC çekim kapısı + alıcı hesabı tablosu (G7) | Tamamlandı ve test edildi (anahtar kapalı) | G7 hukuki teyit; şifreleme anahtarı; geçiş duyurusu |
+| PR-6 | İade/ters ibraz durum makinesi, borç, ban (G4) | Tamamlandı ve test edildi; cihaz için yalnız elle inceleme listesi | Otomatik cihaz yasağı için G4-a |
 | PR-9 | Sağlayıcı zorunlu rezervi izleme (G5; TR Live rezervi yok) | Bekliyor | Sağlayıcı sözleşmesi |
 | PR-10 | Bayi tahsilat para birimi/ülke alanları (G6) | Bekliyor | PR-3 |
 | PR-T | TR+AZ ortak işlem testleri | Bekliyor | PR-3, PR-4 |
-| PR-11 | Çift taraflı muhasebe gölge görünümü | Bekliyor | PR-6, PR-9 |
+| PR-11 | Çift taraflı muhasebe gölge görünümü | Tamamlandı ve test edildi (`fin_journal`) | — |
 
 ## 8. Ek yönlendirme: USD referanslı finans (19.12.2026)
 

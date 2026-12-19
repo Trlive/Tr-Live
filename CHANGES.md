@@ -1,3 +1,37 @@
+## Sunucu + panel: finans altyapısı (kur, sipariş görüntüsü, KYC, iade/ters ibraz, muhasebe)
+
+Bütün davranış değişiklikleri `finance_switches` anahtarlarıyla **varsayılan KAPALI**; fiyat, Coin/Elmas oranı, maaş,
+komisyon ve bakiyeler değişmedi. Canlıya alınmadı.
+
+- **Kur (migration 151):** `fx_rates` (TCMB / CBA / elle; kaynak, değer, alınma ve geçerlilik zamanı, sürüm;
+  satırlar değiştirilemez). Bant dışı veya elle girilen kur owner onayı olmadan yürürlüğe girmez. Bayat kur sessizce
+  kullanılmaz: `fx_required_for_orders` açıksa geçerli kur yokken yeni sipariş durur. AZN yalnız altyapı.
+- **Sipariş görüntüsü (152):** web ve Play siparişine pazar (`TR`), beyan ülkesi, ödeme ülkesi (Play `regionCode`),
+  USD referans ve kur sürümü yazılır; yazıldıktan sonra veritabanı değiştirmeye izin vermez. TRY ve USD ayrı sütun.
+- **KYC + şifreli IBAN (153):** `kyc_profiles` (yasal ad şifreli), `payout_accounts` (IBAN mod-97, şifreli,
+  sahiplik incelemesi, üçüncü kişi hesabı reddedilir). `withdraw_kyc_required` açılınca çekim, owner onaylı kimlik ve
+  doğrulanmış hesap ister; `dealer_transfer_kyc_required` açılınca Fasulye→bayi aktarımı da. Anahtarlar yalnız
+  ortamda: `docs/FINANS_ANAHTAR_YONETIMI.md`.
+- **İade / ters ibraz (154):** tam/kısmi iade, ters ibraz (açık → kazanıldı/kaybedildi). Orijinal kayıt silinmez,
+  ters kayıt eklenir; Coin bakiyesi eksiye düşmez, harcanmış kısım `coin_debts` borcu olur ve sonraki yüklemeden
+  mahsup edilir; kısmi iade toplamı sipariş tutarını aşamaz; tekrar bildirim ikinci borç açmaz. Kaybedilince hesap
+  askıya alınır ve son 365 günde aynı **cihaz kimliğiyle** giren hesaplar elle inceleme listesine düşer (IP / Wi-Fi
+  kullanılmaz, otomatik yasak yok). Kazanılınca borç ve kısıtlamalar geri alınır. Elmas/hakediş silinmez; ödeme
+  bekletmesi yalnız owner'ın açtığı `payout` kısıtlamasıyla.
+- **Muhasebe (155):** `fin_journal` görünümü (yeni defter değil; her satır iki bacak, birimler ayrı) + günlük
+  kontroller (ajans primi ve maaş tek ödeme, çekim defteri, bayi aktarımı, siparişin tek yüklenmesi, iade sınırı, borç mahsubu, defter dengesi) + USD/TRY ayrı finans raporu.
+- **Panel:** Mali kayıtlar → "Kur ve finans güvenliği" sekmesi: durum ve anahtarlar, kur geçmişi + elle kur + onay,
+  KYC, ödeme hesapları, iade/ters ibraz, borçlar, kısıtlamalar, cihaz incelemesi, kontrol ve rapor. Kararlar sunucuda
+  owner + MFA. Not: çekim kapısı `kyc_profiles` kaydına bakar; "Kullanıcılar → KYC" durumu tek başına yetmez.
+- **Senaryo:** `backend/tools/usd_scenarios.mjs` → `docs/USD_KUR_SENARYOLARI.md` (51 TL taban; 52/53/55/60 stres).
+  Komisyon oranları varsayımdır.
+- **Düzeltilen hatalar (testle bulundu):** elle kur kaydı ve kısıtlama ekleme SQL'inde tip çıkarım hatası (ikisi de
+  canlıda bu yolları kırardı); TCMB bülten numarası hiç okunmuyordu.
+- **Geri alma:** `tools/sql/geri_al_151_155_finans_altyapisi.sql` (şifreli çekim varken durur; önce
+  `node backend/tools/encrypt_withdrawal_accounts.mjs --decrypt --apply`). Yerel provada geri al + yeniden kur geçti.
+- Testler: `test/finance_infra_rules.test.js` 8/8, `test/finance_infra_pg.test.js` 7/7 (gerçek PostgreSQL), tam birim
+  takımı 0 hata, CI PG satırı 79/79. Panel: tsc, eslint, build temiz.
+
 ## Sunucu + panel: IBAN / ödeme bilgisi maskeleme (PR-2) ve G8 salt okunur sayım hazırlığı
 
 - **Maskeleme (`middleware/security/redact.js` → `maskAccount`, IBAN kuralı):** çekim talebindeki ödeme bilgisi
