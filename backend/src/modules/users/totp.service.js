@@ -55,15 +55,24 @@ export function codeFor(secret, counter) {
  * Karşılaştırma **sabit zamanlı**: normal `===` ile kodun kaç hanesinin tuttuğu yanıt
  * süresinden anlaşılabilirdi.
  */
-export function verifyCode(secret, code, { now = Date.now(), window = 1, step = 30 } = {}) {
+export function verifyCode(secret, code, opts = {}) {
+  return matchStep(secret, code, opts) !== null;
+}
+
+/**
+ * verifyCode ile aynı kural; tutan kodun ZAMAN ADIMINI döner (tutmazsa null). Girişte aynı kodun tekrar kullanılmasını
+ * engellemek için son kabul edilen adım saklanır (two_factor.service.js). Bütün pencere sabit zamanlı taranır.
+ */
+export function matchStep(secret, code, { now = Date.now(), window = 1, step = 30 } = {}) {
   const c = String(code || '').replace(/\D/g, '');
-  if (c.length !== 6) return false;
+  if (c.length !== 6) return null;
   const counter = Math.floor(now / 1000 / step);
+  let hit = null;
   for (let d = -window; d <= window; d++) {
     const want = codeFor(secret, counter + d);
-    if (want.length === c.length && crypto.timingSafeEqual(Buffer.from(want), Buffer.from(c))) return true;
+    if (want.length === c.length && crypto.timingSafeEqual(Buffer.from(want), Buffer.from(c)) && hit === null) hit = counter + d;
   }
-  return false;
+  return hit;
 }
 
 /** Kimlik doğrulayıcı uygulamalarının okuduğu adres. Telefonda tıklanınca uygulama açılır. */

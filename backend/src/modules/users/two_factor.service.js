@@ -1,6 +1,6 @@
 import { query, tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
-import { newSecret, verifyCode, otpauthUri, newRecoveryCodes, hashRecovery } from './totp.service.js';
+import { newSecret, verifyCode, matchStep, otpauthUri, newRecoveryCodes, hashRecovery } from './totp.service.js';
 
 /// Yönetici iki adımlı doğrulaması.
 ///
@@ -61,19 +61,68 @@ export async function confirmSetup(userId, code) {
 ///
 /// Kurtarma kodu tüketimi aynı transaction içinde ve `used_at IS NULL` koşuluyla yapılır:
 /// aynı kodla eşzamanlı iki giriş denemesinden yalnızca biri geçer.
-export async function verifyLogin(userId, code) {
+/** Art arda bu kadar hatalı kodda (hesap başına, bütün IP'ler ve sunucular toplamı) kod doğrulaması kapanır. */
+export const TOTP_MAX_FAILS = 10;
+/** Kapanma süresi (dakika). Şifre girişini değil, yalnız 2FA kodunu kapatır. */
+export const TOTP_LOCK_MINUTES = 15;
+
+/**
+ * Giriş / yetkili işlem kodu doğrulaması (TOTP ya da tek kullanımlık kurtarma kodu).
+ *
+ * Kaba kuvvete karşı sayaç HESAP BAŞINA ve veritabanında tutulur (totp_guard, migration 157): IP başına bellek içi
+ * sınır tek başına yetmiyordu (çok IP'li saldırgan, iki sunucu). Aynı zaman adımının kodu ikinci kez kabul edilmez
+ * (çalınan / omuz üstünden görülen kod tekrar kullanılamaz) — yalnız `singleUse` ile (şifreli GİRİŞ). Oturum açmış
+ * personelin yetkili işlem onayında (paket yükleme, 2FA kapatma) aynı kod 30 sn içinde ikinci işlemde de geçerlidir:
+ * orada saldırganın zaten geçerli bir personel oturumuna sahip olması gerekir. Tekrar denemesi hatalı deneme sayılır.
+ * Kapalıyken 429 fırlatır; doğru kod sayacı sıfırlar.
+ */
+export async function verifyLogin(userId, code, { now = Date.now(), singleUse = false } = {}) {
   const u = (await query(`SELECT totp_secret, totp_enabled_at FROM users WHERE id = $1`, [userId])).rows[0];
   if (!u?.totp_enabled_at || !u.totp_secret) return true; // 2FA kapalı: doğrulanacak bir şey yok
   const c = String(code || '').trim();
   if (!c) return false;
-  if (verifyCode(u.totp_secret, c)) return true;
+  return tx(async (db) => {
+    await db.query(`INSERT INTO totp_guard(user_id) VALUES($1) ON CONFLICT (user_id) DO NOTHING`, [userId]);
+    const g = (await db.query(
+      `SELECT fails, last_step, locked_until > NOW() AS locked,
+              GREATEST(1, CEIL(EXTRACT(EPOCH FROM (locked_until - NOW())) / 60))::int AS minutes
+         FROM totp_guard WHERE user_id = $1 FOR UPDATE`,
+      [userId],
+    )).rows[0];
+    if (g.locked) throw fail(`Çok fazla hatalı doğrulama kodu. ${g.minutes} dakika sonra tekrar deneyin.`, 429);
 
-  const r = await query(
-    `UPDATE user_recovery_codes SET used_at = NOW()
-      WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL RETURNING id`,
-    [userId, hashRecovery(c)],
-  );
-  return r.rowCount > 0;
+    const matched = matchStep(u.totp_secret, c, { now });
+    // Aynı (ya da daha eski) zaman adımının kodu ikinci kez kabul edilmez: hatalı deneme sayılır.
+    const replay = singleUse && matched !== null && g.last_step !== null && BigInt(matched) <= BigInt(g.last_step);
+    const step = replay ? null : matched;
+    let ok = step !== null;
+    if (matched === null) {
+      const r = await db.query(
+        `UPDATE user_recovery_codes SET used_at = NOW()
+          WHERE user_id = $1 AND code_hash = $2 AND used_at IS NULL RETURNING id`,
+        [userId, hashRecovery(c)],
+      );
+      ok = r.rowCount > 0;
+    }
+    if (ok) {
+      await db.query(
+        `UPDATE totp_guard SET fails = 0, locked_until = NULL, last_step = COALESCE($2::bigint, last_step), updated_at = NOW()
+          WHERE user_id = $1`,
+        [userId, step === null ? null : String(step)],
+      );
+      return true;
+    }
+    // Sınıra ulaşınca kod doğrulaması kapanır ve sayaç sıfırlanır (kapanma bitince yeniden 10 hak).
+    const fails = g.fails + 1;
+    const lock = fails >= TOTP_MAX_FAILS;
+    await db.query(
+      `UPDATE totp_guard SET fails = $2, updated_at = NOW(),
+              locked_until = CASE WHEN $3 THEN NOW() + make_interval(mins => $4) ELSE locked_until END
+        WHERE user_id = $1`,
+      [userId, lock ? 0 : fails, lock, TOTP_LOCK_MINUTES],
+    );
+    return false;
+  });
 }
 
 /**

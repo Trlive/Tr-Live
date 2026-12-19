@@ -183,7 +183,7 @@ router.post('/login', ipLimit('login', 30, 15 * 60e3), async (req, res) => {
       guard.succeeded();
       return res.status(401).json({ code: 'totp_required', message: 'Doğrulama kodunu girin.' });
     }
-    if (!(await verifyTotpLogin(user.id, code))) {
+    if (!(await verifyTotpLogin(user.id, code, { singleUse: true }))) {
       guard.failed();
       throw fail('Doğrulama kodu hatalı.', 401);
     }
