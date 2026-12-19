@@ -1922,8 +1922,11 @@ test('WIP 10 + SWIP: kademeler, Vip hediye kilidi, hayalet mod', { skip, timeout
   assert.equal((await api('GET', '/api/me', { token: ghost.token })).body.user.ghostMode, true);
 
   ok(await api('POST', `/api/rooms/${room}/join`, { token: ghost.token, body: {} }));
-  const seen = (u) => api('GET', `/api/rooms/${room}/members`, { token: u.token }).then((r) => r.body.members.map((m) => m.userId));
-  assert.ok(!(await seen(owner)).includes(ghost.id), 'hayalet üye listesinde görünmez');
+  const members = (u) => api('GET', `/api/rooms/${room}/members`, { token: u.token }).then((r) => r.body.members);
+  const seen = (u) => members(u).then((ms) => ms.map((m) => m.userId));
+  assert.ok(!(await seen(plain)).includes(ghost.id), 'hayalet sıradan dinleyicinin listesinde görünmez');
+  // Oda sahibi/moderatör güvenlik için görür, "ghost" işaretiyle (v2.183)
+  assert.equal((await members(owner)).find((m) => m.userId === ghost.id)?.ghost, true, 'sahip hayaleti işaretli görür');
   assert.ok((await seen(ghost)).includes(ghost.id), 'kendisi görür');
   const listed = (await api('GET', '/api/rooms', { token: owner.token })).body.rooms?.find((r) => r.id === room);
   if (listed) assert.equal(listed.memberCount, 2, 'hayalet sayılmaz');
@@ -1933,11 +1936,11 @@ test('WIP 10 + SWIP: kademeler, Vip hediye kilidi, hayalet mod', { skip, timeout
   assert.ok(!bulk.body.transactions.some((t) => t.receiverId === ghost.id));
   // Mikrofona çıkınca görünür
   ok(await api('POST', `/api/rooms/${room}/mic/take`, { token: ghost.token, body: {} }));
-  assert.ok((await seen(owner)).includes(ghost.id), 'mikrofondaki hayalet görünür');
+  assert.ok((await seen(plain)).includes(ghost.id), 'mikrofondaki hayalet herkese görünür');
   // Üyelik bitince hayalet mod kendiliğinden etkisiz
   ok(await api('POST', `/api/rooms/${room}/mic/leave`, { token: ghost.token, body: {} }));
   await sql('UPDATE user_wip SET expires_at = NOW() - INTERVAL \'1 second\' WHERE user_id = $1', [ghost.id]);
-  assert.ok((await seen(owner)).includes(ghost.id), 'SWIP bitince görünür');
+  assert.ok((await seen(plain)).includes(ghost.id), 'SWIP bitince herkese görünür');
 });
 
 test('şanslı hediye: alıcı payı, kazanç, ayar sınırları', { skip, timeout: 60000 }, async () => {

@@ -7,7 +7,7 @@ Durum etiketleri: **Tamamlandı ve test edildi** (otomatik test var) · **Kodlan
 |---|---------|-------|-------------|
 | 1 | Normal / renkli / özel ID | Tamamlandı ve test edildi (önceden vardı) | `admin.shared.js` COLORED_IDS, `id_badge.dart`, özel ID atama `admin_users.routes.js` |
 | 2 | Gizli kullanıcı (gizlilik ayarları) | Tamamlandı ve test edildi (önceden vardı) | `users/privacy.service.js`, migration 048 |
-| 3 | Hayalet kullanıcı | Tamamlandı ve test edildi | `rooms/ghost.service.js`; v2.183: sahip/yardımcı/moderatör listede işaretli görür, sayıma girer — `test/ghost_mode_pg.test.js` |
+| 3 | Hayalet kullanıcı | Tamamlandı ve test edildi | `rooms/ghost.service.js`; v2.183: sahip/yardımcı/moderatör listede işaretli görür; gerçek üyedir (yasak, kapasite), herkese açık sayıda görünmez — `test/ghost_mode_pg.test.js` |
 | 4 | WIP / VIP / SVIP | Tamamlandı ve test edildi (önceden vardı, değiştirilmedi) | `system/wip.service.js`, `wip_style.dart`, `wip_items.dart` |
 | 5 | Giriş efekti | Kodlandı ancak gerçek cihaz testi bekliyor (önceden vardı) | `store_screens.dart`, `room_members.dart` |
 | 6 | Giriş aracı | Kodlandı ancak gerçek cihaz testi bekliyor (önceden vardı) | `wip_items.dart` |

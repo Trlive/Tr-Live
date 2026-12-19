@@ -8,7 +8,7 @@
   göre), 2 profil kartı (Aurora, Kraliyet), 2 oda kartı (Neon, Altın), şampiyon çerçeve/balon/rozet seti.
 - **Roket:** oda kapanınca sıfırlanmıyor; her gün 00:00'da (TR) sıfırlanır. "Roket patladı" tam ekran animasyonu.
 - **Açılış gösterimi:** geçilebilir marka gösterimi, sıklığı panelden.
-- **Hayalet mod:** oda sahibi/yardımcı/moderatör hayalet dinleyiciyi listede işaretli görür; kişi sayısına girer.
+- **Hayalet mod:** oda sahibi/yardımcı/moderatör hayalet dinleyiciyi listede işaretli görür; sıradan dinleyici görmez. Odanın gerçek üyesidir (yasak ve kapasite uygulanır), herkese açık kişi sayısında görünmez.
 - **Panel:** Saatlik sıralama → "Şampiyon ödülleri" (sabitleme dakikası, süre, destekçi sayısı; Coin alanları yalnız
   owner).
 - **Temizlik:** gereksiz importlar (7 Dart, 2 panel dosyası), tekrarlı yorum, analytics↔rooms modül döngüsü
