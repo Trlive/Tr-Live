@@ -1,3 +1,20 @@
+## Sunucu: Fasulye ve bayi stoğu mutabakatı (PR-1, uygulama değişmedi)
+
+- Günlük mutabakat artık Coin ve Elmas'a ek olarak **Fasulye** (`users.usd_cents` ↔ `usd_transactions`) ve **bayi stoğunu**
+  (`dealer_accounts.coin_balance` ↔ `dealer_transactions`) da denetliyor. Yalnız okur ve kaydeder; hiçbir bakiyeye dokunmaz.
+- Bayi stoğu kuralı koddaki yazım yerlerinden çıkarıldı: artı türler (stok alımı, bonus, yükleme, promosyon, talep onayı,
+  Fasulye'den aktarım, alt bayiden giriş); eksi türler (satış, alt bayiye çıkış) yalnız 'done' / 'scheduled' iken.
+  İptal edilen ve iade edilen satışın net etkisi sıfır. Tanınmayan tür tahminle işaretlenmez, bayi fark listesine girer.
+- Migration 150: ayrı taban tabloları (`recon_usd_baseline`, `recon_dealer_baseline`), `recon_dealer_items`, mevcut
+  mutabakat tablolarına varsayılanlı sütunlar. Mevcut satırlar değişmez. Geri alma: `tools/sql/geri_al_150_recon_usd_dealer.sql`.
+- Panel → Mutabakat: Fasulye farkı sütunu, "Bayi stok farkları" tablosu, bayi sayısı. Fark alarmı bayi farkını da kapsar.
+- Testler (yerel PostgreSQL 16, gerçek veritabanı): `test/reconcile.test.js` 4/4. Gerçek bayi satış, iptal, kapalı
+  kullanıcıya iade ve alt bayi aktarım fonksiyonlarıyla fark çıkmadığı doğrulandı; işaret kuralı bilerek bozulunca 2 test
+  düşüyor. Bu dosya artık CI'da gerçek PostgreSQL ile koşuyor (önceden veritabanısız atlanıyordu).
+- Karar: ülke çelişkisinde Coin yüklemesi durmaz (G1-a, `docs/TEK_MERKEZLI_FINANS_KARARI.md`).
+- Canlıda çalıştırılmadı. Birleştirilince ilk günlük çalışma tüm kullanıcılar ve bayiler için taban alır; fark ancak
+  sonraki çalışmalarda raporlanır.
+
 ## Sunucu kurulum + kapasite ölçümü (uygulama değişmedi)
 
 - `deploy/livekit.yaml` (genel/yedek kurulum) UDP medyayı 50000–50100 aralığından veriyordu: yük testinde 10 mikrofon +

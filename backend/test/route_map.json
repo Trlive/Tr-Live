@@ -479,6 +479,7 @@
     "POST /events",
     "POST /events/:id/attendance",
     "POST /exchange",
+    "POST /finance/reconcile/dealer-items/:id/resolve",
     "POST /finance/reconcile/items/:id/resolve",
     "POST /finance/reconcile/run",
     "POST /frames",
@@ -687,7 +688,7 @@
     "USE /:id/panel",
     "USE /v1  ×2"
   ],
-  "total": 680,
+  "total": 681,
   "files": {
     "modules/admin/admin.routes.js": 1,
     "modules/admin/admin_activity.routes.js": 4,
@@ -696,7 +697,7 @@
     "modules/admin/admin_coins.routes.js": 1,
     "modules/admin/admin_dealers.routes.js": 13,
     "modules/admin/admin_events.routes.js": 16,
-    "modules/admin/admin_finance.routes.js": 5,
+    "modules/admin/admin_finance.routes.js": 6,
     "modules/admin/admin_flags.routes.js": 7,
     "modules/admin/admin_moderation.routes.js": 5,
     "modules/admin/admin_observability.routes.js": 4,

@@ -77,7 +77,7 @@ Sağlayıcı komisyonu sipariş anında bilinmez. Sağlayıcı raporundan `provi
 
 - Tek ekonomide fiyat ülkeye göre değişmediği için çelişki **Coin miktarını etkilemez.** Yalnız vergi ve hukuki raporlamayı etkiler.
 - **Tasarım:** `country_conflict = true` olan sipariş panelde "ülke incelemesi" kuyruğuna düşer. Coin yazımı **durdurulmaz.**
-- Durdurmak isteniyorsa bu yeni bir karardır (**G1-a**, §10).
+- **G1-a KARARLAŞTI (owner, 19.12.2026):** "Ülke çelişkisinde Coin yüklemesi durmasın." Çelişkili sipariş yalnız inceleme kuyruğuna düşer.
 
 ---
 
@@ -251,7 +251,7 @@ Her geçiş `payment_dispute_events` tablosuna eklenir. Durum geriye yalnız tan
 
 ## 10. Açık kararlar
 
-- **G1-a (yeni):** Ülke çelişkisinde Coin yazımı durdurulsun mu? Öneri: durdurulmasın, yalnız inceleme kuyruğu.
+- ~~G1-a~~ **Karar verildi:** Coin yüklemesi durmaz, yalnız inceleme kuyruğu (§2.3).
 - **G4-a (yeni):** İlişkili cihaz yasağında geriye bakış süresi (N gün) ve aynı cihazdaki diğer hesaplar için kural.
 - **G5:** İade rezervi oranı ve süresi.
 - **G6:** AZ bayilerinin stok maliyeti para birimi. Tek ekonomide büyük olasılıkla TRY; owner teyidi gerekir.
@@ -265,7 +265,7 @@ Her geçiş `payment_dispute_events` tablosuna eklenir. Durum geriye yalnız tan
 
 | PR | İçerik | Ön koşul |
 |---|---|---|
-| PR-1 | Fasulye ve bayi stok mutabakatı (salt okunur) | — |
+| PR-1 | Fasulye ve bayi stok mutabakatı (salt okunur) — **KODLANDI, yerel PostgreSQL'de test edildi, canlıda çalışmadı** (migration 150) | — |
 | PR-2 | IBAN/hesap maskeleme (log + panel) | — |
 | PR-3 | Sipariş anlık görüntü sütunları (§2.1), `NOT VALID` kısıtlar, `fx_rates` (G3) | — |
 | PR-4 | Play `regionCode` okuma + ülke çözümleyici + ülke raporu | PR-3 |

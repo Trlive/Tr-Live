@@ -72,15 +72,21 @@ const RULES = [
       // Mutabakat farkı = bakiye ile defter tutmuyor. Bu para meselesidir; eşik yok,
       // bir tane bile fark varsa alarm.
       const r = await query(
-        `SELECT id, finished_at, mismatches, coin_diff, diamond_diff FROM wallet_recon_runs
-          WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1`,
+        `SELECT id, finished_at, mismatches, coin_diff, diamond_diff, usd_diff, dealer_mismatches, dealer_diff
+           FROM wallet_recon_runs WHERE finished_at IS NOT NULL ORDER BY id DESC LIMIT 1`,
       );
       const run = r.rows[0];
-      if (!run || Number(run.mismatches) === 0) return null;
+      // Kullanıcı farkı (Coin, Elmas, Fasulye) ve bayi stok farkı aynı alarmda.
+      if (!run || (Number(run.mismatches) === 0 && Number(run.dealer_mismatches) === 0)) return null;
+      const parts = [];
+      if (Number(run.mismatches)) parts.push(`${run.mismatches} kullanıcı`);
+      if (Number(run.dealer_mismatches)) parts.push(`${run.dealer_mismatches} bayi`);
       return {
         severity: 'critical',
-        title: `Mutabakatta ${run.mismatches} fark var`,
-        detail: { runId: String(run.id), coinDiff: String(run.coin_diff), diamondDiff: String(run.diamond_diff), finishedAt: run.finished_at },
+        title: `Mutabakatta fark var: ${parts.join(', ')}`,
+        detail: { runId: String(run.id), coinDiff: String(run.coin_diff), diamondDiff: String(run.diamond_diff),
+          usdDiff: String(run.usd_diff), dealerMismatches: Number(run.dealer_mismatches), dealerDiff: String(run.dealer_diff),
+          finishedAt: run.finished_at },
       };
     },
   },
