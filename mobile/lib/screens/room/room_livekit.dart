@@ -336,6 +336,18 @@ extension _RoomLivekit on _RoomScreenState {
     return false;
   }
 
+  /// Konuşanın ses seviyesi (0..1; LiveKit konuşmacı güncellemesiyle gelir): mikrofon dalgasının gücü.
+  double _audioLevel(String userId) {
+    final room = _lk;
+    if (room == null) return 0;
+    final local = room.localParticipant;
+    if (local != null && local.identity == userId) return local.audioLevel;
+    for (final p in room.remoteParticipants.values) {
+      if (p.identity == userId) return p.audioLevel;
+    }
+    return 0;
+  }
+
   Widget? _videoFor(String userId, {bool cover = false}) {
     final room = _lk;
     if (room == null) return null;

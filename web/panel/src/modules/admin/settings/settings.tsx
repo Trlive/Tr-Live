@@ -4,10 +4,10 @@ import { PayTables, type PayLevel } from "@/modules/admin/games/pay-tables";
 import { useEffect, useState } from "react";
 import { Save, Settings } from "lucide-react";
 import SalaryWeights from "@/modules/admin/settings/salary-weights";
-import { api, API_BASE, fmtMoney, fmtNumber, getSession } from "@/core/api/api";
+import { api, API_BASE, fmtNumber, getSession } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
-import { Card, ErrorBox, Loading, PageHeader, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
-import { ActionMsg, Field, Tabs, btnSmall, selectCls, useAction } from "@/shared/components/kit";
+import { Card, ErrorBox, Loading, PageHeader, inputCls } from "@/shared/components/ui";
+import { ActionMsg, Field, Tabs, selectCls, useAction } from "@/shared/components/kit";
 
 type Config = Record<string, string | number | boolean>;
 

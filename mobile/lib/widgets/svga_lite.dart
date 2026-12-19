@@ -2,7 +2,6 @@ import 'dart:async';
 import '../l10n/l10n.dart';
 import 'dart:io' show File, ZLibCodec;
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 import '../services/api.dart';
 import '../services/fx_load.dart';

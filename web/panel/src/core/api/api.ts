@@ -446,6 +446,7 @@ export function fmtDuration(seconds: unknown): string {
 }
 
 export function absoluteUrl(url: unknown): string | null {
-  if (typeof url !== "string" || !url) return null;
+  // "style:<ad>" kozmetikleri uygulamada kodla çizilir; panelde resim yoktur (yer tutucu gösterilir).
+  if (typeof url !== "string" || !url || url.startsWith("style:")) return null;
   return url.startsWith("http") ? url : `${API_BASE}${url}`;
 }

@@ -1502,6 +1502,7 @@ const kEn = <String, String>{
   'Geç {n}': 'Skip {n}',
   'Bu saatte sıralama oluşmadı.': 'No ranking for this hour.',
   'Rozet aktif': 'Badge active',
+  '{t} sıralamasında {r}. oldun! Ödüllerin Görünüm\'de.': 'You placed {r}. in the {t} ranking! Your rewards are in Appearance.',
   'Henüz saatlik sıralamaya girmedin. Bir saatte ilk 10\'a gir, rozetini kazan.': 'You haven\'t made the hourly ranking yet. Reach the top 10 in an hour to earn your badge.',
   '{h} sa rozet': '{h} h badge',
   'Saatlik ödüllerim': 'My hourly rewards',

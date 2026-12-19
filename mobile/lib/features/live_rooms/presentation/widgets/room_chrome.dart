@@ -4,7 +4,6 @@ import '../../../../l10n/l10n.dart';
 import '../../../../widgets/common.dart';
 import '../../../../widgets/id_badge.dart';
 import '../../../../widgets/level_badge.dart';
-import '../../../../widgets/wip_style.dart';
 
 /// Oda ekranının duruma BAĞLI OLMAYAN parçaları.
 ///

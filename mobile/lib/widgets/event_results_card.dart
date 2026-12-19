@@ -6,7 +6,6 @@ import '../screens/user_screens.dart';
 import '../services/api.dart';
 import 'app_theme.dart';
 import 'common.dart';
-import 'net_image.dart';
 
 /// "Etkinlik Promosyonu" kanalındaki haftalık sonuç duyurusu: hangi etkinlikse onun görseli (Çift / Kral & Kraliçe /
 /// Yıldızlar), etkinliğin renkleri, her bölüm için kürsü (2. · 1. · 3.; çiftte iki fotoğraf, yıldızda hediye simgesi).

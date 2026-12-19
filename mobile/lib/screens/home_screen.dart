@@ -135,7 +135,8 @@ class _HomeScreenState extends State<HomeScreen> {
         return;
       }
       if (e['type'] == 'hourly_rank_reward') {
-        toast(context, '🏆 ${tx('{t} sıralamasında {r}. oldun! Rozetin profilinde.', {'t': '${e['title'] ?? tx('Saatlik')}', 'r': '${e['rank']}'})}');
+        final coins = int.tryParse('${e['coins'] ?? 0}') ?? 0;
+        toast(context, '🏆 ${tx('{t} sıralamasında {r}. oldun! Ödüllerin Görünüm\'de.', {'t': '${e['title'] ?? tx('Saatlik')}', 'r': '${e['rank']}'})}${coins > 0 ? ' +${fmtNumber(coins)} Coin' : ''}');
         return;
       }
       if (e['type'] == 'agency_created') {

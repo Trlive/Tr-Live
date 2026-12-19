@@ -6,7 +6,7 @@ import { auditDenied, OWNER_ONLY_MESSAGE, requireOwner } from '../../middleware/
 import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
 import { adminAuditMeta } from '../../shared/legacy_terms.js';
 import { coinRewardsChanged } from '../events/weekly_events.service.js';
-import { HOURLY_ITEM_KINDS, HOURLY_KINDS, getHourlyConfig, hourResults, recentHours, validateTiers } from '../analytics/hourly_rank.service.js';
+import { HOURLY_ITEM_KINDS, HOURLY_KINDS, getHourlyConfig, hourResults, recentHours, validateChampion, validateTiers } from '../analytics/hourly_rank.service.js';
 import '../agencies/salary_loop_guard.service.js'; // kur değişikliğinde para döngüsü denetimi (saveConfig'e kendini kaydeder)
 
 export const router = Router();
@@ -107,8 +107,9 @@ router.put('/weekly-events/:kind', requireSuperAdmin, async (req, res) => {
   res.json({ ok: true });
 });
 
-// ---------- Saatlik sıralama: açık/kapalı, en düşük puan, kademe ödülleri (rozet süresi + süreli kozmetik eşya) ----------
-// Coin/Elmas ödülü bu ekranda YOKTUR (ticari onay gerektirir); doğrulayıcı da reddeder.
+// ---------- Saatlik sıralama: açık/kapalı, en düşük puan, kademe ödülleri, şampiyon ödülleri ----------
+// Kademe eşyaları kozmetiktir. Şampiyon Coin ödülü (coinAmount / coinMinTotal) yeni Coin'dir: yalnız işletme sahibi
+// değiştirir; yazım mali işlem işaretiyle yapılır (veritabanında da korunur, migration 160 hourly_coin_guard).
 router.get('/hourly-ranking', requireSuperAdmin, async (_req, res) => {
   res.json({ config: await getHourlyConfig(), itemKinds: HOURLY_ITEM_KINDS, hours: await recentHours(48) });
 });
@@ -120,14 +121,21 @@ router.put('/hourly-ranking', requireSuperAdmin, async (req, res) => {
   const enabled = b.enabled ?? cur.enabled;
   const minTotal = b.minTotal !== undefined ? positiveInt(b.minTotal, 'En düşük puan') : cur.minTotal;
   const tiers = b.tiers !== undefined ? await validateTiers(b.tiers) : cur.tiers;
-  await query(
-    `INSERT INTO hourly_rank_config(id, enabled, min_total, tiers, updated_at) VALUES(TRUE,$1,$2,$3,NOW())
-     ON CONFLICT (id) DO UPDATE SET enabled = EXCLUDED.enabled, min_total = EXCLUDED.min_total, tiers = EXCLUDED.tiers, updated_at = NOW()`,
-    [enabled, String(minTotal), JSON.stringify(tiers)],
+  const champion = b.champion !== undefined ? validateChampion(b.champion, cur.champion) : cur.champion;
+  const coinsChanged = champion.coinAmount !== cur.champion.coinAmount || champion.coinMinTotal !== cur.champion.coinMinTotal;
+  if (coinsChanged && !req.user.is_owner) {
+    await auditDenied(req, 'owner_hourly_coins_denied', {});
+    throw fail(OWNER_ONLY_MESSAGE, 403);
+  }
+  const update = () => query(
+    `UPDATE hourly_rank_config SET enabled = $1, min_total = $2, tiers = $3, champion = $4, updated_at = NOW() WHERE id = TRUE`,
+    [enabled, String(minTotal), JSON.stringify(tiers), JSON.stringify(champion)],
   );
+  if (coinsChanged) await runAsFinanceActor(req.user.id, update);
+  else await update();
   await query(
     `INSERT INTO financial_audit_logs(admin_id, action, reference_type, reference_id, metadata) VALUES($1,'hourly_ranking_config','hourly_ranking','config',$2)`,
-    [req.user.id, JSON.stringify({ enabled, minTotal, tiers: tiers.map((t) => ({ from: t.from, to: t.to, badgeHours: t.badgeHours, items: t.items.length })) })],
+    [req.user.id, JSON.stringify({ enabled, minTotal, champion, tiers: tiers.map((t) => ({ from: t.from, to: t.to, badgeHours: t.badgeHours, items: t.items.length })) })],
   );
   res.json({ ok: true, config: await getHourlyConfig() });
 });

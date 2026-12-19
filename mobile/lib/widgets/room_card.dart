@@ -4,6 +4,7 @@ import '../services/api.dart';
 import 'app_theme.dart';
 import 'room_categories.dart';
 import 'net_image.dart';
+import 'style_cosmetics.dart';
 
 /// Ana sayfa oda kartı (Yoho ölçüleri): kare kapak görseli, sol altta tür etiketi, sağ altta dinleyici sayısı ve
 /// üstünde üst üste binen üye avatarları; oda adı görselin altında. Tüm ölçüler kart genişliğine oranlıdır.
@@ -59,6 +60,9 @@ class RoomCard extends StatelessWidget {
     // Yayın isim kartı (tür) varsa kendi renkleriyle; yoksa ilk etiket / oda türü.
     final cat = roomCategoryOf(tags.isNotEmpty ? tags.first : null);
     final tag = cat?.label ?? (tags.isNotEmpty ? tags.first : (isVideo ? (room['layout'] == 'live' ? tx('Canlı') : tx('Görüntülü')) : tx('Sohbet')));
+    // Sahibinin takılı kodla çizilen oda kartı (Neon / Altın) ve "Saatlik 1" (saatin 1. yayıncısı, 15 dk).
+    final roomStyle = isStyleUrl(owner?['roomCardUrl'] as String?) ? owner!['roomCardUrl'] as String : null;
+    final hourlyTop = room['hourlyTopUntil'] != null;
     final tagColors = cat?.colors ?? (isVideo ? const [Color(0xFFFF9F0A), Color(0xFFFF9F0A)] : const [Color(0xFF16C25B), Color(0xFF16C25B)]);
     return Semantics(
       button: true,
@@ -216,6 +220,14 @@ class RoomCard extends StatelessWidget {
                       Text('$count', style: TextStyle(color: Colors.white, fontSize: tagH * 0.82, height: 1.0, fontWeight: FontWeight.w800, shadows: const [Shadow(color: Colors.black54, blurRadius: 3)])),
                     ]),
                   ),
+                  if (roomStyle != null) Positioned.fill(child: StyleRoomFrame(url: roomStyle)),
+                  if (hourlyTop)
+                    Positioned(
+                      top: inset + tagH * 1.3 + 4,
+                      left: 0,
+                      right: 0,
+                      child: Center(child: HourlyTopRibbon(height: tagH * 1.05)),
+                    ),
                 ]),
               ),
             ),

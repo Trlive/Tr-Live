@@ -9,13 +9,15 @@ import { ActionMsg, Field, btnGhost, btnSmall, isFullAdmin, selectCls, useAction
 
 type TierItem = { category: string; itemKey: string; name: string; hours: number };
 type Tier = { from: number; to: number; badgeHours: number; items: TierItem[] };
-type Config = { enabled: boolean; minTotal: number | string; tiers: Tier[] };
+type Champion = { pinMinutes: number; rewardHours: number; supporterRanks: number; coinAmount: number; coinMinTotal: number };
+type Config = { enabled: boolean; minTotal: number | string; tiers: Tier[]; champion?: Champion };
 type Grantable = { key: string; name: string; wip: boolean };
 type Entry = { rank: number; total: string; badgeUntil: string | null; user: { id: string; displayName?: string; publicId?: string } | null };
 
 /**
  * Saatlik sıralama. Varsayılan: YALNIZ GÖRÜNTÜ (liste + geri sayım + geçen saatin sonucu).
- * Ödül açılırsa sıralamaya girenlere süreli rozet ve kozmetik eşya otomatik verilir. Coin/Elmas ödülü yoktur (sunucu da reddeder).
+ * Ödül açıkken: kademe eşyaları + şampiyon seti (1. yayıncı ve ilk destekçiler) + eşik aşılırsa Coin ödülü.
+ * Coin ayarlarını yalnız owner değiştirebilir (sunucu ve veritabanı tetikleyicisi korur).
  */
 export default function HourlyRankAdmin() {
   const { data, error, loading, reload } = useApi<{ config: Config; itemKinds: Record<string, string>; hours: string[] }>("/api/admin/hourly-ranking");
@@ -59,7 +61,7 @@ export default function HourlyRankAdmin() {
     <div className="space-y-4">
       <Card
         title="Saatlik sıralama"
-        subtitle="Uygulamadaki Sıralama ekranında 'Saatlik' sekmesi: o saatin en çok hediye alan yayıncıları ve gönderen destekçileri, geri sayım ve geçen saatin sonucu. Varsayılan olarak yalnız görüntüdür; ödül vermez."
+        subtitle="Uygulamadaki Sıralama ekranında 'Saatlik' sekmesi: o saatin en çok hediye alan yayıncıları ve gönderen destekçileri, geri sayım ve geçen saatin sonucu. Ödül açıkken her saat sonunda otomatik dağıtılır; kapalıyken yalnız görüntüdür."
         action={
           <label className="flex items-center gap-2 text-sm text-gray-300">
             <input
@@ -77,7 +79,6 @@ export default function HourlyRankAdmin() {
           {data.config.enabled
             ? "Ödül AÇIK: her saat bitince ilk 10'a giren kullanıcılara aşağıdaki rozet ve eşyalar otomatik verilir (aynı saat iki kez ödüllendirilmez)."
             : "Ödül KAPALI: sıralama yalnız görüntülenir. Sonuçlar yine kaydedilir, kimseye bir şey verilmez."}{" "}
-          Coin veya Elmas ödülü bu ekranda yoktur.
         </p>
         <div className="mb-4 max-w-xs">
           <Field label="Ödül için en düşük saatlik puan">
@@ -109,8 +110,44 @@ export default function HourlyRankAdmin() {
         </div>
         <ActionMsg msg={msg} />
       </Card>
+      <ChampionCard value={data.config.champion} disabled={busy || !admin} onSave={(champion) => put("Şampiyon ödülleri kaydedildi.", { champion })} />
       <Results hours={data.hours} />
     </div>
+  );
+}
+
+const CHAMPION_FIELDS: { key: keyof Champion; label: string }[] = [
+  { key: "pinMinutes", label: "1. yayıncının odası listede üstte (dakika)" },
+  { key: "rewardHours", label: "Şampiyon seti süresi (saat)" },
+  { key: "supporterRanks", label: "Set verilen destekçi sayısı (ilk N)" },
+  { key: "coinAmount", label: "Coin ödülü (1. yayıncı ve 1. destekçi) — yalnız owner" },
+  { key: "coinMinTotal", label: "Coin için en düşük saatlik puan — yalnız owner" },
+];
+
+/** 1. yayıncı: cinsiyete göre pembe/mavi çerçeve + sohbet balonu + rozet, özel profil ve oda kartı. İlk N destekçi: çerçeve + balon + rozet. */
+function ChampionCard({ value, disabled, onSave }: { value?: Champion; disabled: boolean; onSave: (c: Champion) => void }) {
+  const [form, setForm] = useState<Record<keyof Champion, string>>({ pinMinutes: "", rewardHours: "", supporterRanks: "", coinAmount: "", coinMinTotal: "" });
+  useEffect(() => {
+    if (value) setForm(Object.fromEntries(CHAMPION_FIELDS.map((f) => [f.key, String(value[f.key])])) as Record<keyof Champion, string>);
+  }, [value]);
+  if (!value) return null;
+  return (
+    <Card
+      title="Şampiyon ödülleri"
+      subtitle="Saat bitince 1. yayıncıya cinsiyetine göre pembe/mavi çerçeve, sohbet balonu ve rozet ile özel profil kartı ve oda kartı; ilk destekçilere çerçeve, balon ve rozet verilir. Eşya yuvası boşsa otomatik takılır. Ödül kapalıyken hiçbiri verilmez."
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        {CHAMPION_FIELDS.map((f) => (
+          <Field key={f.key} label={f.label}>
+            <input className={inputCls} inputMode="numeric" value={form[f.key]} disabled={disabled} onChange={(e) => setForm((s) => ({ ...s, [f.key]: e.target.value.replace(/\D/g, "") }))} />
+          </Field>
+        ))}
+      </div>
+      <p className="mt-2 text-xs text-gray-400">Coin ödülü: saatlik puanı en düşük değeri geçen 1. yayıncıya ve 1. destekçiye bir kez yazılır, cüzdan geçmişinde görünür.</p>
+      <button className={`${btnSmall} mt-3`} disabled={disabled} onClick={() => onSave(Object.fromEntries(CHAMPION_FIELDS.map((f) => [f.key, Number(form[f.key]) || 0])) as Champion)}>
+        Kaydet
+      </button>
+    </Card>
   );
 }
 

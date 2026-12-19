@@ -192,7 +192,8 @@ class Api {
   /// Sunucu "/uploads/xyz.png" gibi göreli adres döndürebilir.
   static String? absoluteUrl(String? url) {
     if (url == null || url.isEmpty) return null;
-    return url.startsWith('http') ? url : '$baseUrl$url';
+    // 'style:' = kodla çizilen eşya (dosya değil): olduğu gibi kalır.
+    return url.startsWith('http') || url.startsWith('style:') ? url : '$baseUrl$url';
   }
 
   static Future<Map<String, dynamic>> _send(Future<http.Response> Function() request,

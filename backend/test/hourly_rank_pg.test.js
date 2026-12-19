@@ -6,6 +6,9 @@
 //  H5 ödüller kapalıyken sonuç kaydedilir ama rozet/eşya verilmez
 //  H7 HTTP: canlı liste (bitiş zamanı, kendi sıram), geçmiş saat, ödül geçmişi; panel ayarı yalnız yöneticiye, Coin ödülü reddedilir
 //  H6 Coin / Elmas bakiyeleri kapanıştan etkilenmez; Coin/Elmas ödülü ve boşluklu kademe reddedilir
+//  H8 şampiyon: 1. yayıncıya cinsiyet rengine göre set + özel oda/profil kartı; ilk 3 destekçiye set; 1M ve üzerinde 1. yayıncı ve
+//     1. destekçiye 10.000 Coin (bir kez, 'event_reward'); 1M altı Coin yok; odası listenin en üstünde "Saatlik 1";
+//     Coin ayarını owner olmayan yönetici değiştiremez, veritabanı tetikleyicisi doğrudan yazımı da reddeder
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -14,7 +17,7 @@ process.env.NODE_ENV ||= 'test';
 const rnd = () => Math.random().toString(36).slice(2, 10);
 
 describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
-  let db; let hr; let users; let views; let frameId; let origCfg;
+  let db; let hr; let pinSvc; let users; let views; let frameId; let origCfg;
   const U = {};
   const H = new Date('2020-03-04T10:00:00.000Z');
   const H2 = new Date('2020-03-04T11:00:00.000Z');
@@ -26,11 +29,13 @@ describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
   const at = (h, min, ms = 0) => new Date(h.getTime() + min * 60e3 + ms);
   const results = async (h, kind) => (await db.query(
     `SELECT rank, user_id, total::text, badge_until FROM hourly_rank_results WHERE hour = $1 AND kind = $2 ORDER BY rank`, [h, kind])).rows;
-  const clean = () => db.query(`DELETE FROM hourly_rank_settlements WHERE hour = ANY($1::timestamptz[])`, [[H, H2, H3]]);
+  const H8 = new Date('2020-03-05T10:00:00.000Z');
+  const clean = () => db.query(`DELETE FROM hourly_rank_settlements WHERE hour = ANY($1::timestamptz[])`, [[H, H2, H3, H8]]);
 
   before(async () => {
     db = await import('../src/infrastructure/database/database.js');
     hr = await import('../src/modules/analytics/hourly_rank.service.js');
+    pinSvc = await import('../src/modules/rooms/hourly_pin.service.js');
     users = await import('../src/modules/users/users.service.js');
     views = await import('../src/shared/utils/views.js');
     for (const k of ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j', 'k', 'l', 'ban', 'host']) {
@@ -38,15 +43,17 @@ describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
     }
     await db.query(`UPDATE users SET account_status = 'banned' WHERE id = $1`, [U.ban.id]);
     frameId = (await db.query(`INSERT INTO frames(name, image_url) VALUES($1, '/x.webp') RETURNING id`, ['hr_frame_' + rnd()])).rows[0].id;
-    origCfg = (await db.query(`SELECT enabled, min_total, tiers FROM hourly_rank_config WHERE id = TRUE`)).rows[0];
+    origCfg = (await db.query(`SELECT enabled, min_total, tiers, champion FROM hourly_rank_config WHERE id = TRUE`)).rows[0];
     await clean();
   });
 
   after(async () => {
     if (!db) return;
     await clean().catch(() => {});
-    if (origCfg) await db.query(`UPDATE hourly_rank_config SET enabled = $1, min_total = $2, tiers = $3 WHERE id = TRUE`, [origCfg.enabled, origCfg.min_total, JSON.stringify(origCfg.tiers)]).catch(() => {});
+    if (origCfg) await db.query(`UPDATE hourly_rank_config SET enabled = $1, min_total = $2, tiers = $3, champion = champion || $4::jsonb WHERE id = TRUE`, [origCfg.enabled, origCfg.min_total, JSON.stringify(origCfg.tiers), JSON.stringify({ pinMinutes: origCfg.champion.pinMinutes })]).catch(() => {});
     const ids = Object.values(U).map((u) => u.id);
+    await db.query(`DELETE FROM wallet_transactions WHERE user_id = ANY($1::uuid[])`, [ids]).catch(() => {});
+    await db.query(`DELETE FROM rooms WHERE owner_id = ANY($1::uuid[])`, [ids]).catch(() => {});
     await db.query(`DELETE FROM gift_transactions WHERE sender_id = ANY($1::uuid[]) OR receiver_id = ANY($1::uuid[])`, [ids]).catch(() => {});
     await db.query(`DELETE FROM inventory_items WHERE user_id = ANY($1::uuid[])`, [ids]).catch(() => {});
     await db.query(`DELETE FROM financial_audit_logs WHERE admin_id = ANY($1::uuid[])`, [ids]).catch(() => {});
@@ -203,4 +210,91 @@ describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
     assert.equal(audit, 1, 'ayar değişikliği denetim kaydına yazılır');
   });
 
+
+  test('H8 şampiyon ödülleri, Coin eşiği, oda sabitleme, Coin ayar koruması', async () => {
+    const cfg0 = (await db.query(`SELECT champion FROM hourly_rank_config WHERE id = TRUE`)).rows[0].champion;
+    assert.equal(cfg0.coinAmount, 10000, 'migration 160: sahibin kararı 10.000 Coin');
+    assert.equal(cfg0.coinMinTotal, 1000000);
+    await db.query(`UPDATE hourly_rank_config SET enabled = TRUE, min_total = 1, tiers = $1 WHERE id = TRUE`, [JSON.stringify(hr.DEFAULT_TIERS)]);
+    await db.query(`UPDATE users SET gender = 'female' WHERE id = $1`, [U.host.id]);
+    await db.query(`UPDATE users SET gender = 'male' WHERE id = $1`, [U.a.id]);
+    // Yayıncı: host 1.200.000 (1M üstü). Destekçi: a 1.200.000, e 300, f 200, g 100 (4. destekçi set almaz).
+    await gift('a', 'host', 1200000, at(H8, 1));
+    await gift('e', 'b', 300, at(H8, 2));
+    await gift('f', 'c', 200, at(H8, 3));
+    await gift('g', 'd', 100, at(H8, 4));
+    const coins = async (k) => BigInt((await db.query(`SELECT coins FROM users WHERE id = $1`, [U[k].id])).rows[0].coins);
+    const before = { host: await coins('host'), a: await coins('a'), b: await coins('b'), e: await coins('e') };
+    const room = (await db.query(
+      `INSERT INTO rooms(name, room_type, seat_count, owner_id, tags, theme, room_number) VALUES('Şampiyon','audio',8,$1,'{}','default',$2) RETURNING id`,
+      [U.host.id, 800000000 + Math.floor(Math.random() * 99999999)],
+    )).rows[0];
+
+    const [w1, w2] = await Promise.all([hr.settleHour(H8, { notify: false }), hr.settleHour(H8, { notify: false })]);
+    assert.ok((w1 === null) !== (w2 === null), 'tek kapanış');
+    assert.equal(await coins('host'), before.host + 10000n, '1. yayıncı 10.000 Coin');
+    assert.equal(await coins('a'), before.a + 10000n, '1. destekçi 10.000 Coin');
+    assert.equal(await coins('b'), before.b, '2. yayıncı Coin almaz');
+    assert.equal(await coins('e'), before.e, '2. destekçi Coin almaz');
+    const wt = (await db.query(`SELECT user_id, coin_amount::text FROM wallet_transactions WHERE transaction_type = 'event_reward' AND user_id = ANY($1::uuid[])`, [[U.host.id, U.a.id]])).rows;
+    assert.equal(wt.length, 2);
+    assert.ok(wt.every((r) => r.coin_amount === '10000'));
+    assert.equal(await hr.settleHour(H8, { notify: false }), null, 'tekrar kapatılamaz, Coin ikinci kez yazılmaz');
+    assert.equal(await coins('host'), before.host + 10000n);
+
+    // Aynı eşya hâlâ duruyorsa süresi uzar (yeni satır açılmaz); yeni verilenler o saatin notunu taşır.
+    const inv = async (k, onlyThisHour = false) => (await db.query(
+      `SELECT ii.item_type, COALESCE(fr.image_url, ii.metadata->>'assetUrl') AS url, ii.expires_at FROM inventory_items ii
+         LEFT JOIN frames fr ON ii.item_type = 'frame' AND fr.id::text = ii.item_key
+        WHERE ii.user_id = $1 AND COALESCE(fr.image_url, ii.metadata->>'assetUrl') LIKE 'style:%'
+          AND ($2::text IS NULL OR ii.metadata->>'hourlyReward' LIKE $2) ORDER BY ii.item_type`, [U[k].id, onlyThisHour ? `%${H8.toISOString()}%` : null])).rows;
+    const hostInv = await inv('host', true);
+    assert.deepEqual(hostInv.map((r) => r.url).sort(), ['style:badge_champ_pink', 'style:bubble_champ_pink', 'style:card_aurora', 'style:frame_champ_pink', 'style:room_neon']);
+    const left = new Date(hostInv[0].expires_at) - Date.now();
+    assert.ok(left > 23.9 * 3600e3 && left <= 24 * 3600e3 + 5e3, '1 günlük');
+    assert.deepEqual((await inv('a')).map((r) => r.url).sort(), ['style:badge_champ_blue', 'style:bubble_champ_blue', 'style:frame_champ_blue'], 'erkek destekçi mavi set');
+    assert.equal((await inv('e')).length, 3, '2. destekçi set alır');
+    assert.equal((await inv('f')).length, 3, '3. destekçi set alır');
+    assert.equal((await inv('g')).length, 0, '4. destekçi set almaz');
+    assert.equal((await inv('b')).length, 0, '2. yayıncı şampiyon seti almaz');
+    const res = (await db.query(`SELECT coins::text FROM hourly_rank_results WHERE hour = $1 AND kind = 'receivers' AND rank = 1`, [H8])).rows[0];
+    assert.equal(res.coins, '10000');
+
+    // Oda listesi: kapanan saat 2020'de, sabitleme süresi geçmiş → sabitleme yok. Saati "şimdi"ye çekince sabitlenir.
+    assert.equal(await pinSvc.hourlyPinnedHost(), null);
+    const recent = new Date(Math.floor(Date.now() / 3600e3) * 3600e3 - 3600e3);
+    await db.query(`DELETE FROM hourly_rank_settlements WHERE hour = $1`, [recent]);
+    await db.query(`INSERT INTO hourly_rank_settlements(hour) VALUES($1)`, [recent]);
+    await db.query(`INSERT INTO hourly_rank_results(hour, kind, rank, user_id, total) VALUES($1,'receivers',1,$2,5)`, [recent, U.host.id]);
+    const minutesIn = (Date.now() % 3600e3) / 60e3;
+    const pin = await pinSvc.hourlyPinnedHost();
+    if (minutesIn < 14.5) {
+      assert.equal(pin?.userId, U.host.id);
+      const r = await fetch(`${base}/api/rooms`);
+      const list = (await r.json()).rooms;
+      assert.equal(list[0].id, room.id, 'şampiyon odası en üstte');
+      assert.ok(list[0].hourlyTopUntil);
+      assert.ok(!list.slice(1).some((x) => x.hourlyTopUntil));
+    } else {
+      assert.equal(pin, null, '15 dk geçince sabitleme biter');
+    }
+    await db.query(`DELETE FROM hourly_rank_settlements WHERE hour = $1`, [recent]);
+
+    // Coin ayarı: owner olmayan yönetici 403; doğrudan veritabanı yazımı tetikleyiciye takılır; Coin dışı alan serbest.
+    const adm = (await db.query(`SELECT * FROM users WHERE id = $1`, [U.adm.id])).rows[0];
+    const sid = (await db.query(`INSERT INTO user_sessions(user_id, refresh_hash, expires_at, mfa_at) VALUES($1,$2,NOW() + INTERVAL '1 hour',NOW()) RETURNING id`, [adm.id, rnd().padEnd(64, '0')])).rows[0].id;
+    const { signAccess } = await import('../src/modules/users/sessions.service.js');
+    const at2 = signAccess(adm, sid);
+    const denied = await call('PUT', '/api/admin/hourly-ranking', at2, { champion: { coinAmount: 50000 } });
+    assert.equal(denied.status, 403);
+    const pinOk = await call('PUT', '/api/admin/hourly-ranking', at2, { champion: { pinMinutes: 20 } });
+    assert.equal(pinOk.status, 200);
+    assert.equal(pinOk.body.config.champion.pinMinutes, 20);
+    assert.equal(pinOk.body.config.champion.coinAmount, 10000);
+    await assert.rejects(
+      db.query(`UPDATE hourly_rank_config SET champion = champion || '{"coinAmount":99999}'::jsonb WHERE id = TRUE`),
+      /hourly_coin_guard/,
+    );
+    assert.equal((await call('PUT', '/api/admin/hourly-ranking', at2, { champion: { coinAmount: 100001 } })).status, 400);
+  });
 });

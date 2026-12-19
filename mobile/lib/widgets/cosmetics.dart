@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../services/api.dart';
 import 'anim_asset.dart';
 import 'net_image.dart';
+import 'style_cosmetics.dart';
 
 /// Mağazadan alınıp takılan sohbet balonu: görsel, mesajın arkasına balonu dolduracak şekilde gerilir.
 class StoreBubble extends StatelessWidget {
@@ -12,6 +13,7 @@ class StoreBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isStyleUrl(url)) return StyleBubble(url: url, constraints: constraints, child: child);
     return Container(
       constraints: constraints,
       child: Stack(children: [
@@ -26,10 +28,12 @@ class StoreBubble extends StatelessWidget {
   }
 }
 
-/// Mağazadan alınan mikrofon dalgası: konuşurken avatarın çevresinde nabız gibi büyüyüp küçülür.
+/// Mağazadan alınan mikrofon dalgası: konuşurken avatarın çevresinde oynar. [level] 0..1 (LiveKit ses seviyesi):
+/// sesi yükseldikçe dalga büyür ve arkasındaki ışık halkası güçlenir. Kodla çizilen dalgalar ('style:') kendi çizimini kullanır.
 class MicWave extends StatefulWidget {
   final String url;
-  const MicWave({super.key, required this.url});
+  final double level;
+  const MicWave({super.key, required this.url, this.level = 0.5});
 
   @override
   State<MicWave> createState() => _MicWaveState();
@@ -46,10 +50,26 @@ class _MicWaveState extends State<MicWave> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    if (isStyleUrl(widget.url)) return StyleMicWave(url: widget.url, level: widget.level);
+    final lv = widget.level.clamp(0.0, 1.0).toDouble();
     return IgnorePointer(
       child: RepaintBoundary(
-        child: ScaleTransition(
-          scale: Tween<double>(begin: 0.92, end: 1.08).animate(CurvedAnimation(parent: _c, curve: Curves.easeInOut)),
+        child: AnimatedBuilder(
+          animation: _c,
+          builder: (_, child) {
+            final v = Curves.easeInOut.transform(_c.value);
+            return Stack(alignment: Alignment.center, children: [
+              // Sesle güçlenen yumuşak ışık halkası (görselin rengine karışır).
+              FractionallySizedBox(
+                widthFactor: 0.8 + 0.2 * v,
+                heightFactor: 0.8 + 0.2 * v,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(shape: BoxShape.circle, boxShadow: [BoxShadow(color: Colors.white.withValues(alpha: 0.10 + 0.25 * lv), blurRadius: 10 + 10 * lv)]),
+                ),
+              ),
+              Transform.scale(scale: 0.9 + (0.1 + 0.12 * lv) * v, child: child),
+            ]);
+          },
           child: AnimAsset(key: ValueKey(widget.url), url: widget.url, repeat: true, cache: false),
         ),
       ),
@@ -58,7 +78,7 @@ class _MicWaveState extends State<MicWave> with SingleTickerProviderStateMixin {
 }
 
 /// Profil kartı / oda kartı arka planı: görsel kartı kaplar, üstüne yazılar okunsun diye hafif karartma.
-DecorationImage? cardBackground(String? url) => url == null
+DecorationImage? cardBackground(String? url) => url == null || isStyleUrl(url)
     ? null
     : DecorationImage(
         image: NetworkImage(url, headers: Api.mediaHeaders(url)),
@@ -79,6 +99,7 @@ class CardBackdrop extends StatelessWidget {
   Widget build(BuildContext context) {
     final u = url;
     if (u == null) return const SizedBox.shrink();
+    if (isStyleUrl(u)) return StyleCardBackdrop(url: u);
     return IgnorePointer(
       child: ClipRect(
         child: Stack(fit: StackFit.expand, children: [

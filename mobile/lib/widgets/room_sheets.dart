@@ -1,3 +1,4 @@
+import 'style_cosmetics.dart';
 import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import 'package:flutter/services.dart';
@@ -369,7 +370,9 @@ void showRoomCard(
         constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(c).height * 0.62),
         // Oda sahibinin takılı oda kartı (mağaza) varsa kartın arka planı olur.
         decoration: BoxDecoration(
-          gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF3A3A3F), Color(0xFF111114)]),
+          gradient: isStyleUrl(owner?['roomCardUrl'] as String?)
+              ? styleRoomSheetGradient(owner!['roomCardUrl'] as String)
+              : const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF3A3A3F), Color(0xFF111114)]),
           image: cardBackground(Api.absoluteUrl(owner?['roomCardUrl'] as String?)),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
         ),

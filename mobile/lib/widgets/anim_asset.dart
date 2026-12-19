@@ -1,3 +1,4 @@
+import 'style_cosmetics.dart';
 import 'dart:async';
 import '../l10n/l10n.dart';
 import 'dart:io';
@@ -143,6 +144,8 @@ class _AnimAssetState extends State<AnimAsset> {
     RoomAudio.systemSilent.addListener(_onCall);
     RoomAudio.speaking.addListener(_onSpeaking);
     EffectPrefs.version.addListener(_onCall);
+    // Kodla çizilen eşya ('style:'): indirilecek dosya yok.
+    if (isStyleUrl(widget.url)) return;
     _claimMp4();
     if (_mp4Denied) return;
     if (widget.cache) {
@@ -298,6 +301,7 @@ class _AnimAssetState extends State<AnimAsset> {
   // Animasyon kendi katmanında çizilir: her karede çevresindeki ekran (koltuklar, sohbet, arka plan) yeniden çizilmez.
   @override
   Widget build(BuildContext context) {
+    if (isStyleUrl(widget.url)) return StylePreview(url: widget.url);
     final fb = widget.fallbackUrl ?? '';
     // Animasyon açılamadıysa hediyenin simgesini göster. Simge de açılamazsa boş kalır;
     // orada yapacak bir şey yok.
@@ -389,7 +393,7 @@ class FrameBox extends StatelessWidget {
           maxWidth: size,
           minHeight: size,
           maxHeight: size,
-          child: AnimAsset(key: ValueKey(url), url: url, repeat: true, cache: false),
+          child: isStyleUrl(url) ? StyleFrame(url: url, avatarRadius: avatarRadius) : AnimAsset(key: ValueKey(url), url: url, repeat: true, cache: false),
         ),
       ),
     );

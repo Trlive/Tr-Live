@@ -10,6 +10,7 @@ import { router as micRouter } from './rooms_mic.routes.js';
 import { router as moderationRouter } from './rooms_moderation.routes.js';
 import { router as scoreboardRouter } from './rooms_scoreboard.routes.js';
 import { router as mediaRouter } from './rooms_media.routes.js';
+import { hourlyPinnedHost } from './hourly_pin.service.js';
 
 export const router = Router();
 
@@ -87,13 +88,21 @@ router.get('/', optionalAuth, async (req, res) => {
     return { x, hot, score };
   });
   scored.sort((a, b) => b.score - a.score || new Date(b.x.room_created_at) - new Date(a.x.room_created_at));
+  // Saatin 1. yayıncısının odası, saat kapandıktan sonra 15 dk listenin en üstünde ("Saatlik 1" etiketi).
+  const pinned = await hourlyPinnedHost();
+  if (pinned) {
+    const i = scored.findIndex((e) => e.x.owner_id === pinned.userId);
+    if (i >= 0) scored.unshift({ ...scored.splice(i, 1)[0], hourlyTop: pinned.until });
+  }
   // Kullanıcı sütunlarındaki "id" (= sahip kimliği) oda kimliğiyle karışmasın diye oda alanları takma adla alınır.
   res.json({
-    rooms: scored.slice(0, 100).map(({ x, hot }) => ({
+    rooms: scored.slice(0, 100).map(({ x, hot, hourlyTop }) => ({
       id: x.room_id, roomNumber: x.room_number ?? null, coverUrl: x.cover_url ?? null, bagCount: x.bag_count, name: x.room_name, roomType: x.room_type, layout: x.room_layout === 'live' ? 'live' : 'grid', seatCount: x.seat_count, ownerId: x.owner_id, createdAt: x.room_created_at,
       memberCount: x.member_count, micCount: x.mic_count, tags: x.tags ?? [], locked: x.locked, theme: x.theme ?? 'default', themeImageUrl: x.theme_image_url ?? null,
       avatars: Array.isArray(x.avatars) ? x.avatars : [],
       inPk: x.in_pk === true, hot, recentGiftCoins: String(x.gifts_30m ?? 0),
+      // Saatlik 1: sabitleme bitiş zamanı (yalnız sabitlenen odada).
+      hourlyTopUntil: hourlyTop ?? undefined,
       // Oda kartı oda bağlamıdır: gizli sahip "Gizli Kullanıcı" görünür.
       owner: roomUser(x, req.user?.id ?? null),
     })),

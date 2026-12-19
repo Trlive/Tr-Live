@@ -1,3 +1,20 @@
+## 2.183.0 — Saatlik sıralama + şampiyon ödülleri, yeni dalga/kart tasarımları, roket 24 saat, kod temizliği
+
+- **Saatlik sıralama:** Sıralama ekranında "Saatlik" sekmesi (yayıncı + destekçi, geri sayım, geçen saat). Ödüller
+  açık: 1. yayıncıya cinsiyet rengine göre (pembe/mavi) çerçeve + sohbet balonu + rozet + özel profil kartı + özel
+  oda kartı (24 saat); ilk 3 destekçiye çerçeve + balon + rozet; 1.000.000 puan üstünde 1. yayıncı ve 1. destekçiye
+  10.000 Coin. 1. yayıncının odası 15 dakika listede en üstte, "Saatlik 1" şeridiyle (migration 159–160).
+- **Tasarımlar (kodla çizilir, APK'ya dosya eklenmedi):** mavi ve pembe mikrofon dalgası (gerçek ses seviyesine
+  göre), 2 profil kartı (Aurora, Kraliyet), 2 oda kartı (Neon, Altın), şampiyon çerçeve/balon/rozet seti.
+- **Roket:** oda kapanınca sıfırlanmıyor; her gün 00:00'da (TR) sıfırlanır. "Roket patladı" tam ekran animasyonu.
+- **Açılış gösterimi:** geçilebilir marka gösterimi, sıklığı panelden.
+- **Hayalet mod:** oda sahibi/yardımcı/moderatör hayalet dinleyiciyi listede işaretli görür; kişi sayısına girer.
+- **Panel:** Saatlik sıralama → "Şampiyon ödülleri" (sabitleme dakikası, süre, destekçi sayısı; Coin alanları yalnız
+  owner).
+- **Temizlik:** gereksiz importlar (7 Dart, 2 panel dosyası), tekrarlı yorum, analytics↔rooms modül döngüsü
+  (sabitleme sorgusu `rooms/hourly_pin.service.js`'e taşındı).
+- Durum tablosu: `docs/SOSYAL_OZELLIKLER.md`.
+
 ## 2.182.0 — Güvenlik denetimi düzeltmeleri + dijital varlık koruması
 
 - **Güvenlik denetimi** (`docs/security/`, 10 belge): 6 bulgu (P2: 3, P3: 3). Düzeltilip test edilenler: 2FA kaba

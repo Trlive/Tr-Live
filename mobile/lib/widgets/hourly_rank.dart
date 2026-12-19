@@ -369,6 +369,8 @@ Future<void> showMyHourlyRewards(BuildContext context, {required Color accent}) 
                         Text(hourLabel(r['hour']?.toString()), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
                         if (listOf(r['items']).isNotEmpty)
                           Text(listOf(r['items']).map((it) => '${it['name']} · ${it['hours']} sa').join(', '), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
+                        if ((int.tryParse('${r['coins'] ?? 0}') ?? 0) > 0)
+                          Text('+${fmtNumber(r['coins'])} Coin', style: const TextStyle(color: Pal.gold, fontWeight: FontWeight.w800, fontSize: 12)),
                       ]),
                     ),
                     if (r['badgeActive'] == true)

@@ -1,3 +1,4 @@
+import 'style_cosmetics.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -210,6 +211,7 @@ class NetImg extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isStyleUrl(url)) return SizedBox(width: box?.width ?? width, height: box?.height ?? height, child: StylePreview(url: url));
     // Yalnızca ekran ölçüsüne ve piksel yoğunluğuna bağlı: klavye açılıp kapanınca görseller yeniden kurulmaz.
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 3.0;
     final screen = MediaQuery.maybeSizeOf(context) ?? const Size(420, 900);

@@ -12,8 +12,11 @@ import { loadPublicRows, equipIfNone, announceUserChange } from '../users/users.
 //  - gift_transactions yalnız eklenir (güncelleme/silme yok), bu yüzden kapanmış saatin sonucu finans kaydıyla
 //    birebir aynıdır ve sonradan değişmez.
 // Saat sınırları UTC'dir (Türkiye UTC+3, tam saat farkı olduğu için saat başları aynıdır); uygulama yerel saatle gösterir.
-// Varsayılan YALNIZ GÖRÜNTÜ: ödül kapalı (sonuçlar yine kaydedilir, "Geçen saat" ekranı için).
-// Yönetim açarsa ödül KOZMETİKTİR: süreli rozet + (seçilirse) katalogdan süreli eşya. Coin / Elmas / para verilmez.
+// Ödüller (sahibin kararı, migration 160): kademe rozeti + (seçilirse) katalogdan süreli eşya, ayrıca şampiyon ödülleri:
+//  - 1. yayıncı ve ilk N destekçi: 1 günlük şampiyon seti (çerçeve + sohbet balonu + rozet; kadın: pembe, diğer: mavi)
+//  - 1. yayıncı: ayrıca 1 günlük özel oda kartı ve profil kartı; odası 15 dk oda listesinin en üstünde ("Saatlik 1")
+//  - 1. yayıncı ve 1. destekçi: saatlik toplamı coinMinTotal ve üzeriyse coinAmount Coin ('event_reward' cüzdan kaydı)
+// Coin ödülü ayarını yalnız işletme sahibi değiştirir (uygulama + veritabanı tetikleyicisi, migration 160).
 
 export const HOURLY_KINDS = ['receivers', 'senders'];
 export const KIND_TITLES = { receivers: 'Saatin Yayıncısı', senders: 'Saatin Destekçisi' };
@@ -31,6 +34,13 @@ export const DEFAULT_TIERS = [
   { from: 2, to: 3, badgeHours: 12, items: [] },
   { from: 4, to: 10, badgeHours: 6, items: [] },
 ];
+
+export const DEFAULT_CHAMPION = { pinMinutes: 15, rewardHours: 24, supporterRanks: 3, coinAmount: 0, coinMinTotal: 1000000 };
+// Kodla çizilen şampiyon eşyaları (migration 160; image_url = 'style:<anahtar>').
+const CHAMPION_SET = {
+  female: { frame: 'style:frame_champ_pink', chat_bubble: 'style:bubble_champ_pink', badge: 'style:badge_champ_pink', mini_card: 'style:card_aurora', room_card: 'style:room_neon' },
+  other: { frame: 'style:frame_champ_blue', chat_bubble: 'style:bubble_champ_blue', badge: 'style:badge_champ_blue', mini_card: 'style:card_royal', room_card: 'style:room_gold' },
+};
 
 export const hourStart = (d = new Date()) => new Date(Math.floor(d.getTime() / HOUR_MS) * HOUR_MS);
 
@@ -50,9 +60,12 @@ export async function hourlyRanking(kind, start, end, { limit = TOP_N, run = que
 }
 
 export async function getHourlyConfig(run = query) {
-  const r = (await run(`SELECT enabled, min_total, tiers, updated_at FROM hourly_rank_config WHERE id = TRUE`)).rows[0];
-  if (!r) return { enabled: false, minTotal: 1, tiers: DEFAULT_TIERS, updatedAt: null };
-  return { enabled: r.enabled, minTotal: Number(r.min_total), tiers: Array.isArray(r.tiers) ? r.tiers : DEFAULT_TIERS, updatedAt: r.updated_at };
+  const r = (await run(`SELECT enabled, min_total, tiers, champion, updated_at FROM hourly_rank_config WHERE id = TRUE`)).rows[0];
+  if (!r) return { enabled: false, minTotal: 1, tiers: DEFAULT_TIERS, champion: { ...DEFAULT_CHAMPION }, updatedAt: null };
+  return {
+    enabled: r.enabled, minTotal: Number(r.min_total), tiers: Array.isArray(r.tiers) ? r.tiers : DEFAULT_TIERS,
+    champion: { ...DEFAULT_CHAMPION, ...(r.champion ?? {}) }, updatedAt: r.updated_at,
+  };
 }
 
 export const tierFor = (tiers, rank) => tiers.find((t) => rank >= t.from && rank <= t.to) ?? null;
@@ -99,6 +112,32 @@ export async function validateTiers(input, run = query) {
   return out;
 }
 
+/** Şampiyon ayarını doğrular (Coin alanlarını yalnız owner değiştirir: kontrol uçta ve veritabanında). */
+export function validateChampion(input, cur = DEFAULT_CHAMPION) {
+  const c = { ...DEFAULT_CHAMPION, ...cur, ...(input ?? {}) };
+  return {
+    pinMinutes: intIn(c.pinMinutes, 0, 60, 'Üstte kalma süresi (dk)'),
+    rewardHours: intIn(c.rewardHours, 1, 168, 'Şampiyon eşyası süresi (saat)'),
+    supporterRanks: intIn(c.supporterRanks, 0, TOP_N, 'Ödül alan destekçi sayısı'),
+    coinAmount: intIn(c.coinAmount, 0, 100000, 'Coin ödülü'),
+    coinMinTotal: intIn(c.coinMinTotal, 1, 1e12, 'Coin için en düşük saatlik toplam'),
+  };
+}
+
+/** Saatin şampiyon eşyalarını (cinsiyete göre renk) katalogdan bulur; pasif/silinmişse o eşya atlanır. */
+async function championItems(run, gender, categories, hours) {
+  const set = gender === 'female' ? CHAMPION_SET.female : CHAMPION_SET.other;
+  const out = [];
+  for (const category of categories) {
+    const url = set[category];
+    const row = category === 'frame'
+      ? (await run(`SELECT id::text AS id, name FROM frames WHERE image_url = $1 AND is_active = TRUE LIMIT 1`, [url])).rows[0]
+      : (await run(`SELECT id::text AS id, name FROM store_items WHERE image_url = $1 AND category = $2 AND is_active = TRUE LIMIT 1`, [url, category])).rows[0];
+    if (row) out.push({ category, itemKey: row.id, name: row.name, assetUrl: url, hours });
+  }
+  return out;
+}
+
 /** Süreli eşya verir; aynı eşya hâlâ duruyorsa süresi uzar (mağaza ve roket ödülüyle aynı anahtar düzeni). */
 async function grantItem(run, userId, it, reason) {
   const existing = (await run(
@@ -140,13 +179,34 @@ export async function settleHour(hour, { notify = true } = {}) {
         const eligible = cfg.enabled && BigInt(row.total) >= BigInt(cfg.minTotal);
         const tier = eligible ? tierFor(cfg.tiers, rank) : null;
         const badgeHours = tier?.badgeHours ?? 0;
+        const ch = cfg.champion;
+        const items = [...(tier?.items ?? [])];
+        let coins = 0;
+        if (cfg.enabled) {
+          const cats = kind === 'receivers' && rank === 1 ? ['frame', 'chat_bubble', 'badge', 'mini_card', 'room_card']
+            : kind === 'senders' && rank <= ch.supporterRanks ? ['frame', 'chat_bubble', 'badge'] : [];
+          if (cats.length) {
+            const gender = (await run(`SELECT gender FROM users WHERE id = $1`, [row.user_id])).rows[0]?.gender ?? null;
+            items.push(...await championItems(run, gender, cats, ch.rewardHours));
+          }
+          if (rank === 1 && ch.coinAmount > 0 && BigInt(row.total) >= BigInt(ch.coinMinTotal)) coins = ch.coinAmount;
+        }
         await run(
-          `INSERT INTO hourly_rank_results(hour, kind, rank, user_id, total, badge_until, rewards)
-           VALUES($1,$2,$3,$4,$5, CASE WHEN $6::int > 0 THEN NOW() + ($6::int * INTERVAL '1 hour') END, $7)`,
-          [start, kind, rank, row.user_id, String(row.total), badgeHours, JSON.stringify(tier?.items ?? [])],
+          `INSERT INTO hourly_rank_results(hour, kind, rank, user_id, total, badge_until, rewards, coins)
+           VALUES($1,$2,$3,$4,$5, CASE WHEN $6::int > 0 THEN NOW() + ($6::int * INTERVAL '1 hour') END, $7, $8)`,
+          [start, kind, rank, row.user_id, String(row.total), badgeHours, JSON.stringify(items), coins],
         );
+        if (coins > 0) {
+          // Saatlik Coin ödülü: roket / haftalık etkinlik ödülüyle aynı yol (yeni Coin + 'event_reward' cüzdan kaydı).
+          // Kapanış satırı (hourly_rank_settlements) tek olduğu için aynı saat iki kez ödenmez.
+          await run(`UPDATE users SET coins = coins + $2, updated_at = NOW() WHERE id = $1`, [row.user_id, coins]);
+          await run(
+            `INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, description) VALUES($1,'event_reward',$2,$3)`,
+            [row.user_id, coins, `${KIND_TITLES[kind]} 1. — saatlik ödül (${start.toISOString()})`],
+          );
+        }
         let granted = 0;
-        for (const it of tier?.items ?? []) {
+        for (const it of items) {
           // Bir eşya sorun çıkarırsa (ör. katalogdan silinmiş) diğerleri ve sonuç yine kaydedilir.
           await run('SAVEPOINT hourly_reward');
           try {
@@ -158,7 +218,7 @@ export async function settleHour(hour, { notify = true } = {}) {
             console.error('[saatlik] eşya verilemedi:', kind, rank, error.message);
           }
         }
-        if (tier) out.push({ userId: row.user_id, kind, rank, badgeHours, granted });
+        if (tier || granted || coins) out.push({ userId: row.user_id, kind, rank, badgeHours, granted, coins });
       }
     }
     return out;
@@ -166,7 +226,7 @@ export async function settleHour(hour, { notify = true } = {}) {
   if (!winners) return null;
   if (notify) {
     for (const w of winners) {
-      hub.sendToUser(w.userId, { type: 'hourly_rank_reward', kind: w.kind, rank: w.rank, hour: start.toISOString(), title: KIND_TITLES[w.kind], badgeHours: w.badgeHours, items: w.granted });
+      hub.sendToUser(w.userId, { type: 'hourly_rank_reward', kind: w.kind, rank: w.rank, hour: start.toISOString(), title: KIND_TITLES[w.kind], badgeHours: w.badgeHours, items: w.granted, coins: w.coins });
       announceUserChange(w.userId);
     }
   }
@@ -220,11 +280,11 @@ export async function recentHours(limit = 24) {
 
 export async function myHourlyRewards(userId, limit = 50) {
   return (await query(
-    `SELECT hour, kind, rank, total, badge_until, rewards FROM hourly_rank_results WHERE user_id = $1 ORDER BY hour DESC, kind LIMIT $2`,
+    `SELECT hour, kind, rank, total, badge_until, rewards, coins FROM hourly_rank_results WHERE user_id = $1 ORDER BY hour DESC, kind LIMIT $2`,
     [userId, limit],
   )).rows.map((r) => ({
     hour: new Date(r.hour).toISOString(), kind: r.kind, title: KIND_TITLES[r.kind], rank: r.rank, total: String(r.total),
-    badgeUntil: r.badge_until, badgeActive: Boolean(r.badge_until && new Date(r.badge_until) > new Date()),
+    badgeUntil: r.badge_until, badgeActive: Boolean(r.badge_until && new Date(r.badge_until) > new Date()), coins: String(r.coins ?? 0),
     items: (r.rewards ?? []).map((it) => ({ category: it.category, kindLabel: HOURLY_ITEM_KINDS[it.category], name: it.name, imageUrl: it.assetUrl, hours: it.hours })),
   }));
 }

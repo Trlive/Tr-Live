@@ -144,8 +144,6 @@ export function guessFormat(url) {
 // Renkli ID (Görünüm'de takılır): kullanıcının ID'si bronz / gümüş / altın parıltılı yazılır. Dosyasız, kodla çizilir.
 export const COLORED_IDS = Object.freeze({ bronz: 'Bronz Renkli ID', gumus: 'Gümüş Renkli ID', altin: 'Altın Renkli ID' });
 // STORE_CATS aşağıda tanımlı: liste istek anında kurulur (modül yüklenirken TDZ hatası olmasın).
-
-// STORE_CATS aşağıda tanımlı: liste istek anında kurulur (modül yüklenirken TDZ hatası olmasın).
 export const grantCats = () => [...STORE_CATS, 'colored_id'];
 
 // Yönetici "öğe ver" listesi: kategoriye göre tüm katalog öğeleri.
