@@ -17,7 +17,7 @@ Tarih: 2026-12-19 · Kararlar: `docs/FINANCIAL_DECISIONS.md` · Riskler: `docs/O
 | Sıra | PR | İçerik | Karar | Durum | Ön koşul |
 |---|---|---|---|---|---|
 | 1 | PR-1 | Fasulye + bayi stok günlük mutabakatı (salt okunur), migration 150 | — | **TAMAMLANDI VE TEST EDİLDİ** (yerel PG 4/4; CI: unit, e2e (gerçek PostgreSQL), panel, analiz hepsi geçti — commit 2202139). Canlıda çalışmadı | — |
-| 2 | PR-2 | IBAN / hesap bilgisini loglarda, API yanıtlarında ve panelde maskeleme; tam değer yalnız tam yetkili yöneticiye ayrı ve denetim kaydına yazılan istekle | G7 | KODLANDI VE TEST EDİLDİ (yerel); CI sonucu commit sonrası | — |
+| 2 | PR-2 | IBAN / hesap bilgisini loglarda, API yanıtlarında ve panelde maskeleme; tam değer yalnız tam yetkili yöneticiye ayrı ve denetim kaydına yazılan istekle | G7 | TAMAMLANDI VE TEST EDİLDİ (yerel + CI; canlıya alınmadı) | — |
 | 3 | PR-8 | `agency_commissions` yeni yazımını kapatma (`REVOKE INSERT` veya reddeden tetikleyici), panelde "arşiv" etiketi. Satır ve tablo silinmez | G8 | BEKLİYOR | Owner'ın salt okunur sayımı (OPEN_RISKS §4) |
 | 4 | PR-3 | Sipariş anlık görüntü sütunları (müşteri ülkesi + kaynağı, tahsilat para birimi, kur referansı), `fx_rates` (TCMB/CBA, kaynak-zaman-değer; sessiz eski kur yok) | G1, G3 | BEKLİYOR | — |
 | 5 | PR-4 | Play `regionCode` okuma, ülke çözümleyici, çelişki inceleme kuyruğu (Coin yüklemesi durmaz) | G1, G1-a | BEKLİYOR | PR-3 |

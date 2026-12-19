@@ -273,3 +273,23 @@ test('mutabakat: gerçek bayi satış/iptal/iade/aktarım yolları fark üretmez
       }
     }
   });
+
+// Eşzamanlı kullanıcı silinmesi (FK 23503 / kilitlenme 40P01) mutabakat çalışmasını düşürmemeli; başka hatalar yutulmamalı.
+test('mutabakat: FK yarışında deyim yeniden denenir, diğer hatalar aynen fırlar', async () => {
+  const { retryOnFkRace } = await import('../src/modules/wallet/reconcile.service.js');
+  let n = 0;
+  const fk = Object.assign(new Error('fk'), { code: '23503' });
+  assert.equal(await retryOnFkRace(async () => { n++; if (n < 3) throw fk; return 'ok'; }), 'ok');
+  assert.equal(n, 3);
+  n = 0;
+  await assert.rejects(retryOnFkRace(async () => { n++; throw fk; }), /fk/);
+  assert.equal(n, 3, 'üç denemeden sonra vazgeçmeli');
+  n = 0;
+  const dl = Object.assign(new Error('deadlock'), { code: '40P01' });
+  assert.equal(await retryOnFkRace(async () => { n++; if (n < 2) throw dl; return 'ok'; }), 'ok');
+  assert.equal(n, 2, 'kilitlenme de yeniden denenmeli');
+  n = 0;
+  const other = Object.assign(new Error('başka'), { code: '23505' });
+  await assert.rejects(retryOnFkRace(async () => { n++; throw other; }), /başka/);
+  assert.equal(n, 1, 'FK dışı hata yeniden denenmemeli');
+});

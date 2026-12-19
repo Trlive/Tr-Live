@@ -28,6 +28,19 @@ const longQuery = (sql, params = []) => tx(async (c) => {
 });
 
 /**
+ * Taban/fark INSERT…SELECT'i okurken başka bir işlem kullanıcıyı (veya bayiyi) silerse FK kontrolü 23503 ile düşer
+ * ve bütün mutabakat çalışması başarısız sayılır; aynı silmeyle kilitlenme (40P01) de olabilir. Bu deyimler tekrar
+ * çalıştırılabilir (ON CONFLICT / NOT EXISTS / EXISTS süzgeci, tek deyim = ya hep ya hiç); yeni denemede silinen
+ * satır görünmez.
+ */
+const RETRYABLE = new Set(['23503', '40P01']);
+export async function retryOnFkRace(fn, tries = 3) {
+  for (let i = 1; ; i++) {
+    try { return await fn(); } catch (e) { if (!RETRYABLE.has(e?.code) || i >= tries) throw e; }
+  }
+}
+
+/**
  * Bayi işlem türlerinin stoğa etkisi (yazıldıkları yerler: dealers.service.js, dealer_topup.service.js,
  * admin_dealers.routes.js, usd_wallet.service.js, payments.service.js). Satış ve alt bayiye aktarım yalnız 'done' /
  * 'scheduled' iken düşer: 'cancelled' ve 'refunded' satışta Coin stoğa geri döner (net sıfır).
@@ -65,7 +78,10 @@ export async function runReconciliation({ manual = false, startedBy = null } = {
   )).rows[0];
   try {
     // 1) Tabanı olmayan kullanıcılar için taban al. Bakiye ve defter toplamı aynı sorguda okunur.
-    const added = await longQuery(
+    //    FOR KEY SHARE … SKIP LOCKED: o anda silinmekte olan satır atlanır (yaşarsa sonraki çalışmada tabanı alınır);
+    //    okunan satır deyim bitene kadar silinemez, böylece FK kontrolü (23503) düşmez. Kilit yalnız tabanı olmayan
+    //    (yeni) satırlara alınır; bakiye güncellemelerini (FOR NO KEY UPDATE) beklemez.
+    const added = await retryOnFkRace(() => longQuery(
       `INSERT INTO wallet_recon_baseline(user_id, coins, diamonds, led_coins, led_diamonds, led_activity)
        SELECT u.id, u.coins, u.diamonds, COALESCE(w.c, 0), COALESCE(w.d, 0), COALESCE(a.a, 0)
          FROM users u
@@ -73,26 +89,29 @@ export async function runReconciliation({ manual = false, startedBy = null } = {
                       FROM wallet_transactions GROUP BY user_id) w ON w.user_id = u.id
          LEFT JOIN (SELECT user_id, SUM(amount) AS a FROM activity_ledger GROUP BY user_id) a ON a.user_id = u.id
         WHERE NOT EXISTS (SELECT 1 FROM wallet_recon_baseline b WHERE b.user_id = u.id)
+          FOR KEY SHARE OF u SKIP LOCKED
        ON CONFLICT (user_id) DO NOTHING`,
-    );
+    ));
     // 1b) Fasulye tabanı (ayrı tablo; Fasulye defteri usd_transactions).
-    const addedUsd = await longQuery(
+    const addedUsd = await retryOnFkRace(() => longQuery(
       `INSERT INTO recon_usd_baseline(user_id, usd_cents, led_usd)
        SELECT u.id, u.usd_cents, COALESCE(t.s, 0)
          FROM users u
          LEFT JOIN (SELECT user_id, SUM(amount_cents) AS s FROM usd_transactions GROUP BY user_id) t ON t.user_id = u.id
         WHERE NOT EXISTS (SELECT 1 FROM recon_usd_baseline b WHERE b.user_id = u.id)
+          FOR KEY SHARE OF u SKIP LOCKED
        ON CONFLICT (user_id) DO NOTHING`,
-    );
+    ));
     // 1c) Bayi stoğu tabanı.
-    await longQuery(
+    await retryOnFkRace(() => longQuery(
       `INSERT INTO recon_dealer_baseline(dealer_id, coin_balance, led_net)
        SELECT d.id, d.coin_balance, COALESCE(t.net, 0)
          FROM dealer_accounts d
          LEFT JOIN (SELECT dealer_id, ${DEALER_NET} AS net FROM dealer_transactions GROUP BY dealer_id) t ON t.dealer_id = d.id
         WHERE NOT EXISTS (SELECT 1 FROM recon_dealer_baseline b WHERE b.dealer_id = d.id)
+          FOR KEY SHARE OF d SKIP LOCKED
        ON CONFLICT (dealer_id) DO NOTHING`,
-    );
+    ));
 
     // 2) Denetim: tabanı olan her kullanıcı için eşitlik kontrolü (tek sorgu = tutarlı görüntü).
     const check = await longQuery(
@@ -131,15 +150,16 @@ export async function runReconciliation({ manual = false, startedBy = null } = {
 
     // 3) Farkları kaydet.
     if (bad.length) {
-      await query(
+      await retryOnFkRace(() => query(
         `INSERT INTO wallet_recon_items(run_id, user_id, coin_diff, diamond_diff, actual_coins, actual_diamonds, usd_diff, actual_usd)
          SELECT $1, v.uid, v.cd, v.dd, v.c, v.d, v.ud, v.u
            FROM unnest($2::uuid[], $3::bigint[], $4::bigint[], $5::bigint[], $6::bigint[], $7::bigint[], $8::bigint[])
-                AS v(uid, cd, dd, c, d, ud, u)`,
+                AS v(uid, cd, dd, c, d, ud, u)
+          WHERE EXISTS (SELECT 1 FROM users x WHERE x.id = v.uid)`,
         [run.id, bad.map((x) => x.userId), bad.map((x) => String(x.coinDiff)), bad.map((x) => String(x.diamondDiff)),
           bad.map((x) => String(x.coins)), bad.map((x) => String(x.diamonds)), bad.map((x) => String(x.usdDiff)),
           bad.map((x) => String(x.usd))],
-      );
+      ));
       // Alarm: mali denetim günlüğüne tek satır (panelde "İşlem kaydı" sekmesinde de görünür).
       await query(
         `INSERT INTO financial_audit_logs(admin_id, action, reference_type, reference_id, amount_coins, balance_before, balance_after, metadata)
@@ -173,12 +193,13 @@ export async function runReconciliation({ manual = false, startedBy = null } = {
     )).rows[0];
     const dbad = dcheck.bad ?? [];
     if (dbad.length) {
-      await query(
+      await retryOnFkRace(() => query(
         `INSERT INTO recon_dealer_items(run_id, dealer_id, coin_diff, actual_balance, unknown_rows)
-         SELECT $1, v.did, v.cd, v.b, v.u FROM unnest($2::uuid[], $3::bigint[], $4::bigint[], $5::int[]) AS v(did, cd, b, u)`,
+         SELECT $1, v.did, v.cd, v.b, v.u FROM unnest($2::uuid[], $3::bigint[], $4::bigint[], $5::int[]) AS v(did, cd, b, u)
+          WHERE EXISTS (SELECT 1 FROM dealer_accounts x WHERE x.id = v.did)`,
         [run.id, dbad.map((x) => x.dealerId), dbad.map((x) => String(x.coinDiff)), dbad.map((x) => String(x.balance)),
           dbad.map((x) => x.unknown)],
-      );
+      ));
       await query(
         `INSERT INTO financial_audit_logs(admin_id, action, reference_type, reference_id, amount_coins, balance_before, balance_after, metadata)
          VALUES($1,'reconcile_dealer_mismatch','reconcile',$2,$3,0,0,$4)`,
