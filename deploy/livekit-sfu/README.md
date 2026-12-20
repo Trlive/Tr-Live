@@ -41,6 +41,40 @@ bu test yapılmadan onaylanmış sayılmaz.
 **Trafik maliyeti (kaba):** 1500 dinleyici × 3 konuşan × 100 kbps ≈ 450 Mbps ≈ saatte ~200 GB çıkış. Bulut sağlayıcının aylık
 ücretsiz çıkış kotasını ve GB fiyatını kendi hesabınızda kontrol edin.
 
+## İkinci Oracle hesabı (ücretsiz katman) ile medya sunucusu
+
+İlk aşama için önerilen yol: **ayrı bir Oracle hesabında** ücretsiz Ampere A1 makinesi yalnız medya sunucusu olarak kullanılır.
+Bu bir "küme" değildir: tüm odalar bu tek medya sunucusunda yaşar, ana sunucu yalnız uygulama + veritabanı kalır. Ana
+sunucudaki LiveKit kapanır, işlemcisi uygulamaya ve veritabanına kalır. Büyüyünce daha güçlü bir makineye aynı betikle geçilir.
+
+| Ücretsiz katman (hesap başına) | Değer |
+|---|---|
+| İşlemci / bellek | Ampere A1, toplam 4 OCPU / 24 GB (tek makinede hepsi kullanılabilir) |
+| Ağ | OCPU başına ~1 Gbps (4 OCPU ≈ 4 Gbps) |
+| Aylık ücretsiz çıkış trafiği | 10 TB (aşımı ücretli; hesapta bütçe uyarısı kurun) |
+
+Kaba kapasite (yukarıdaki ölçümden, ARM'de **tekrar ölçülmeli**): 4 OCPU tek odada 3 konuşan + ~1000 dinleyiciyi taşıyacak
+düzeydedir; 1500 kişilik tek oda için 8 OCPU önerilir. Trafik: 3 konuşan + 1000 dinleyici ≈ 300 Mbps ≈ saatte ~135 GB;
+10 TB, bu yoğunlukta ayda ~75 saate karşılık gelir. Gerçek odalarda dinleyici ve konuşan sayısı çok daha düşüktür.
+
+Adımlar:
+1. Şirket adına yeni Oracle Cloud hesabı açın. Ana bölge olarak ana sunucuyla **aynı bölgeyi** seçin (gecikme düşük kalır).
+   Ücretsiz A1 makinesi "kapasite yok" hatası verirse hesabı "Pay As You Go"ya yükseltin (ücretsiz kaynaklar yine
+   ücretsizdir) ve **Billing → Budgets** altında aylık 1 USD bütçe uyarısı kurun.
+2. **Compute → Instances → Create**: Ubuntu 24.04, şekil `VM.Standard.A1.Flex`, 4 OCPU / 24 GB, genel IP atanmış.
+3. **Networking → VCN → Security List → Ingress Rules**: kaynak `0.0.0.0/0` ile `80/tcp, 443/tcp, 7881/tcp, 7882/udp,
+   3478/udp, 5349/tcp`. (22/tcp yalnız kendi IP'nizden.) Makinenin içindeki güvenlik duvarını `kur.sh` açar.
+4. DNS: `sfu.alanadi.com` ve `turn.alanadi.com` → yeni makinenin genel IP'si (A kaydı).
+5. Makineye bağlanıp (root): aşağıdaki "Kurulum" bölümündeki 3. adımı çalıştırın. Oracle'da `NODE_IP` olarak makinenin
+   **genel IP'sini** verin (makine kendi genel IP'sini görmez; bu satır olmadan bazı ağlarda ses bağlanmaz).
+6. Betiğin yazdığı üç satırı ana sunucunun Sunucu paneli → ek ayarlar (extra.env) içine yapıştırıp **Kaydet ve uygula**.
+7. Doğrulama: ana sunucunun kurulum kaydında "Medya: ayrı LiveKit sunucusu kullanılıyor" satırı görünsün; iki telefonla
+   odaya girin (biri Wi-Fi, biri mobil veri), ses iki yönlü gelsin; medya makinesinde `docker stats` ile işlemciyi izleyin.
+8. Geri dönüş: o üç satırı silip "Kaydet ve uygula" (ana sunucunun LiveKit'i yeniden çalışır, odalar birkaç saniyede
+   yeniden bağlanır). Medya sunucusu silinmeden önce `/opt/trlive-sfu/keys.env` yedeklenir.
+
+Bu kurulum canlıya geçiştir: kullanıcıların az olduğu bir saatte yapın.
+
 ## Kurulum (yaklaşık 10 dakika)
 
 1. Yeni bir Ubuntu 22.04/24.04 makine açın. Bulut güvenlik kurallarında şu girişleri açın:

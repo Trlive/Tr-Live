@@ -410,9 +410,12 @@ class _PkPeerVideoState extends State<PkPeerVideo> {
   }
 
   void _retry(int gen) {
-    if (_disposed || gen != _gen || _tries >= 4) return;
+    if (_disposed || gen != _gen) return;
+    // İlk denemeler 4, 8, 16, 32 sn; sonra vazgeçilmez, 30 sn'de bir denenir (eskiden 4 denemeden sonra rakip
+    // görüntüsü PK bitene kadar siyah kalıyordu).
+    final wait = _tries < 4 ? (2 << (_tries + 1)) : 30;
     _tries++;
-    Future.delayed(Duration(seconds: 2 << _tries), () {
+    Future.delayed(Duration(seconds: wait), () {
       if (!_disposed && gen == _gen && _room == null) _connect();
     });
   }

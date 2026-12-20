@@ -1,3 +1,22 @@
+## 2.184.0 — Kararlılık, bayrak/rapor temizliği, PK yeniden bağlanma, gürültü ölçümleri, ikinci medya sunucusu rehberi
+
+- **Donma/kasma:** Oda koltuklarındaki çerçeve/dalga döngüleri zayıf telefonda (≤3,3 GB RAM) durağan; mikrofon dalgası
+  gerçek ses düzeyiyle (yumuşatılmış) çizilir; bellek baskısında tüm döngüler 13 sn durur ve kendiliğinden döner.
+  Konuşan/ses düzeyi/görüntü araması katılımcı listesini taramak yerine doğrudan kimlikle yapılır.
+- **Çökme izleme:** Panel → Güvenlik: "Sürüme göre çökme (son 24 saat)" kartı (etkin kullanıcı, çöken, hata, oran).
+- **PK görüntüsü:** rakip yayına bağlanma 4 denemeden sonra vazgeçmiyor; 30 sn'de bir denemeye devam eder (eskiden PK
+  bitene kadar siyah kalıyordu).
+- **Kalıcı özellikler:** Game Center, oda roketi ve ana ekran SDUI artık bayrağa bağlı değil (migration 161 bayrak
+  satırlarını denetim kaydıyla siler; geri alma: `tools/sql/geri_al_161_permanent_feature_flags.sql`). Uygulama hiçbir
+  bayrak okumuyor.
+- **Belgeler:** 46 eski rapor kaldırıldı (86 → 40); `docs/README.md` belge haritası. Güvenlik ve para testleri korundu;
+  yalnız kaldırılan bayrakların testleri çıkarıldı.
+- **Gürültü engelleme ölçümleri:** RNNoise'a iki ek işleme denendi (konuşmada bastırma sınırı, duraklama kapısı); gerçek
+  WebRTC APM zinciriyle ölçümde duyulur fark üretmedi (≤0,6 dB, kalabalıkta 0), motor değiştirilmedi. Sonuçlar:
+  `mobile/yerel/trlive_voice/tools/audio_eval/sonuclar/ns_denemeleri_v2.184.0.json`.
+- **İkinci Oracle hesabı:** `deploy/livekit-sfu/README.md` içinde ücretsiz katmanla ayrı medya sunucusu kurulum adımları
+  (hesap, makine, güvenlik kuralları, DNS, kur.sh, extra.env, doğrulama, geri dönüş).
+
 ## 2.183.0 — Saatlik sıralama + şampiyon ödülleri, yeni dalga/kart tasarımları, roket 24 saat, kod temizliği
 
 - **Saatlik sıralama:** Sıralama ekranında "Saatlik" sekmesi (yayıncı + destekçi, geri sayım, geçen saat). Ödüller
