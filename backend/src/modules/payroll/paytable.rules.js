@@ -155,7 +155,10 @@ export function evaluatePay({ levels, metrics, settings = {}, pref = 0, eventsOk
   const salary = penalty ? (base * (10000n - penaltyBps)) / 10000n : base;
   // Elmas kotası tutan ama şartı eksik seviye (uygulamada "gün/saat şartı eksik" uyarısı için).
   const diamondLevel = bestLevel(levels, diamonds, m, settings, false);
-  const blocked = diamondLevel && (!fullLevel1 || diamondLevel.level > fullLevel1.level) ? diamondLevel : null;
+  // Ay sonu kuralında Yöntem 1 hesaplanmadığı için şartları tutan seviye ayrıca bulunur; yoksa şartları tam olan yayıncı da
+  // "şart eksik" görünürdü.
+  const condLevel = onlyBalance ? bestLevel(levels, diamonds, m, settings) : fullLevel1;
+  const blocked = diamondLevel && (!condLevel || diamondLevel.level > condLevel.level) ? diamondLevel : null;
   const next = sorted(levels).find((l) => l.diamonds > diamonds) ?? null;
   return {
     level1, level2, salary1, salary2, method, level, baseCents: base, salaryCents: salary, penalty, eventsMet, shortfall,
@@ -276,11 +279,29 @@ export function evaluateSimplePay({ levels, metrics, settings = {}, pref = 0, ev
 
 /** Ajans primi: yayıncının ajanstayken aldığı elmasa göre seviye (şart aranmaz). */
 /**
- * Görüntülü yayın maaşı (v2.110.0): yalnızca Yöntem 1 (dönem elması) ile hesaplanır; bakiye yöntemi sesli tabloya özgüdür.
- * video.shortfallCutBps > 0 ise: elması tutan ama gün / saat şartı tutmayan seviye, bu oranda KESİNTİYLE ödenir
- * (şartı tutan daha düşük seviyenin maaşı daha yüksekse o ödenir). 0 ise şartı tutmayan seviye ödenmez (sesli taraftaki gibi).
+ * Görüntülü yayın maaşı (görüntülü tablo). video.shortfallCutBps > 0 ise: elması tutan ama gün / saat şartı tutmayan seviye
+ * bu oranda KESİNTİYLE ödenir (şartı tutan daha düşük seviyenin maaşı daha yüksekse o ödenir). 0 ise şartı tutmayan seviye
+ * ödenmez (sesli taraftaki gibi).
+ *
+ * Ay sonu elmas kuralı KAPALIYKEN: yalnızca Yöntem 1 (dönem elması, düşük sütun), elmas düşülmez. Bakiye yöntemi sesli
+ * tabloya özgüdür: tek elmas bakiyesi iki tarafta birden kullanılamaz.
+ *
+ * Ay sonu elmas kuralı AÇIKKEN (varsayılan): sesli taraftaki kuralın aynısı — maaş yalnızca kota kadar elmas bakiyeden
+ * düşülerek ödenir (Yöntem 2), kalan elmas dönem kapanınca Coin'e çevrilir. Kullanılabilir elmas = min(görüntülü dönem
+ * elması, balance); balance, sesli kotanın düşümünden SONRA kalan bakiyedir (evaluateHost). balance verilmezse (önizleme)
+ * bakiye sınırı uygulanmaz. Dönüşteki consume dönem kapanışında bakiyeden düşülür. (v2.187.0 öncesi bu kipte görüntülü
+ * maaş hiç hesaplanmıyordu: Yöntem 1 kapalı, bakiye 0 veriliyordu.)
  */
-export function evaluateVideoPay({ levels, metrics, settings = {}, video = {}, eventsOk = true }) {
+export function evaluateVideoPay({ levels, metrics, settings = {}, video = {}, eventsOk = true, balance = null }) {
+  if (settings.monthEndDiamondConvert === true) {
+    const vd = BigInt(metrics.diamonds ?? 0);
+    const bal = balance === null || balance === undefined ? vd : BigInt(balance);
+    const e = evaluatePay({
+      levels, metrics: { ...metrics, balance: bal > 0n ? bal : 0n }, pref: 2, eventsOk,
+      settings: { ...settings, allowBalanceMethod: true, audioShortfallCutBps: Number(video.shortfallCutBps ?? 0) },
+    });
+    return { ...e, consume: e.method === 2 ? e.level2.diamonds : 0n };
+  }
   const e = evaluatePay({ levels, metrics: { ...metrics, balance: 0n }, settings: { ...settings, allowBalanceMethod: false, audioShortfallCutBps: 0 }, pref: 1, eventsOk }); // sesli kesinti burada uygulanmaz: görüntülü kendi oranını aşağıda kullanır
   const cut = BigInt(Math.min(10000, Math.max(0, Number(video.shortfallCutBps ?? 0))));
   let shortfall = false;

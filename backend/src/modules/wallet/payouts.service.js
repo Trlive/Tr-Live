@@ -2,7 +2,7 @@
 import { query, tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
 import { periodBounds, parsePeriodKey, commissionFor, nextCommissionTier } from '../payroll/settlement.service.js';
-import { loadPayConfig, gradesJson, hostPeriodMetrics, agencyGiftRows, eventCounts, estimateHosts, evaluateHost, videoRules } from '../payroll/agency_metrics.service.js';
+import { loadPayConfig, gradesJson, hostPeriodMetrics, agencyGiftRows, eventCounts, estimateHosts, evaluateHost, evaluateVideoSide, videoRules } from '../payroll/agency_metrics.service.js';
 import { evaluatePay, agencyPrim, payLevelJson } from '../payroll/paytable.rules.js';
 import { grantLevelRewards } from '../payroll/agency_rewards.service.js';
 import { creditPeriod } from './usd_wallet.service.js';
@@ -157,6 +157,31 @@ async function convertLeftoverDiamonds(c, periodId, b, skipIds = []) {
   return { users: r.rowCount, diamonds, coins, rows: r.rows };
 }
 
+/**
+ * Görüntülü maaşın kotasını yayıncının ŞU ANKİ bakiyesinden koşullu UPDATE ile düşer (satır kilitlenmez: kapanış sürerken
+ * yayıncıya hediye bekletilmez). Bakiye bu arada düştüyse (bozdurma) kalan bakiyenin karşıladığı seviyeye iner; o da
+ * tutmazsa görüntülü maaş ödenmez. Dönüş: son değerlendirme (consume = gerçekten düşülen kota).
+ */
+async function consumeVideoQuota(c, { cfg, m, evOk, userId, periodKey }) {
+  const readBalance = async () => BigInt((await c.query(`SELECT diamonds FROM users WHERE id = $1`, [userId])).rows[0]?.diamonds ?? 0);
+  let v = evaluateVideoSide(cfg, m, { eventsOk: evOk, balance: await readBalance() });
+  for (let i = 0; i < 2; i += 1) {
+    if (v.consume <= 0n) return v;
+    const r = await c.query(
+      `UPDATE users SET diamonds = diamonds - $2, updated_at = NOW() WHERE id = $1 AND diamonds >= $2`, [userId, v.consume.toString()],
+    );
+    if (r.rowCount) {
+      await c.query(
+        `INSERT INTO wallet_transactions(user_id, transaction_type, diamond_amount, reference_id, description) VALUES($1,'salary_conversion',$2,$3,$4)`,
+        [userId, (-v.consume).toString(), periodKey, `${periodKey} görüntülü maaşı: ${v.consume} elmas maaşa çevrildi`],
+      );
+      return v;
+    }
+    v = evaluateVideoSide(cfg, m, { eventsOk: evOk, balance: await readBalance() });
+  }
+  return evaluateVideoSide(cfg, m, { eventsOk: evOk, balance: 0n });
+}
+
 // Dönemi kapatır: yayıncı maaşları (iki yöntem; Yöntem 2'de elmas kotası bakiyeden düşülür), seviye ödülleri,
 // ajans primleri (yayıncı başına), asistan payları ve davet primleri. Bitmemiş dönem force olmadan kapanmaz.
 export async function closePeriod({ adminId, periodKey, force = false }) {
@@ -261,6 +286,14 @@ export async function closePeriod({ adminId, periodKey, force = false }) {
           if (convert && e.method === 2 && e.consume <= ac) consumed = e.consume;
         }
       }
+      // Görüntülü kota (ay sonu kuralı): sesli düşümden sonra kalan GERÇEK bakiyeden koşullu düşülür. Düşülemeyen kota
+      // ödenmez: elması düşülmeden ödenen maaş, kalan elmas Coin'e çevrilince aynı elmasın iki kez ödenmesi olurdu.
+      let videoConsumed = 0n;
+      if (!useWeighted && convert && e.split && m.video.diamonds > 0n) {
+        const v = await consumeVideoQuota(c, { cfg, m, evOk, userId: h.user_id, periodKey: b.key });
+        videoConsumed = v.consume;
+        e = { ...e, video: v, videoCents: v.salaryCents, salaryCents: e.audioCents + v.salaryCents, videoConsume: v.consume };
+      }
       const rewards = e.level ? await grantLevelRewards(c, h.user_id, e.level) : {};
       if (Object.keys(rewards).length) rewarded.push(h.user_id);
 
@@ -280,7 +313,7 @@ export async function closePeriod({ adminId, periodKey, force = false }) {
            $29,$30,$31,$32,$33,$34,$35,$36,$37,$38)`,
         [p.id, h.user_id, h.agency_id, m.seconds, m.diamonds.toString(), e.level?.level ?? null, e.baseCents.toString(), e.penalty, payableCents.toString(), evOk,
           m.validDays, m.gameSeconds, balance.toString(), e.level1?.level ?? null, e.level2?.level ?? null, e.salary1.toString(), e.salary2.toString(),
-          e.method, consumed.toString(), JSON.stringify(rewards),
+          e.method, (consumed + videoConsumed).toString(), JSON.stringify(rewards),
           e.split ? m.audio.seconds : m.seconds, (e.split ? m.audio.diamonds : m.diamonds).toString(), e.audioCents.toString(),
           e.split ? m.video.seconds : 0, (e.split ? m.video.diamonds : 0n).toString(), e.video?.level?.level ?? null, e.videoCents.toString(), e.video?.shortfall === true,
           // Ağırlıklı hesap. Hepsi NULL olabilir: sözleşme kademesi atanmamış yayıncıda

@@ -81,3 +81,74 @@ test('görüntülü ayarları: varsayılanlar ve doğrulama', () => {
     assert.throws(() => validateAgencyConfig({ settings: bad }), undefined, JSON.stringify(bad));
   }
 });
+
+// v2.187.0: ay sonu elmas kuralı (varsayılan AÇIK) görüntülü maaşı sıfırlıyordu (Yöntem 1 kapalı, bakiye 0 veriliyordu).
+test('görüntülü maaş — ay sonu kuralı: kota bakiyeden düşülerek yüksek sütun ödenir', () => {
+  const lv = L[9];
+  // Tablonun gün/saat şartları seviyeye göre azalıp artabilir: alt seviyelere de yetecek süre verilir.
+  const met = { seconds: 80 * H, validDays: 22, gameSeconds: 0, diamonds: lv.diamonds };
+  const conv = { monthEndDiamondConvert: true };
+  const e = evaluateVideoPay({ levels: L, metrics: met, settings: conv, balance: lv.diamonds });
+  assert.equal(e.level.level, lv.level);
+  assert.equal(e.salaryCents, lv.salary2Cents, 'sesli taraftaki gibi Yöntem 2');
+  assert.equal(e.method, 2);
+  assert.equal(e.consume, lv.diamonds, 'kota kadar elmas düşülür');
+  assert.equal(e.shortfall, false);
+  assert.equal(e.blocked, null, 'şartları tam olan yayıncı "şart eksik" görünmez');
+  // Önizleme (bakiye verilmedi): bakiye sınırı yok.
+  assert.equal(evaluateVideoPay({ levels: L, metrics: met, settings: conv }).salaryCents, lv.salary2Cents);
+  // Kesinti oranı şartları tamam olan yayıncıyı kesmez.
+  assert.equal(evaluateVideoPay({ levels: L, metrics: met, settings: conv, video: { shortfallCutBps: 4000 }, balance: lv.diamonds }).salaryCents, lv.salary2Cents);
+  // Bakiye bozdurulduysa yalnızca kalanın karşıladığı seviye; bakiye yoksa maaş yok.
+  const less = evaluateVideoPay({ levels: L, metrics: met, settings: conv, balance: L[8].diamonds });
+  assert.equal(less.level.level, L[8].level);
+  assert.equal(less.consume, L[8].diamonds);
+  const none = evaluateVideoPay({ levels: L, metrics: met, settings: conv, balance: 0n });
+  assert.equal(none.salaryCents, 0n);
+  assert.equal(none.consume, 0n);
+  // Bakiye dönem elmasından fazla olsa da dönem elmasını aşan seviye ödenmez.
+  assert.equal(evaluateVideoPay({ levels: L, metrics: met, settings: conv, balance: L[20].diamonds }).level.level, lv.level);
+});
+
+test('görüntülü maaş — ay sonu kuralı: şart eksikse kesinti oranı yüksek sütuna uygulanır', () => {
+  const lv = L[1];
+  const m = { seconds: (lv.hours - 5) * H, validDays: lv.days, gameSeconds: 0, diamonds: lv.diamonds };
+  const conv = { monthEndDiamondConvert: true };
+  const strict = evaluateVideoPay({ levels: L, metrics: m, settings: conv, balance: lv.diamonds });
+  assert.equal(strict.salaryCents, 0n);
+  assert.equal(strict.consume, 0n, 'ödenmeyen maaş için elmas düşülmez');
+  assert.equal(strict.blocked.level, lv.level);
+  assert.ok(strict.blockedBy.includes('hours'));
+  const half = evaluateVideoPay({ levels: L, metrics: m, settings: conv, video: { shortfallCutBps: 5000 }, balance: lv.diamonds });
+  assert.equal(half.salaryCents, lv.salary2Cents / 2n);
+  assert.equal(half.shortfall, true);
+  assert.equal(half.consume, lv.diamonds);
+});
+
+test('yayıncı maaşı — ay sonu kuralı: önce sesli kota, kalan bakiyeden görüntülü; aynı elmas iki kez sayılmaz', () => {
+  const a = L[4]; const v = L[9];
+  const m = {
+    seconds: 160 * H, validDays: 22, gameSeconds: 0, diamonds: a.diamonds + v.diamonds,
+    audio: { seconds: 80 * H, validDays: 22, diamonds: a.diamonds },
+    video: { seconds: 80 * H, validDays: 22, diamonds: v.diamonds },
+  };
+  const cfg = { levels: L, videoLevels: L, settings: { splitByRoomType: true, monthEndDiamondConvert: true } };
+  const e = evaluateHost(cfg, m, { balance: a.diamonds + v.diamonds });
+  assert.equal(e.audioCents, a.salary2Cents);
+  assert.equal(e.videoCents, v.salary2Cents);
+  assert.equal(e.salaryCents, a.salary2Cents + v.salary2Cents);
+  assert.equal(e.consume, a.diamonds, 'consume yalnız sesli kota (avans hesabı buna dayanır)');
+  assert.equal(e.videoConsume, v.diamonds);
+  // Bakiye ikisine yetmiyorsa: sesli önce, görüntülü kalanla; toplam düşüm bakiyeyi aşmaz.
+  const short = evaluateHost(cfg, m, { balance: a.diamonds + L[7].diamonds });
+  assert.equal(short.consume, a.diamonds);
+  assert.equal(short.video.level.level, L[7].level);
+  assert.ok(short.consume + short.videoConsume <= a.diamonds + L[7].diamonds);
+  // Bakiye yok: hiçbir taraf ödenmez.
+  const zero = evaluateHost(cfg, m, { balance: 0n });
+  assert.equal(zero.salaryCents, 0n);
+  assert.equal(zero.videoConsume, 0n);
+  // Görüntülü tablo farklıysa (ör. 1,5 kat) görüntülü taraf o tablodan.
+  const vL = L.map((l) => ({ ...l, salary2Cents: (l.salary2Cents * 3n) / 2n }));
+  assert.equal(evaluateHost({ ...cfg, videoLevels: vL }, m, { balance: a.diamonds + v.diamonds }).videoCents, (v.salary2Cents * 3n) / 2n);
+});
