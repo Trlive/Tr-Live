@@ -625,7 +625,7 @@ class _IntimacyScreenState extends State<IntimacyScreen> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8),
                           decoration: BoxDecoration(color: const Color(0xFFFF9ED0), borderRadius: BorderRadius.circular(8)),
-                          child: Text(steps.isEmpty ? '${i + 1}' : _compact('${steps[i]}'), style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
+                          child: Text(steps.isEmpty ? '${i + 1}' : fmtCompact(steps[i], trim: true), style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700)),
                         ),
                       ]),
                   ]),
@@ -674,13 +674,6 @@ class _IntimacyScreenState extends State<IntimacyScreen> {
         )),
       ),
     );
-  }
-
-  static String _compact(String v) {
-    final n = int.tryParse(v) ?? 0;
-    if (n >= 1000000) return '${(n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1)}M';
-    if (n >= 1000) return '${(n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1)}K';
-    return '$n';
   }
 
   Widget _person(Map<String, dynamic>? u) => SizedBox(

@@ -338,15 +338,6 @@ class _ContributionsState extends State<_Contributions> {
   }
 }
 
-String fmtCompact(dynamic v) {
-  final n = BigInt.tryParse(v.toString()) ?? BigInt.zero;
-  // Türkçe ondalık ayırıcı virgül: 1,5K (1.5K okuyan 1500 sanır).
-  if (n >= BigInt.from(1000000000)) return '${(n.toDouble() / 1000000000).toStringAsFixed(1).replaceAll('.', ',')}B';
-  if (n >= BigInt.from(1000000)) return '${(n.toDouble() / 1000000).toStringAsFixed(1).replaceAll('.', ',')}M';
-  if (n >= BigInt.from(1000)) return '${(n.toDouble() / 1000).toStringAsFixed(n >= BigInt.from(100000) ? 0 : 1).replaceAll('.', ',')}K';
-  return n.toString();
-}
-
 /// Oda kartı: kapak, başlık, duyuru, isim kartı (etiketler), yöneticiler.
 void showRoomCard(
   BuildContext context, {

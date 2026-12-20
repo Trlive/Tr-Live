@@ -134,7 +134,7 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                   gradient: LinearGradient(colors: [Color(0x00FFB7DE), Color(0xFFFFC2E2), Color(0x00FFB7DE)]),
                   border: Border.symmetric(horizontal: BorderSide(color: Color(0xFFFF8FCB), width: 1.2)),
                 ),
-                child: Text('Koruyucu Puanları: ${fmtNumber(top?['points'] ?? 0)}', textAlign: TextAlign.center, style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700, fontSize: 19)),
+                child: Text('Koruyucu Puanları: ${fmtCompact(top?['points'] ?? 0)}', textAlign: TextAlign.center, style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700, fontSize: 19)),
               ),
               const Padding(
                 padding: EdgeInsets.fromLTRB(36, 16, 36, 0),
@@ -153,7 +153,7 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                   child: mine == null
                       ? FigButton('Koruyucu Ol', height: 48, gradient: const LinearGradient(colors: [Color(0xFFFF8AD8), Color(0xFFF54BE0)], begin: Alignment.topCenter, end: Alignment.bottomCenter), onTap: () => _join(d))
                       : Column(children: [
-                          Text('Koruyucu puanın: ${fmtNumber(mine)}', style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700, fontSize: 15)),
+                          Text('Koruyucu puanın: ${fmtCompact(mine)}', style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700, fontSize: 15)),
                           TextButton(onPressed: _leave, child: Text(tx('Koruyuculuğu sonlandır'), style: TextStyle(color: FigPal.grey))),
                         ]),
                 ),
@@ -264,7 +264,7 @@ class _RankingBoard extends StatelessWidget {
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
                   decoration: BoxDecoration(color: const Color(0xFFF21FA0), borderRadius: BorderRadius.circular(14)),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text(fmtNumber(g['points']), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)),
+                    Text(fmtCompact(g['points']), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 15)),
                     const SizedBox(width: 3),
                     const Icon(Icons.favorite, color: Color(0xFFFFC7E6), size: 18),
                   ]),
@@ -512,7 +512,7 @@ class _MyGuardianScreenState extends State<MyGuardianScreen> {
                       gradient: LinearGradient(colors: [Color(0x00FFB7DE), Color(0xFFFFC2E2), Color(0x00FFB7DE)]),
                       border: Border.symmetric(horizontal: BorderSide(color: Color(0xFFFF8FCB), width: 1.2)),
                     ),
-                    child: Text('Koruyucu Puanları: ${fmtNumber(top?['points'] ?? 0)}', textAlign: TextAlign.center, style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700, fontSize: 18)),
+                    child: Text('Koruyucu Puanları: ${fmtCompact(top?['points'] ?? 0)}', textAlign: TextAlign.center, style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700, fontSize: 18)),
                   ),
                   Padding(
                     padding: EdgeInsets.fromLTRB(36, 14, 36, 18),

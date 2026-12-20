@@ -317,7 +317,7 @@ Future<void> showScoreboardResult(BuildContext context, Map<String, dynamic> ses
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 4),
                   decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), gradient: const LinearGradient(colors: [_gold, _goldHi])),
-                  child: Text(fmtNumber(first['score']), style: const TextStyle(color: _bg, fontWeight: FontWeight.w900, fontSize: 18)),
+                  child: Text(fmtCompact(first['score']), style: const TextStyle(color: _bg, fontWeight: FontWeight.w900, fontSize: 18)),
                 ),
               ],
             ]),
@@ -341,7 +341,7 @@ Future<void> showScoreboardResult(BuildContext context, Map<String, dynamic> ses
                       ]),
                     ),
                     title: UserName(user: mapOf(r['user']), style: const TextStyle(color: Colors.white)),
-                    trailing: Text(fmtNumber(r['score']), style: const TextStyle(color: _gold, fontWeight: FontWeight.w800)),
+                    trailing: Text(fmtCompact(r['score']), style: const TextStyle(color: _gold, fontWeight: FontWeight.w800)),
                   );
                 },
               ),
@@ -391,7 +391,7 @@ Future<void> showScoreboardHistory(BuildContext context, {required String roomId
                       at == null ? '' : '${at.day.toString().padLeft(2, '0')}.${at.month.toString().padLeft(2, '0')} ${at.hour.toString().padLeft(2, '0')}:${at.minute.toString().padLeft(2, '0')} · ${tx('{n} kişi', {'n': res.length})}',
                       style: const TextStyle(color: Colors.white54, fontSize: 12),
                     ),
-                    trailing: top == null ? null : Text(fmtNumber(top['score']), style: const TextStyle(color: _gold, fontWeight: FontWeight.w800)),
+                    trailing: top == null ? null : Text(fmtCompact(top['score']), style: const TextStyle(color: _gold, fontWeight: FontWeight.w800)),
                   );
                 },
               );

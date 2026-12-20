@@ -395,7 +395,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 builder: (_) => SafeArea(
                   child: ListView(shrinkWrap: true, children: [
                     for (final x in supporters)
-                      ListTile(leading: UserAvatar(user: mapOf(x['user'])), title: UserName(user: mapOf(x['user'])), trailing: Text('${fmtNumber(x['coins'])} 🪙')),
+                      ListTile(leading: UserAvatar(user: mapOf(x['user'])), title: UserName(user: mapOf(x['user'])), trailing: Text('${fmtCompact(x['coins'])} 🪙')),
                   ]),
                 ),
               ),
@@ -453,7 +453,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 6),
             child: Column(children: [
-              Text(fmtNumber(n ?? 0), style: const TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 16)),
+              Text(fmtCompact(n ?? 0), style: const TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 16)),
               Text(label, style: const TextStyle(color: _dim, fontSize: 12)),
             ]),
           ),

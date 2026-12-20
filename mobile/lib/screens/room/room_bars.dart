@@ -300,7 +300,7 @@ extension _RoomBars on _RoomScreenState {
       chip(Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(Icons.diamond, size: h * 0.7, color: Colors.lightBlueAccent),
         const SizedBox(width: 3),
-        Text(fmtNumber(total.toString()), style: TextStyle(fontSize: fs, fontWeight: FontWeight.w700, height: 1.0)),
+        Text(fmtCompact(total), style: TextStyle(fontSize: fs, fontWeight: FontWeight.w700, height: 1.0)),
       ])),
       // Hayalet mod etkinken kendime görünen işaret (mikrofona çıkınca herkes görür, işaret kalkar).
       if (Session.me.value?['ghostActive'] == true && !_onSeat) ...[

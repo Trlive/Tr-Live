@@ -75,7 +75,7 @@ class _PkBannerState extends State<PkBanner> {
     Widget side(Map<String, dynamic> x, bool left) => Expanded(
           child: Column(children: [
             Text((mapOf(x['host'])?['displayName'] ?? x['roomName'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.bold)),
-            Text(fmtNumber(x['score']), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: left ? Colors.lightBlueAccent : Colors.pinkAccent)),
+            Text(fmtCompact(x['score']), style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: left ? Colors.lightBlueAccent : Colors.pinkAccent)),
             Text(
               [for (final t in listOf(x['top'])) (mapOf(t['user'])?['displayName'] ?? '').toString()].take(3).join(' · '),
               maxLines: 1,

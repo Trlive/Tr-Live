@@ -383,7 +383,7 @@ class _EventScreenState extends State<EventScreen> {
     return NetImg(u, fit: BoxFit.contain, errorBuilder: (_, __, ___) => const Icon(Icons.card_giftcard, color: Colors.white70));
   }
 
-  String _score(dynamic v) => fmtNumber(v);
+  String _score(dynamic v) => fmtCompact(v);
 
   Widget _ring(Map<String, dynamic>? u, double size, String frame, {double inset = 0.24}) => GestureDetector(
         onTap: () => _openUser(u),
@@ -666,7 +666,7 @@ class _RoyalLeadersState extends State<_RoyalLeaders> {
                 UserAvatar(user: u, radius: 34 * k),
                 SizedBox(height: h * 0.15),
                 Text(u == null ? '-' : _short('${u['displayName'] ?? ''}', 12), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12 * k)),
-                Text(e == null ? '' : fmtNumber(e['score']), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11 * k)),
+                Text(e == null ? '' : fmtCompact(e['score']), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11 * k)),
               ]),
             ),
           );

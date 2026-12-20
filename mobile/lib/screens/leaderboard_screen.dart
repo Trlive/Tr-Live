@@ -49,13 +49,6 @@ String maskAmount(dynamic v) {
   return '${s[0]}${'*' * (s.length - 2)}${s[s.length - 1]}';
 }
 
-String _compact(dynamic v) {
-  final n = num.tryParse('$v') ?? 0;
-  if (n >= 1000000) return '${(n / 1000000).toStringAsFixed(1)}M';
-  if (n >= 1000) return '${(n / 1000).toStringAsFixed(1)}K';
-  return '${n.toInt()}';
-}
-
 String _short(String s, int n) => s.characters.length <= n ? s : '${s.characters.take(n)}...';
 
 class _LeaderboardScreenState extends State<LeaderboardScreen> {
@@ -247,7 +240,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 1),
         decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(9), border: Border.all(color: const Color(0xFFF2C14E))),
-        child: Text('${_compact(total)}${_t.type == 'families' ? ' 🔥' : ''}', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: fs)),
+        child: Text('${fmtCompact(total)}${_t.type == 'families' ? ' 🔥' : ''}', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: fs)),
       );
     }
     return Row(mainAxisSize: MainAxisSize.min, children: [
@@ -388,7 +381,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
               border: const Border.symmetric(horizontal: BorderSide(color: Color(0xFFF2C14E), width: 1.5)),
             ),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              Text(_compact(e['total']), style: const TextStyle(color: Color(0xFFFFD54F), fontWeight: FontWeight.w900, fontSize: 22)),
+              Text(fmtCompact(e['total']), style: const TextStyle(color: Color(0xFFFFD54F), fontWeight: FontWeight.w900, fontSize: 22)),
               Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
                 Text(_short('${a?['displayName'] ?? ''}', 7), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12)),
                 Text(_short('${b?['displayName'] ?? ''}', 7), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12)),

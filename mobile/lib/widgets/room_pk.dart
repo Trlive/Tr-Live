@@ -373,7 +373,7 @@ class PkScoreText extends StatelessWidget {
       duration: const Duration(milliseconds: 600),
       curve: Curves.easeOut,
       builder: (_, v, __) => Text(
-        fmtNumber(v.round()),
+        fmtCompact(v.round()),
         textAlign: alignLeft ? TextAlign.left : TextAlign.right,
         style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, color: Colors.white, shadows: [Shadow(color: color, blurRadius: 10)]),
       ),
@@ -849,9 +849,9 @@ class _PkResultState extends State<_PkResult> with SingleTickerProviderStateMixi
                     Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic, color: Colors.white)),
                     const SizedBox(height: 12),
                     Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      Text(fmtNumber(red['score']), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white, shadows: [Shadow(color: kPkRed, blurRadius: 10)])),
+                      Text(fmtCompact(red['score']), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white, shadows: [Shadow(color: kPkRed, blurRadius: 10)])),
                       const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text(':', style: TextStyle(fontSize: 22, color: Colors.white70))),
-                      Text(fmtNumber(blue['score']), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white, shadows: [Shadow(color: kPkBlue, blurRadius: 10)])),
+                      Text(fmtCompact(blue['score']), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white, shadows: [Shadow(color: kPkBlue, blurRadius: 10)])),
                     ]),
                     const Spacer(),
                     if (mvp != null) ...[
@@ -1484,11 +1484,11 @@ class _RoomPkPanelState extends State<RoomPkPanel> with SingleTickerProviderStat
               ),
               Positioned(
                 left: 8,
-                child: preparing ? Text(tx('Hazırlanıyor'), style: labelStyle) : Text(fmtNumber(sr.toString()), style: labelStyle),
+                child: preparing ? Text(tx('Hazırlanıyor'), style: labelStyle) : Text(fmtCompact(sr), style: labelStyle),
               ),
               Positioned(
                 right: 8,
-                child: preparing ? Text(tx('Hazırlanıyor'), style: labelStyle) : Text(fmtNumber(sb.toString()), style: labelStyle),
+                child: preparing ? Text(tx('Hazırlanıyor'), style: labelStyle) : Text(fmtCompact(sb), style: labelStyle),
               ),
               _center(status, _left <= 10 && status == 'active'),
             ]),

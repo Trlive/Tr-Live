@@ -210,7 +210,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       isLabelVisible: badge > 0,
                       alignment: Alignment.topRight,
                       offset: const Offset(10, -8),
-                      child: Text(fmtNumber(value), style: const TextStyle(color: Pal.cyan, fontSize: 15, fontWeight: FontWeight.w700)),
+                      child: Text(fmtCompact(value), style: const TextStyle(color: Pal.cyan, fontSize: 15, fontWeight: FontWeight.w700)),
                     ),
                   ]),
                 ),
