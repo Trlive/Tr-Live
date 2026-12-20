@@ -118,7 +118,7 @@ extension _RoomStage on _RoomScreenState {
             top: (slotSize - seatR * 2 * 1.5) / 2,
             width: seatR * 2 * 1.5,
             height: seatR * 2 * 1.5,
-            child: MicWave(url: waveUrl, level: _audioLevel(userId)),
+            child: MicWave(url: waveUrl, level: _audioLevel(userId), levelOf: () => _audioLevel(userId)),
           ),
         if (video != null)
           SizedBox(width: seatR * 2, height: seatR * 2, child: ClipRRect(borderRadius: BorderRadius.circular(12), child: video))

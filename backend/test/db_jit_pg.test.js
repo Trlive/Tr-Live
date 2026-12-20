@@ -1,4 +1,4 @@
-// Veritabanı performansı (v2.173.0, docs/VERITABANI_PERFORMANS_2_173.md) GERÇEK PostgreSQL'de:
+// Veritabanı performansı (v2.173.0) GERÇEK PostgreSQL'de:
 //   1. Uygulamanın kendi bağlantılarında JIT kapalıdır (oda listesi sorgusunda JIT derlemesi sorgunun kendisinden ~15 kat
 //      uzun sürüyordu). Sunucu genel ayarı değiştirilmez; yalnız bu uygulamanın oturumları.
 //   2. Migration 144: açık odalar kısmi indeksi var ve yalnız açık odaları kapsar.

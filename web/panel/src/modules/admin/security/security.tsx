@@ -228,11 +228,33 @@ type ClientError = {
 };
 
 function Errors({ onChanged }: { onChanged: () => void }) {
-  const { data, error, loading, reload } = useApi<{ errors: ClientError[]; top: { source: string; message: string; count: number; users: number; lastAt: string }[] }>("/api/admin/client-errors?limit=200");
+  const { data, error, loading, reload } = useApi<{
+    errors: ClientError[];
+    top: { source: string; message: string; count: number; users: number; lastAt: string }[];
+    byVersion?: { version: string; activeUsers: number; crashedUsers: number; erroredUsers: number; crashRate: number | null }[];
+  }>("/api/admin/client-errors?limit=200");
   const { busy, msg, run } = useAction();
   const [open, setOpen] = useState<string | null>(null);
   return (
     <div className="space-y-6">
+      {data?.byVersion && data.byVersion.length > 0 && (
+        <Card title="Sürüme göre çökme (son 24 saat)">
+          <p className="mb-2 text-xs text-gray-500">Çökme oranı = anormal kapanan kişi / o sürümle aktif kişi. Google Play sınırı %1,09; üstü kırmızı.</p>
+          <ul className="space-y-2">
+            {data.byVersion.map((v) => (
+              <li key={v.version} className="flex items-center justify-between gap-3 rounded-xl border border-[#262117] bg-[#141210] px-4 py-3">
+                <span className="min-w-0 text-sm text-white">
+                  {v.version}
+                  <span className="ml-2 text-xs text-gray-500">
+                    {v.activeUsers} aktif · {v.crashedUsers} çöken · {v.erroredUsers} hata gönderen
+                  </span>
+                </span>
+                <Badge tone={v.crashRate == null ? "gray" : v.crashRate > 1.09 ? "red" : "green"}>{v.crashRate == null ? "—" : `%${v.crashRate}`}</Badge>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
       <Card
         title="En sık hatalar (son 7 gün)"
         action={

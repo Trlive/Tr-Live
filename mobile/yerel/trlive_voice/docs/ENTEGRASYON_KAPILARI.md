@@ -77,12 +77,11 @@ Sonuçlar:
 **v2.171.0 güncellemesi:** kullanıcıya tek anahtar gösterilir — "Gürültü engelleme: AÇIK / KAPALI". KAPALI'da RNNoise ve WebRTC
 NS kapalıdır, WebRTC'nin denetleyebildiği yerleşik NS efekti (`setPlatformNs(false)`,
 `JavaAudioDeviceModule.setNoiseSuppressorEnabled`) kapatılır; AEC ve AGC açık kalır. Yapay zekâ etkinken bu efekt de kapatılır.
-Akıllı müzik koruma ve 3D uzamsal ses için bkz. `docs/SES_MOTORU_TESLIM_2_171.md` (depo kökü).
 
 **v2.171.1 düzeltmesi (sınır):** WebRTC m150 (`WebRtcAudioEffects`) AOSP'nin yazılım NS'sini "desteklenmiyor" sayar ve hiç
 oluşturmaz; üreticinin ses donanım katmanının (HAL) görüşme kaydına kendiliğinden uyguladığı işleme uygulamaya görünmez. Bu
 yüzden yukarıdaki "kapatılır" yalnız WebRTC'nin gördüğü efekt içindir; "telefonda hiçbir NS yok" garanti edilmez ve
-`setPlatformNs` sonucundaki `active=false` bunu kanıtlamaz. Ayrıntı: `docs/SES_MOTORU_DENETIM_2_171_1.md`.
+`setPlatformNs` sonucundaki `active=false` bunu kanıtlamaz.
 
 Sıra (iki NS'nin aynı anda kapalı ya da açık kalmaması için):
 1. Motor kancaya **geçirgen** takılır (ses değişmez). Kancadan ≥30 çerçeve geçtiği görülmeden NS'ye dokunulmaz.

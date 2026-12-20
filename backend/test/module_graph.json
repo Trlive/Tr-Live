@@ -66,6 +66,7 @@
   "messaging -> rooms",
   "messaging -> system",
   "messaging -> users",
+  "moderation -> media",
   "moderation -> rooms",
   "moderation -> system",
   "moderation -> users",

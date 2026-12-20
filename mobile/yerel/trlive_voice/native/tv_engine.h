@@ -6,7 +6,7 @@
  * (yankı giderme AEC, otomatik kazanç AGC, yüksek geçiren süzgeç) SONRA çağrılır; yani ikinci bir AEC ya da ikinci
  * bir mikrofon yakalama motoru yoktur.
  *
- * Arabellek biçimi (webrtc-sdk m150 kaynağıyla doğrulandı; bkz. docs/VOICE_ENGINE_GATES.md):
+ * Arabellek biçimi (webrtc-sdk m150 kaynağıyla doğrulandı):
  *   external_audio_processor.cc: Process(num_bands, num_frames, buffer_size = 160 * num_bands, channels()[0])
  *   audio_buffer.cc: num_bands = 3 (480 örnek), 2 (320), aksi 1  -> buffer_size = 480 / 320 / 160
  *   - Kanal 0'ın TAM BANT örnekleri, float, 16-bit tamsayı ölçeğinde (-32768..32767), yerinde değiştirilir.

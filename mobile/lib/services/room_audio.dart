@@ -33,7 +33,6 @@ import 'package:flutter/services.dart';
 /// gitmesindense müzik biraz daha tok duyulur. Kablolu kulaklık ve hoparlör için "fark yoktur" denemez:
 /// görüşme kullanımında (voiceCommunication / speech) Android, üreticiye göre konuşmaya yönelik son işleme,
 /// tek kanala (mono) indirme ve görüşme ses düzeyi uygulayabilir. Bu, gerçek cihazda ÖLÇÜLMEDİ
-/// (bkz. docs/KAPSAMLI_DENETIM_RAPORU.md, müzik bölümü: cihaz testi listesi).
 ///
 /// Sorun çıkarsa panelden `voiceAudioPath` kapatılır; uygulama eski davranışa (medya yolu) döner.
 /// Bunun için yeni APK gerekmez.

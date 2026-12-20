@@ -4,7 +4,7 @@ import { fail } from '../../shared/errors/http.js';
 
 /// Özellik bayrakları: bir özelliğin kimler için açık olduğunu sunucu söyler.
 ///
-/// Staging kurmama kararının (ARCHITECTURE_AUDIT.md I-04) karşılığı budur: riskli bir özellik
+/// Staging kurmama kararının karşılığı budur: riskli bir özellik
 /// önce %1 kullanıcıya açılır, sorun çıkmazsa %10, sonra herkese. Bir şey bozulursa panelden
 /// sıfıra indirilir ve etki saniyeler içinde biter — yeni APK beklenmez, mağaza onayı beklenmez.
 

@@ -10,7 +10,7 @@ router.post('/:roomId/livekit-token', requireAuth, userLimit('livekit_token', 40
   const roomId = uuid(req.params.roomId, 'Oda');
   const room = await activeRoom(roomId);
   const m = (await query(
-    `SELECT rm.user_id, rm.microphone, rm.seat_index, u.username, u.display_name, u.is_hidden
+    `SELECT rm.user_id, rm.microphone, rm.seat_index, u.username, u.display_name, u.is_hidden, u.live_banned_until
      FROM room_members rm JOIN users u ON u.id = rm.user_id WHERE rm.room_id = $1 AND rm.user_id = $2`,
     [roomId, req.user.id],
   )).rows[0];

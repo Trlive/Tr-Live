@@ -1,0 +1,14 @@
+{
+ "meta": {"arac": "abc_regresyon.py (gerçek WebRTC m150 APM + tv_engine, masaüstü x86_64 simülasyonu; telefon ölçümü DEĞİL)",
+          "zincir": "HPF + AEC3 + AGC1 + WebRTC NS + RNNoise (gürültü engelleme AÇIK)",
+          "karar": "İki deneme de duyulur fark üretmedi; tv_engine.c değiştirilmedi. Duyulur iyileşme için daha güçlü model gerekir (bkz. motor_karsilastirma_v2.172.0.json, DFN3)."},
+ "deneme_1_konusmada_bastirma_siniri": {
+   "aciklama": "VAD > 0,5 iken bant kazancı alt sınırı (-15/-12/-9 dB), 150 ms tutma",
+   "sonuc": "Konuşma bileşeni ve eSTOI iyileşmedi (fan 0,860 -> 0,858/0,857/0,855); duraklamada bastırma azaldı (fan -26,0 -> -24,7/-23,6/-22,0 dB). Reddedildi."},
+ "deneme_2_duraklama_kapisi": {
+   "aciklama": "VAD < 0,4 iken (10 ms önden görmeli, 200 ms tutmalı) çıkışa -6/-10/-15 dB ek kısma",
+   "duraklama_gurultu_azaltma_db": {"sessiz_oda": [-11.8, -12.8, -13.1, -13.2], "fan": [-26.0, -26.0, -26.0, -26.0],
+                                    "kalabalik": [0.1, 0.1, 0.1, 0.1], "klavye": [4.1, 3.7, 3.6, 3.5]},
+   "sira": ["mevcut", "-6 dB", "-10 dB", "-15 dB"],
+   "sonuc": "En fazla 1,4 dB (sessiz oda) / 0,6 dB (klavye); kalabalıkta 0. RNNoise VAD'ı uğultu ve klavyede de yüksek olduğundan kapı neredeyse hiç kapanmıyor. Reddedildi."}
+}

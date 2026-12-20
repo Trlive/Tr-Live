@@ -3,7 +3,6 @@ import '../data/world_countries.dart';
 import '../hybrid/sdui/resolver/sdui_action.dart';
 import '../hybrid/sdui/renderer/sdui_sections.dart';
 import '../hybrid/sdui/engine/sdui_engine.dart';
-import '../hybrid/feature_flags/feature_flags.dart';
 import '../game_center/game_center_screen.dart';
 import '../l10n/l10n.dart';
 import 'dart:math' as math;
@@ -137,6 +136,19 @@ class _HomeScreenState extends State<HomeScreen> {
       if (e['type'] == 'hourly_rank_reward') {
         final coins = int.tryParse('${e['coins'] ?? 0}') ?? 0;
         toast(context, '🏆 ${tx('{t} sıralamasında {r}. oldun! Ödüllerin Görünüm\'de.', {'t': '${e['title'] ?? tx('Saatlik')}', 'r': '${e['rank']}'})}${coins > 0 ? ' +${fmtNumber(coins)} Coin' : ''}');
+        return;
+      }
+      if (e['type'] == 'live_violation') {
+        // Canlı yayın ihlali: uyarı ya da süreli yayın yasağı (metin sunucudan gelir, ceza merdiveni sunucuda).
+        final msg = (e['message'] ?? tx('Topluluk kurallarına aykırı içerik yayınlamayın.')).toString();
+        showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text(e['action'] == 'ban' ? tx('Yayınınız kapatıldı') : tx('Uyarı')),
+            content: Text(msg),
+            actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tx('Anladım')))],
+          ),
+        );
         return;
       }
       if (e['type'] == 'agency_created') {
@@ -721,13 +733,7 @@ class RoomsTabState extends State<RoomsTab> {
                 child: const Padding(padding: EdgeInsets.all(6), child: CrownIcon(size: 24)),
               ),
             ),
-            // Game Center girişi: yalnız 'game_center' bayrağı bu kullanıcı için açıksa görünür.
-            ValueListenableBuilder<int>(
-              valueListenable: Flags.revision,
-              builder: (ctx, rev, child) => Flags.on('game_center')
-                  ? icon(Icons.sports_esports, tx('Game Center'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GameCenterScreen())))
-                  : const SizedBox.shrink(),
-            ),
+            icon(Icons.sports_esports, tx('Game Center'), () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GameCenterScreen()))),
             icon(_searching ? Icons.close : Icons.search, tx('Oda ara'), toggleSearch),
             Tooltip(
               message: video ? tx('Görüntülü yayın aç') : tx('Sesli oda aç'),

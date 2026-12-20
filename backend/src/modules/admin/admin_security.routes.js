@@ -274,7 +274,7 @@ router.get('/dashboard', requireSuperAdmin, async (req, res) => {
 
 router.get('/client-errors', requireSuperAdmin, async (req, res) => {
   const limit = Math.max(1, Math.min(Math.floor(Number(req.query.limit)) || 100, 300));
-  const [list, top] = await Promise.all([
+  const [list, top, ver] = await Promise.all([
     query(
       `SELECT e.id, e.source, e.message, e.stack, e.app_version, e.device, e.occurred_at, e.created_at, u.id AS uid, u.username, u.display_name
        FROM client_errors e LEFT JOIN users u ON u.id = e.user_id ORDER BY e.id DESC LIMIT $1`,
@@ -284,6 +284,20 @@ router.get('/client-errors', requireSuperAdmin, async (req, res) => {
       `SELECT source, LEFT(message, 140) AS message, COUNT(*)::int AS n, COUNT(DISTINCT user_id)::int AS users, MAX(created_at) AS last_at
        FROM client_errors WHERE created_at > NOW() - INTERVAL '7 days' GROUP BY 1, 2 ORDER BY n DESC LIMIT 15`,
     ),
+    // Sürüm başına son 24 saat: o sürümle aktif kişi (oturum yenilemesi) / anormal kapanan kişi (çökme, donma, bellek;
+    // CrashReport 'Uygulama kapandı') / hata gönderen kişi. Play'in eşikleri kişi bazlıdır: çökme %1,09, donma %0,47.
+    query(
+      `WITH act AS (
+         SELECT app_version AS v, COUNT(DISTINCT user_id)::int AS active FROM user_sessions
+         WHERE last_used_at > NOW() - INTERVAL '24 hours' AND app_version IS NOT NULL AND revoked_at IS NULL GROUP BY 1),
+       err AS (
+         SELECT app_version AS v,
+                COUNT(DISTINCT user_id) FILTER (WHERE source = 'Uygulama kapandı')::int AS crashed,
+                COUNT(DISTINCT user_id)::int AS errored
+         FROM client_errors WHERE created_at > NOW() - INTERVAL '24 hours' AND app_version IS NOT NULL GROUP BY 1)
+       SELECT COALESCE(act.v, err.v) AS v, COALESCE(active, 0) AS active, COALESCE(crashed, 0) AS crashed, COALESCE(errored, 0) AS errored
+       FROM act FULL JOIN err ON err.v = act.v ORDER BY active DESC NULLS LAST LIMIT 8`,
+    ),
   ]);
   res.json({
     errors: list.rows.map((e) => ({
@@ -291,6 +305,10 @@ router.get('/client-errors', requireSuperAdmin, async (req, res) => {
       occurredAt: e.occurred_at, createdAt: e.created_at, user: e.uid ? { id: e.uid, username: e.username, displayName: e.display_name } : null,
     })),
     top: top.rows.map((t) => ({ source: t.source, message: t.message, count: t.n, users: t.users, lastAt: t.last_at })),
+    byVersion: ver.rows.map((x) => ({
+      version: x.v, activeUsers: x.active, crashedUsers: x.crashed, erroredUsers: x.errored,
+      crashRate: x.active > 0 ? Math.round((x.crashed / x.active) * 10000) / 100 : null,
+    })),
   });
 });
 

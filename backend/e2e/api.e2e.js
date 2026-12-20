@@ -3443,17 +3443,16 @@ test('Basım bütçeleri listesi açılır; owner gizli türleri listede yok', {
   assert.deepEqual(r.body.budgets.filter((b) => b.key.startsWith('owner_')), [], 'owner_ türleri gizli');
 });
 
-test('bayrak temizliği (migration 140): kullanılmayan/kaldırılan bayraklar yok, sdui_home ve game_center operasyon düğmesi olarak açık', { skip, timeout: 30000 }, async () => {
+test('bayrak temizliği (migration 140 + 161): eski bayraklar ve kalıcı özelliklerin anahtarları yok', { skip, timeout: 30000 }, async () => {
   const keys = (await sql(`SELECT key FROM feature_flags`)).rows.map((r) => r.key);
-  for (const gone of ['webview_games', 'game_sdk_v2', 'asset_bundles', 'music_media_path']) assert.ok(!keys.includes(gone), `${gone} silinmiş olmalı`);
-  const on = (await sql(`SELECT key FROM feature_flags WHERE key IN ('sdui_home', 'game_center') AND enabled AND rollout_percent = 100 ORDER BY key`)).rows.map((r) => r.key);
-  assert.deepEqual(on, ['game_center', 'sdui_home']);
+  for (const gone of ['webview_games', 'game_sdk_v2', 'asset_bundles', 'music_media_path', 'game_center', 'room_rocket', 'sdui_home']) assert.ok(!keys.includes(gone), `${gone} silinmiş olmalı`);
   const cfg = await api('GET', '/api/app/config', { token: U.a.token });
-  for (const gone of ['webview_games', 'game_sdk_v2', 'asset_bundles', 'music_media_path']) assert.equal(cfg.body.flags?.[gone], undefined, `${gone} uygulamaya gitmez`);
-  assert.equal(cfg.body.flags?.sdui_home, true);
-  assert.equal(cfg.body.flags?.game_center, true);
-  const audit = (await sql(`SELECT key FROM feature_flag_audit WHERE action = 'delete' AND admin_id IS NULL AND key = 'music_media_path'`)).rowCount;
-  assert.ok(audit >= 1, 'silme denetim kaydına yazıldı');
+  for (const gone of ['webview_games', 'game_sdk_v2', 'asset_bundles', 'music_media_path', 'game_center', 'sdui_home']) assert.equal(cfg.body.flags?.[gone], undefined, `${gone} uygulamaya gitmez`);
+  ok(await api('GET', '/api/game-center/catalog', { token: U.a.token }), 'Game Center anahtarsız açık');
+  for (const key of ['music_media_path', 'game_center', 'room_rocket', 'sdui_home']) {
+    const audit = (await sql(`SELECT 1 FROM feature_flag_audit WHERE action = 'delete' AND admin_id IS NULL AND key = $1`, [key])).rowCount;
+    assert.ok(audit >= 1, `${key} silme denetim kaydına yazıldı`);
+  }
 });
 
 test('hibrit modül kapısı: bayrak yokken açık, panelden kapatılır (503), izinli kullanıcıya açılır, geri alınır', { skip, timeout: 30000 }, async () => {
@@ -3748,12 +3747,11 @@ test('settings ilk yayın provası: %1 seçimi kesin, aşamalar kimseyi düşür
   }
 });
 
-test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin girişi, tek kullanımlık açılış, imzalı sağlayıcı sonucu, raporlar', { skip, timeout: 90000 }, async () => {
-  const K = 'game_center';
+test('Game Center: yönetici taslağı / owner yayını, Coin girişi, tek kullanımlık açılış, imzalı sağlayıcı sonucu, raporlar', { skip, timeout: 90000 }, async () => {
   const GAME_ORIGIN = 'https://games.e2e.example';
-  // Migration 139 ile Game Center varsayılan AÇIK gelir: bayrak açmadan herkes kataloğu görür; Ludo ve TEK yayında, ücretsiz.
+  // Game Center her zaman açık (bayrak yok, migration 161): herkes kataloğu görür; Ludo ve TEK yayında, ücretsiz.
   const def = await api('GET', '/api/game-center/catalog', { token: U.b.token });
-  ok(def, 'varsayılan açık: bayrak işlemi yapmadan katalog gelir');
+  ok(def, 'her zaman açık: katalog gelir');
   for (const slug of ['ludo', 'tek']) {
     const c = def.body.games.find((x) => x.slug === slug);
     assert.ok(c, `${slug} katalogda`);
@@ -3815,12 +3813,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
     assert.equal(hist.body.history[0].by, U.d.id);
   }
 
-  const flagBefore = (await sql(`SELECT enabled, rollout_percent, allow_user_ids FROM feature_flags WHERE key = $1`, [K])).rows[0];
   try {
-    // Acil kapatma: bayrak kapatılır, yalnız izinli listedekiler kalır; diğerleri 404 alır.
-    ok(await api('PUT', `/api/admin/flags/${K}`, { token: U.d.token, body: { enabled: false, rolloutPercent: 0, allowUserIds: [U.b.id, U.e.id] } }), 'acil kapatma + izinli liste');
-    await sleep(10500); // bayrak önbelleği (10 sn)
-    status(await api('GET', '/api/game-center/catalog', { token: U.c.token }), 404, 'kapatılınca listede olmayana kapalı');
     const cat = await api('GET', '/api/game-center/catalog', { token: U.b.token });
     ok(cat);
     const card = cat.body.games.find((x) => x.id === gid);
@@ -4057,11 +4050,7 @@ test('Game Center: bayrak kapısı, yönetici taslağı / owner yayını, Coin g
     const cat2 = await api('GET', '/api/game-center/catalog', { token: U.b.token });
     assert.ok(!cat2.body.games.some((x) => x.id === pid2)); assert.ok(cat2.body.games.some((x) => x.id === gid));
   } finally {
-    await sql(`UPDATE feature_flags SET enabled = $2, rollout_percent = $3, allow_user_ids = $4 WHERE key = $1`,
-      [K, flagBefore.enabled, flagBefore.rollout_percent, flagBefore.allow_user_ids]);
-    // Doğrudan SQL ile geri yükleme sunucunun bayrak önbelleğini (10 sn) temizlemez. Beklenmezse sonraki test
-    // (ortak lobi) bayrağı hâlâ kapalı görür ve katalog 404 döner: yalnız tam takımda, sıraya bağlı görülen hata.
-    await sleep(10500);
+    // (oyun durumları test içinde geri alınır)
   }
 });
 

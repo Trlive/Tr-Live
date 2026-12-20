@@ -9,7 +9,7 @@ import { ActionMsg, Field, btnGhost, btnSmall, isFullAdmin, selectCls, useAction
 
 type Item = { id: string; kind?: "item" | "coin" | "wip"; name: string; imageUrl: string | null; category: string; days: number | null; storeItemId: string | null; coins?: string; wipLevel?: number };
 type Level = { level: number; target: string; defaultTarget: string; rewards: { mvp: Item[]; pool: Item[] } };
-type Config = { enabled: boolean; selfFuel?: boolean; levels: Level[]; rules: string[] };
+type Config = { selfFuel?: boolean; levels: Level[]; rules: string[] };
 type StoreItem = { id: string; category: string; name: string; isActive: boolean };
 type Reward = { kind: "item" | "coin" | "wip"; storeItemId?: string; name: string; days?: number; coins?: number; wipLevel?: number };
 type Draft = { target: string; mvp: Reward[]; pool: Reward[] };
@@ -54,11 +54,6 @@ export default function RocketAdmin() {
       });
       reload();
     });
-  const toggle = (enabled: boolean) =>
-    run(enabled ? "Roket açıldı." : "Roket kapatıldı.", async () => {
-      await api("/api/admin/rocket/enabled", { method: "PUT", body: { enabled } });
-      reload();
-    });
   const toggleSelf = (selfFuel: boolean) =>
     run(selfFuel ? "Kendine hediye artık yakıt sayılıyor." : "Kendine hediye artık yakıt sayılmıyor.", async () => {
       await api("/api/admin/rocket/self-fuel", { method: "PUT", body: { selfFuel } });
@@ -69,12 +64,6 @@ export default function RocketAdmin() {
       <Card
         title="Oda Roketi"
         subtitle="Odaya gönderilen hediyeler yakıt olur; roket patlayınca ödüller kullanıcılara OTOMATİK verilir. Ödül: mağaza eşyası (gün sayısı ayarlanır), WIP 5-10 (gün) ve küçük Coin. Coin ödülünü yalnızca işletme sahibi değiştirir."
-        action={
-          <label className="flex items-center gap-2 text-sm text-gray-300">
-            <input type="checkbox" className="h-4 w-4 accent-[#d7b56d]" checked={data.enabled} disabled={busy || !admin} onChange={(x) => toggle(x.target.checked)} />
-            Açık (acil kapatma)
-          </label>
-        }
       >
         <label className="mb-3 flex items-center gap-2 text-sm text-gray-300">
           <input type="checkbox" className="h-4 w-4 accent-[#d7b56d]" checked={data.selfFuel !== false} disabled={busy || !admin} onChange={(x) => toggleSelf(x.target.checked)} />

@@ -43,7 +43,7 @@ yerine ihtiyaca göre."* Bu kuralı yazılı hale getiriyorum:
 
 ## 1. En büyük risk: bunu canlıda yapıyoruz
 
-Staging kurmama kararı verdik (`ARCHITECTURE_AUDIT.md` I-04). Bu, modüllere ayırmayı **yapabileceğimiz
+Staging kurmama kararı verdik. Bu, modüllere ayırmayı **yapabileceğimiz
 en riskli iş** haline getiriyor: 5.398 satırlık `room_screen.dart`'ı tek seferde parçalamak, hatayı
 ilk gören kişinin kullanıcı olması demektir.
 

@@ -41,6 +41,10 @@ bool _updateShown = false;
 Future<void> main() async {
   // Yakalanmamış hatalar uygulamayı çökertmesin; kayda geçip devam edilir.
   FlutterError.onError = (details) {
+    // Silinmiş görsel (kullanıcı fotoğrafını/kapağını değiştirince eski dosya sunucudan kalkar): görsel yerine boş/varsayılan
+    // görünür, hata değildir; kayda yazılırsa gerçek hataları gömer.
+    final e = details.exception;
+    if (e is NetworkImageLoadException && (e.statusCode == 404 || e.statusCode == 410)) return;
     ErrorLog.add('Arayüz hatası', details.exception, details.stack);
   };
   PlatformDispatcher.instance.onError = (error, stack) {

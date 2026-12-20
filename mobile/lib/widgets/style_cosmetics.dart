@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../services/fx_load.dart';
 
 // Kodla çizilen kozmetikler: sunucuda image_url = 'style:<anahtar>' (migration 160). Görsel dosyası yoktur: APK'ya resim
 // eklenmez, indirme yapılmaz; her çizim ekran ölçüsüne göre keskin kalır. Animasyonlar "hareketi azalt" açıkken durur.
@@ -39,16 +41,36 @@ StylePalette stylePaletteOf(String? key) {
 bool _still(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
 /// Tek denetleyicili sonsuz döngü (her çizim kendi katmanında: çevresi yeniden çizilmez).
+/// Telefon yükü gözetilir: bellek baskısında (FxLoad.pressure / soğuma) tüm döngüler durur ve sabit kare çizilir;
+/// zayıf telefonda (FxLoad.tier 0) yalnız [lowTierAnimates] olanlar (konuşma dalgası) oynar, çerçeve/kart sabit kalır.
+/// 20 koltuklu odada 20 sürekli animasyon düşük RAM'li telefonu kasıyordu.
 abstract class _LoopState<T extends StatefulWidget> extends State<T> with SingleTickerProviderStateMixin {
   Duration get period;
+  bool get lowTierAnimates => false;
   late final AnimationController loop = AnimationController(vsync: this, duration: period);
+  Timer? _resume;
+
+  @override
+  void initState() {
+    super.initState();
+    FxLoad.pressure.addListener(_sync);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (_still(context)) {
+    _sync();
+  }
+
+  void _sync() {
+    if (!mounted) return;
+    final still = _still(context) || (FxLoad.tier == 0 && !lowTierAnimates) || FxLoad.cooling;
+    if (still) {
       loop.stop();
       loop.value = 0.35;
+      // Soğuma bitince döngü kendiliğinden geri gelir.
+      _resume?.cancel();
+      if (FxLoad.cooling) _resume = Timer(const Duration(seconds: 13), _sync);
     } else if (!loop.isAnimating) {
       loop.repeat();
     }
@@ -56,6 +78,8 @@ abstract class _LoopState<T extends StatefulWidget> extends State<T> with Single
 
   @override
   void dispose() {
+    _resume?.cancel();
+    FxLoad.pressure.removeListener(_sync);
     loop.dispose();
     super.dispose();
   }
@@ -65,10 +89,12 @@ abstract class _LoopState<T extends StatefulWidget> extends State<T> with Single
 
 /// Konuşurken avatarın çevresinde: dışa yayılan ışıltılı halkalar + avatarın çevresinde dans eden ses çubukları.
 /// [level] 0..1 (LiveKit ses seviyesi): yüksek sesle halkalar hızlanır, çubuklar uzar.
+/// [levelOf] verilirse seviye her karede oradan okunur (koltuğun/odanın yeniden kurulmasına gerek kalmaz) ve yumuşatılır.
 class StyleMicWave extends StatefulWidget {
   final String url;
   final double level;
-  const StyleMicWave({super.key, required this.url, this.level = 0.5});
+  final double Function()? levelOf;
+  const StyleMicWave({super.key, required this.url, this.level = 0.5, this.levelOf});
 
   @override
   State<StyleMicWave> createState() => _StyleMicWaveState();
@@ -77,6 +103,16 @@ class StyleMicWave extends StatefulWidget {
 class _StyleMicWaveState extends _LoopState<StyleMicWave> {
   @override
   Duration get period => const Duration(milliseconds: 1600);
+  @override
+  bool get lowTierAnimates => true;
+  double _lv = 0.5;
+
+  /// Hedef seviyeye yumuşak yaklaşım: yükselişte hızlı, düşüşte yavaş (VU göstergesi gibi; titremez).
+  double _level() {
+    final target = (widget.levelOf?.call() ?? widget.level).clamp(0.0, 1.0).toDouble();
+    _lv += (target - _lv) * (target > _lv ? 0.35 : 0.08);
+    return _lv;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -85,7 +121,7 @@ class _StyleMicWaveState extends _LoopState<StyleMicWave> {
       child: RepaintBoundary(
         child: AnimatedBuilder(
           animation: loop,
-          builder: (_, _) => CustomPaint(painter: _WavePainter(pal, loop.value, widget.level.clamp(0.0, 1.0).toDouble()), size: Size.infinite),
+          builder: (_, _) => CustomPaint(painter: _WavePainter(pal, loop.value, _level()), size: Size.infinite),
         ),
       ),
     );

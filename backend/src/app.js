@@ -39,6 +39,8 @@ import { router as roomThemesRouter, adminRouter as roomThemesAdminRouter } from
 import { router as checkinRouter } from './modules/users/checkin.routes.js';
 import { router as verifyRouter } from './modules/users/verify.routes.js';
 import { router as screenshotsRouter, adminRouter as screenshotsAdminRouter, pruneScreenshots } from './modules/moderation/screenshots.routes.js';
+import { router as imageReviewRouter } from './modules/moderation/image_review.routes.js';
+import { router as liveModerationRouter, adminRouter as liveViolationsAdminRouter } from './modules/moderation/live_moderation.routes.js';
 import { router as supportRouter } from './modules/moderation/support.routes.js';
 import { router as safetyRouter } from './modules/moderation/safety.routes.js';
 import { router as leaderboardsRouter } from './modules/analytics/leaderboards.routes.js';
@@ -72,7 +74,7 @@ import { router as paymentsAdminRouter } from './modules/payments/payments_admin
 import { router as contractsRouter, adminRouter as contractsAdminRouter } from './modules/contracts/contracts.routes.js';
 import { redactSecrets } from './middleware/security/redact.js';
 import { r2Config, presignedUrl } from './infrastructure/storage/storage.js';
-import { enforced as mediaAuthEnforced, requesterId, isProtectedRow as isProtectedMedia, countHit as countMediaHit, countAnon, rememberProtected, knownProtected, PRESIGN_TTL_S as MEDIA_PRESIGN_TTL_S } from './modules/media/media_access.service.js';
+import { enforced as mediaAuthEnforced, requesterId, isProtectedRow as isProtectedMedia, countHit as countMediaHit, countAnon, rememberProtected, knownProtected, canSeePending, PRESIGN_TTL_S as MEDIA_PRESIGN_TTL_S } from './modules/media/media_access.service.js';
 import { cdnUrlFor } from './modules/media/offload.service.js';
 
 validateConfig();
@@ -161,7 +163,7 @@ app.get('/media/:file', async (req, res) => {
     // (büyük bytea'nın TOAST'tan okunması yalnızca değer kullanılınca olur). Depo kapalıysa veritabanı kopyası sunulur.
     const r2 = r2Config(cfg);
     const r = await query(
-      `SELECT mime, storage_key, kind, meta->>'purpose' AS purpose,
+      `SELECT mime, storage_key, kind, meta->>'purpose' AS purpose, meta->>'mod' AS mod, created_by,
               CASE WHEN $3::boolean AND (storage_key IS NULL OR NOT $2::boolean) THEN data END AS data
          FROM media_files WHERE id = $1`,
       // Önbellekteki kopya doğrulanıyorsa (If-None-Match) baytlar hiç okunmaz: yalnız izin ve 304.
@@ -169,6 +171,18 @@ app.get('/media/:file', async (req, res) => {
     );
     if (!r.rowCount) return res.status(404).end();
     const row = r.rows[0];
+    // İncelemedeki görsel (müstehcenlik denetimi, image_moderation.service.js): yalnız yükleyen kişi ve yetkililer görür;
+    // önbelleğe alınmaz ki onay/kaldırma kararı hemen geçerli olsun.
+    if (row.mod === 'pending') {
+      if (!(await canSeePending(uid, row.created_by))) return deny(404);
+      if (!row.data && !(row.storage_key && r2)) {
+        const full = await query(`SELECT data FROM media_files WHERE id = $1`, [id]);
+        row.data = full.rows[0]?.data ?? null;
+      }
+      if (row.storage_key && r2) return res.status(302).set({ ...base, 'Cache-Control': 'private, no-store' }).set('Location', presignedUrl(r2, row.storage_key, MEDIA_PRESIGN_TTL_S)).end();
+      if (!row.data || !row.data.length) return res.status(404).end();
+      return res.set({ ...base, 'Cache-Control': 'private, no-store', 'Content-Type': row.mime }).send(row.data);
+    }
     hit = { mime: row.mime, data: row.data, storage_key: row.storage_key, prot: isProtectedMedia(row) };
     rememberProtected(id, hit.prot);
     const code = gate(hit.prot);
@@ -248,6 +262,9 @@ app.use('/api/admin/room-themes', roomThemesAdminRouter);
 app.use('/api/screenshots', screenshotsRouter);
 app.use('/api/checkin', checkinRouter);
 app.use('/api/admin/screenshots', screenshotsAdminRouter);
+app.use('/api/admin/image-review', imageReviewRouter);
+app.use('/api/admin/live-violations', liveViolationsAdminRouter);
+app.use('/api/live-moderation', liveModerationRouter);
 app.use('/api/support', supportRouter);
 app.use('/api/leaderboards', leaderboardsRouter);
 app.use('/api/families', familiesRouter);
@@ -259,7 +276,7 @@ app.use('/api/activity-provider', activityProviderRouter); // oyun sağlayıcıs
 app.use('/api/game-center/play', gameCenterPlayRouter); // oyun sayfası → sunucu (oyun bileti; Coin hareketi yok)
 app.use('/api/game-center/providers', gameCenterProviderRouter); // harici sağlayıcı sonucu (sunucu → sunucu, imzalı)
 app.use('/api/game-center/wallet', gameCenterWalletRouter); // ortak oyun Coin geçidi (sağlayıcı sunucusu → sunucu, imzalı)
-app.use('/api/game-center', gameCenterRouter); // 'game_center' bayrağı kapalıysa 404
+app.use('/api/game-center', gameCenterRouter);
 app.use('/api/admin/game-center', gameCenterAdminRouter);
 app.use('/api/admin/plugins', pluginAdminRouter);
 app.use('/api/g', pluginApiRouter); // oyun paketlerinin oyuncu API'si

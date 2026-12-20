@@ -3,7 +3,8 @@
 // her adımda TÜM tabloların özetiyle.
 //
 // Kanıtlanan:
-//   1) Uygulama yalnız gc_* tablolarını, feature_flags ('game_center' AÇIK, %100), feature_flag_audit ve schema_migrations'ı değiştirir.
+//   1) Uygulama yalnız gc_* tablolarını, feature_flags (139 'game_center'ı açar, 161 satırı kaldırır), feature_flag_audit ve
+//      schema_migrations'ı değiştirir.
 //      Kullanıcı, bakiye, Coin, Diamond, Fasulye, WIP ve mali defter tabloları bayt bayt aynı kalır.
 //   2) tools/sql/geri_al_139_*.sql + geri_al_138_*.sql veritabanını uygulama öncesine birebir döndürür. 138'e bağlı sonraki
 //      Game Center migration'ları (147: gc_game_access gc_games'e bağlı; 146: gc_wallet_tx gc_providers'a bağlı; 145: gc_invites
@@ -62,6 +63,10 @@ async function snapshot() {
 
 const rollback138 = () => q(readFileSync(`${root}tools/sql/geri_al_138_game_center.sql`, 'utf8'));
 const rollback = async () => {
+  // 161 (kalıcı özellikler) game_center bayrağını siler; doğru geri alma sırası önce 161'dir (bayrak geri yazılır).
+  if ((await q(`SELECT count(*)::int c FROM schema_migrations WHERE version = '161'`)).rows[0].c) {
+    await q(readFileSync(`${root}tools/sql/geri_al_161_permanent_feature_flags.sql`, 'utf8'));
+  }
   for (const f of DEPENDENT_ROLLBACKS) await q(readFileSync(`${root}tools/sql/${f}`, 'utf8'));
   await q(readFileSync(`${root}tools/sql/geri_al_139_game_center_default_on.sql`, 'utf8'));
   await rollback138();
@@ -217,9 +222,12 @@ check(vis.every((g) => g.visibility_mode === 'all_users' && g.min_level === 0 &&
 const def = (await q(`SELECT column_default FROM information_schema.columns WHERE table_name = 'gc_games' AND column_name = 'visibility_mode'`)).rows[0];
 check(/selected_users/.test(def?.column_default ?? ''), `147: yeni oyunun varsayılanı gizli (${def?.column_default})`);
 check(s1.sums.gc_game_access?.startsWith('0:'), '147: seçili kullanıcı listesi boş başlar');
-const f = s1.objects.flag;
-check(f && f.enabled === true && f.rollout_percent === 100 && f.allow === 0, 'game_center bayrağı AÇIK, %100');
-check((await q(`SELECT count(*)::int c FROM feature_flag_audit WHERE key = 'game_center' AND admin_id IS NULL`)).rows[0].c === 1, 'bayrak değişikliği denetim kaydına yazıldı');
+// 139 bayrağı açar (denetim kaydıyla); 161 (2.184.0) kalıcı yapıp satırı siler (önceki hâli 'delete' denetim kaydında).
+const audit = (await q(`SELECT action, before FROM feature_flag_audit WHERE key = 'game_center' AND admin_id IS NULL ORDER BY id`)).rows;
+check(audit.filter((a) => a.action === 'update').length === 1, '139: bayrak açılışı denetim kaydına yazıldı');
+const del = audit.filter((a) => a.action === 'delete');
+check(s1.objects.flag === null && del.length === 1 && del[0].before?.enabled === true && del[0].before?.rollout_percent === 100,
+  '161: game_center kalıcı (bayrak satırı yok; silinmeden önce AÇIK, %100 olduğu denetim kaydında)');
 
 // 3) Yeniden geri al → uygulama öncesiyle BİREBİR aynı.
 await rollback();

@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tr_live/services/api.dart';
+import 'package:tr_live/services/fx_load.dart';
 import 'package:tr_live/widgets/anim_asset.dart';
 import 'package:tr_live/widgets/cosmetics.dart';
 import 'package:tr_live/widgets/net_image.dart';
@@ -52,6 +53,35 @@ void main() {
     await tester.pumpWidget(_app(const SizedBox(width: 90, height: 90, child: StyleMicWave(url: 'style:wave_blue')), still: true));
     await tester.pumpAndSettle();
     expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('zayıf telefon: çerçeve sabit kalır, konuşma dalgası oynar; seviye her karede okunur', (tester) async {
+    FxLoad.debugSetTotalMb(3000); // tier 0
+    addTearDown(() => FxLoad.debugSetTotalMb(0));
+    await tester.pumpWidget(_app(const SizedBox(width: 80, height: 80, child: StyleFrame(url: 'style:frame_champ_blue', avatarRadius: 28))));
+    await tester.pumpAndSettle();
+    expect(tester.hasRunningAnimations, isFalse);
+    var reads = 0;
+    await tester.pumpWidget(_app(SizedBox(width: 90, height: 90, child: StyleMicWave(url: 'style:wave_pink', levelOf: () { reads++; return 0.8; }))));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(tester.hasRunningAnimations, isTrue);
+    expect(reads, greaterThan(1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('bellek baskısında tüm döngüler durur, soğuma bitince geri gelir', (tester) async {
+    await tester.pumpWidget(_app(const SizedBox(width: 90, height: 90, child: StyleMicWave(url: 'style:wave_blue'))));
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(tester.hasRunningAnimations, isTrue);
+    // Soğuma gerçek saatle ölçülür (FxLoad.cooling); test saati ayrı ilerler.
+    FxLoad.memoryPressure(pause: const Duration(milliseconds: 400));
+    await tester.pump();
+    expect(tester.hasRunningAnimations, isFalse);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
+    await tester.pump(const Duration(seconds: 14));
+    expect(tester.hasRunningAnimations, isTrue);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('oda kartı: Neon/Altın çerçeve sahibinin takılı kartıyla; Saatlik 1 yalnız sabitlenen odada', (tester) async {

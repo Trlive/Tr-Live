@@ -11,8 +11,15 @@ const reportReasons = {
   'scam': 'Dolandırıcılık',
   'underage': 'Reşit olmayan kullanıcı',
   'violence': 'Şiddet veya tehdit',
+  'smoking': 'Yayında sigara / tütün',
+  'alcohol': 'Yayında alkol',
+  'drugs': 'Yayında uyuşturucu',
+  'weapon': 'Yayında silah',
   'other': 'Diğer',
 };
+
+// Yalnız yayın (oda / kullanıcı) şikâyetinde anlamlı nedenler; mesaj şikâyetinde gösterilmez.
+const _liveOnlyReasons = {'smoking', 'alcohol', 'drugs', 'weapon'};
 
 /// kind: user | room | room_message | dm
 Future<void> reportDialog(BuildContext context, {required String kind, String? targetUserId, String? roomId, String? messageId}) async {
@@ -20,7 +27,7 @@ Future<void> reportDialog(BuildContext context, {required String kind, String? t
     context: context,
     builder: (c) => SimpleDialog(
       title: Text(tx('Şikâyet nedeni')),
-      children: [for (final e in reportReasons.entries) SimpleDialogOption(onPressed: () => Navigator.pop(c, e.key), child: Text(tx(e.value)))],
+      children: [for (final e in reportReasons.entries) if (kind == 'room' || kind == 'user' || !_liveOnlyReasons.contains(e.key)) SimpleDialogOption(onPressed: () => Navigator.pop(c, e.key), child: Text(tx(e.value)))],
     ),
   );
   if (reason == null || !context.mounted) return;

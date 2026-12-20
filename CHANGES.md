@@ -1,3 +1,65 @@
+## 2.186.0 — Canlı yayın filtresi ve kademeli yayın yasağı
+
+- **Görüntülü yayında çıplaklık otomatik yakalanır:** kamerası açık koltuktaki kişinin uygulaması 15–20 sn'de bir
+  224 px'lik küçük bir kareyi sunucuya gönderir; fotoğraf filtresindeki aynı model (sunucuda, ücretsiz) bakar. Kare
+  hiçbir yerde saklanmaz (telefondaki geçici dosya da silinir). Yanlış alarm yayını kesmesin diye ilk açık karede ceza
+  yok; 3 sn sonra ikinci kare istenir, 2 dakika içinde ikinci kez açık çıkarsa ihlal yazılır. Açık giyim yalnız uyarıdır.
+- **Sigara, alkol, uyuşturucu, silah:** şikâyet ekranına yeni nedenler eklendi; panelde "Yayın İhlalleri" sayfasında
+  yetkili tek tıkla ihlal verir ya da şikâyeti reddeder. (Bunları güvenilir yakalayan ücretsiz/izinli lisanslı model yok.)
+- **Ceza merdiveni (son 30 günün puanı):** çıplaklık/cinsellik/reşit olmayan 3 puan; uyuşturucu/silah/şiddet 2; sigara,
+  alkol, açık giyim, diğer 1. 1 puan uyarı · 2 puan 1 saat · 3–4 puan 24 saat · 5–6 puan 7 gün · 7+ puan 30 gün ve
+  kalıcı kapatma incelemesi. Puanlar 30 gün sonra düşer.
+- **Yasak süresince:** kişi odaları dinleyebilir ama mikrofona çıkamaz, kamera açamaz, oda açamaz (LiveKit izni sunucuda
+  kapanır; değiştirilmiş uygulama da yayın yapamaz). Sahibi olduğu açık oda kapanır, başka odadaki koltuğundan indirilir.
+  Uygulamada sebebi ve bitiş saatini yazan bir uyarı açılır.
+- **İtiraz:** panelde "İptal et" ihlali iptal eder; yasak kalan ihlallere göre yeniden hesaplanır. Her karar denetim
+  kaydına yazılır.
+- Migration 163 (yalnız ekleme: `users.live_banned_until`, `live_violations`); geri alma `tools/sql/geri_al_163_live_violations.sql`.
+- Testler: `backend/test/live_moderation.test.js` (5), `backend/test/live_moderation_pg.test.js` (8, gerçek PostgreSQL + HTTP).
+
+## 2.185.0 — +18 / müstehcen fotoğraf filtresi (kendi sunucumuzda, ücretsiz)
+
+- **Otomatik tarama:** profil fotoğrafı, hareketli profil, kapak, oda kapağı, Anlar gönderisi, aile logosu ve mesajdaki
+  fotoğraflar yükleme anında sunucuda taranır (açık kaynak MobileNetV2 modeli, MIT lisansı, `backend/models/`; dış servis
+  ve ücret yok; görsel başına ~0,1 sn). Hareketli görsellerde 4 kareye bakılır.
+- **Açıkça müstehcen:** kabul edilmez, **saklanmaz**; kullanıcı "topluluk kurallarına uygun değil" mesajı alır. Yalnız
+  deneme kaydı (kim, ne zaman, puan) tutulur.
+- **Emin olunamayan:** kabul edilir ama onaylanana kadar yalnız sahibi ve yetkililer görür; Yönetim → Destek ve Güvenlik →
+  **Fotoğraf İnceleme** ekranında Onayla / Kaldır. Kaldırılan fotoğraf profilden/odadan/aileden düşer, dosya silinir,
+  hesaba uyarı yazılır.
+- **Tekrar deneyen:** 24 saatte 3 reddedilen hesap 24 saat fotoğraf yükleyemez.
+- **Sınırlar:** model yaş tahmini yapamaz (reşit olmayan içerik şikâyeti insan incelemesinde kalır); kusursuz değildir,
+  gri durumlar insan incelemesine düşer. Sunucuda ffmpeg yoksa tarama yapılamaz; inceleme ekranı bunu kırmızı uyarıyla gösterir.
+- Migration 162 (`image_moderation` tablosu; geri alma: `tools/sql/geri_al_162_image_moderation.sql`).
+
+## 2.184.1 — Owner tanıma, silinmiş görsel kayıtları
+
+- **Owner:** sunucu panelinde owner alanına "admin" gibi rakam olmayan uygulama ID'si yazılınca sunucu bunu tanımıyordu
+  (yalnız rakamlı ID ya da hesap kimliği kabul ediliyor; ilk yönetici hesabının ID'si "admin" olur). Panel artık kayıtta bu
+  ID'yi hesabın kalıcı kimliğine çevirir, bulunamayan değeri kaydetmez ve Durum kutusunda owner hesabını ve iki adımlı
+  doğrulamanın açık olup olmadığını gösterir.
+- **Hata kayıtları:** fotoğrafı/kapağı değiştirilen hesabın eski görseli (sunucudan silinmiş, 404) artık hata kaydına
+  yazılmıyor; gerçek hataları gömüyordu.
+
+## 2.184.0 — Kararlılık, bayrak/rapor temizliği, PK yeniden bağlanma, gürültü ölçümleri, ikinci medya sunucusu rehberi
+
+- **Donma/kasma:** Oda koltuklarındaki çerçeve/dalga döngüleri zayıf telefonda (≤3,3 GB RAM) durağan; mikrofon dalgası
+  gerçek ses düzeyiyle (yumuşatılmış) çizilir; bellek baskısında tüm döngüler 13 sn durur ve kendiliğinden döner.
+  Konuşan/ses düzeyi/görüntü araması katılımcı listesini taramak yerine doğrudan kimlikle yapılır.
+- **Çökme izleme:** Panel → Güvenlik: "Sürüme göre çökme (son 24 saat)" kartı (etkin kullanıcı, çöken, hata, oran).
+- **PK görüntüsü:** rakip yayına bağlanma 4 denemeden sonra vazgeçmiyor; 30 sn'de bir denemeye devam eder (eskiden PK
+  bitene kadar siyah kalıyordu).
+- **Kalıcı özellikler:** Game Center, oda roketi ve ana ekran SDUI artık bayrağa bağlı değil (migration 161 bayrak
+  satırlarını denetim kaydıyla siler; geri alma: `tools/sql/geri_al_161_permanent_feature_flags.sql`). Uygulama hiçbir
+  bayrak okumuyor.
+- **Belgeler:** 46 eski rapor kaldırıldı (86 → 40); `docs/README.md` belge haritası. Güvenlik ve para testleri korundu;
+  yalnız kaldırılan bayrakların testleri çıkarıldı.
+- **Gürültü engelleme ölçümleri:** RNNoise'a iki ek işleme denendi (konuşmada bastırma sınırı, duraklama kapısı); gerçek
+  WebRTC APM zinciriyle ölçümde duyulur fark üretmedi (≤0,6 dB, kalabalıkta 0), motor değiştirilmedi. Sonuçlar:
+  `mobile/yerel/trlive_voice/tools/audio_eval/sonuclar/ns_denemeleri_v2.184.0.json`.
+- **İkinci Oracle hesabı:** `deploy/livekit-sfu/README.md` içinde ücretsiz katmanla ayrı medya sunucusu kurulum adımları
+  (hesap, makine, güvenlik kuralları, DNS, kur.sh, extra.env, doğrulama, geri dönüş).
+
 ## 2.183.0 — Saatlik sıralama + şampiyon ödülleri, yeni dalga/kart tasarımları, roket 24 saat, kod temizliği
 
 - **Saatlik sıralama:** Sıralama ekranında "Saatlik" sekmesi (yayıncı + destekçi, geri sayım, geçen saat). Ödüller

@@ -51,7 +51,6 @@ taşımaları).
 | 5 | Sorun olursa: geri alma betikleri ters sırayla | Onayınızla |
 
 **Önerdiğim karar:** Onaylayın; en az trafik saatinde (bkz. B-5), yedek alındıktan hemen sonra.
-Ayrıntı: `docs/MIGRATION_134_137_PLANI.md`.
 
 ---
 
@@ -224,7 +223,6 @@ yuva `settings` olsun: para ya da sıralama göstermez, en düşük risklidir. A
 | Sürüm | 2.163.7 (kod 144), Android 7.0 – 16 (API 24–36) |
 | APK SHA-256 | `254ad0ffde22272fb53067da01188a540ff18d1c82099565e63b1af023ee0137` |
 | ZIP SHA-256 | `1e650dcc985fe45175df517012f6aa2e9a686d24fac5fb490f4b638c6bb353f7` |
-| Türkçe kurulum ve test belgesi | `docs/RNNOISE_TEST_APK_KURULUM.md` (9 senaryo) |
 
 APK dosyası ve test belgesi bu mesajla birlikte de gönderildi. **Gerçek telefon testi yapılmadı.** Ses kalitesi,
 sizin Omix O1 üzerindeki sonuçlarınız gelene kadar "doğrulandı" sayılmaz.

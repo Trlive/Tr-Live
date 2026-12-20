@@ -47,10 +47,10 @@ describe('Roket PostgreSQL', { skip, timeout: 60000 }, () => {
     await db.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [users]).catch(() => {});
   });
 
-  test('seed: 5 seviye hedefi ve acil kapatma bayrağı (açık)', async () => {
+  test('seed: 5 seviye hedefi; roket anahtarsız (bayrak satırı yok)', async () => {
     const t = (await db.query(`SELECT level FROM rocket_levels ORDER BY level`)).rows.map((r) => r.level);
     assert.deepEqual(t, [1, 2, 3, 4, 5]);
-    assert.equal(await svc.rocketOn(), true);
+    assert.equal((await db.query(`SELECT 1 FROM feature_flags WHERE key = 'room_rocket'`)).rowCount, 0);
   });
 
   test('aynı işlem iki kez sayılmaz; yakıt birikir; patlamadan önce ödül yok', async () => {
@@ -101,19 +101,6 @@ describe('Roket PostgreSQL', { skip, timeout: 60000 }, () => {
     assert.ok(r.brief.buffUntil > later);
     const v = await svc.rocketView(roomId, a, later);
     assert.equal(v.top[0].user.id, a);
-  });
-
-  test('acil kapatma: bayrak kapalıyken yakıt eklenmez', async () => {
-    const a = await mkUser();
-    await db.query(`UPDATE feature_flags SET enabled = FALSE WHERE key = 'room_rocket'`);
-    flags.invalidate();
-    try {
-      assert.equal(await svc.rocketOn(), false);
-      assert.equal(await fuel({ senderId: a, amount: 100n }), null);
-    } finally {
-      await db.query(`UPDATE feature_flags SET enabled = TRUE WHERE key = 'room_rocket'`);
-      flags.invalidate();
-    }
   });
 
   test('Coin ve WIP ödülü: Coin cüzdana + event_reward kaydı, WIP gün olarak verilir (yüksek üyelik düşmez)', async () => {

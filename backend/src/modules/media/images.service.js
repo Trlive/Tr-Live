@@ -3,6 +3,7 @@ import path from 'node:path';
 import { config } from '../../config.js';
 import { fail } from '../../shared/errors/http.js';
 import { query } from '../../infrastructure/database/database.js';
+import { screenImage, recordPending } from './image_moderation.service.js';
 
 export const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 // Kullanıcı yüklemeleri media_files'ta bu türle tutulur; yönetici varlıkları (hediye, çerçeve) ayrı türdedir
@@ -25,11 +26,23 @@ export function detectImage(buf) {
 export async function storeImage(buf, mime, ownerId, purpose) {
   const ext = IMAGE_TYPES[mime];
   if (!ext) throw fail('Görsel biçimi geçersiz.');
+  return storeScreened(buf, { kind: USER_UPLOAD_KIND, mime, ext, ownerId, purpose });
+}
+
+/**
+ * Müstehcenlik denetiminden geçirip saklar (image_moderation.service.js). Açık müstehcen görsel saklanmaz (hata);
+ * emin olunamayan görsel saklanır ama incelemeye düşer ve onaylanana kadar yalnız yükleyene / yetkiliye görünür.
+ */
+export async function storeScreened(buf, { kind, mime, ext, ownerId, purpose, meta = {} }) {
+  const scan = await screenImage(buf, { userId: ownerId, purpose });
+  const m = { ...meta, purpose, ...(scan.mod ? { mod: scan.mod } : {}) };
   const r = await query(
     `INSERT INTO media_files(kind, mime, ext, size_bytes, data, meta, created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-    [USER_UPLOAD_KIND, mime, ext, buf.length, buf, JSON.stringify({ purpose }), ownerId ?? null],
+    [kind, mime, ext, buf.length, buf, JSON.stringify(m), ownerId ?? null],
   );
-  return `/media/${r.rows[0].id}.${ext}`;
+  const url = `/media/${r.rows[0].id}.${ext}`;
+  if (scan.mod === 'pending') await recordPending(null, { userId: ownerId, purpose, mediaId: r.rows[0].id, url, scores: scan.scores, reason: scan.reason });
+  return url;
 }
 
 /** Ham bayt gövdesini doğrular, kalıcı olarak saklar ve adresini döndürür. */

@@ -11,14 +11,6 @@ import { LEVELS, applyFuel, roundStartOf, roundEndOf, pickRewards } from './rock
 
 export const DEFAULT_TARGETS = { 1: 1000000n, 2: 1500000n, 3: 4000000n, 4: 9000000n, 5: 10000000n };
 
-/** Acil kapatma: room_rocket bayrağı varsa ve kapalıysa roket çalışmaz (satır yoksa açık). */
-export async function rocketOn() {
-  try {
-    const flag = (await allFlags()).find((f) => f.key === 'room_rocket');
-    return flag ? evaluate(flag, {}) : true;
-  } catch (_) { return true; }
-}
-
 /** Kendine gönderilen hediye yakıt sayılsın mı (room_rocket_self_fuel; satır yoksa AÇIK). Panelden kapatılabilir. */
 export async function selfFuelOn() {
   try {
@@ -105,7 +97,7 @@ export async function rocketView(roomId, userId, nowMs = Date.now()) {
   )).rows[0] : null;
   const users = new Map((await loadPublicRows(contribs.map((c) => c.user_id))).map((u) => [u.id, u]));
   return {
-    enabled: await rocketOn(),
+    enabled: true, // eski uygulamalar için (roket her zaman açık)
     ...brief(roomId, st, targets, nowMs),
     roundStart: st.start,
     levels: LEVELS.map((l) => ({
@@ -162,7 +154,7 @@ async function grantWipDays(run, userId, level, days) {
  */
 export async function addRocketFuel({ roomId, txId, senderId, amount, combo = 1, nowMs = Date.now() }) {
   const fuel = BigInt(amount ?? 0);
-  if (fuel <= 0n || !(await rocketOn())) return null;
+  if (fuel <= 0n) return null;
   const targets = await levelTargets();
   const out = await tx(async (c) => {
     const run = (q, p) => c.query(q, p);
