@@ -18,7 +18,10 @@ const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
 
 const defaultDeps = {
   roomOf: async (roomId) => (await query(`SELECT id, room_type, muted_seats FROM rooms WHERE id = $1 AND is_active = TRUE`, [roomId])).rows[0] ?? null,
-  memberOf: async (roomId, userId) => (await query(`SELECT seat_index FROM room_members WHERE room_id = $1 AND user_id = $2`, [roomId, userId])).rows[0] ?? null,
+  memberOf: async (roomId, userId) => (await query(
+    `SELECT rm.seat_index, u.live_banned_until FROM room_members rm JOIN users u ON u.id = rm.user_id WHERE rm.room_id = $1 AND rm.user_id = $2`,
+    [roomId, userId],
+  )).rows[0] ?? null,
   setPermission: setPublishPermission,
   remove: removeParticipant,
 };

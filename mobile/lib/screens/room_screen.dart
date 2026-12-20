@@ -29,6 +29,7 @@ import '../services/api.dart';
 import '../services/background_service.dart';
 import '../services/beauty.dart';
 import '../services/call_guard.dart';
+import '../services/live_guard.dart';
 import '../services/room_audio.dart';
 import '../services/rtc_config.dart';
 import '../hybrid/feature_flags/feature_flags.dart';
@@ -375,6 +376,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     if (_denoiseStarted) unawaited(Denoiser.roomStopped());
     unawaited(SpatialAudio.unbind()); // 3D ses: WebRTC çıkışı geri verilir, kancalar sökülür
     _mediaStats.dispose();
+    _liveGuard.stop();
     EffectPrefs.roomMuted.value = false;
     _beat?.cancel();
     _beatRetry?.cancel();
@@ -824,6 +826,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   lk.EventsListener<lk.RoomEvent>? _lkListener;
   // Yalnızca okuma: ses/video kalite ölçümü (getStats). Sorunlu oturumun sayısal özeti oda kapanınca mevcut hata kaydına
   // (Profil > Hata kaydı ve panel) yazılır; ses içeriği yoktur.
+  final LiveGuard _liveGuard = LiveGuard(); // görüntülü yayında müstehcenlik denetimi karesi
   final MediaStats _mediaStats = MediaStats(report: (s) => ErrorLog.add('Bağlantı · medya kalitesi', s));
 
   static bool _noiseLoaded = false;

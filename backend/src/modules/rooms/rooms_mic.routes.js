@@ -1,7 +1,7 @@
 // rooms — mic. Ortak yardımcılar: rooms.shared.js
 import { Router } from 'express';
 import { setPublishPermission } from '../../infrastructure/livekit/livekit.js';
-import { publishPolicy } from './publish_policy.rules.js';
+import { liveBanText, liveBanned, publishPolicy } from './publish_policy.rules.js';
 import { MIC_EMOJI_COUNT, SEAT_MANAGERS, activeRoom, broadcastQueue, consumeMicInvite, fail, hasMicInvite, hub, isGhost, loadPublicRow, memberOf, noteTask, notifyNext, openMicSession, query, queueOf, releaseSeat, removeFromQueue, requireAuth, roomUser, tx, userLimit, uuid } from './rooms.shared.js';
 
 export const router = Router();
@@ -13,6 +13,7 @@ router.post('/:roomId/mic/take', requireAuth, userLimit('mic', 60, 60e3), async 
   const room = await activeRoom(roomId);
   const member = await memberOf(roomId, userId);
   if (!member) throw fail('Önce odaya girin.', 403);
+  if (liveBanned(req.user)) throw fail(liveBanText(req.user.live_banned_until), 403);
   // İstek modu ve canlı (tekli) görüntülü yayın: yetkili olmayanlar koltuğa yalnızca davetle (yetkili onayı) çıkar.
   const live = room.layout === 'live';
   if ((room.mic_request || live) && member.seat_index === null && !SEAT_MANAGERS.includes(member.role) && !hasMicInvite(roomId, userId)) {

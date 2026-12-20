@@ -10,7 +10,8 @@ import { forgetTyping } from '../rooms/presence.service.js';
 export const router = Router();
 router.use(requireAuth);
 
-export const REPORT_REASONS = ['spam', 'harassment', 'nudity', 'hate', 'scam', 'underage', 'violence', 'other'];
+// smoking/alcohol/drugs/weapon: canlı yayında yasaklı madde (Yönetim → Yayın İhlalleri'nden ceza merdivenine bağlanır).
+export const REPORT_REASONS = ['spam', 'harassment', 'nudity', 'hate', 'scam', 'underage', 'violence', 'smoking', 'alcohol', 'drugs', 'weapon', 'other'];
 
 // ---------------- Kullanıcı engelleme ----------------
 router.get('/blocks', async (req, res) => {

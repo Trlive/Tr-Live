@@ -138,6 +138,19 @@ class _HomeScreenState extends State<HomeScreen> {
         toast(context, '🏆 ${tx('{t} sıralamasında {r}. oldun! Ödüllerin Görünüm\'de.', {'t': '${e['title'] ?? tx('Saatlik')}', 'r': '${e['rank']}'})}${coins > 0 ? ' +${fmtNumber(coins)} Coin' : ''}');
         return;
       }
+      if (e['type'] == 'live_violation') {
+        // Canlı yayın ihlali: uyarı ya da süreli yayın yasağı (metin sunucudan gelir, ceza merdiveni sunucuda).
+        final msg = (e['message'] ?? tx('Topluluk kurallarına aykırı içerik yayınlamayın.')).toString();
+        showDialog<void>(
+          context: context,
+          builder: (c) => AlertDialog(
+            title: Text(e['action'] == 'ban' ? tx('Yayınınız kapatıldı') : tx('Uyarı')),
+            content: Text(msg),
+            actions: [FilledButton(onPressed: () => Navigator.pop(c), child: Text(tx('Anladım')))],
+          ),
+        );
+        return;
+      }
       if (e['type'] == 'agency_created') {
         final a = (mapOf(e['agency'])?['name'] ?? tx('Ajans')).toString();
         toast(context, tx('"{a}" ajansının sahibi oldun 🎉 (Profil → Ajans Merkezi)', {'a': a}));

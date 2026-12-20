@@ -1,3 +1,22 @@
+## 2.186.0 — Canlı yayın filtresi ve kademeli yayın yasağı
+
+- **Görüntülü yayında çıplaklık otomatik yakalanır:** kamerası açık koltuktaki kişinin uygulaması 15–20 sn'de bir
+  224 px'lik küçük bir kareyi sunucuya gönderir; fotoğraf filtresindeki aynı model (sunucuda, ücretsiz) bakar. Kare
+  hiçbir yerde saklanmaz (telefondaki geçici dosya da silinir). Yanlış alarm yayını kesmesin diye ilk açık karede ceza
+  yok; 3 sn sonra ikinci kare istenir, 2 dakika içinde ikinci kez açık çıkarsa ihlal yazılır. Açık giyim yalnız uyarıdır.
+- **Sigara, alkol, uyuşturucu, silah:** şikâyet ekranına yeni nedenler eklendi; panelde "Yayın İhlalleri" sayfasında
+  yetkili tek tıkla ihlal verir ya da şikâyeti reddeder. (Bunları güvenilir yakalayan ücretsiz/izinli lisanslı model yok.)
+- **Ceza merdiveni (son 30 günün puanı):** çıplaklık/cinsellik/reşit olmayan 3 puan; uyuşturucu/silah/şiddet 2; sigara,
+  alkol, açık giyim, diğer 1. 1 puan uyarı · 2 puan 1 saat · 3–4 puan 24 saat · 5–6 puan 7 gün · 7+ puan 30 gün ve
+  kalıcı kapatma incelemesi. Puanlar 30 gün sonra düşer.
+- **Yasak süresince:** kişi odaları dinleyebilir ama mikrofona çıkamaz, kamera açamaz, oda açamaz (LiveKit izni sunucuda
+  kapanır; değiştirilmiş uygulama da yayın yapamaz). Sahibi olduğu açık oda kapanır, başka odadaki koltuğundan indirilir.
+  Uygulamada sebebi ve bitiş saatini yazan bir uyarı açılır.
+- **İtiraz:** panelde "İptal et" ihlali iptal eder; yasak kalan ihlallere göre yeniden hesaplanır. Her karar denetim
+  kaydına yazılır.
+- Migration 163 (yalnız ekleme: `users.live_banned_until`, `live_violations`); geri alma `tools/sql/geri_al_163_live_violations.sql`.
+- Testler: `backend/test/live_moderation.test.js` (5), `backend/test/live_moderation_pg.test.js` (8, gerçek PostgreSQL + HTTP).
+
 ## 2.185.0 — +18 / müstehcen fotoğraf filtresi (kendi sunucumuzda, ücretsiz)
 
 - **Otomatik tarama:** profil fotoğrafı, hareketli profil, kapak, oda kapağı, Anlar gönderisi, aile logosu ve mesajdaki

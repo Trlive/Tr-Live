@@ -101,6 +101,15 @@ const mark = (ok, reason = null) => { scannerState = { ok, reason, at: new Date(
 let testScorer = null;
 export function setScorerForTest(fn) { testScorer = fn; }
 
+/** Görselin en kötü karesinin puanları (veritabanına yazmaz; canlı yayın karesi için). Çözülemezse hata fırlatır. */
+export async function scoreImage(buf) {
+  if (testScorer) return worstFrame(await testScorer(buf));
+  const { frames, n } = await decodeFrames(buf);
+  const scores = worstFrame(await classifyFrames(frames, n));
+  mark(true);
+  return scores;
+}
+
 /**
  * Görseli denetler. Açık müstehcense hata fırlatır (görsel saklanmamalı). Aksi hâlde { mod } döner:
  * mod = 'pending' ise görsel saklanırken meta.mod = 'pending' yazılmalı ve recordPending çağrılmalı.

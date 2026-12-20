@@ -11,6 +11,7 @@ import { router as moderationRouter } from './rooms_moderation.routes.js';
 import { router as scoreboardRouter } from './rooms_scoreboard.routes.js';
 import { router as mediaRouter } from './rooms_media.routes.js';
 import { hourlyPinnedHost } from './hourly_pin.service.js';
+import { liveBanText, liveBanned } from './publish_policy.rules.js';
 
 export const router = Router();
 
@@ -136,6 +137,7 @@ router.post('/', requireAuth, userLimit('room_create', 20, 3600e3), async (req, 
   const b = req.body ?? {};
   const roomType = b.roomType === 'video' ? 'video' : 'audio';
   const userId = req.user.id;
+  if (liveBanned(req.user)) throw fail(liveBanText(req.user.live_banned_until), 403);
   let profile = await profileOf(userId, roomType);
   let setupThemeImage; // özel tema görseli (undefined: dokunma)
   if (!profile || b.setup === true) {

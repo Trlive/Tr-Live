@@ -216,6 +216,7 @@ extension _RoomLivekit on _RoomScreenState {
       }
       _lk = created;
       _mediaStats.attach(created); // ses/video kalite ölçümü (yalnızca okuma; yayını etkilemez)
+      if (_isVideo) _liveGuard.start(widget.roomId, () => _lk); // kamera açıkken kare denetimi (yayını etkilemez)
       _lkRetries = 0;
       _lkPrevState = created.connectionState;
       _lkCanPublish = created.localParticipant?.permissions.canPublish;

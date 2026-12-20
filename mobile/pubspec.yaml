@@ -1,7 +1,7 @@
 name: tr_live
 description: TR Live - canlı sesli/görüntülü odalar, aile, WIP, ajans/yayıncı, hediyeler ve yönetim
 publish_to: none
-version: 2.185.0+181
+version: 2.186.0+182
 environment:
   sdk: '>=3.8.0 <4.0.0'
   flutter: '>=3.32.0'
@@ -10,6 +10,8 @@ dependencies:
     sdk: flutter
   http: ^1.5.0
   shared_preferences: ^2.5.3
+  # Canlı yayın denetimi: flutter_webrtc'nin kare dosyasını önbellekten silmek için (zaten dolaylı bağımlılık).
+  path_provider: ^2.1.6
   # 2.13.2: flutter_webrtc 1.6.3 (gürültü azaltma eklentisinin istediği sürüm; ayrıca TURN/TLS güvenlik düzeltmesi).
   livekit_client: ^2.13.2
   web_socket_channel: ^3.0.3
