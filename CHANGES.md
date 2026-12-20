@@ -1,3 +1,12 @@
+## 2.184.1 — Owner tanıma, silinmiş görsel kayıtları
+
+- **Owner:** sunucu panelinde owner alanına "admin" gibi rakam olmayan uygulama ID'si yazılınca sunucu bunu tanımıyordu
+  (yalnız rakamlı ID ya da hesap kimliği kabul ediliyor; ilk yönetici hesabının ID'si "admin" olur). Panel artık kayıtta bu
+  ID'yi hesabın kalıcı kimliğine çevirir, bulunamayan değeri kaydetmez ve Durum kutusunda owner hesabını ve iki adımlı
+  doğrulamanın açık olup olmadığını gösterir.
+- **Hata kayıtları:** fotoğrafı/kapağı değiştirilen hesabın eski görseli (sunucudan silinmiş, 404) artık hata kaydına
+  yazılmıyor; gerçek hataları gömüyordu.
+
 ## 2.184.0 — Kararlılık, bayrak/rapor temizliği, PK yeniden bağlanma, gürültü ölçümleri, ikinci medya sunucusu rehberi
 
 - **Donma/kasma:** Oda koltuklarındaki çerçeve/dalga döngüleri zayıf telefonda (≤3,3 GB RAM) durağan; mikrofon dalgası

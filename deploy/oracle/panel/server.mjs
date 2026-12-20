@@ -408,6 +408,40 @@ async function runDrill(privatePem) {
   }
 }
 
+// ---- Owner kimliği ----
+// Uygulama sunucusu owner'ı yalnızca hesap kimliği (UUID) ya da rakamlı uygulama ID'si ile tanır. İlk yönetici hesabının
+// uygulama ID'si "admin" olur (migration 015); bu alana "admin" gibi bir ID yazılırsa kayıt anında o hesabın kimliğine
+// (UUID) çevrilir. Böylece sonradan ID veya kullanıcı adı değişse de owner başka hesaba geçmez. Bulunamayan değer kaydedilmez.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+async function resolveOwnerIds(raw) {
+  const parts = String(raw).replace(/[\r\n]/g, '').split(',').map((x) => x.trim()).filter(Boolean);
+  const out = [];
+  for (const x of parts) {
+    if (UUID_RE.test(x) || /^\d{3,20}$/.test(x)) { out.push(x.toLowerCase()); continue; }
+    if (!/^[A-Za-z0-9_.-]{2,40}$/.test(x)) return { error: `Owner alanındaki "${x}" geçerli bir uygulama ID'si değil.` };
+    const r = await psql(DB, `SELECT id FROM users WHERE public_id = '${x}'`);
+    const rows = (r.out || '').split('\n').filter(Boolean);
+    if (r.error || rows.length !== 1) return { error: `Owner: uygulama ID'si "${x}" olan hesap bulunamadı. Profilinizde görünen ID'yi yazın.` };
+    out.push(rows[0].trim().toLowerCase());
+  }
+  return { value: [...new Set(out)].join(',') };
+}
+async function ownerStatus(env) {
+  const ids = String(env.OWNER_USER_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (!ids.length) return '❌ Owner tanımlı değil: Ayarlar\'da owner alanına profilinizdeki ID\'yi yazın.';
+  const uu = ids.filter((x) => UUID_RE.test(x)), pub = ids.filter((x) => /^\d{3,20}$/.test(x));
+  const cond = [uu.length ? `id::text IN (${uu.map((x) => `'${x}'`).join(',')})` : '', pub.length ? `(public_id IN (${pub.map((x) => `'${x}'`).join(',')}) AND public_id IS DISTINCT FROM username)` : ''].filter(Boolean).join(' OR ');
+  if (!cond) return '❌ Owner alanındaki değer geçersiz: Ayarlar\'ı açıp tekrar kaydedin.';
+  const r = await psql(DB, `SELECT u.username || ' (ID ' || COALESCE(u.public_id, '-') || ')' ||
+    CASE WHEN u.totp_enabled_at IS NULL THEN ' — iki adımlı doğrulama KAPALI' ELSE ' — iki adımlı doğrulama açık' END
+    FROM users u WHERE ${cond}`);
+  if (r.error) return `⚠️ Owner kontrol edilemedi: ${r.error}`;
+  const rows = (r.out || '').split('\n').filter(Boolean);
+  if (!rows.length) return '❌ Owner alanındaki ID hiçbir hesapla eşleşmedi: profilinizdeki ID\'yi yazıp kaydedin.';
+  const off = rows.some((x) => x.endsWith('KAPALI'));
+  return `${off ? '⚠️' : '✅'} Owner: ${rows.join(', ')}.${off ? ' Yönetim panelinde iki adımlı doğrulamayı açın, çıkış yapıp kodla tekrar girin.' : ''}`;
+}
+
 // ---- Sayfa ----
 async function page(msg = '') {
   const env = readEnv(`${ENV_DIR}/extra.env`);
@@ -436,7 +470,7 @@ button.red{background:#f43f5e;color:#fff}pre{white-space:pre-wrap;background:#0b
 </style></head><body><main>
 <h1>TR Live Sunucu</h1>${backupAlarm()}${msg ? `<p class="ok">${esc(msg)}</p>` : ''}
 <section><h2>Durum</h2>
-<p>Uygulama sunucusu: ${health}<br>Kullanıcı sayısı: ${esc(users.out ?? users.error)}<br>Veritabanı boyutu: ${esc(size.out ?? '-')}</p>
+<p>Uygulama sunucusu: ${health}<br>${esc(await ownerStatus(env))}<br>Kullanıcı sayısı: ${esc(users.out ?? users.error)}<br>Veritabanı boyutu: ${esc(size.out ?? '-')}</p>
 <p>Uygulama adresi (APK için): <code>https://${esc(d)}</code><br>LiveKit: <code>wss://lk.${esc(d)}</code></p>
 <form method="post" action="/panel/update"><button>Şimdi güncelle (GitHub'daki son sürüm)</button></form>
 <pre>${tail('update.log', 8) || 'Henüz güncelleme kaydı yok.'}</pre></section>
@@ -511,6 +545,9 @@ async function handle(req, res) {
   }
   if (url.pathname === '/panel/env') {
     const env = readEnv(`${ENV_DIR}/extra.env`);
+    const owner = await resolveOwnerIds(String(f.get('OWNER_USER_IDS') ?? ''));
+    if (owner.error) return back(owner.error);
+    f.set('OWNER_USER_IDS', owner.value);
     for (const [k, , secret] of KEYS) {
       const v = String(f.get(k) ?? '').replace(/[\r\n]/g, '').trim();
       if (secret && !v) continue; // gizli alan boş bırakıldıysa eski değer kalır
