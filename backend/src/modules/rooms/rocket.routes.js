@@ -6,7 +6,7 @@ import { fail, uuid } from '../../shared/errors/http.js';
 import { auditStaff } from '../users/staff_audit.service.js';
 import { auditDenied, OWNER_ONLY_MESSAGE } from '../../middleware/authentication/privilege.js';
 import { LEVELS, rocketRules } from './rocket.rules.js';
-import { rocketView, levelTargets, rewardsByLevel, rocketOn, selfFuelOn, DEFAULT_TARGETS } from './rocket.service.js';
+import { rocketView, levelTargets, rewardsByLevel, selfFuelOn, DEFAULT_TARGETS } from './rocket.service.js';
 import { upsertFlag } from '../system/feature_flags.service.js';
 
 export const router = Router();
@@ -24,7 +24,6 @@ const MAX_TARGET = 1000000000000n;
 adminRouter.get('/rocket/config', requireSuperAdmin, async (_req, res) => {
   const [targets, rewards] = await Promise.all([levelTargets(), rewardsByLevel()]);
   res.json({
-    enabled: await rocketOn(),
     selfFuel: await selfFuelOn(),
     levels: LEVELS.map((l) => ({ level: l, target: String(targets[l]), defaultTarget: String(DEFAULT_TARGETS[l]), rewards: rewards[l] })),
     rules: rocketRules(await selfFuelOn()),
@@ -109,13 +108,6 @@ adminRouter.put('/rocket/config', requireSuperAdmin, async (req, res) => {
   });
   const [targets, rewards] = await Promise.all([levelTargets(), rewardsByLevel()]);
   res.json({ levels: LEVELS.map((l) => ({ level: l, target: String(targets[l]), rewards: rewards[l] })) });
-});
-
-/** Acil kapatma / açma: room_rocket bayrağını değiştirir (bayrak denetim kaydına yazılır). */
-adminRouter.put('/rocket/enabled', requireSuperAdmin, async (req, res) => {
-  if (typeof req.body?.enabled !== 'boolean') throw fail('enabled true/false olmalı.');
-  await upsertFlag('room_rocket', { enabled: req.body.enabled, rollout_percent: 100 }, req.user.id);
-  res.json({ enabled: await rocketOn() });
 });
 
 /** Kendine gönderilen hediye yakıt sayılsın mı (room_rocket_self_fuel bayrağı; denetim kaydına yazılır). */

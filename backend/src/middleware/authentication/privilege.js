@@ -3,7 +3,7 @@
 // Owner, veritabanındaki bir rol DEĞİLDİR: sunucunun ortam ayarındaki OWNER_USER_IDS listesiyle tanımlanır
 // (uygulamadaki ID numarası ya da hesap kimliği; virgülle). Böylece uygulama veritabanında bir hesabın rolünü değiştirmek
 // kimseyi owner yapmaz. Not: sunucuda root yetkisi ele geçirilirse bu ayar da değiştirilebilir; owner, sunucu ele
-// geçirilmesine karşı bağımsız bir finans güvencesi değildir (bkz. docs/TR_LIVE_PAKET_1_TESLIM_RAPORU.md).
+// geçirilmesine karşı bağımsız bir finans güvencesi değildir.
 //
 // Ayrıcalıklı işlem (owner, admin, support) yalnızca:
 //   1) hesapta iki adımlı doğrulama AÇIKSA ve

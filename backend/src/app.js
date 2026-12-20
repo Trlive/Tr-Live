@@ -259,7 +259,7 @@ app.use('/api/activity-provider', activityProviderRouter); // oyun sağlayıcıs
 app.use('/api/game-center/play', gameCenterPlayRouter); // oyun sayfası → sunucu (oyun bileti; Coin hareketi yok)
 app.use('/api/game-center/providers', gameCenterProviderRouter); // harici sağlayıcı sonucu (sunucu → sunucu, imzalı)
 app.use('/api/game-center/wallet', gameCenterWalletRouter); // ortak oyun Coin geçidi (sağlayıcı sunucusu → sunucu, imzalı)
-app.use('/api/game-center', gameCenterRouter); // 'game_center' bayrağı kapalıysa 404
+app.use('/api/game-center', gameCenterRouter);
 app.use('/api/admin/game-center', gameCenterAdminRouter);
 app.use('/api/admin/plugins', pluginAdminRouter);
 app.use('/api/g', pluginApiRouter); // oyun paketlerinin oyuncu API'si

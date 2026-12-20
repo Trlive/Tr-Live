@@ -65,7 +65,7 @@ yedek). Göç taslakları `test/sdui_v2_drafts.test.js` ile sunucu doğrulayıc�
 
 ## Test panelinde yayın ve karşılaştırma (K2)
 
-Hazırlık (staging) sunucusu yok (`ARCHITECTURE_AUDIT.md` I-04). Bu yüzden "test paneli", **yerel test veritabanına
+Hazırlık (staging) sunucusu yok. Bu yüzden "test paneli", **yerel test veritabanına
 bağlanan yerel sunucu ve yerel API'ye derlenmiş gerçek panel** demektir. Canlı panele ve canlı veritabanına
 **hiçbir şey yayınlanmadı.**
 
@@ -93,7 +93,7 @@ bağlanan yerel sunucu ve yerel API'ye derlenmiş gerçek panel** demektir. Canl
 
 ### Canlıda yayın prosedürü (YAPILMADI, ayrı onayınızı bekliyor)
 
-1. Migration 137 canlıya uygulanmış olmalı (`docs/MIGRATION_134_137_PLANI.md`).
+1. Migration 137 canlıya uygulanmış olmalı.
 2. Panel → Sistem Ayarları → Ekran Düzenleri → ilgili yuva:
    - "Önizle (2.163.7 gözüyle)";
    - Yüzde **1**, en düşük sürüm **2.163.7**, "Yayınla".

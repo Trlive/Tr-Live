@@ -1,7 +1,7 @@
 """apk_imzalayan.py birim testleri: imza bloğu bayt düzeyinde kurulur (anahtar gerekmez).
 
 Gerçek imzalı APK ile karşılaştırma (apksig + keytool) bu testlerin dışında, bir kez elle yapıldı; bkz.
-docs/EKSIK_TAMAMLAMA_2_178.md bölüm 13.
+docs/ANDROID_IMZA_VE_DERLEME.md.
 """
 import hashlib
 import io

@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../../../services/api.dart';
-import '../../feature_flags/feature_flags.dart';
 import '../schema/sdui_schema.dart';
 
 /// SDUI motoru: düzeni getirir, saklar, bozulursa geri düşer.
@@ -31,14 +30,8 @@ class SduiEngine {
   /// Düzen değişince dinleyen ekranlar yeniden çizilir.
   static final ValueNotifier<int> revision = ValueNotifier<int>(0);
 
-  /// Bir ekranın yürürlükteki düzeni. `null` = yerleşik düzen kullanılacak.
-  ///
-  /// Bayrak kapalıyken **her zaman null** döner: SDUI tek düğmeyle devre dışı kalır ve uygulama
-  /// bugünkü davranışına döner.
-  static SduiLayout? layout(String screen) {
-    if (!Flags.on('sdui_home')) return null;
-    return _memory[screen];
-  }
+  /// Bir ekranın yürürlükteki düzeni. `null` = yerleşik düzen kullanılacak (panelde yayın yok ya da geri alındı).
+  static SduiLayout? layout(String screen) => _memory[screen];
 
   /// Açılışta ve uygulama öne geldiğinde çağrılır.
   static Future<void> refresh(String screen) async {

@@ -50,8 +50,7 @@ port: 7880
 bind_addresses: ["127.0.0.1"]
 rtc:
   tcp_port: 7881
-  # Tüm medya tek UDP portundan: güvenlik duvarında tek kural yeter (port aralığı ~40 kişiden sonra bağlantı hatası verdi,
-  # docs/MEDYA_MUHENDISLIGI_RAPORU.md).
+  # Tüm medya tek UDP portundan: güvenlik duvarında tek kural yeter (port aralığı ~40 kişiden sonra bağlantı hatası verdi).
   udp_port: 7882
 ${IPLINES}
 keys:

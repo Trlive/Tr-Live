@@ -74,9 +74,11 @@ void main() {
     await tester.pumpWidget(_app(const SizedBox(width: 90, height: 90, child: StyleMicWave(url: 'style:wave_blue'))));
     await tester.pump(const Duration(milliseconds: 50));
     expect(tester.hasRunningAnimations, isTrue);
-    FxLoad.memoryPressure(pause: const Duration(milliseconds: 1));
+    // Soğuma gerçek saatle ölçülür (FxLoad.cooling); test saati ayrı ilerler.
+    FxLoad.memoryPressure(pause: const Duration(milliseconds: 400));
     await tester.pump();
     expect(tester.hasRunningAnimations, isFalse);
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 500)));
     await tester.pump(const Duration(seconds: 14));
     expect(tester.hasRunningAnimations, isTrue);
     await tester.pumpWidget(const SizedBox());

@@ -4,7 +4,7 @@
 // plugin.json: { "id": "ornek", "name": "Örnek Oyun", "version": "1.0.0",
 //               "activity": { "title", "subtitle", "icon", "openMode", "sortOrder", "query" } }
 //
-// Güvenlik kuralı (v2.174.0, docs/OYUN_PLATFORMU_2_174.md): paketin sunucu kodu (server/**) ana API sürecinde içe aktarılmaz
+// Güvenlik kuralı (v2.174.0): paketin sunucu kodu (server/**) ana API sürecinde içe aktarılmaz
 // ve kurulum SQL'i (db.sql) çalıştırılmaz; "güvenilir" işareti de bunu açmaz. Eskiden güvenilir paketin kodu ana süreçte ham
 // veritabanı erişimiyle (Coin, cüzdan dahil) çalışıyor, db.sql ise HER yüklemede uygulamanın veritabanı rolüyle uygulanıyordu.
 // Sunucu tarafı gereken oyun ayrı oyun sunucusunda çalışır ve TR Live'a yalnız imzalı sağlayıcı uçlarıyla bağlanır

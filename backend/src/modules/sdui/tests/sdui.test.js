@@ -124,9 +124,9 @@ test('uygulama: openUrl izin listesinden geçiyor', async () => {
     'SDUI adresi WebView izin listesini atlatabiliyor');
 });
 
-test('uygulama: bayrak kapalıyken SDUI hiç devreye girmiyor', async () => {
+test('uygulama: yayın yoksa SDUI yerleşik düzene döner (null)', async () => {
   const s = await readFile(ENGINE, 'utf8');
-  assert.ok(/if \(!Flags\.on\('sdui_home'\)\) return null;/.test(s), 'tek düğmeyle kapatılamıyor');
+  assert.ok(/static SduiLayout\? layout\(String screen\) => _memory\[screen\];/.test(s), 'yayın yokken yerleşik düzen kullanılmıyor');
 });
 
 test('uygulama: yerleşik sekme düzeni kodda duruyor', async () => {

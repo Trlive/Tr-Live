@@ -45,7 +45,7 @@ Durum etiketleri:
 | # | Eksik | Neden P0 | Kim |
 |---|---|---|---|
 | P0-1 | **Telefonda duman testi yapılmadı**: giriş, oda, ses A/B (gürültü engelleme açık/kapalı), hediye/çerçeve/efekt görünümü (şifreli görseller + korumalı medya), satın alma ekranı | Ses ve görsel değişikliklerinin gerçek cihazda doğru çalıştığına dair kanıt yok | Sen (APK 2.182.0) |
-| P0-2 | **Canlı veritabanı yedeğinin geri yüklenebildiği kanıtlanmadı** (prova yalnız test veritabanında) | Felaket kurtarma kanıtsız | Sen + ben (ayrı makinede, `deploy/oracle/restore.sh` + `docs/TR_LIVE_2_163_1_SON_4_DUZELTME_RAPORU.md` kurtarma bölümü) |
+| P0-2 | **Canlı veritabanı yedeğinin geri yüklenebildiği kanıtlanmadı** (prova yalnız test veritabanında) | Felaket kurtarma kanıtsız | Sen + ben (ayrı makinede, `deploy/oracle/restore.sh` + `deploy/oracle/KURULUM.md` felaket kurtarma bölümü) |
 | P0-3 | **Ödemenin hukuki durumu**: PayTR yabancı kart, USDT, vergi/fatura, KYC zorunluluğu | Gerçek para; yanlışsa yasal risk | Hukuk/mali müşavir |
 
 ### P1 — yüksek

@@ -102,16 +102,14 @@ type Tab = "games" | "sessions" | "reports" | "ledger" | "wallet" | "events" | "
 export default function AdminGameCenter() {
   const [tab, setTab] = useState<Tab>("games");
   const perms = useApi<{ owner?: boolean }>("/api/admin/me/permissions");
-  const status = useApi<{ flag: { enabled: boolean; rolloutPercent: number; allowUserIds: string[] } | null; open: { status: string; n: number }[]; byGame?: Live[] }>("/api/admin/game-center/status");
+  const status = useApi<{ open: { status: string; n: number }[]; byGame?: Live[] }>("/api/admin/game-center/status");
   const owner = perms.data?.owner === true;
   return (
     <div>
       <PageHeader icon={<Gamepad2 size={18} />} kicker="İşletme yönetimi" title="Game Center"
         description="Oyun kataloğu, sürümler, oturumlar ve Coin raporu. Yayın ve uygunluk kaydı yalnızca işletme sahibindedir." />
       {status.data && (
-        <div className="mb-4 grid gap-3 md:grid-cols-3">
-          <StatCard label="Uygulamada görünürlük (bayrak)" value={!status.data.flag ? "Bayrak yok" : status.data.flag.enabled ? `%${status.data.flag.rolloutPercent}` : status.data.flag.allowUserIds.length ? `${status.data.flag.allowUserIds.length} test kullanıcısı` : "Kapalı"}
-            note="Özellik Bayrakları → game_center" />
+        <div className="mb-4 grid gap-3 md:grid-cols-2">
           <StatCard label="Bekleyen masa" value={fmtNumber(status.data.open.find((x) => x.status === "waiting")?.n ?? 0)} />
           <StatCard label="Süren oyun" value={fmtNumber(status.data.open.find((x) => x.status === "playing")?.n ?? 0)} tone="blue" />
         </div>

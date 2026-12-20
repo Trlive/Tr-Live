@@ -20,7 +20,7 @@ import '../../services/api.dart';
 /// ## Kullanım
 ///
 /// ```dart
-/// if (Flags.on('sdui_home')) { ... } else { ... eski yol ... }
+/// if (Flags.on("yeni_ozellik")) { ... } else { ... eski yol ... }   // (şu an uygulama hiçbir bayrak okumaz)
 /// ```
 ///
 /// Her bayrak kullanımının **yanında eski yol durmalıdır**. Eski yolu silmek, bayrağı anlamsız

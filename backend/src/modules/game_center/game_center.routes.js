@@ -1,6 +1,6 @@
 // Game Center uçları.
 //
-//   /api/game-center/*               uygulama (oturum bileti) — 'game_center' özellik bayrağı kapalıysa 404.
+//   /api/game-center/*               uygulama (oturum bileti; her zaman açık — oyun başına durum ve görünürlük politikası).
 //   /api/game-center/play/*          oyun sayfası (ayrı köken; tek kullanımlık kod → kısa ömürlü oyun bileti).
 //                                    Coin hareketi YOKTUR; oyun sayfası sonuç bildiremez (yalnız sonuçsuz oyunda "bitti").
 //   /api/game-center/providers/:id/result   harici sağlayıcı → sunucu (HMAC imzalı, zaman pencereli, tekrar korumalı).
@@ -12,7 +12,6 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { userLimit, ipLimit } from '../../middleware/security/firewall.js';
-import { allFlags, evaluate } from '../system/feature_flags.service.js';
 import { fail, uuid, uuidArray, text, oneOf, positiveInt } from '../../shared/errors/http.js';
 import * as catalog from './catalog.service.js';
 import * as sessions from './sessions.service.js';
@@ -33,8 +32,6 @@ export const playRouter = Router();
 export const providerRouter = Router();
 export const adminRouter = Router();
 
-export const FLAG = 'game_center';
-
 const ctxOf = (req) => ({
   userId: req.user?.id ?? null,
   appVersion: String(req.get('x-app-version') || ''),
@@ -43,17 +40,9 @@ const ctxOf = (req) => ({
   lang: String(req.get('accept-language') || req.user?.language || '').slice(0, 2).toLowerCase() || null,
 });
 
-export async function gameCenterOn(ctx) {
-  const flag = (await allFlags()).find((f) => f.key === FLAG);
-  return evaluate(flag, ctx);
-}
-
 // ------------------------------------------------------------------ uygulama
 
-router.use(requireAuth, async (req, res, next) => {
-  if (!(await gameCenterOn(ctxOf(req)))) return next(fail('Bulunamadı.', 404));
-  next();
-});
+router.use(requireAuth);
 
 router.get('/status', async (req, res) => {
   res.json({ enabled: true, active: await sessions.activeFor(req.user.id) });
@@ -456,7 +445,6 @@ adminRouter.post('/providers/:id/catalog/validate', async (req, res) => {
 });
 
 adminRouter.get('/status', async (req, res) => {
-  const flag = (await allFlags()).find((f) => f.key === FLAG) ?? null;
   const open = (await query(`SELECT status, COUNT(*)::int AS n FROM gc_sessions WHERE status IN ('waiting','playing','settling') GROUP BY status`)).rows;
   // Oyun başına açık oturum (bekleyen / sürüyor / geri sayımda) — panel "şu an" sütunu.
   const byGame = (await query(
@@ -464,7 +452,7 @@ adminRouter.get('/status', async (req, res) => {
             COUNT(*) FILTER (WHERE status = 'waiting' AND starts_at IS NOT NULL)::int AS countdown
        FROM gc_sessions WHERE status IN ('waiting','playing') GROUP BY game_id`,
   )).rows;
-  res.json({ flag: flag ? { enabled: flag.enabled, rolloutPercent: flag.rollout_percent, allowUserIds: flag.allow_user_ids ?? [] } : null, open, byGame });
+  res.json({ open, byGame });
 });
 
 const days = (req) => Math.min(Math.max(Number(req.query.days) || 30, 1), 365);

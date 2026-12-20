@@ -1,6 +1,6 @@
 # TR Live: iki sunuculu mimari, nihai tasarım ve uygulama talimatı
 
-Tarih: 29 Kasım 2026 · Önceki rapor: `IKI_SUNUCU_ON_DENETIM.md` · Durum: **yalnızca rapor.** Sunucu, veritabanı ve
+Tarih: 29 Kasım 2026 · Durum: **yalnızca rapor.** Sunucu, veritabanı ve
 kod değişmedi; bakiyelere dokunulmadı.
 
 Bu rapordaki şema bulguları, deponun 122 migration dosyasından ve uygulama kodundan **tek tek çıkarıldı**. Sunucu ve

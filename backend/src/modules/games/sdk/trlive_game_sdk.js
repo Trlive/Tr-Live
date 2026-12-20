@@ -14,7 +14,6 @@ import { BRIDGE_JS } from './bridge_client.js';
 /// imzalı sağlayıcı API'si). Eski çarpan/ödül çağrıları kaldırıldı ve geri gelmeyecek; SDK'da bu adlarda
 /// yöntem yoktur, çağıran eski bir oyun "is not a function" hatası alır (sessizce başarısız olmaz).
 ///
-/// Ayrıntı: docs/ARCHITECTURE_AUDIT.md F-01.
 export const SDK_JS = `(function(){
 ${SESSION_JS}
 ${BRIDGE_JS}

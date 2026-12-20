@@ -1,25 +1,16 @@
 # TR Live — Dokümanlar
 
-Bu klasör uygulamanın "önce doküman" kaynağıdır. İki tür belge var:
+Yalnız güncel ve iş gören belgeler burada. Eski teslim/denetim raporları 2.184.0'da kaldırıldı (git geçmişinde duruyor);
+sürüm sürüm ne değiştiği `../CHANGES.md` içinde.
 
-| Belge | Ne anlatır | Nasıl güncellenir |
-|---|---|---|
-| [ARCHITECTURE_AUDIT.md](ARCHITECTURE_AUDIT.md) | **Mimari denetim (v2.130.0):** her alanın korunacak / düzeltilecek / geliştirilecek / eklenecek kararı, kanıtlı bulgular, sıralı yol haritası | Elle (madde kapandıkça) |
-| [MIMARI.md](MIMARI.md) | Sistem bileşenleri, istek akışı, gerçek zamanlı katman, dosya yapısı | Elle |
-| [VERITABANI.md](VERITABANI.md) | Ücretsiz veritabanı seçimi, Neon → Aiven geçişi, veritabanı ayarları | Elle |
-| [EKONOMI.md](EKONOMI.md) | Coin / Elmas akışı, hediye, bozdurma, bayi, ajans maaşı, şanslı çanta, şanslı hediye, WIP kademeleri | Elle |
-| [YETKILER.md](YETKILER.md) | Rol ve yetki tablosu (sistem, oda, aile, ajans, bayi) | Elle |
-| [GUVENLIK.md](GUVENLIK.md) | Mevcut güvenlik katmanları ve açık kalanlar | Elle |
-| [TEST_PLANI.md](TEST_PLANI.md) | Otomatik testler + cihazda elle kontrol listesi | Elle |
-| [YOL_HARITASI.md](YOL_HARITASI.md) | Eksikler, öncelik sırası, ek iyileştirme fikirleri | Elle |
-| [generated/database.md](generated/database.md) | Tüm tablolar, sütunlar, kısıtlar, indeksler | **Otomatik** |
-| [generated/api.md](generated/api.md) | Tüm REST uçları, yetki ve hız sınırları | **Otomatik** |
-| [generated/realtime.md](generated/realtime.md) | WebSocket olayları | **Otomatik** |
-
-Otomatik belgeler koddan üretilir; elle düzenlenmez:
-
-```bash
-cd backend && node scripts/gen_docs.mjs
-```
-
-Eski notlar: [../docs.md](../docs.md) (API özeti), [COMPARISON.md](COMPARISON.md) (Yoho/Bigo karşılaştırması), [GITHUB.md](GITHUB.md), [figma_notlari.md](figma_notlari.md).
+| Konu | Belge |
+|---|---|
+| Mimari | [MIMARI.md](MIMARI.md), [MODULE_STANDARD.md](MODULE_STANDARD.md), [MODUL_BAGIMLILIK_HARITASI.md](MODUL_BAGIMLILIK_HARITASI.md), [IKI_SUNUCU_NIHAI_MIMARI.md](IKI_SUNUCU_NIHAI_MIMARI.md), [IKI_SUNUCU_IC_API_KURULUM.md](IKI_SUNUCU_IC_API_KURULUM.md), [B_SUNUCUSU_FINANS_UCLARI.md](B_SUNUCUSU_FINANS_UCLARI.md) |
+| Sunucu kurulumu | `../deploy/oracle/KURULUM.md`, `../deploy/livekit-sfu/README.md`, [ORACLE_KURULUM_HAZIRLIK.md](ORACLE_KURULUM_HAZIRLIK.md), [DOGRULAMA_KURULUM.md](DOGRULAMA_KURULUM.md) |
+| Ekonomi ve finans | [EKONOMI.md](EKONOMI.md), [MAAS_COIN_CIZELGESI.md](MAAS_COIN_CIZELGESI.md), [FINANCIAL_DECISIONS.md](FINANCIAL_DECISIONS.md), [COK_ULKELI_FINANS_DENETIMI.md](COK_ULKELI_FINANS_DENETIMI.md), [TEK_MERKEZLI_FINANS_KARARI.md](TEK_MERKEZLI_FINANS_KARARI.md), [USD_REFERANSLI_FINANS.md](USD_REFERANSLI_FINANS.md), [USD_KUR_SENARYOLARI.md](USD_KUR_SENARYOLARI.md), [FINANCIAL_REMEDIATION_PLAN.md](FINANCIAL_REMEDIATION_PLAN.md), [FINANS_ANAHTAR_YONETIMI.md](FINANS_ANAHTAR_YONETIMI.md) |
+| Kararlar | [KARAR_DOSYASI.md](KARAR_DOSYASI.md), [KARAR_SON_NETLESTIRME.md](KARAR_SON_NETLESTIRME.md) |
+| Yetki ve güvenlik | [YETKILER.md](YETKILER.md), [YETKI_MATRISI.md](YETKI_MATRISI.md), [GUVENLIK.md](GUVENLIK.md), [security/](security/) |
+| Yayın | [ANDROID_IMZA_VE_DERLEME.md](ANDROID_IMZA_VE_DERLEME.md), [GOOGLE_PLAY_YAYIN.md](GOOGLE_PLAY_YAYIN.md), [BAYI_PLAY_UYUM.md](BAYI_PLAY_UYUM.md), [IPHONE.md](IPHONE.md), [NIHAI_URETIM_HAZIRLIK.md](NIHAI_URETIM_HAZIRLIK.md), [OPEN_RISKS.md](OPEN_RISKS.md) |
+| Özellikler | [SOSYAL_OZELLIKLER.md](SOSYAL_OZELLIKLER.md), [ODA_ROKETI.md](ODA_ROKETI.md), [KING_KEDI_GAME_CENTER.md](KING_KEDI_GAME_CENTER.md), [SDUI_LAYOUT_GUIDE.md](SDUI_LAYOUT_GUIDE.md), [SDUI_SCREEN_MAP.md](SDUI_SCREEN_MAP.md) |
+| Diğer | [VERITABANI.md](VERITABANI.md), [GITHUB.md](GITHUB.md), [figma_notlari.md](figma_notlari.md), [sozlesmeler/](sozlesmeler/), `../docs.md` (API özeti) |
+| Otomatik (koddan) | [generated/database.md](generated/database.md), [generated/api.md](generated/api.md), [generated/realtime.md](generated/realtime.md) — `cd backend && node scripts/gen_docs.mjs` |

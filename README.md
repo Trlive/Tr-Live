@@ -5,9 +5,9 @@ Sesli/görüntülü canlı oda uygulaması: **Flutter** (mobil) + **Node.js/Expr
 > **Durum: MVP / kapalı beta adayı.** v2.152.17'den beri her sürüm şu sınamalardan geçiyor: backend 500+ birim testi,
 > gerçek PostgreSQL 16'ya karşı uçtan uca test (`npm run test:e2e`, 52 senaryo), `flutter analyze` (0 hata/uyarı),
 > `flutter test`, panel için `tsc` ve `next build`. Gerçek cihazda ses/görüntü, TURN ve LiveKit webhook'u canlıda
-> denenmelidir. Rakiplerle karşılaştırma ve eksikler: [`docs/COMPARISON.md`](docs/COMPARISON.md).
+> denenmelidir. Açık riskler: [`docs/OPEN_RISKS.md`](docs/OPEN_RISKS.md).
 
-**Belgeler:** [`docs/`](docs/README.md) — mimari, Coin ekonomisi, rol/yetki tablosu, güvenlik, test planı, yol haritası ve
+**Belgeler:** [`docs/`](docs/README.md) — mimari, Coin ekonomisi, rol/yetki tablosu, güvenlik ve
 koddan otomatik üretilen veritabanı / API / WebSocket belgeleri.
 
 ## Özellikler

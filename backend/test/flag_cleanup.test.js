@@ -55,9 +55,9 @@ function usedAppFlags() {
   return [...keys].sort();
 }
 
-test('uygulamada okunan her bayrak canlı: yalnız sdui_home ve game_center; ses bayrakları ve eski derleme bayrağı yok', () => {
+test('uygulama hiçbir özellik bayrağı okumaz (2.184.0: kalıcı özelliklerin anahtarları kaldırıldı); ses bayrakları ve eski derleme bayrağı yok', () => {
   const dart = walk(join(root, 'mobile/lib'), ['.dart']).map((f) => readFileSync(f, 'utf8')).join('\n');
-  assert.deepEqual(usedAppFlags(), ['game_center', 'sdui_home']);
+  assert.deepEqual(usedAppFlags(), []);
   assert.doesNotMatch(dart, /trlive_ai_noise_suppression|trlive_smart_music_preservation|trlive_spatial_audio/, 'ses bayrakları kaldırıldı (2.180.0)');
   assert.doesNotMatch(dart, /TRLIVE_RNNOISE/, 'RNNoise derleme bayrağı kaldırıldı');
 });
@@ -70,28 +70,6 @@ test('uygulamanın okuduğu her bayrak bir migration ile tanımlanır (panel yen
   }
 });
 
-test('migration 143: ses motoru bayrakları KAPALI ve %0 başlar, mevcut satıra dokunmaz; geri alma betiği var', () => {
-  const sql = readFileSync(new URL('../src/migrations/143_audio_engine_flags.sql', import.meta.url), 'utf8');
-  for (const k of ['trlive_smart_music_preservation', 'trlive_spatial_audio']) {
-    assert.match(sql, new RegExp(`\\('${k}', '[^']+', false, 0\\)`), `${k} kapalı ve %0`);
-  }
-  assert.match(sql, /ON CONFLICT \(key\) DO NOTHING/);
-  assert.doesNotMatch(sql, /UPDATE|DELETE|DROP/i);
-  const back = readFileSync(new URL('../../tools/sql/geri_al_143_audio_engine_flags.sql', import.meta.url), 'utf8');
-  assert.match(back, /DELETE FROM feature_flags WHERE key IN \('trlive_smart_music_preservation', 'trlive_spatial_audio'\)/);
-  assert.match(back, /DELETE FROM schema_migrations WHERE version = '143'/);
-});
-
-test('migration 149: yapay zekâ gürültü engelleme bayrağı KAPALI ve %0 başlar, mevcut satıra dokunmaz; geri alma betiği var', () => {
-  const sql = readFileSync(new URL('../src/migrations/149_ai_noise_flag.sql', import.meta.url), 'utf8');
-  assert.match(sql, /\('trlive_ai_noise_suppression', '[^']+', false, 0\)/);
-  assert.match(sql, /ON CONFLICT \(key\) DO NOTHING/);
-  assert.doesNotMatch(sql, /UPDATE|DELETE|DROP/i);
-  const back = readFileSync(new URL('../../tools/sql/geri_al_149_ai_noise_flag.sql', import.meta.url), 'utf8');
-  assert.match(back, /DELETE FROM feature_flags WHERE key = 'trlive_ai_noise_suppression'/);
-  assert.match(back, /DELETE FROM schema_migrations WHERE version = '149'/);
-});
-
 test('migration 156: üç ses bayrağı denetim kaydıyla silinir, başka bayrağa dokunulmaz; geri alma betiği var', () => {
   const sql = readFileSync(new URL('../src/migrations/156_audio_flags_cleanup.sql', import.meta.url), 'utf8');
   const keys = "\\('trlive_ai_noise_suppression', 'trlive_smart_music_preservation', 'trlive_spatial_audio'\\)";
@@ -101,6 +79,16 @@ test('migration 156: üç ses bayrağı denetim kaydıyla silinir, başka bayra�
   const back = readFileSync(new URL('../../tools/sql/geri_al_156_ses_bayraklari.sql', import.meta.url), 'utf8');
   assert.match(back, /ON CONFLICT \(key\) DO NOTHING/);
   assert.match(back, /DELETE FROM schema_migrations WHERE version = '156'/);
+});
+
+test('migration 161: kalıcı özelliklerin üç anahtarı denetim kaydıyla silinir; geri alma betiği var', () => {
+  const sql = readFileSync(new URL('../src/migrations/161_permanent_feature_flags.sql', import.meta.url), 'utf8');
+  const keys = "\\('game_center', 'room_rocket', 'sdui_home'\\)";
+  assert.match(sql, new RegExp(`INSERT INTO feature_flag_audit[^;]*'delete'[^;]*WHERE f\\.key IN ${keys}`));
+  assert.match(sql, new RegExp(`DELETE FROM feature_flags WHERE key IN ${keys}`));
+  assert.doesNotMatch(sql, /UPDATE|DROP|room_rocket_self_fuel'/i);
+  const back = readFileSync(new URL('../../tools/sql/geri_al_161_permanent_feature_flags.sql', import.meta.url), 'utf8');
+  assert.match(back, /ON CONFLICT \(key\) DO NOTHING/);
 });
 
 test('alternatif/test APK altyapısı yok: ayrı paket adı, test iş akışı ve betiği silindi', () => {

@@ -23,7 +23,7 @@ const msEnv = (name, def) => {
 
 // JIT (sorgu derleme) uygulamanın KENDİ bağlantılarında kapalıdır. PostgreSQL, tahmini maliyeti jit_above_cost'u (100 bin)
 // aşan her sorguyu çalıştırmadan önce LLVM ile derler. Bu uygulamanın sorguları kısa (OLTP); derleme kazancı yok, bedeli
-// büyük: yerel ölçümde (docs/VERITABANI_PERFORMANS_2_173.md) ana sayfa oda listesinde derleme sorgu başına ~1,9 sn sürdü
+// büyük: yerel ölçümde ana sayfa oda listesinde derleme sorgu başına ~1,9 sn sürdü
 // (sorgunun kendisi ~20 ms), gizli kullanıcı temizleyicisinde 4,9 sn. Sunucu ayarına dokunulmaz (postgresql.conf / ALTER
 // SYSTEM yok); her yeni havuz bağlantısının ilk komutu `SET jit = off` olur. DB_JIT=on eski davranışa döndürür.
 const JIT_OFF = (process.env.DB_JIT ?? 'off').toLowerCase() !== 'on';

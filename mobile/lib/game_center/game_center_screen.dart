@@ -17,7 +17,7 @@ import 'gc_lobby.dart';
 import 'gc_models.dart';
 
 /// Game Center ana ekranı: profil + Coin, vitrin, "Arkadaşlarınla oyna", oyun kapakları ve şu an oyun oynanan odalar.
-/// Bayrak ('game_center') kapalıysa bu ekrana giriş hiç gösterilmez. Görsel parçalar `gc_home.dart` içindedir.
+/// Görsel parçalar `gc_home.dart` içindedir.
 class GameCenterScreen extends StatefulWidget {
   const GameCenterScreen({super.key});
 

@@ -1,7 +1,7 @@
 /* TR Live Voice Engine — sahne sınıflandırıcı ve akıllı müzik koruma birim testleri (masaüstü).
  * Kullanım: tv_scene_tests <default.bin>
- * Sinyaller SENTETİKTİR (konuşma/müzik vekilleri). Gerçek kayıtlarla nesnel ölçüm: tools/audio_eval/ (rapor:
- * docs/SES_MOTORU_TEST_RAPORU.md). Bu testler bir insan dinleme testinin yerini TUTMAZ. */
+ * Sinyaller SENTETİKTİR (konuşma/müzik vekilleri). Gerçek kayıtlarla nesnel ölçüm: tools/audio_eval/.
+ * Bu testler bir insan dinleme testinin yerini TUTMAZ. */
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
