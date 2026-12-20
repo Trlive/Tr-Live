@@ -328,35 +328,21 @@ extension _RoomLivekit on _RoomScreenState {
   bool _isSpeaking(String userId) {
     final room = _lk;
     if (room == null) return false;
-    final local = room.localParticipant;
-    if (local != null && local.identity == userId) return local.isSpeaking;
-    for (final p in room.remoteParticipants.values) {
-      if (p.identity == userId) return p.isSpeaking;
-    }
-    return false;
+    // Kimliğe göre doğrudan erişim (her karede çağrılır; yüzlerce kişilik odada listeyi taramak pahalıydı).
+    return room.getParticipantByIdentity(userId)?.isSpeaking ?? false;
   }
 
   /// Konuşanın ses seviyesi (0..1; LiveKit konuşmacı güncellemesiyle gelir): mikrofon dalgasının gücü.
   double _audioLevel(String userId) {
     final room = _lk;
     if (room == null) return 0;
-    final local = room.localParticipant;
-    if (local != null && local.identity == userId) return local.audioLevel;
-    for (final p in room.remoteParticipants.values) {
-      if (p.identity == userId) return p.audioLevel;
-    }
-    return 0;
+    return room.getParticipantByIdentity(userId)?.audioLevel ?? 0;
   }
 
   Widget? _videoFor(String userId, {bool cover = false}) {
     final room = _lk;
     if (room == null) return null;
-    lk.Participant? participant;
-    final local = room.localParticipant;
-    if (local != null && local.identity == userId) participant = local;
-    for (final p in room.remoteParticipants.values) {
-      if (p.identity == userId) participant = p;
-    }
+    final lk.Participant? participant = room.getParticipantByIdentity(userId);
     if (participant == null) return null;
     for (final pub in participant.videoTrackPublications) {
       final track = pub.track;

@@ -30,16 +30,32 @@ class StoreBubble extends StatelessWidget {
 
 /// Mağazadan alınan mikrofon dalgası: konuşurken avatarın çevresinde oynar. [level] 0..1 (LiveKit ses seviyesi):
 /// sesi yükseldikçe dalga büyür ve arkasındaki ışık halkası güçlenir. Kodla çizilen dalgalar ('style:') kendi çizimini kullanır.
-class MicWave extends StatefulWidget {
+class MicWave extends StatelessWidget {
   final String url;
   final double level;
-  const MicWave({super.key, required this.url, this.level = 0.5});
+
+  /// Verilirse seviye her karede buradan okunur (kodla çizilen dalgalar): oda yeniden kurulmadan dalga sesle oynar.
+  final double Function()? levelOf;
+  const MicWave({super.key, required this.url, this.level = 0.5, this.levelOf});
 
   @override
-  State<MicWave> createState() => _MicWaveState();
+  Widget build(BuildContext context) {
+    // Kodla çizilen dalga kendi tek denetleyicisini kullanır (eskiden ikinci, boşa dönen bir denetleyici daha açılıyordu).
+    if (isStyleUrl(url)) return StyleMicWave(url: url, level: level, levelOf: levelOf);
+    return _ImageMicWave(url: url, level: level);
+  }
 }
 
-class _MicWaveState extends State<MicWave> with SingleTickerProviderStateMixin {
+class _ImageMicWave extends StatefulWidget {
+  final String url;
+  final double level;
+  const _ImageMicWave({required this.url, required this.level});
+
+  @override
+  State<_ImageMicWave> createState() => _ImageMicWaveState();
+}
+
+class _ImageMicWaveState extends State<_ImageMicWave> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 700))..repeat(reverse: true);
 
   @override
@@ -50,7 +66,6 @@ class _MicWaveState extends State<MicWave> with SingleTickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    if (isStyleUrl(widget.url)) return StyleMicWave(url: widget.url, level: widget.level);
     final lv = widget.level.clamp(0.0, 1.0).toDouble();
     return IgnorePointer(
       child: RepaintBoundary(
