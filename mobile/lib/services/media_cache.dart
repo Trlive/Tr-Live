@@ -46,7 +46,15 @@ class MediaCache {
         // Dosya belleğe toplanmadan doğrudan diske akıtılır: hediye yağmurunda aynı anda inen büyük videolar
         // (her biri 5–20 MB) belleği doldurup uygulamayı kapatmasın.
         final tmp = File('${f.path}.part');
-        final r = await Api.client.send(http.Request('GET', Uri.parse(url))).timeout(const Duration(seconds: 30));
+        Future<http.StreamedResponse> fetch() async => Api.client
+            .send(http.Request('GET', Uri.parse(url))..headers.addAll(await Api.freshMediaHeaders(url)))
+            .timeout(const Duration(seconds: 30));
+        var r = await fetch();
+        // Erişim token'ı tam o anda dolmuşsa bir kez yenilenip tekrar denenir (korumalı medya oturum ister).
+        if (r.statusCode == 401 && Api.isOwnMedia(url) && await Api.refreshSession()) {
+          r.stream.listen((_) {}).cancel();
+          r = await fetch();
+        }
         if (r.statusCode != 200) {
           r.stream.listen((_) {}).cancel();
           throw Exception('indirilemedi (${r.statusCode})');

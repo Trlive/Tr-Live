@@ -2,8 +2,8 @@
 // Yakıt = hediyenin kredi değeri (kendine gönderilen sayılmaz). Coin üretmez; ödüller yalnız mağaza eşyasıdır.
 
 export const LEVELS = [1, 2, 3, 4, 5];
-export const ROUND_MS = 12 * 3600 * 1000;        // tur: 12 saat
-export const ROUND_OFFSET_MS = 3600 * 1000;       // turlar 01:00 ve 13:00 (GMT+0) başlar
+export const ROUND_MS = 24 * 3600 * 1000;        // tur: 24 saat
+export const ROUND_OFFSET_MS = 21 * 3600 * 1000;  // tur her gün 00:00'da (Türkiye saati = 21:00 GMT+0) başlar
 export const BUFF_MS = 5 * 60 * 1000;             // BUFF süresi
 export const BUFF_COMBO = 5;                      // BUFF'ı tetikleyen combo sayısı (x5 ve üzeri)
 export const BUFF_MULT = 2n;                      // BUFF sırasında yakıt çarpanı
@@ -11,7 +11,7 @@ export const OTHER_CHANCE = 0.5;                  // ilk 3 dışındaki katkı v
 export const OTHER_MAX = 17;                      // ilk 3 dışında ödül alabilecek en çok kişi
 export const OTHER_MIN_BPS = 10;                  // ilk 3 dışında ödül için asgari katkı: hedefin %0,1'i
 
-/** Verilen anın ait olduğu turun başlangıcı (ms): en yakın geçmiş 01:00 ya da 13:00 (GMT+0). */
+/** Verilen anın ait olduğu turun başlangıcı (ms): en yakın geçmiş 00:00 (Türkiye saati, 21:00 GMT+0). */
 export function roundStartOf(nowMs) {
   const shifted = nowMs - ROUND_OFFSET_MS;
   return Math.floor(shifted / ROUND_MS) * ROUND_MS + ROUND_OFFSET_MS;
@@ -88,6 +88,6 @@ export const rocketRulesText = [
   'Roketi patlatan, odanın sahibinin adıyla birlikte uygulamadaki tüm odalara duyurulur.',
   'En çok yakıt veren MVP olur ve MVP ödüllerini alır. İlk 3 kişi ödülü kesin alır; diğer katkı verenler ödül havuzundan rastgele kazanabilir.',
   'BUFF: odada art arda hediye (combo) başlatılınca 5 dakika boyunca yakıt 2 kat eklenir. BUFF sürerken yeniden tetiklenmez.',
-  'Turlar 12 saattir ve her gün 01:00 ile 13:00\'te (GMT+0) sıfırlanır. Tur bitince patlamamış roketin yakıtı silinir.',
+  'Roket her gün 00:00\'da (Türkiye saati) sıfırlanır. Oda kapatılıp yeniden açılsa da roket kaldığı yerden devam eder. Gün bitince patlamamış roketin yakıtı silinir.',
   'Yalnızca bu odaya gönderilen hediyeler bu odanın roketini doldurur. Hileli işlemlerde ödüller geri alınır.',
 ];

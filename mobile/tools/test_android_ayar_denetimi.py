@@ -58,6 +58,10 @@ class AndroidAyarDenetimi(unittest.TestCase):
                       '<application android:usesCleartextTraffic="true" ')
         self.hata_var("usesCleartextTraffic olmamalı")
 
+    def test_yedekleme_acik(self):
+        self.degistir("app/src/main/AndroidManifest.xml", 'android:allowBackup="false"', 'android:allowBackup="true"')
+        self.hata_var("allowBackup")
+
     def test_minsdk(self):
         self.degistir("app/build.gradle.kts", "minSdk = 24", "minSdk = flutter.minSdkVersion")
         self.hata_var("minSdk 24")

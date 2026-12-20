@@ -28,6 +28,8 @@ export const USER_PUBLIC_COLUMNS = `u.id, u.username, u.public_id, u.display_nam
       AND (wi.expires_at IS NULL OR wi.expires_at > NOW()) AND COALESCE(wi.metadata->>'equipped' = 'true', FALSE)) AS wip_items,
   (SELECT si.special_id FROM special_ids si WHERE si.user_id = u.id AND si.expires_at > NOW()) AS special_id,
   (SELECT hb.badge FROM host_badges hb WHERE hb.user_id = u.id AND hb.expires_at > NOW()) AS host_badge,
+  (SELECT jsonb_build_object('rank', hr.rank, 'kind', hr.kind, 'until', hr.badge_until) FROM hourly_rank_results hr
+    WHERE hr.user_id = u.id AND hr.badge_until > NOW() ORDER BY hr.rank, hr.hour DESC LIMIT 1) AS hourly_badge,
   (SELECT substring(ci.item_key FROM 5) FROM inventory_items ci
     WHERE ci.user_id = u.id AND ci.item_type = 'colored_id' AND ci.is_active = TRUE AND (ci.expires_at IS NULL OR ci.expires_at > NOW())
       AND COALESCE(ci.metadata->>'equipped' = 'true', FALSE) ORDER BY ci.created_at DESC LIMIT 1) AS id_color,
@@ -58,7 +60,7 @@ export function publicUser(row, viewerId = null, { alias = false, reveal = false
     return {
       id: row.id, publicId: null, hiddenId: alias ? (row.hidden_alias ?? null) : null, username: HIDDEN_NAME, displayName: HIDDEN_NAME, avatarUrl: null,
       coinLevel: null, giftLevel: null, wipLevel: null, nameColor: null, frameUrl: null, isHidden: true,
-      chatBubbleUrl: null, micWaveUrl: null, profileCardUrl: null, roomCardUrl: null, specialId: null, hostBadge: null, idColor: null,
+      chatBubbleUrl: null, micWaveUrl: null, profileCardUrl: null, roomCardUrl: null, specialId: null, hostBadge: null, hourlyBadge: null, idColor: null,
     };
   }
   return {
@@ -67,6 +69,8 @@ export function publicUser(row, viewerId = null, { alias = false, reveal = false
     // Maaş ödülü / yönetimce verilen özel ID (süslü kimlik) ve yayıncı rozeti (Bronz … Özel).
     specialId: row.special_id ?? null,
     hostBadge: row.host_badge ?? null,
+    // Saatlik sıralama rozeti (süreli; en iyi sıradaki gösterilir): { rank, kind: receivers|senders, until }.
+    hourlyBadge: row.hourly_badge ?? null,
     // Takılı renkli ID (Görünüm): bronz / gumus / altin.
     idColor: row.id_color ?? null,
     username: row.username,

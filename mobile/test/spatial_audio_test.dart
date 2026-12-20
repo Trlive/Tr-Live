@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:tr_live/hybrid/feature_flags/feature_flags.dart';
 import 'package:tr_live/services/spatial_audio.dart';
 import 'package:tr_live/widgets/room_pk.dart' show kPkSeatOrder;
 import 'package:tr_live/widgets/seat_picker.dart';
@@ -109,23 +108,14 @@ void main() {
 
     tearDownAll(() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(ch, null);
-      Flags.applyConfig({'flags': <String, bool>{}});
     });
 
-    test('bayrak kapalıyken yerel tarafa hiç istek gitmez (kullanıcı anahtarı yok, otomatik)', () async {
-      Flags.applyConfig({'flags': <String, bool>{}});
-      SpatialAudio.bind(() => inCall ? null : scene);
-      await settle();
-      expect(SpatialAudio.available, isFalse);
-      expect(calls, isEmpty);
-      await SpatialAudio.unbind();
-      await settle();
-      expect(calls, isEmpty);
+    test('sunucu bayrağı yok: Android\'de kendiliğinden kullanılabilir (kullanıcı anahtarı yok)', () {
+      expect(SpatialAudio.available, isTrue);
     });
 
-    test('bayrak açık: sahne bir kez gönderilir, değişmeyen sahne yeniden gönderilmez, değişen gönderilir', () async {
+    test('sahne bir kez gönderilir, değişmeyen sahne yeniden gönderilmez, değişen gönderilir', () async {
       calls.clear();
-      Flags.applyConfig({'flags': {SpatialAudio.flag: true}});
       SpatialAudio.bind(() => inCall ? null : scene);
       await settle();
       expect(calls.length, 1);
@@ -152,14 +142,6 @@ void main() {
 
       inCall = false;
       SpatialAudio.poke();
-      await settle();
-      expect((calls.last.arguments as Map)['enabled'], isTrue);
-
-      Flags.applyConfig({'flags': <String, bool>{}}); // sunucu bayrağı kapatıldı: oda içindeyken de kapanır
-      await settle();
-      expect((calls.last.arguments as Map)['enabled'], isFalse);
-
-      Flags.applyConfig({'flags': {SpatialAudio.flag: true}});
       await settle();
       expect((calls.last.arguments as Map)['enabled'], isTrue);
 

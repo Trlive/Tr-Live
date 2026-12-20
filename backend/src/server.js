@@ -20,6 +20,7 @@ import { playMaintenance } from './modules/payments/play_billing.service.js';
 import { nonOverlapping } from './infrastructure/queue/ticker.js';
 import { runAlertChecks } from './modules/notifications/alerts.service.js';
 import { startWeeklyEventsTicker } from './modules/events/weekly_events.service.js';
+import { startHourlyRankTicker } from './modules/analytics/hourly_rank.service.js';
 import { startNotificationJanitor } from './modules/notifications/notify.service.js';
 import { startDealerDeliveryTicker } from './modules/dealers/dealers.routes.js';
 import { startTransferTicker } from './modules/agencies/agency_ops.service.js';
@@ -27,6 +28,8 @@ import { startSalaryTransferTicker } from './modules/wallet/salary_transfer.serv
 import { startInstantSalaryTicker } from './modules/wallet/instant_salary.service.js';
 import { startAutoCloseTicker } from './modules/wallet/period_autoclose.service.js';
 import { startPaymentTicker } from './modules/payments/payments.service.js';
+import { startFxTicker } from './modules/finance/fx.service.js';
+import { startFinanceChecksTicker } from './modules/finance/finance_checks.service.js';
 import { startPrivacySweeper } from './modules/users/privacy.service.js';
 import { startRelationRefundTicker } from './modules/relations/cp.routes.js';
 import { startGuardianTicker } from './modules/users/guardian.service.js';
@@ -46,6 +49,7 @@ import { closeStaleMicSessions } from './modules/rooms/mic.service.js';
 import { seedAssetPacks } from './modules/assets/asset_packs.service.js';
 import { loadBans, startFirewallJanitor, wsClientIp, isBanned, noteViolation } from './middleware/security/firewall.js';
 import { startOffloadTicker } from './modules/media/offload.service.js';
+import { startMediaAccessTicker, flushCounters as flushMediaAccess } from './modules/media/media_access.service.js';
 import { backfillHashes } from './modules/assets/manifest.service.js';
 
 const server = http.createServer(app);
@@ -81,10 +85,13 @@ const scoreboardTicker = startScoreboardTicker();
 const reconcileTicker = startReconcileTicker(); // günlük bakiye ↔ defter mutabakatı
 const dealerDeliveryTicker = startDealerDeliveryTicker();
 const offloadTicker = startOffloadTicker({ backfillHashes }); // medyayı veritabanından R2'ye taşır (R2 kapalıysa iş yapmaz)
+const mediaAccessTicker = startMediaAccessTicker(); // korumalı medya indirme sayaçlarını dakikada bir tabloya yazar
 const gameTicker = startGameTicker();
 const gameCenterTicker = startGameCenterTicker(); // süresi dolan / sahipsiz Game Center oturumları (iade kuralıyla)
 const providerHealthTicker = startProviderHealthTicker(); // sağlık adresi tanımlı sağlayıcılar (bugün yok → iş yok)
 const eventsTicker = startWeeklyEventsTicker();
+// Saatlik sıralama: biten saati dakikada bir kontrol edip bir kez kapatır (iki sunucuda da güvenli).
+const hourlyTicker = startHourlyRankTicker();
 const notifyJanitor = startNotificationJanitor();
 const relationTicker = startRelationRefundTicker();
 const guardianTicker = startGuardianTicker();
@@ -121,6 +128,10 @@ const instantSalaryTicker = startInstantSalaryTicker(nonOverlapping);
 const autoCloseTicker = startAutoCloseTicker(nonOverlapping);
 // Ödeme siparişleri: süre aşımı + USDT (TRC20) zincir kontrolü, dakikada bir.
 const paymentTicker = startPaymentTicker(nonOverlapping);
+// Kur: saatte bir TCMB (finance_switches.fx_auto_fetch; aynı bülten tekrar yazılmaz, bant dışı değişim owner onayına düşer).
+const fxTicker = startFxTicker(nonOverlapping);
+// Ek finans mutabakatı (çift ödeme / eksik kayıt / borç-mahsup / muhasebe fişi denkliği), günde bir; yalnız okur.
+const financeChecksTicker = startFinanceChecksTicker(nonOverlapping);
 loadBans().then((n) => n && console.log(`${n} aktif IP yasağı yüklendi.`)).catch((e) => console.error('IP yasakları yüklenemedi:', e.message));
 promoteBootstrapAdmins().catch((e) => console.error('ADMIN_USERNAMES uygulanamadı:', e.message));
 seedThemeImages().then((n) => n && console.log(`${n} oda teması görseli yüklendi.`)).catch((e) => console.error('Tema görselleri yüklenemedi:', e.message));
@@ -148,11 +159,16 @@ async function shutdown(signal) {
   clearInterval(dealerDeliveryTicker);
   clearInterval(autoCloseTicker);
   clearInterval(paymentTicker);
+  clearInterval(fxTicker);
+  clearInterval(financeChecksTicker);
   clearInterval(offloadTicker);
+  clearInterval(mediaAccessTicker);
+  await flushMediaAccess().catch(() => {});
   clearInterval(gameTicker);
   clearInterval(gameCenterTicker);
   clearInterval(providerHealthTicker);
   clearInterval(eventsTicker);
+  clearInterval(hourlyTicker);
   clearInterval(notifyJanitor);
   clearInterval(relationTicker);
   clearInterval(guardianTicker);

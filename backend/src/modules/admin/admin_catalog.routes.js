@@ -4,6 +4,7 @@
 import { Router } from 'express';
 import { COLORED_IDS, GIFT_TABS, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, ensureVapc, equipIfNone, express, fail, filling, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packBusy, packStatus, positiveInt, prepareMp4, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
+import { topDownloaders } from '../media/media_access.service.js';
 
 export const router = Router();
 
@@ -318,6 +319,11 @@ router.post('/media', requireSuperAdmin, express.raw({ type: () => true, limit: 
 // Medya bütçesi: dosya boyutu / çözünürlük sınırları, otomatik küçültme, geri alma, sınır dışı hediyeler.
 
 // Medya bütçesi: dosya boyutu / çözünürlük sınırları, otomatik küçültme, geri alma, sınır dışı hediyeler.
+// Korumalı medya (hediye/çerçeve/efekt) indirme sayaçları: toplu çekme girişimleri burada görünür.
+router.get('/media-access', requireSuperAdmin, async (req, res) => {
+  res.json(await topDownloaders(req.query.hours, req.query.limit));
+});
+
 router.get('/media-budget', requireSuperAdmin, async (_req, res) => {
   res.json(await budget.status());
 });

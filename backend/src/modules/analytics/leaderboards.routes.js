@@ -1,17 +1,77 @@
 import { Router } from 'express';
 import { query } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
-import { oneOf } from '../../shared/errors/http.js';
+import { fail, oneOf } from '../../shared/errors/http.js';
 import { periodStartIso } from '../../shared/utils/periods.js';
 import { loadPublicRows } from '../users/users.service.js';
 import { publicUser } from '../../shared/utils/views.js';
 import { cpLevelFor } from '../users/levels.rules.js';
+import { HOURLY_KINDS, HOURLY_ITEM_KINDS, KIND_TITLES, getHourlyConfig, hourlyRanking, hourResults, hourStart, myHourlyRewards, recentHours } from './hourly_rank.service.js';
 
 export const router = Router();
 router.use(requireAuth);
 
 const cache = new Map(); // anahtar -> { at, data }
 const TTL_MS = 30_000;
+const HOURLY_TTL_MS = 10_000;
+
+// ---------------------------------------------------------------- saatlik sıralama
+// Canlı liste kapanışla AYNI sorguyu kullanır (banlı hesap yok, eşitlikte önce ulaşan önde): ekranda gördüğün ilk 10,
+// saat bitince ödül alan ilk 10'dur.
+router.get('/hourly', async (req, res) => {
+  const kind = oneOf(String(req.query.kind ?? 'receivers'), HOURLY_KINDS, 'Tür');
+  const start = hourStart();
+  const end = new Date(start.getTime() + 3600e3);
+  const key = `hourly:${kind}:${start.getTime()}`;
+  const hit = cache.get(key);
+  let rows;
+  if (hit && Date.now() - hit.at < HOURLY_TTL_MS) rows = hit.data;
+  else {
+    rows = await hourlyRanking(kind, start, end, { limit: 50 });
+    cache.set(key, { at: Date.now(), data: rows });
+    // Eski saatlerin önbelleği birikmesin.
+    for (const k of cache.keys()) if (k.startsWith('hourly:') && !k.endsWith(`:${start.getTime()}`)) cache.delete(k);
+  }
+  const users = new Map((await loadPublicRows(rows.map((x) => x.user_id))).map((u) => [u.id, u]));
+  const entries = rows.filter((x) => users.has(x.user_id)).map((x, i) => ({ rank: i + 1, user: publicUser(users.get(x.user_id), req.user.id), total: String(x.total) }));
+  const mineIn = entries.find((e) => e.user.id === req.user.id);
+  let me;
+  if (mineIn) me = { rank: mineIn.rank, total: mineIn.total };
+  else {
+    const col = kind === 'senders' ? 'sender_id' : 'receiver_id';
+    const t = (await query(
+      `SELECT COALESCE(SUM(COALESCE(diamond_amount, coin_amount)), 0) AS total FROM gift_transactions
+        WHERE ${col} = $1 AND sender_id <> receiver_id AND created_at >= $2 AND created_at < $3`,
+      [req.user.id, start, end],
+    )).rows[0].total;
+    me = { rank: null, total: String(t) };
+  }
+  const cfg = await getHourlyConfig();
+  res.json({
+    kind, title: KIND_TITLES[kind], hourStart: start.toISOString(), endsAt: end.toISOString(), serverTime: new Date().toISOString(),
+    entries, me,
+    rewardsEnabled: cfg.enabled,
+    tiers: cfg.tiers.map((t) => ({ from: t.from, to: t.to, badgeHours: t.badgeHours, items: (t.items ?? []).map((it) => ({ kindLabel: HOURLY_ITEM_KINDS[it.category], name: it.name, imageUrl: it.assetUrl, hours: it.hours })) })),
+  });
+});
+
+// Kapanmış saatlerin sonuçları (varsayılan: son kapanan saat) + seçilebilir son 24 saat.
+router.get('/hourly/results', async (req, res) => {
+  const kind = oneOf(String(req.query.kind ?? 'receivers'), HOURLY_KINDS, 'Tür');
+  let hour = null;
+  if (req.query.hour != null) {
+    const d = new Date(String(req.query.hour));
+    if (Number.isNaN(d.getTime())) throw fail('Saat geçersiz.');
+    hour = d;
+  }
+  const out = await hourResults(kind, hour, req.user.id);
+  res.json({ kind, title: KIND_TITLES[kind], ...out, hours: await recentHours(24) });
+});
+
+// Benim saatlik ödül geçmişim.
+router.get('/hourly/my-rewards', async (req, res) => {
+  res.json({ rewards: await myHourlyRewards(req.user.id) });
+});
 
 // Kendine gönderilen hediyeler sıralamaya dahil edilmez (kendi kendine puan basmayı önlemek için).
 router.get('/', async (req, res) => {

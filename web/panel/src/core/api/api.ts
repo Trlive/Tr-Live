@@ -53,6 +53,7 @@ export function getSession(panel?: PanelType): PanelSession | null {
     if (!raw) return null;
     const s = JSON.parse(raw) as PanelSession;
     if (!s?.token || (panel && s.panel !== panel)) return null;
+    refreshMediaCookie(s.token); // sayfa yeniden yüklendiğinde çerezin süresi dolmuş olabilir (en fazla 6 saatte bir)
     return s;
   } catch {
     return null;
@@ -65,6 +66,17 @@ export function saveSession(s: PanelSession) {
   } catch {
     /* gizli sekme vb. */
   }
+  refreshMediaCookie(s.token);
+}
+
+// Korumalı görseller (hediye, çerçeve, efekt) yalnız oturumla verilir. <img> isteğine başlık eklenemediği için sunucu
+// /media yoluna özel, JavaScript'in okuyamadığı 12 saatlik bir çerez verir. Giriş ve token yenilemede (en fazla 6 saatte
+// bir) tazelenir; hata görselleri etkilemez, bir sonraki yenilemede tekrar denenir.
+let mediaCookieAt = 0;
+function refreshMediaCookie(token: string | undefined) {
+  if (!token || typeof window === "undefined" || Date.now() - mediaCookieAt < 6 * 3600e3) return;
+  mediaCookieAt = Date.now();
+  void raw("/api/media/session", { method: "POST", token }).then((r) => { if (!r.ok) mediaCookieAt = 0; }, () => { mediaCookieAt = 0; });
 }
 
 export function clearSession() {
@@ -386,6 +398,9 @@ export async function login(panel: PanelType, username: string, password: string
 export async function logout() {
   const s = getSession();
   clearSession();
+  mediaCookieAt = 0;
+  // Token, oturum silinmeden önce alındı: süresi geçmişse çerez en geç 12 saatte kendiliğinden düşer.
+  if (s?.token) void raw("/api/media/session", { method: "DELETE", token: s.token }).catch(() => {});
   if (!s) return;
   try {
     await raw("/api/auth/logout", { method: "POST", body: { refreshToken: s.refreshToken }, token: s.token });
@@ -431,6 +446,7 @@ export function fmtDuration(seconds: unknown): string {
 }
 
 export function absoluteUrl(url: unknown): string | null {
-  if (typeof url !== "string" || !url) return null;
+  // "style:<ad>" kozmetikleri uygulamada kodla çizilir; panelde resim yoktur (yer tutucu gösterilir).
+  if (typeof url !== "string" || !url || url.startsWith("style:")) return null;
   return url.startsWith("http") ? url : `${API_BASE}${url}`;
 }

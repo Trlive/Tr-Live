@@ -24,6 +24,7 @@ import 'support_screens.dart';
 import 'guardian_screens.dart';
 import 'user_screens.dart';
 import 'wip_screen.dart';
+import '../widgets/hourly_rank.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -181,6 +182,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
       ),
       if (p['hostBadge'] != null) Padding(padding: const EdgeInsets.only(top: 4), child: HostBadgeChip(badge: p['hostBadge']?.toString(), height: 19)),
+      if (mapOf(p['hourlyBadge']) != null) Padding(padding: const EdgeInsets.only(top: 4), child: HourlyBadgeChip(badge: mapOf(p['hourlyBadge']), height: 19)),
       const SizedBox(height: 2),
       // Özel ID varsa süslü kapsül; WIP'li kişide ID de adı gibi renkli.
       IdBadge(

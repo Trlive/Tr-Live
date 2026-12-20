@@ -125,6 +125,8 @@ def denetle(mobile: pathlib.Path) -> list[str]:
                     hatalar.append("manifest: requestLegacyExternalStorage=true yok (Android 10 yerel müzik)")
                 if uyg.get(A + "usesCleartextTraffic") is not None:
                     hatalar.append("manifest: ana manifestte usesCleartextTraffic olmamalı (http yalnız test katmanında)")
+                if uyg.get(A + "allowBackup") != "false":
+                    hatalar.append("manifest: android:allowBackup=\"false\" yok (şifreli oturum depolaması yedeğe çıkmamalı)")
                 if uyg.get(A + "debuggable") is not None:
                     hatalar.append("manifest: android:debuggable elle yazılmamalı")
                 act = next((a for a in uyg.findall("activity") if a.get(A + "name") == ".MainActivity"), None)

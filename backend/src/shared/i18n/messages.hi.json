@@ -752,6 +752,7 @@
 "Çok fazla Coin yükleme yaptınız; biraz sonra tekrar deneyin.": "आपने बहुत ज़्यादा कॉइन लोड किए; थोड़ी देर में फिर कोशिश करें।",
 "Çok fazla hatalı deneme. Yeni kod isteyin.": "बहुत ज़्यादा गलत प्रयास। नया कोड माँगें।",
 "Çok fazla hatalı deneme. {0} dakika sonra tekrar deneyin.": "बहुत ज़्यादा गलत प्रयास। {0} मिनट बाद फिर कोशिश करें।",
+"Çok fazla hatalı doğrulama kodu. {0} dakika sonra tekrar deneyin.": "बहुत ज़्यादा गलत प्रयास। {0} मिनट बाद फिर कोशिश करें।",
 "Çok fazla hatalı şifre denemesi. Biraz sonra tekrar deneyin.": "बहुत ज़्यादा गलत पासवर्ड प्रयास। थोड़ी देर में फिर कोशिश करें।",
 "Çok fazla istek gönderildi. Lütfen biraz bekleyin.": "बहुत ज़्यादा अनुरोध। कृपया थोड़ा रुकें।",
 "Çok hızlı işlem yapıyorsunuz. Lütfen biraz bekleyin.": "आप बहुत तेज़ी से कार्रवाई कर रहे हैं। कृपया थोड़ा रुकें।",

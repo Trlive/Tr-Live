@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/api.dart';
@@ -5,10 +7,12 @@ import '../services/session.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/fig.dart';
+import '../widgets/hourly_rank.dart';
 import 'family_screen.dart';
 import 'user_screens.dart';
 
-/// Zirve Listesi (Figma): Yayıncı · Destekçi · Yükleme · Ajans · Aile · CP × Günlük / Haftalık / Aylık.
+/// Zirve Listesi (Figma): Yayıncı · Destekçi · Yükleme · Ajans · Aile · CP × (Saatlik) / Günlük / Haftalık / Aylık.
+/// Saatlik yalnız Yayıncı ve Destekçi sekmelerinde: geri sayım, ödül kademeleri, geçen saat sonuçları, ödül geçmişi.
 /// Her sekmenin kendi rengi; ilk 3 kürsüde (taçlı çerçeve + sancak), devamı liste; altta kendi sıran.
 class LeaderboardScreen extends StatefulWidget {
   const LeaderboardScreen({super.key});
@@ -35,7 +39,8 @@ const _tabs = [
   _Tab('cp', 'CP', Color(0xCC8E1458), Color(0xB3A8226E), Color(0xFFC2307F)),
 ];
 
-const _periods = [('daily', 'Günlük'), ('weekly', 'Haftalık'), ('monthly', 'Aylık')];
+const _periods = [('hourly', 'Saatlik'), ('daily', 'Günlük'), ('weekly', 'Haftalık'), ('monthly', 'Aylık')];
+const _hourlyTypes = {'receivers', 'senders'};
 
 /// Figma'daki gibi tutar gizlenir: ilk ve son rakam görünür (7*****5).
 String maskAmount(dynamic v) {
@@ -58,6 +63,29 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   String _period = 'weekly';
 
   _Tab get _t => _tabs[_tab];
+  bool get _hourly => _period == 'hourly' && _hourlyTypes.contains(_t.type);
+  List<(String, String)> get _visiblePeriods => _hourlyTypes.contains(_t.type) ? _periods : _periods.skip(1).toList();
+
+  // Saatlik canlı yenileme: liste 15 sn'de bir sessizce yenilenir (eski içerik ekranda kalır); saat bitince hemen.
+  Timer? _live;
+  int _liveTick = 0;
+
+  void _syncLive() {
+    if (_hourly && _live == null) {
+      _live = Timer.periodic(const Duration(seconds: 15), (_) {
+        if (mounted) setState(() => _liveTick++);
+      });
+    } else if (!_hourly) {
+      _live?.cancel();
+      _live = null;
+    }
+  }
+
+  @override
+  void dispose() {
+    _live?.cancel();
+    super.dispose();
+  }
 
   void _openUser(Map<String, dynamic>? u) {
     final id = u?['id']?.toString();
@@ -99,7 +127,12 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                 for (var i = 0; i < _tabs.length; i++)
                   Expanded(
                     child: GestureDetector(
-                      onTap: () => setState(() => _tab = i),
+                      onTap: () => setState(() {
+                        _tab = i;
+                        // Saatlik yalnız Yayıncı / Destekçi'de: diğer sekmeye geçince Günlük'e düşer.
+                        if (_period == 'hourly' && !_hourlyTypes.contains(_tabs[i].type)) _period = 'daily';
+                        _syncLive();
+                      }),
                       child: Container(
                         height: 30,
                         alignment: Alignment.center,
@@ -116,11 +149,14 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
             const SizedBox(height: 14),
             Stack(clipBehavior: Clip.none, children: [
               Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                for (final (key, label) in _periods)
+                for (final (key, label) in _visiblePeriods)
                   GestureDetector(
-                    onTap: () => setState(() => _period = key),
+                    onTap: () => setState(() {
+                      _period = key;
+                      _syncLive();
+                    }),
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 22),
+                      padding: EdgeInsets.symmetric(horizontal: _visiblePeriods.length > 3 ? 14 : 22),
                       child: Column(children: [
                         Text(label, style: TextStyle(color: _period == key ? Colors.white : Colors.white70, fontWeight: _period == key ? FontWeight.w700 : FontWeight.w500, fontSize: 14)),
                         const SizedBox(height: 4),
@@ -132,8 +168,10 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
             ]),
             Expanded(
               child: AsyncBody<Map<String, dynamic>>(
-                version: '${_t.type}|$_period',
-                load: () => Api.get('/api/leaderboards', query: {'type': _t.type, 'period': _period}),
+                version: '${_t.type}|$_period|${_hourly ? _liveTick : 0}',
+                load: () => _hourly
+                    ? Api.get('/api/leaderboards/hourly', query: {'kind': _t.type})
+                    : Api.get('/api/leaderboards', query: {'type': _t.type, 'period': _period}),
                 builder: (context, d, reload) {
                   final entries = padRanking(listOf(d['entries']));
                   final top = entries.take(3).toList();
@@ -142,6 +180,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     RefreshIndicator(
                       onRefresh: reload,
                       child: ListView(padding: EdgeInsets.only(bottom: 90 + mq.padding.bottom), children: [
+                        if (_hourly) HourlyHeader(data: d, accent: _t.footer, onHourEnd: () => Future.delayed(const Duration(seconds: 2), () {
+                              if (mounted) setState(() => _liveTick++);
+                            })),
                         if (top.isNotEmpty) _t.type == 'cp' ? _cpPodium(top) : _podium(top),
                         for (final e in rest) _t.type == 'cp' ? _cpRow(e) : _row(e),
                       ]),
@@ -406,7 +447,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
       builder: (_) => AlertDialog(
         title: Text(tx('{v1} sıralaması', {'v1': _t.label})),
         content: Text(
-          '${text[_t.type]}\n\nGünlük sıralama her gün 00:00\'da, haftalık her Pazartesi 00:00\'da, aylık her ayın 1\'inde (İstanbul saati) yenilenir. Tutarlar gizlilik için kısmen gizlenir.',
+          '${text[_t.type]}\n\n${_hourlyTypes.contains(_t.type) ? 'Saatlik sıralama her saat başında yenilenir; biten saatin ilk 10\'u "Geçen saat" bölümünde görünür. Eşit puanda o puana önce ulaşan öndedir. Saatler telefonunun saatiyle gösterilir.\n\n' : ''}Günlük sıralama her gün 00:00\'da, haftalık her Pazartesi 00:00\'da, aylık her ayın 1\'inde (İstanbul saati) yenilenir. Tutarlar gizlilik için kısmen gizlenir.',
           style: const TextStyle(color: Pal.textDim, height: 1.45),
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tx('Tamam')))],

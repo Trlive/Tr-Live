@@ -39,7 +39,11 @@ class Flags {
   /// Sunucudan gelen `/api/app/config` yanıtındaki `flags` alanı buraya yazılır.
   /// Yanıtta `flags` yoksa (eski sunucu) mevcut değerler KORUNUR: boş haritayla ezmek, çalışan
   /// bir özelliği sunucu eski diye kapatmak olurdu.
+  /// Aynı yanıttaki diğer alanları saklamak isteyenler (ör. açılış gösterimi ayarı). main.dart bağlar.
+  static void Function(Map<String, dynamic>? config)? onConfig;
+
   static void applyConfig(Map<String, dynamic>? config) {
+    onConfig?.call(config);
     final raw = config?['flags'];
     if (raw is! Map) return;
     final next = <String, bool>{};

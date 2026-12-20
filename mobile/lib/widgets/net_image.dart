@@ -1,3 +1,4 @@
+import 'style_cosmetics.dart';
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
@@ -50,7 +51,10 @@ class ImageDiskCache {
           } catch (_) {/* yok: indirilecek */}
         }
         final uri = Uri.parse(url);
-        final r = await _client.get(uri).timeout(const Duration(seconds: 45));
+        var r = await _client.get(uri, headers: await Api.freshMediaHeaders(url)).timeout(const Duration(seconds: 45));
+        if (r.statusCode == 401 && Api.isOwnMedia(url) && await Api.refreshSession()) {
+          r = await _client.get(uri, headers: Api.mediaHeaders(url)).timeout(const Duration(seconds: 45));
+        }
         if (r.statusCode != 200 || r.bodyBytes.isEmpty) throw NetworkImageLoadException(statusCode: r.statusCode, uri: uri);
         final bytes = r.bodyBytes;
         if (dir != null && f != null) unawaited(_store(dir, f, bytes));
@@ -207,6 +211,7 @@ class NetImg extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (isStyleUrl(url)) return SizedBox(width: box?.width ?? width, height: box?.height ?? height, child: StylePreview(url: url));
     // Yalnızca ekran ölçüsüne ve piksel yoğunluğuna bağlı: klavye açılıp kapanınca görseller yeniden kurulmaz.
     final dpr = MediaQuery.maybeDevicePixelRatioOf(context) ?? 3.0;
     final screen = MediaQuery.maybeSizeOf(context) ?? const Size(420, 900);

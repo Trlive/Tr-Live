@@ -1,5 +1,5 @@
 import crypto from 'node:crypto';
-import { signRequest } from './s3_sign.js';
+import { signRequest, presignGet } from './s3_sign.js';
 import { getConfig } from '../../modules/system/app_config.service.js';
 
 /// Nesne deposu: medya dosyalarının Postgres yerine R2/CDN'de durması.
@@ -86,3 +86,7 @@ export async function getObject(cfg, key) {
 export async function deleteObject(cfg, key) {
   await send(cfg, 'DELETE', key, '');
 }
+
+/** Korumalı dosya için süreli imzalı adres (kalıcı CDN adresi verilmez). */
+export const presignedUrl = (cfg, key, expires = 600) =>
+  presignGet({ host: cfg.host, path: `/${cfg.bucket}/${key}`, accessKey: cfg.accessKey, secretKey: cfg.secretKey, expires });

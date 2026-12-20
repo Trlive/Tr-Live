@@ -24,6 +24,8 @@ export function periodRange(period) {
 // Liderlik tabloları için dönem başlangıcı (Türkiye saati, UTC+3). 'all' → null.
 export function periodStartIso(kind, now = new Date()) {
   if (kind === 'all') return null;
+  // Saatlik: UTC saat başı (Türkiye ile tam saat farkı olduğu için saat başları aynıdır).
+  if (kind === 'hourly') return new Date(Math.floor(now.getTime() / 3600e3) * 3600e3).toISOString();
   const shifted = new Date(now.getTime() + 3 * 3600 * 1000);
   const y = shifted.getUTCFullYear();
   const m = shifted.getUTCMonth();

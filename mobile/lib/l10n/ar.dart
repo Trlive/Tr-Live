@@ -1,6 +1,7 @@
 // Arapça çeviriler. Anahtar: Türkçe kaynak metin (tx() ile aynı). Eksik metin İngilizce, o da yoksa Türkçe görünür.
 // {x} biçimindeki yer tutucular tx(..., {'x': değer}) ile doldurulur. Bu dosya /home/claude/gen/gen_dicts.py ile üretilir.
 const kAr = <String, String>{
+  'Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.': 'تم تعديل هذا التطبيق. من أجل أمانك، استخدم تطبيق TR Live الرسمي فقط.',
   '{n} gün': '{n} أيام',
   'Etkinlik': 'فعالية',
   'Popüler': 'الأشهر',

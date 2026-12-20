@@ -6,7 +6,6 @@ import '../services/session.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/image_pick.dart';
-import '../widgets/net_image.dart';
 
 /// Kayıt ekranı (yeni hesap, bir kez): profil fotoğrafı, takma ad, cinsiyet, doğum günü, isteğe bağlı şifre, ülke.
 /// Uygulamanın koyu zemin + altın renkleriyle. Tamamlanınca hesap "setupDone" olur ve bir daha gösterilmez.

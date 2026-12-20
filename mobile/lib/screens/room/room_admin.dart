@@ -59,7 +59,7 @@ extension _RoomAdmin on _RoomScreenState {
 
   /// Efekt ve ses ayarları (yalnızca bu cihazda; uygulama kapanıp açılınca da hatırlanır).
   Future<void> _effectsAndSound() async {
-    var nsOn = AudioProfiles.isOn(_RoomScreenState.audioProfile);
+    var nsOn = _RoomScreenState.aiNoise;
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -106,18 +106,17 @@ extension _RoomAdmin on _RoomScreenState {
                   sw(tx('Global bildirim'), EffectPrefs.globalNotice, (v) => EffectPrefs.set('fx_global_notice', v)),
                   section(tx('Ses ayarları')),
                   sw(tx('Hediye ve araç sesleri'), EffectPrefs.giftSound, (v) => EffectPrefs.set('fx_gift_sound', v)),
-                  // Gürültü engelleme: TEK anahtar (AÇIK / KAPALI). AÇIK = yapay zekâ gürültü engelleme + otomatik sahne
-                  // analizi; KAPALI = hiçbir gürültü bastırma (yankı giderme ve otomatik ses düzeyi açık). Mikrofon
-                  // yeniden başlatılmadan uygulanır (bkz. _setNoiseSuppression, Denoiser).
-                  section(tx('Gürültü engelleme')),
-                  sw('${tx('Gürültü engelleme')}: ${tx(AudioProfiles.label(AudioProfiles.fromOn(nsOn)))}', nsOn, (v) {
+                  // Gürültü engelleme: TEK anahtar. WebRTC gürültü bastırması her zaman kendiliğinden açık; anahtar
+                  // yalnız yapay zekâyı açar (WebRTC NS'nin yerine geçer). Yerel motoru olmayan cihazda anahtar yok.
+                  // Mikrofon yeniden başlatılmadan uygulanır (bkz. _setNoiseSuppression, Denoiser).
+                  if (Denoiser.aiAllowed)
+                    sw('${tx('Gürültü engelleme')}: ${tx(AudioProfiles.label(nsOn))}', nsOn, (v) {
                     setS(() => nsOn = v);
                     unawaited(_setNoiseSuppression(v));
                   },
-                      note: tx(AudioProfiles.description(AudioProfiles.fromOn(nsOn))),
-                      // Gerçek durum (hangi motor çalışıyor; yedek gizlenmez). Yalnız Android'de.
-                      status: Denoiser.supported
-                          ? ValueListenableBuilder<NsStatus?>(
+                      note: tx(AudioProfiles.description(nsOn)),
+                      // Gerçek durum (hangi motor çalışıyor; yedek gizlenmez).
+                      status: ValueListenableBuilder<NsStatus?>(
                               valueListenable: Denoiser.status,
                               builder: (context, st, _) => st == null
                                   ? const SizedBox.shrink()
@@ -131,8 +130,7 @@ extension _RoomAdmin on _RoomScreenState {
                                           style: TextStyle(
                                               color: st == NsStatus.aiActive ? const Color(0xFF12C84A) : Colors.white60, fontSize: 12)),
                                     ),
-                            )
-                          : null),
+                            )),
                   // Yüksek çözünürlük (1080p): yalnızca canlı video + güçlü cihazda (tier 2) sunulur; varsayılan kapalı.
                   if (_isLive && FxLoad.tier == 2) ...[
                     section(tx('Görüntü')),

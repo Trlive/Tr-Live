@@ -6,12 +6,13 @@ import { roundStartOf, ROUND_MS, applyFuel, pickRewards, BUFF_MS, rocketRulesTex
 const T = { 1: 100n, 2: 150n, 3: 400n, 4: 900n, 5: 1000n };
 const utc = (s) => Date.parse(s);
 
-test('tur: 01:00 ve 13:00 (GMT+0) sınırları', () => {
-  assert.equal(roundStartOf(utc('2026-03-10T01:00:00Z')), utc('2026-03-10T01:00:00Z'));
-  assert.equal(roundStartOf(utc('2026-03-10T12:59:59Z')), utc('2026-03-10T01:00:00Z'));
-  assert.equal(roundStartOf(utc('2026-03-10T13:00:00Z')), utc('2026-03-10T13:00:00Z'));
-  assert.equal(roundStartOf(utc('2026-03-11T00:59:59Z')), utc('2026-03-10T13:00:00Z'));
-  assert.equal(roundStartOf(utc('2026-03-11T01:00:00Z')) - roundStartOf(utc('2026-03-10T13:00:00Z')), ROUND_MS);
+test('tur: 24 saat, her gün 00:00 Türkiye saati (21:00 GMT+0)', () => {
+  assert.equal(ROUND_MS, 24 * 3600e3);
+  assert.equal(roundStartOf(utc('2026-03-10T21:00:00Z')), utc('2026-03-10T21:00:00Z'));
+  assert.equal(roundStartOf(utc('2026-03-11T12:00:00Z')), utc('2026-03-10T21:00:00Z'), 'öğlen hâlâ aynı gün');
+  assert.equal(roundStartOf(utc('2026-03-11T20:59:59Z')), utc('2026-03-10T21:00:00Z'));
+  assert.equal(roundStartOf(utc('2026-03-11T21:00:00Z')), utc('2026-03-11T21:00:00Z'), 'Türkiye gece yarısı yeni tur');
+  assert.equal(roundStartOf(utc('2026-03-11T21:00:00Z')) - roundStartOf(utc('2026-03-11T20:59:59Z')), ROUND_MS);
 });
 
 test('yakıt: hedefin altında patlamaz, hedefte patlar, taşan sonraki seviyeye geçer', () => {
@@ -76,7 +77,8 @@ test('ödül: 1. MVP ödülleri, 2-3. kesin havuz, diğerleri rastgele ve asgari
 test('kurallar metni: kendine hediye, tüm odalara duyuru, tur saatleri ve Coin vaadi yok', () => {
   const t = rocketRulesText.join('\n');
   assert.match(t, /tüm odalara/);
-  assert.match(t, /01:00 ile 13:00/);
+  assert.match(t, /her gün 00:00/);
+  assert.match(t, /kaldığı yerden devam/);
   assert.match(t, /Kendine gönderilen/);
   assert.match(rocketRules(true)[0], /kendine gönderilenler dahil/);
   assert.match(rocketRules(false)[0], /Kendine gönderilen hediye yakıt sayılmaz/);

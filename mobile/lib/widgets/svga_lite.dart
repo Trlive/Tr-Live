@@ -2,7 +2,6 @@ import 'dart:async';
 import '../l10n/l10n.dart';
 import 'dart:io' show File, ZLibCodec;
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 import '../services/api.dart';
 import '../services/fx_load.dart';
@@ -368,7 +367,7 @@ class SvgaMovie {
     if (file != null) {
       raw = await file.readAsBytes();
     } else {
-      final r = await Api.client.get(Uri.parse(url!)).timeout(const Duration(seconds: 60));
+      final r = await Api.client.get(Uri.parse(url!), headers: await Api.freshMediaHeaders(url)).timeout(const Duration(seconds: 60));
       if (r.statusCode != 200) throw Exception('svga indirilemedi (${r.statusCode})');
       raw = r.bodyBytes;
     }

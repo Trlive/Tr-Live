@@ -4,6 +4,7 @@ import 'package:tr_live/game_center/gc_detail.dart';
 import 'package:tr_live/game_center/gc_home.dart';
 import 'package:tr_live/game_center/gc_launcher.dart';
 import 'package:tr_live/game_center/gc_models.dart';
+import 'support/secure_root.dart';
 
 const ludo = GcGame(id: 'g1', slug: 'ludo', title: 'Ludo', engine: 'ludo', providerKind: 'internal_room', playModes: ['room'], minPlayers: 2, maxPlayers: 4);
 // Masasız sağlayıcı oyunları: ad dışında içerik (açıklama, kapak) panelden gelir; burada uydurma metin yok.
@@ -20,7 +21,7 @@ Future<void> _pump(WidgetTester tester, Widget w) async {
   tester.view.physicalSize = const Size(390, 2000) * 2;
   tester.view.devicePixelRatio = 2;
   addTearDown(tester.view.reset);
-  await tester.pumpWidget(MaterialApp(home: Scaffold(body: w)));
+  await tester.pumpWidget(MaterialApp(builder: secureAssetsBuilder, home: Scaffold(body: w)));
   await tester.pump();
 }
 

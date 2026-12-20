@@ -32,6 +32,7 @@ import { isGhost } from './presence.service.js';
 import { notifyFriendsRoomOpen } from '../notifications/notify.service.js';
 import { resolveRoomTheme, CUSTOM_KEY } from './room_themes.service.js';
 import { KICK_BAN_HOURS, banFromRoom, activeBan, unbanFromRoom, banMessage, logModeration, moderationRows } from './room_bans.service.js';
+import { carryRocketToRoom } from './rocket.service.js';
 
 export const SEAT_MANAGERS = ['owner', 'cohost', 'moderator'];
 // Temalar artık room_themes kataloğundan doğrulanır (services/room_themes.js: resolveRoomTheme).
@@ -159,6 +160,8 @@ export async function openFromProfile(userId, profile, hidden) {
         profile.chat_enabled !== false, profile.theme_image_url ?? null, profile.scoreboard_enabled !== false, profile.mic_request === true, lockedSeats, profile.password_hash ?? null],
     )).rows[0];
     await c.query(`INSERT INTO room_members(room_id, user_id, role, microphone, seat_index) VALUES($1,$2,'owner',TRUE,0)`, [r.id, userId]);
+    // Roket gün içinde oda kapatılıp açılınca sıfırlanmaz: bu turun roketi yeni odaya taşınır (yalnız 00:00'da sıfırlanır).
+    await carryRocketToRoom((t, p) => c.query(t, p), r.id, userId, profile.room_type);
     // Onaylı yayıncı ise yayın oturumu başlar (süre istatistikleri için).
     const b = (await c.query(`SELECT agency_id FROM broadcasters WHERE user_id = $1 AND status = 'approved'`, [userId])).rows[0];
     if (b) await c.query(`INSERT INTO broadcast_sessions(user_id, room_id, agency_id) VALUES($1,$2,$3)`, [userId, r.id, b.agency_id]);

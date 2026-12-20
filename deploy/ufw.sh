@@ -9,6 +9,6 @@ ufw allow 80/tcp comment 'HTTP (yönlendirme + certbot)'
 ufw allow 443/tcp comment 'HTTPS (API + WebSocket)'
 ufw allow 7880/tcp comment 'LiveKit sinyal'
 ufw allow 7881/tcp comment 'LiveKit TCP medya'
-ufw allow 50000:50100/udp comment 'LiveKit UDP medya'
+ufw allow 7882/udp comment 'LiveKit UDP medya (tek port, livekit.yaml rtc.udp_port)'
 ufw --force enable
 ufw status verbose

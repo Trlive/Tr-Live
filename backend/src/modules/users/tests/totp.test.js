@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { codeFor, verifyCode, newSecret, base32Decode, newRecoveryCodes, hashRecovery, otpauthUri } from '../totp.service.js';
+import { codeFor, verifyCode, newSecret, base32Decode, newRecoveryCodes, hashRecovery, otpauthUri, matchStep } from '../totp.service.js';
 
 // TOTP elle yazıldı (otplib/speakeasy eklememek için). Yanlış bir uygulama iki yönden de
 // felaket: ya hiçbir kodu kabul etmez (yönetici kendi panelinden kilitlenir), ya her kodu
@@ -108,4 +108,18 @@ test('kurtarma kodu düz metin saklanamaz (özet geri çevrilemez)', () => {
   const h = hashRecovery('ABCD-2345');
   assert.match(h, /^[0-9a-f]{64}$/);
   assert.ok(!h.includes('ABCD'));
+});
+
+test('matchStep: eşleşen zaman adımını döndürür (tekrar koruması için), pencere dışı null', () => {
+  const s = newSecret();
+  const now = 1_700_000_000_000;
+  const t = Math.floor(now / 30000);
+  assert.equal(matchStep(s, codeFor(s, t), { now }), t);
+  assert.equal(matchStep(s, codeFor(s, t - 1), { now }), t - 1);
+  assert.equal(matchStep(s, codeFor(s, t + 1), { now }), t + 1);
+  assert.equal(matchStep(s, codeFor(s, t + 2), { now }), null);
+  assert.equal(matchStep(s, codeFor(s, t - 2), { now }), null);
+  assert.equal(matchStep(s, '12345', { now }), null, '6 hane değil');
+  assert.equal(matchStep(s, 'abcdef', { now }), null);
+  assert.equal(verifyCode(s, codeFor(s, t), { now }), true, 'verifyCode matchStep ile aynı karar');
 });

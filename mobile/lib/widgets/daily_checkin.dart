@@ -4,7 +4,6 @@ import '../services/api.dart';
 import '../services/session.dart';
 import 'app_theme.dart';
 import 'common.dart';
-import 'net_image.dart';
 
 /// Uygulama açılışında: günlük giriş açıksa ve bugün henüz yapılmadıysa pencereyi gösterir.
 Future<void> maybeShowCheckin(BuildContext context) async {

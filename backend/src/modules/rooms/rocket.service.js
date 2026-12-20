@@ -57,6 +57,26 @@ function stateRow(row, nowMs) {
   return { start, level: row.level, fuel: BigInt(row.fuel), buffUntil: row.buff_until ? new Date(row.buff_until).getTime() : 0 };
 }
 
+/**
+ * Oda kapatılıp yeniden açılınca yeni oda kaydı (yeni id) oluşur. Roket oda kaydına değil SAHİBİN ODASINA aittir:
+ * aynı sahibin aynı türdeki son (kapalı) odasının BU TURA ait roketi, katkıları ve patlama kayıtları yeni odaya taşınır.
+ * Böylece roket yalnız gün dönümünde (00:00 Türkiye) sıfırlanır, oda kapanınca sıfırlanmaz. Oda açma işleminin içinde çağrılır.
+ */
+export async function carryRocketToRoom(run, newRoomId, ownerId, roomType, nowMs = Date.now()) {
+  const start = new Date(roundStartOf(nowMs));
+  const prev = (await run(
+    `SELECT s.room_id FROM rocket_state s JOIN rooms r ON r.id = s.room_id
+      WHERE r.owner_id = $1 AND r.room_type = $2 AND r.id <> $3 AND r.is_active = FALSE AND s.round_start = $4
+      ORDER BY s.updated_at DESC LIMIT 1`,
+    [ownerId, roomType, newRoomId, start],
+  )).rows[0];
+  if (!prev) return false;
+  await run(`UPDATE rocket_state SET room_id = $2, updated_at = NOW() WHERE room_id = $1`, [prev.room_id, newRoomId]);
+  await run(`UPDATE rocket_contrib SET room_id = $2 WHERE room_id = $1 AND round_start = $3`, [prev.room_id, newRoomId, start]);
+  await run(`UPDATE rocket_explosions SET room_id = $2 WHERE room_id = $1 AND round_start = $3`, [prev.room_id, newRoomId, start]);
+  return true;
+}
+
 /** Küçük (soket) görünüm: odadaki küçük roket simgesi için. */
 function brief(roomId, st, targets, nowMs) {
   const done = st.level > 5;

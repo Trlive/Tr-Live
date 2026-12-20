@@ -176,3 +176,35 @@ test('komut satırı şifreleyicisi verilen anahtarı kullanır (sıfır anahtar
   assert.notEqual(zero.status, 0, 'sıfır anahtarla açılmamalı');
   assert.equal(zero.stdout.length, 0);
 });
+
+test('Finans anahtar yedeği: --keys-only yalnız FIN_ satırlarını şifreler; şifreleme kurulu değilse hata verir', { skip }, async () => {
+  const r = root();
+  const fin = "FIN_DATA_KEYS='{\"k1\":\"QUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUE=\"}'\nFIN_DATA_KEY_ID='k1'\nFIN_HASH_KEY='QkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkI='\n";
+  fs.writeFileSync(path.join(r, 'env/secrets.env'), `JWT_SECRET='gizli-olmayan-satir'\n${fin}`);
+  const run = () => spawnSync('bash', [path.join(ORACLE, 'backup.sh'), '--keys-only'], {
+    encoding: 'utf8', env: { ...process.env, TRLIVE_ROOT: r, TRLIVE_CRYPT_CMD: `${process.execPath} ${CRYPTO}` } });
+  const kf = path.join(r, 'backups/trlive-finkeys.enc');
+  // Açık anahtar yokken: hata, dosya yok
+  const no = run();
+  assert.equal(no.status, 1, no.stdout + no.stderr);
+  assert.ok(!fs.existsSync(kf));
+  // Açık anahtarla: şifreli dosya; özel anahtarla açılınca yalnız FIN_ satırları
+  fs.writeFileSync(path.join(r, 'env/backup_pub.pem'), PAIR.publicKey);
+  const ok = run();
+  assert.equal(ok.status, 0, ok.stdout + ok.stderr);
+  const raw = fs.readFileSync(kf);
+  assert.equal(raw.subarray(0, 6).toString(), 'TRLB2\n');
+  assert.ok(!raw.includes(Buffer.from('FIN_HASH_KEY')), 'anahtar düz metin değil');
+  const h = readHeader(kf);
+  const k = unwrapKey(PAIR.privateKey, h.wrapped);
+  const parts = [];
+  await new Promise((res, rej) => decryptStream(kf, h, k).on('data', (d) => parts.push(d)).on('end', res).on('error', rej));
+  assert.equal(Buffer.concat(parts).toString(), fin, 'yalnız FIN_ satırları, JWT yok');
+  // Yanlış özel anahtar açamaz
+  assert.throws(() => unwrapKey(OTHER.privateKey, h.wrapped));
+  // Normal şifreli yedek de anahtar yedeğini tazeler
+  fs.rmSync(kf);
+  const full = runBackup(r);
+  assert.equal(full.status, 0, full.stdout + full.stderr);
+  assert.ok(fs.existsSync(kf), 'tam yedekle birlikte anahtar yedeği');
+});

@@ -95,7 +95,9 @@ async function reconSnapshot(cutoff) {
     '_bakiye', (SELECT json_build_array(count(*), coalesce(sum(coins),0)::text, coalesce(sum(diamonds),0)::text, coalesce(sum(usd_cents),0)::text) FROM users),
     '_bayi_stok', (SELECT coalesce(sum(coin_balance),0)::text FROM dealer_accounts),
     '_fasulye_fark', (SELECT count(*) FROM users u JOIN LATERAL (SELECT balance_after FROM usd_transactions t WHERE t.user_id = u.id ORDER BY created_at DESC, id DESC LIMIT 1) l ON true WHERE l.balance_after <> u.usd_cents),
-    '_mutabakat', (SELECT json_build_array(r.finished_at, r.mismatches, (SELECT count(*) FROM wallet_recon_items WHERE NOT resolved)) FROM wallet_recon_runs r ORDER BY r.id DESC LIMIT 1))`;
+    '_mutabakat', (SELECT json_build_array(r.finished_at, r.mismatches, (SELECT count(*) FROM wallet_recon_items WHERE NOT resolved)) FROM wallet_recon_runs r ORDER BY r.id DESC LIMIT 1),
+    '_ajans_komisyon', (SELECT json_build_object('accrued', count(*) FILTER (WHERE status = 'accrued'), 'paid', count(*) FILTER (WHERE status = 'paid'),
+      'diamond', coalesce(sum(diamond_amount), 0)::text, 'ilk', min(created_at), 'son', max(created_at)) FROM agency_commissions))`;
   const r = await roQuery(sql);
   if (r.error) throw new Error(r.error.split('\n')[0]);
   return JSON.parse(r.out);
@@ -112,6 +114,10 @@ async function runRecon(mode) {
       fs.writeFileSync(`${STATE}/recon.log`, `TABAN alındı · kesim anı ${cutoff}\n`);
       reconLog(`  Bakiye (kullanıcı | Coin | Diamond | Fasulye kuruş): ${v._bakiye.join(' | ')} · bayi stoğu: ${v._bayi_stok}`);
       reconLog(`  Fasulye bakiye ↔ defter farklı kullanıcı: ${v._fasulye_fark} · son Coin/Diamond mutabakatı: ${JSON.stringify(v._mutabakat)}`);
+      // Her defterin satır sayısı ve toplamı (salt okunur). G8: agency_commissions'ın canlıda boş olup olmadığı buradan okunur.
+      for (const [t, label] of RECON_LEDGERS) reconLog(`  ${label} (${t}): ${v[t].join(' | ')}`);
+      const ak = v._ajans_komisyon;
+      reconLog(`  G8 ajans komisyonları (agency_commissions): bekleyen ${ak.accrued} · ödenmiş ${ak.paid} · toplam Diamond ${ak.diamond} · ilk ${ak.ilk ?? '-'} · son ${ak.son ?? '-'}`);
       reconLog('Bitti.');
       return;
     }

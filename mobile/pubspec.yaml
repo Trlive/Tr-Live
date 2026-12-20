@@ -1,7 +1,7 @@
 name: tr_live
 description: TR Live - canlı sesli/görüntülü odalar, aile, WIP, ajans/yayıncı, hediyeler ve yönetim
 publish_to: none
-version: 2.178.3+173
+version: 2.183.0+178
 environment:
   sdk: '>=3.8.0 <4.0.0'
   flutter: '>=3.32.0'
@@ -55,6 +55,9 @@ dependencies:
   # Android 14+ ekran görüntüsü bildirimi izni (yerel/trlive_capture: yalnızca manifest izni).
   trlive_capture:
     path: yerel/trlive_capture
+  # Paketli arayüz görsellerini derlemede şifreler, uygulamada çözer (kendi kodumuz; services/secure_assets.dart).
+  trlive_asset_cipher:
+    path: tools/asset_cipher
   # Telefon doğrulaması (SMS kodu): Firebase Authentication. google-services.json gerekmez; Firebase ayarları
   # sunucudan (/api/app/config) gelir ve uygulama açıkken başlatılır. Flutter BoM 4.x (kararlı) serisi.
   firebase_core: ^4.0.0
@@ -78,5 +81,10 @@ flutter:
   uses-material-design: true
   assets:
     - assets/animations/
-    - assets/images/
-    - assets/figma/
+    # Arayüz görselleri APK'ya şifreli girer (tools/asset_cipher); uygulama kökündeki SecureAssetBundle çözer.
+    - path: assets/images/
+      transformers:
+        - package: trlive_asset_cipher
+    - path: assets/figma/
+      transformers:
+        - package: trlive_asset_cipher

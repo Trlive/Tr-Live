@@ -80,3 +80,30 @@ export function signRequest(o) {
     authorization: `AWS4-HMAC-SHA256 Credential=${o.accessKey}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
   };
 }
+
+/**
+ * Süreli imzalı GET adresi (SigV4 sorgu imzası). Korumalı medya kalıcı CDN adresi yerine bununla verilir:
+ * adres sızsa bile `expires` saniye sonra geçersizdir. Ağa çıkmaz, yalnız hesaplar.
+ *
+ * @param {object} o  { host, path ('/' ile, kova dahil), accessKey, secretKey, expires (sn, ≤ 604800), region?, now? }
+ */
+export function presignGet(o) {
+  const now = o.now || new Date();
+  const amzDate = now.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const region = o.region || 'auto';
+  const scope = `${dateStamp}/${region}/s3/aws4_request`;
+  const expires = Math.max(1, Math.min(604800, Math.floor(o.expires || 600)));
+  const params = {
+    'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
+    'X-Amz-Credential': `${o.accessKey}/${scope}`,
+    'X-Amz-Date': amzDate,
+    'X-Amz-Expires': String(expires),
+    'X-Amz-SignedHeaders': 'host',
+  };
+  const qs = Object.keys(params).sort().map((k) => `${uriEncode(k)}=${uriEncode(params[k])}`).join('&');
+  const canonicalRequest = ['GET', uriEncode(o.path, true), qs, `host:${o.host}\n`, 'host', 'UNSIGNED-PAYLOAD'].join('\n');
+  const stringToSign = ['AWS4-HMAC-SHA256', amzDate, scope, sha256hex(canonicalRequest)].join('\n');
+  const signature = crypto.createHmac('sha256', signingKey(o.secretKey, dateStamp, region, 's3')).update(stringToSign).digest('hex');
+  return `https://${o.host}${uriEncode(o.path, true)}?${qs}&X-Amz-Signature=${signature}`;
+}

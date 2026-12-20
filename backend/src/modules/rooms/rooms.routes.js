@@ -5,11 +5,12 @@
 //
 // Alt dosyalar: rooms_mic.routes.js, rooms_moderation.routes.js, rooms_scoreboard.routes.js, rooms_media.routes.js
 import { Router } from 'express';
-import { ACTIVE_ROOM_BY_HOST, CUSTOM_KEY, IMAGE_TYPES, LIVE_SEATS, ROOM_HOT_COINS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeRoom, assertRoomVisible, banMessage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, express, fail, featuresFor, hashPassword, hitLimit, hub, isGhost, leaveOtherRooms, leaveRoom, leaveStaleRooms, loadPublicRow, loadPublicRows, memberOf, newRoomNumber, noteTask, noteViolation, notifyFriendsRoomOpen, openFromProfile, optionalAuth, ownerFamily, ownerPublic, profileJson, profileOf, publicUser, query, recentlyKicked, refreshGhost, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomDiamonds, roomJson, roomUser, saveUpload, setCanPublish, skinUntil, syncProfile, text, tx, uniqueCode, userLimit, uuid } from './rooms.shared.js';
+import { ACTIVE_ROOM_BY_HOST, CUSTOM_KEY, IMAGE_TYPES, LIVE_SEATS, ROOM_HOT_COINS, SEAT_MANAGERS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeRoom, assertRoomVisible, banMessage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, express, fail, featuresFor, hashPassword, hitLimit, hub, isGhost, leaveOtherRooms, leaveRoom, leaveStaleRooms, loadPublicRow, loadPublicRows, memberOf, newRoomNumber, noteTask, noteViolation, notifyFriendsRoomOpen, openFromProfile, optionalAuth, ownerFamily, ownerPublic, profileJson, profileOf, publicUser, query, recentlyKicked, refreshGhost, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomDiamonds, roomJson, roomUser, saveUpload, setCanPublish, skinUntil, syncProfile, text, tx, uniqueCode, userLimit, uuid } from './rooms.shared.js';
 import { router as micRouter } from './rooms_mic.routes.js';
 import { router as moderationRouter } from './rooms_moderation.routes.js';
 import { router as scoreboardRouter } from './rooms_scoreboard.routes.js';
 import { router as mediaRouter } from './rooms_media.routes.js';
+import { hourlyPinnedHost } from './hourly_pin.service.js';
 
 export const router = Router();
 
@@ -87,13 +88,21 @@ router.get('/', optionalAuth, async (req, res) => {
     return { x, hot, score };
   });
   scored.sort((a, b) => b.score - a.score || new Date(b.x.room_created_at) - new Date(a.x.room_created_at));
+  // Saatin 1. yayıncısının odası, saat kapandıktan sonra 15 dk listenin en üstünde ("Saatlik 1" etiketi).
+  const pinned = await hourlyPinnedHost();
+  if (pinned) {
+    const i = scored.findIndex((e) => e.x.owner_id === pinned.userId);
+    if (i >= 0) scored.unshift({ ...scored.splice(i, 1)[0], hourlyTop: pinned.until });
+  }
   // Kullanıcı sütunlarındaki "id" (= sahip kimliği) oda kimliğiyle karışmasın diye oda alanları takma adla alınır.
   res.json({
-    rooms: scored.slice(0, 100).map(({ x, hot }) => ({
+    rooms: scored.slice(0, 100).map(({ x, hot, hourlyTop }) => ({
       id: x.room_id, roomNumber: x.room_number ?? null, coverUrl: x.cover_url ?? null, bagCount: x.bag_count, name: x.room_name, roomType: x.room_type, layout: x.room_layout === 'live' ? 'live' : 'grid', seatCount: x.seat_count, ownerId: x.owner_id, createdAt: x.room_created_at,
       memberCount: x.member_count, micCount: x.mic_count, tags: x.tags ?? [], locked: x.locked, theme: x.theme ?? 'default', themeImageUrl: x.theme_image_url ?? null,
       avatars: Array.isArray(x.avatars) ? x.avatars : [],
       inPk: x.in_pk === true, hot, recentGiftCoins: String(x.gifts_30m ?? 0),
+      // Saatlik 1: sabitleme bitiş zamanı (yalnız sabitlenen odada).
+      hourlyTopUntil: hourlyTop ?? undefined,
       // Oda kartı oda bağlamıdır: gizli sahip "Gizli Kullanıcı" görünür.
       owner: roomUser(x, req.user?.id ?? null),
     })),
@@ -628,11 +637,14 @@ router.get('/:roomId/members', requireAuth, async (req, res) => {
   // gereksiz bir yeniden yükleme), hiçbir olay sessizce kaybolmaz. İstemci bunu abonelik onayındaki numarayla karşılaştırır.
   const seq = hub.roomSeq(roomId);
   const limit = Math.max(50, Math.min(500, Number.parseInt(req.query.limit, 10) || 300));
-  const isAdmin = req.user.system_role === 'admin';
+  // Hayalet dinleyicileri uygulama yöneticisi ile odanın sahibi / yardımcısı / moderatörü görür (güvenlik: odada kimin
+  // olduğunu bilmeleri gerekir). Diğer herkes için listede ve sayıda yoktur.
+  const viewerRole = (await query(`SELECT role FROM room_members WHERE room_id = $1 AND user_id = $2`, [roomId, req.user.id])).rows[0]?.role;
+  const isAdmin = req.user.system_role === 'admin' || SEAT_MANAGERS.includes(viewerRole);
   const visible = `(rm.microphone OR rm.user_id = $2 OR $3 OR NOT is_ghost(rm.user_id))`;
   const [r, c] = await Promise.all([
     query(
-      `SELECT rm.role, rm.microphone, rm.seat_index, rm.joined_at, ${USER_PUBLIC_COLUMNS}
+      `SELECT rm.role, rm.microphone, rm.seat_index, rm.joined_at, is_ghost(rm.user_id) AS ghost_now, ${USER_PUBLIC_COLUMNS}
        FROM room_members rm JOIN users u ON u.id = rm.user_id ${USER_PUBLIC_JOINS}
        WHERE rm.room_id = $1
          -- Hayalet (SWIP) dinleyiciler listede görünmez (kendisi ve uygulama yöneticisi hariç); mikrofondaysa görünür.
@@ -652,6 +664,8 @@ router.get('/:roomId/members', requireAuth, async (req, res) => {
     truncated: c.rows[0].n > r.rowCount,
     members: r.rows.map((m) => ({
       userId: m.id, role: m.role, microphone: m.microphone, seatIndex: m.seat_index, joinedAt: m.joined_at,
+      // Yalnız onu görebilenlere (yönetici / oda yetkilisi / kendisi) "hayalet" işareti.
+      ghost: m.ghost_now === true && !m.microphone ? true : undefined,
       user: roomUser(m, req.user.id),
     })),
   });

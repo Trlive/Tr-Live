@@ -71,7 +71,8 @@ import { router as dealerApiRouter } from './modules/dealers/dealer_api.routes.j
 import { router as paymentsAdminRouter } from './modules/payments/payments_admin.routes.js';
 import { router as contractsRouter, adminRouter as contractsAdminRouter } from './modules/contracts/contracts.routes.js';
 import { redactSecrets } from './middleware/security/redact.js';
-import { r2Config } from './infrastructure/storage/storage.js';
+import { r2Config, presignedUrl } from './infrastructure/storage/storage.js';
+import { enforced as mediaAuthEnforced, requesterId, isProtectedRow as isProtectedMedia, countHit as countMediaHit, countAnon, rememberProtected, knownProtected, PRESIGN_TTL_S as MEDIA_PRESIGN_TTL_S } from './modules/media/media_access.service.js';
 import { cdnUrlFor } from './modules/media/offload.service.js';
 
 validateConfig();
@@ -126,32 +127,67 @@ app.get('/media/:file', async (req, res) => {
   // ".s200" eki: çerçevenin gösterim oranı (uygulama okur); dosya aynı.
   const m = /^([0-9a-f-]{36})(?:\.s\d{3})?\.[a-z0-9]{2,5}$/.exec(req.params.file);
   if (!m) return res.status(404).end();
-  const headers = { 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'cross-origin', ETag: `"${m[1]}"` };
-  // Dosyalar değişmez (yeni yükleme = yeni kimlik): istemcide varsa gövde gönderilmez.
-  if (req.headers['if-none-match'] === headers.ETag) return res.status(304).set(headers).end();
-  let hit = cachedMedia(m[1]);
+  const id = m[1];
+  const base = { 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'cross-origin', ETag: `"${id}"` };
+  // Yönetici varlıkları (hediye, çerçeve, efekt) yalnız oturumu olan isteğe; kullanıcı içeriği herkese (media_access.service.js).
+  // Korumalı dosya ortak önbelleklerde (CDN/vekil) saklanmaz: "private".
+  const headersFor = (prot) => ({ ...base, 'Cache-Control': prot ? 'private, max-age=31536000, immutable' : 'public, max-age=31536000, immutable', ...(prot ? { Vary: 'Authorization, Cookie' } : {}) });
+  const cfg = await getConfig();
+  const mustAuth = mediaAuthEnforced(cfg);
+  const uid = requesterId(req);
+  // İzin kararı: korumalıysa ve zorunluluk açıksa oturum şart; oturum varsa saatlik sınır.
+  const gate = (prot) => {
+    if (!prot) return null;
+    if (!uid) {
+      countAnon(mustAuth);
+      return mustAuth ? 401 : null;
+    }
+    return countMediaHit(uid) ? null : 429;
+  };
+  const deny = (code) => res.status(code).set({ 'Cache-Control': 'no-store', ...(code === 429 ? { 'Retry-After': '600' } : {}) }).end();
+  // Dosyalar değişmez (yeni yükleme = yeni kimlik): istemcide varsa gövde gönderilmez. Korumalı olduğu bilinen dosyada
+  // önce izin denetlenir (kimliksiz 304 de yok).
+  if (req.headers['if-none-match'] === base.ETag) {
+    const known = cachedMedia(id)?.prot ?? knownProtected(id);
+    if (known !== null) {
+      const code = gate(known);
+      if (code) return deny(code);
+      return res.status(304).set(headersFor(known)).end();
+    }
+  }
+  let hit = cachedMedia(id);
   if (!hit) {
     // Depo (R2) yapılandırılmışsa taşınmış dosyanın baytları OKUNMAZ: CASE, `data` sütununu yalnızca gerekirse değerlendirir
-    // (büyük bytea'nın TOAST'tan okunması yalnızca değer kullanılınca olur). Eskiden sütun her zaman seçiliyor, yönlendirme
-    // öncesi tüm dosya veritabanından çekilip atılıyordu. Depo kapalıysa (ya da geri alındıysa) veritabanı kopyası eskisi gibi sunulur.
-    const r2 = r2Config(await getConfig());
+    // (büyük bytea'nın TOAST'tan okunması yalnızca değer kullanılınca olur). Depo kapalıysa veritabanı kopyası sunulur.
+    const r2 = r2Config(cfg);
     const r = await query(
-      `SELECT mime, storage_key, CASE WHEN storage_key IS NULL OR NOT $2::boolean THEN data END AS data
+      `SELECT mime, storage_key, kind, meta->>'purpose' AS purpose,
+              CASE WHEN $3::boolean AND (storage_key IS NULL OR NOT $2::boolean) THEN data END AS data
          FROM media_files WHERE id = $1`,
-      [m[1], r2 !== null],
+      // Önbellekteki kopya doğrulanıyorsa (If-None-Match) baytlar hiç okunmaz: yalnız izin ve 304.
+      [id, r2 !== null, req.headers['if-none-match'] !== base.ETag],
     );
     if (!r.rowCount) return res.status(404).end();
-    hit = r.rows[0];
-    // Dosya R2'ye taşındıysa CDN'e yönlendirilir: gövde sunucudan hiç geçmez, veritabanı okunmaz.
-    // Yönlendirme de sonsuza kadar önbelleklenebilir, çünkü dosya adı kimlik içerir ve içerik değişmez.
-    if (hit.storage_key) {
+    const row = r.rows[0];
+    hit = { mime: row.mime, data: row.data, storage_key: row.storage_key, prot: isProtectedMedia(row) };
+    rememberProtected(id, hit.prot);
+    const code = gate(hit.prot);
+    if (code) return deny(code);
+    if (req.headers['if-none-match'] === base.ETag) return res.status(304).set(headersFor(hit.prot)).end();
+    // Dosya R2'ye taşındıysa depoya yönlendirilir: gövde sunucudan geçmez. Açık dosya kalıcı CDN adresine (308, önbelleklenir);
+    // korumalı dosya 10 dakikalık imzalı adrese (302, önbelleklenmez) — adres paylaşılsa bile kısa sürede geçersiz olur.
+    if (hit.storage_key && r2) {
+      if (hit.prot) return res.status(302).set({ ...base, 'Cache-Control': 'private, no-store' }).set('Location', presignedUrl(r2, hit.storage_key, MEDIA_PRESIGN_TTL_S)).end();
       const url = cdnUrlFor(r2, hit.storage_key);
-      if (url) return res.set(headers).redirect(308, url);
+      if (url) return res.set(headersFor(false)).redirect(308, url);
     }
     if (!hit.data || !hit.data.length) return res.status(404).end();
-    rememberMedia(m[1], hit.mime, hit.data);
+    rememberMedia(id, hit.mime, hit.data, hit.prot);
+  } else {
+    const code = gate(hit.prot);
+    if (code) return deny(code);
   }
-  res.set({ ...headers, 'Content-Type': hit.mime });
+  res.set({ ...headersFor(hit.prot), 'Content-Type': hit.mime });
   res.send(hit.data);
 });
 

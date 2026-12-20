@@ -218,8 +218,11 @@ jobs:
           flutter build apk --release --no-shrink --target-platform android-arm64 \
             --obfuscate --split-debug-info=build/semboller \
             --extra-gen-snapshot-options=--save-obfuscation-map="$PWD/build/semboller/karartma_haritasi.json" \
-            --dart-define=API_URL="$API_URL" 2>&1 | tee build.log
+            --dart-define=API_URL="$API_URL" --dart-define=TRLIVE_CERT_SHA256="$IMZA_SERTIFIKA_SHA256" 2>&1 | tee build.log
           ls -la build/app/outputs/flutter-apk/
+          # Değiştirilmiş APK koruması (mobile/lib/services/app_integrity.dart): imza parmak izi uygulamaya gömülmüş olmalı.
+          unzip -p build/app/outputs/flutter-apk/app-release.apk lib/arm64-v8a/libapp.so | strings | grep -qi "$IMZA_SERTIFIKA_SHA256" \
+            || { echo "::error::İmza parmak izi uygulamaya gömülmedi (TRLIVE_CERT_SHA256)"; exit 1; }
           ls build/semboller/*.symbols >/dev/null 2>&1 || { echo "::error::Hata ayıklama sembol dosyası üretilmedi"; exit 1; }
           # Karartma gerçekten uygulandı mı: harita var ve uygulamanın kendi sınıf adları yeniden adlandırılmış.
           python3 tools/karartma_denetimi.py build/semboller/karartma_haritasi.json

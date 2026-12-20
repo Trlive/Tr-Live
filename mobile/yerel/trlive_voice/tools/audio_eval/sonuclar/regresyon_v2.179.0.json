@@ -1,0 +1,466 @@
+{
+ "sessiz oda (-65 dBFS taban)": {
+  "KAPALI (NS yok)": {
+   "gecikme_ms": 8.9,
+   "konusma_bileseni_db": -1.23,
+   "cikis_konusma_dbfs": -17.83,
+   "tepe_dbfs": -0.49,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.992,
+   "estoi": 0.986,
+   "si_sdr_db": -8.86,
+   "duraklama_gurultu_azaltma_db": 8.8,
+   "bant_farki_db": {
+    "100-300": -0.01,
+    "300-1000": -0.16,
+    "1000-2000": 0.0,
+    "2000-4000": 0.19,
+    "4000-8000": 2.09,
+    "8000-16000": 24.58
+   }
+  },
+  "A: v2.163.6 (WebRTC NS)": {
+   "gecikme_ms": 14.9,
+   "konusma_bileseni_db": -1.16,
+   "cikis_konusma_dbfs": -17.78,
+   "tepe_dbfs": -0.0,
+   "kirpilma_orani": 2.02020202020202e-06,
+   "stoi": 0.985,
+   "estoi": 0.974,
+   "si_sdr_db": -8.85,
+   "duraklama_gurultu_azaltma_db": -4.9,
+   "bant_farki_db": {
+    "100-300": -0.03,
+    "300-1000": -0.13,
+    "1000-2000": 0.0,
+    "2000-4000": 0.17,
+    "4000-8000": 1.99,
+    "8000-16000": 19.63
+   }
+  },
+  "B: v2.178.3 (RNNoise)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -3.3,
+   "cikis_konusma_dbfs": -17.88,
+   "tepe_dbfs": -0.61,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.987,
+   "estoi": 0.976,
+   "si_sdr_db": -11.1,
+   "duraklama_gurultu_azaltma_db": -8.5,
+   "bant_farki_db": {
+    "100-300": -0.08,
+    "300-1000": -0.16,
+    "1000-2000": 0.0,
+    "2000-4000": 0.2,
+    "4000-8000": 2.06,
+    "8000-16000": 17.83
+   }
+  },
+  "C: RNNoise taban 0,10 (-20 dB)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -3.3,
+   "cikis_konusma_dbfs": -17.88,
+   "tepe_dbfs": -0.61,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.987,
+   "estoi": 0.977,
+   "si_sdr_db": -11.1,
+   "duraklama_gurultu_azaltma_db": -6.9,
+   "bant_farki_db": {
+    "100-300": -0.08,
+    "300-1000": -0.16,
+    "1000-2000": 0.0,
+    "2000-4000": 0.2,
+    "4000-8000": 2.06,
+    "8000-16000": 17.87
+   }
+  },
+  "C: RNNoise taban 0,18 (-15 dB)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -3.3,
+   "cikis_konusma_dbfs": -17.88,
+   "tepe_dbfs": -0.61,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.988,
+   "estoi": 0.977,
+   "si_sdr_db": -11.1,
+   "duraklama_gurultu_azaltma_db": -4.4,
+   "bant_farki_db": {
+    "100-300": -0.08,
+    "300-1000": -0.16,
+    "1000-2000": 0.0,
+    "2000-4000": 0.2,
+    "4000-8000": 2.06,
+    "8000-16000": 18.01
+   }
+  },
+  "C: RNNoise taban 0,30 (-10 dB)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -3.3,
+   "cikis_konusma_dbfs": -17.88,
+   "tepe_dbfs": -0.61,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.988,
+   "estoi": 0.978,
+   "si_sdr_db": -11.1,
+   "duraklama_gurultu_azaltma_db": -1.1,
+   "bant_farki_db": {
+    "100-300": -0.08,
+    "300-1000": -0.16,
+    "1000-2000": 0.0,
+    "2000-4000": 0.2,
+    "4000-8000": 2.06,
+    "8000-16000": 18.46
+   }
+  }
+ },
+ "fan / klima (SNR 10 dB)": {
+  "KAPALI (NS yok)": {
+   "gecikme_ms": 8.9,
+   "konusma_bileseni_db": -1.74,
+   "cikis_konusma_dbfs": -17.64,
+   "tepe_dbfs": -0.25,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.93,
+   "estoi": 0.817,
+   "si_sdr_db": -9.65,
+   "duraklama_gurultu_azaltma_db": 8.1,
+   "bant_farki_db": {
+    "100-300": 1.1,
+    "300-1000": 0.23,
+    "1000-2000": 0.0,
+    "2000-4000": 0.3,
+    "4000-8000": 2.01,
+    "8000-16000": 17.04
+   }
+  },
+  "A: v2.163.6 (WebRTC NS)": {
+   "gecikme_ms": 14.9,
+   "konusma_bileseni_db": -0.97,
+   "cikis_konusma_dbfs": -18.14,
+   "tepe_dbfs": -0.0,
+   "kirpilma_orani": 3.0303030303030305e-06,
+   "stoi": 0.921,
+   "estoi": 0.847,
+   "si_sdr_db": -8.23,
+   "duraklama_gurultu_azaltma_db": -9.9,
+   "bant_farki_db": {
+    "100-300": -2.08,
+    "300-1000": -1.17,
+    "1000-2000": 0.0,
+    "2000-4000": 0.33,
+    "4000-8000": 2.15,
+    "8000-16000": 1.88
+   }
+  },
+  "B: v2.178.3 (RNNoise)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -3.5,
+   "cikis_konusma_dbfs": -18.14,
+   "tepe_dbfs": -0.77,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.943,
+   "estoi": 0.863,
+   "si_sdr_db": -11.03,
+   "duraklama_gurultu_azaltma_db": -7.6,
+   "bant_farki_db": {
+    "100-300": -0.09,
+    "300-1000": -0.24,
+    "1000-2000": 0.0,
+    "2000-4000": 0.39,
+    "4000-8000": 2.18,
+    "8000-16000": 3.29
+   }
+  },
+  "C: RNNoise taban 0,10 (-20 dB)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -3.51,
+   "cikis_konusma_dbfs": -18.14,
+   "tepe_dbfs": -0.77,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.942,
+   "estoi": 0.863,
+   "si_sdr_db": -11.04,
+   "duraklama_gurultu_azaltma_db": -6.2,
+   "bant_farki_db": {
+    "100-300": -0.07,
+    "300-1000": -0.23,
+    "1000-2000": 0.0,
+    "2000-4000": 0.39,
+    "4000-8000": 2.18,
+    "8000-16000": 4.13
+   }
+  },
+  "C: RNNoise taban 0,18 (-15 dB)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -3.59,
+   "cikis_konusma_dbfs": -18.18,
+   "tepe_dbfs": -0.77,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.941,
+   "estoi": 0.862,
+   "si_sdr_db": -11.08,
+   "duraklama_gurultu_azaltma_db": -4.1,
+   "bant_farki_db": {
+    "100-300": 0.01,
+    "300-1000": -0.19,
+    "1000-2000": 0.0,
+    "2000-4000": 0.4,
+    "4000-8000": 2.11,
+    "8000-16000": 5.63
+   }
+  },
+  "C: RNNoise taban 0,30 (-10 dB)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -3.7,
+   "cikis_konusma_dbfs": -18.28,
+   "tepe_dbfs": -0.77,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.94,
+   "estoi": 0.859,
+   "si_sdr_db": -11.1,
+   "duraklama_gurultu_azaltma_db": -1.2,
+   "bant_farki_db": {
+    "100-300": 0.06,
+    "300-1000": -0.18,
+    "1000-2000": 0.0,
+    "2000-4000": 0.39,
+    "4000-8000": 2.03,
+    "8000-16000": 8.03
+   }
+  }
+ },
+ "kalabalık (SNR 10 dB)": {
+  "KAPALI (NS yok)": {
+   "gecikme_ms": 8.9,
+   "konusma_bileseni_db": -2.99,
+   "cikis_konusma_dbfs": -18.85,
+   "tepe_dbfs": -0.65,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.867,
+   "estoi": 0.696,
+   "si_sdr_db": -9.7,
+   "duraklama_gurultu_azaltma_db": 7.6,
+   "bant_farki_db": {
+    "100-300": 0.57,
+    "300-1000": 0.01,
+    "1000-2000": 0.0,
+    "2000-4000": 0.11,
+    "4000-8000": 1.11,
+    "8000-16000": 17.98
+   }
+  },
+  "A: v2.163.6 (WebRTC NS)": {
+   "gecikme_ms": 14.9,
+   "konusma_bileseni_db": -1.13,
+   "cikis_konusma_dbfs": -17.85,
+   "tepe_dbfs": -0.0,
+   "kirpilma_orani": 4.04040404040404e-06,
+   "stoi": 0.847,
+   "estoi": 0.696,
+   "si_sdr_db": -8.73,
+   "duraklama_gurultu_azaltma_db": 3.2,
+   "bant_farki_db": {
+    "100-300": -0.82,
+    "300-1000": -0.39,
+    "1000-2000": 0.0,
+    "2000-4000": 0.13,
+    "4000-8000": 1.96,
+    "8000-16000": 10.99
+   }
+  },
+  "B: v2.178.3 (RNNoise)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -6.4,
+   "cikis_konusma_dbfs": -19.35,
+   "tepe_dbfs": -0.77,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.883,
+   "estoi": 0.754,
+   "si_sdr_db": -12.83,
+   "duraklama_gurultu_azaltma_db": 2.8,
+   "bant_farki_db": {
+    "100-300": 1.47,
+    "300-1000": 0.52,
+    "1000-2000": 0.0,
+    "2000-4000": 1.17,
+    "4000-8000": 2.0,
+    "8000-16000": 10.83
+   }
+  },
+  "C: RNNoise taban 0,10 (-20 dB)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -6.4,
+   "cikis_konusma_dbfs": -19.36,
+   "tepe_dbfs": -0.77,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.885,
+   "estoi": 0.756,
+   "si_sdr_db": -12.82,
+   "duraklama_gurultu_azaltma_db": 2.8,
+   "bant_farki_db": {
+    "100-300": 1.47,
+    "300-1000": 0.51,
+    "1000-2000": 0.0,
+    "2000-4000": 1.15,
+    "4000-8000": 2.0,
+    "8000-16000": 10.92
+   }
+  },
+  "C: RNNoise taban 0,18 (-15 dB)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -6.4,
+   "cikis_konusma_dbfs": -19.39,
+   "tepe_dbfs": -0.77,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.886,
+   "estoi": 0.754,
+   "si_sdr_db": -12.79,
+   "duraklama_gurultu_azaltma_db": 2.8,
+   "bant_farki_db": {
+    "100-300": 1.44,
+    "300-1000": 0.48,
+    "1000-2000": 0.0,
+    "2000-4000": 1.11,
+    "4000-8000": 2.0,
+    "8000-16000": 11.19
+   }
+  },
+  "C: RNNoise taban 0,30 (-10 dB)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -6.39,
+   "cikis_konusma_dbfs": -19.47,
+   "tepe_dbfs": -0.77,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.887,
+   "estoi": 0.748,
+   "si_sdr_db": -12.69,
+   "duraklama_gurultu_azaltma_db": 2.8,
+   "bant_farki_db": {
+    "100-300": 1.34,
+    "300-1000": 0.43,
+    "1000-2000": 0.0,
+    "2000-4000": 1.01,
+    "4000-8000": 1.93,
+    "8000-16000": 11.96
+   }
+  }
+ },
+ "klavye (SNR 10 dB)": {
+  "KAPALI (NS yok)": {
+   "gecikme_ms": 8.9,
+   "konusma_bileseni_db": -1.75,
+   "cikis_konusma_dbfs": -17.77,
+   "tepe_dbfs": 0.0,
+   "kirpilma_orani": 5.252525252525252e-05,
+   "stoi": 0.902,
+   "estoi": 0.871,
+   "si_sdr_db": -9.52,
+   "duraklama_gurultu_azaltma_db": 8.1,
+   "bant_farki_db": {
+    "100-300": -0.3,
+    "300-1000": -0.51,
+    "1000-2000": 0.0,
+    "2000-4000": 2.26,
+    "4000-8000": 9.76,
+    "8000-16000": 58.77
+   }
+  },
+  "A: v2.163.6 (WebRTC NS)": {
+   "gecikme_ms": 14.9,
+   "konusma_bileseni_db": -1.57,
+   "cikis_konusma_dbfs": -17.64,
+   "tepe_dbfs": 0.0,
+   "kirpilma_orani": 4.3434343434343435e-05,
+   "stoi": 0.901,
+   "estoi": 0.867,
+   "si_sdr_db": -9.46,
+   "duraklama_gurultu_azaltma_db": 7.8,
+   "bant_farki_db": {
+    "100-300": -0.26,
+    "300-1000": -0.43,
+    "1000-2000": 0.0,
+    "2000-4000": 2.18,
+    "4000-8000": 9.37,
+    "8000-16000": 58.3
+   }
+  },
+  "B: v2.178.3 (RNNoise)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -3.47,
+   "cikis_konusma_dbfs": -17.94,
+   "tepe_dbfs": -0.77,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.943,
+   "estoi": 0.911,
+   "si_sdr_db": -11.21,
+   "duraklama_gurultu_azaltma_db": 1.0,
+   "bant_farki_db": {
+    "100-300": -0.12,
+    "300-1000": -0.16,
+    "1000-2000": 0.0,
+    "2000-4000": 0.71,
+    "4000-8000": 4.66,
+    "8000-16000": 49.62
+   }
+  },
+  "C: RNNoise taban 0,10 (-20 dB)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -3.47,
+   "cikis_konusma_dbfs": -17.94,
+   "tepe_dbfs": -0.77,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.942,
+   "estoi": 0.91,
+   "si_sdr_db": -11.21,
+   "duraklama_gurultu_azaltma_db": 1.0,
+   "bant_farki_db": {
+    "100-300": -0.12,
+    "300-1000": -0.16,
+    "1000-2000": 0.0,
+    "2000-4000": 0.71,
+    "4000-8000": 4.67,
+    "8000-16000": 49.66
+   }
+  },
+  "C: RNNoise taban 0,18 (-15 dB)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -3.49,
+   "cikis_konusma_dbfs": -17.95,
+   "tepe_dbfs": -0.77,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.942,
+   "estoi": 0.909,
+   "si_sdr_db": -11.23,
+   "duraklama_gurultu_azaltma_db": 1.2,
+   "bant_farki_db": {
+    "100-300": -0.09,
+    "300-1000": -0.14,
+    "1000-2000": 0.0,
+    "2000-4000": 0.73,
+    "4000-8000": 4.75,
+    "8000-16000": 49.87
+   }
+  },
+  "C: RNNoise taban 0,30 (-10 dB)": {
+   "gecikme_ms": 28.9,
+   "konusma_bileseni_db": -3.56,
+   "cikis_konusma_dbfs": -17.98,
+   "tepe_dbfs": -0.77,
+   "kirpilma_orani": 0.0,
+   "stoi": 0.94,
+   "estoi": 0.905,
+   "si_sdr_db": -11.27,
+   "duraklama_gurultu_azaltma_db": 1.8,
+   "bant_farki_db": {
+    "100-300": -0.03,
+    "300-1000": -0.11,
+    "1000-2000": 0.0,
+    "2000-4000": 0.78,
+    "4000-8000": 5.01,
+    "8000-16000": 50.71
+   }
+  }
+ }
+}

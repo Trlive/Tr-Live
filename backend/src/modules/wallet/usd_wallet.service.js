@@ -11,8 +11,11 @@
 import crypto from 'node:crypto';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
+import { maskAccount } from '../../middleware/security/redact.js';
 import { getConfig } from '../system/app_config.service.js';
 import { BROADCASTER_CONTRACT_SQL, agencyContractSql } from '../contracts/contracts.rules.js';
+import { payoutHeldUsers } from '../finance/disputes.service.js';
+import { preparePayout, assertPayoutStillValid, assertDealerTransferAllowed, plainWithdrawalAccount } from '../finance/kyc.service.js';
 
 export const CREDIT_TYPES = ['salary', 'agency_bonus', 'assistant_share', 'referral_bonus'];
 
@@ -111,6 +114,9 @@ export async function creditStatement(c, kind, row, adminId) {
   if (cents <= 0n) return 0n;
   const userId = st.owner ? (await c.query(`SELECT owner_id FROM agencies WHERE id = $1`, [row.agency_id])).rows[0]?.owner_id : row.user_id;
   if (!userId) throw fail('Özetin alıcısı bulunamadı.', 409);
+  if ((await payoutHeldUsers((t, p) => c.query(t, p))).has(userId)) {
+    throw Object.assign(fail('Bu hesabın hakediş ödemesi inceleme nedeniyle bekletiliyor (Finans → Kısıtlamalar).', 409), { appCode: 'payout_held' });
+  }
   await creditUsd(c, { userId, cents, type: st.type, refType: st.table, refId: row.id, actorId: adminId });
   return cents;
 }
@@ -159,11 +165,15 @@ export async function creditPeriod(c, periodId, adminId, { kinds = null, note = 
     { kind: 'assistant', table: 'assistant_statements', type: 'assistant_share', sql: `SELECT s.id, s.user_id, s.amount_cents AS cents FROM assistant_statements s WHERE s.period_id = $1 AND s.status = 'pending' AND s.amount_cents > 0` },
     { kind: 'referral', table: 'referral_statements', type: 'referral_bonus', sql: `SELECT s.id, a.owner_id AS user_id, s.amount_cents AS cents FROM referral_statements s JOIN agencies a ON a.id = s.agency_id WHERE s.period_id = $1 AND s.status = 'pending' AND s.amount_cents > 0 AND ${agencyContractSql('a.owner_id')}` },
   ];
-  const out = { count: 0, cents: 0n };
+  const out = { count: 0, cents: 0n, held: 0 };
+  // G4: owner'ın 'payout' kısıtlaması koyduğu hesapların hakedişi bu çalışmada yatmaz; özet 'pending' kalır ve
+  // kısıtlama kalkınca sonraki çalışmada ödenir (hakediş silinmez/azalmaz).
+  const held = await payoutHeldUsers((t, p) => c.query(t, p));
   for (const set of sets) {
     if (kinds && !kinds.includes(set.kind)) continue;
     for (const r of (await c.query(set.sql, [periodId])).rows) {
       if (!r.user_id) continue;
+      if (held.has(r.user_id)) { out.held += 1; continue; }
       await creditUsd(c, { userId: r.user_id, cents: BigInt(r.cents), type: set.type, refType: set.table, refId: r.id, actorId: adminId });
       await c.query(`UPDATE ${set.table} SET status = 'paid', paid_at = NOW(), paid_by = $2, pay_note = $3 WHERE id = $1`, [r.id, adminId, note]);
       out.count += 1;
@@ -174,8 +184,10 @@ export async function creditPeriod(c, periodId, adminId, { kinds = null, note = 
 }
 
 const txJson = (t) => ({ id: t.id, type: t.type, amountCents: String(t.amount_cents), balanceAfter: String(t.balance_after), note: t.note, createdAt: t.created_at });
+// Ödeme bilgisi (IBAN / cüzdan adresi) hiçbir listede tam dönmez: kullanıcıya da yönetime de maskeli gider.
+// Ödemeyi yapacak yönetici tam değeri withdrawalAccount() ile ayrı ve kayıt altına alınan bir istekle görür.
 export const withdrawalJson = (w) => ({
-  id: w.id, amountCents: String(w.amount_cents), method: w.method, account: w.account, status: w.status,
+  id: w.id, amountCents: String(w.amount_cents), method: w.method, account: maskAccount(w.account), status: w.status,
   adminNote: w.admin_note ?? null, decidedAt: w.decided_at, createdAt: w.created_at,
   ...(w.username !== undefined ? { userId: w.user_id, username: w.username, displayName: w.display_name ?? null } : {}),
 });
@@ -202,7 +214,7 @@ export async function walletOf(userId) {
 }
 
 /** Admin'e gönderim: tutar hemen düşer, talep bekler. */
-export async function requestWithdrawal(userId, { cents, method, account }) {
+export async function requestWithdrawal(userId, { cents, method, account, holderName = null }) {
   const s = usdSettings(await getConfig());
   if (!s.enabled) throw fail('Dolar gönderimi şu an kapalı.', 403);
   // NAKİT/USD ÇIKIŞI kimlik kapısı (K2, 2.3/2.4): para ÇEKMEK için telefon doğrulanmış olmalı. Maaşın/Fasulyenin YATMASI
@@ -214,13 +226,18 @@ export async function requestWithdrawal(userId, { cents, method, account }) {
     throw Object.assign(fail('Para çekmek için önce telefon numaranı doğrulamalısın (Ayarlar → Hesap güvenliği).', 403), { appCode: 'phone_required' });
   }
   if (cents < s.withdrawMinCents) throw fail(`En az ${Number(s.withdrawMinCents) / 100} dolar gönderebilirsiniz.`);
+  // G7 kimlik + alıcı hesabı kapısı (finance_switches.withdraw_kyc_required; kapalıyken yalnız şifreleme) — bakiye
+  // işleminden ÖNCE: reddedilirse hiçbir para hareketi olmaz.
+  const p = await preparePayout(userId, { method, account, holderName });
   const id = crypto.randomUUID();
   return tx(async (c) => {
+    await assertPayoutStillValid(c, userId, p.payoutAccountId);
     // Önce bakiye düşülür (yetersizse hiçbir kayıt oluşmaz), sonra talep yazılır.
     await debitUsd(c, { userId, cents, type: 'withdraw_request', refType: 'usd_withdrawal', refId: id, actorId: userId });
     const w = (await c.query(
-      `INSERT INTO usd_withdrawals(id, user_id, amount_cents, method, account) VALUES($1,$2,$3,$4,$5) RETURNING *`,
-      [id, userId, cents.toString(), method, account],
+      `INSERT INTO usd_withdrawals(id, user_id, amount_cents, method, account, account_enc, account_key_id, account_hash, payout_account_id, kyc_checked)
+       VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10) RETURNING *`,
+      [id, userId, cents.toString(), method, p.account, p.accountEnc, p.accountKeyId, p.accountHash, p.payoutAccountId, p.kycChecked],
     )).rows[0];
     return withdrawalJson(w);
   });
@@ -248,6 +265,23 @@ async function closeWithdrawal(id, status, { actorId, note = null, ownerId = nul
     return withdrawalJson(row);
   });
 }
+/**
+ * Çekim talebinin TAM ödeme bilgisini döndürür (yalnız tam yetkili yönetici; rota katmanı denetler).
+ * Her görüntüleme financial_audit_logs'a yazılır; kayda ödeme bilgisinin kendisi yazılmaz, yalnız maskeli hali.
+ */
+export async function withdrawalAccount(adminId, id) {
+  return tx(async (c) => {
+    const w = (await c.query(`SELECT id, user_id, method, account, account_enc, account_key_id, status FROM usd_withdrawals WHERE id = $1`, [id])).rows[0];
+    if (!w) throw fail('Talep bulunamadı.', 404);
+    const plain = plainWithdrawalAccount(w);
+    await c.query(
+      `INSERT INTO financial_audit_logs(admin_id, user_id, action, reference_type, reference_id, metadata) VALUES($1,$2,'usd_withdraw_account_view','usd_withdrawal',$3,$4)`,
+      [adminId, w.user_id, w.id, JSON.stringify({ method: w.method, status: w.status, accountMasked: maskAccount(plain), encrypted: Boolean(w.account_enc) })],
+    );
+    return { id: w.id, method: w.method, account: plain, encrypted: Boolean(w.account_enc) };
+  });
+}
+
 export const payWithdrawal = (adminId, id, note) => closeWithdrawal(id, 'paid', { actorId: adminId, note });
 export const rejectWithdrawal = (adminId, id, note) => closeWithdrawal(id, 'rejected', { actorId: adminId, note });
 export const cancelWithdrawal = (userId, id) => closeWithdrawal(id, 'cancelled', { actorId: userId, ownerId: userId });
@@ -273,6 +307,8 @@ export async function transferToDealer(userId, { dealerId, cents }) {
     const d = (await c.query(`SELECT id, name, owner_user_id, coin_balance FROM dealer_accounts WHERE id = $1 AND is_active = TRUE FOR UPDATE`, [dealerId])).rows[0];
     if (!d) throw fail('Bayi bulunamadı.', 404);
     if (d.owner_user_id === userId) throw fail('Kendi bayi hesabınıza gönderemezsiniz.');
+    // Fasulye → bayi → platform dışı nakit yolu: kimliksiz nakde çevirme kapısı (dealer_transfer_kyc_required).
+    await assertDealerTransferAllowed(c, userId);
     const sender = (await c.query(`SELECT username FROM users WHERE id = $1`, [userId])).rows[0];
     // Önce bakiye düşülür (yetersizse hiçbir kayıt oluşmaz), sonra gönderim ve bayi stoku yazılır.
     const balance = await debitUsd(c, { userId, cents, type: 'dealer_transfer', refType: 'usd_dealer_transfer', refId: id, note: `Bayi: ${d.name}`, actorId: userId });

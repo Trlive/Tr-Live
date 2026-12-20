@@ -1922,8 +1922,11 @@ test('WIP 10 + SWIP: kademeler, Vip hediye kilidi, hayalet mod', { skip, timeout
   assert.equal((await api('GET', '/api/me', { token: ghost.token })).body.user.ghostMode, true);
 
   ok(await api('POST', `/api/rooms/${room}/join`, { token: ghost.token, body: {} }));
-  const seen = (u) => api('GET', `/api/rooms/${room}/members`, { token: u.token }).then((r) => r.body.members.map((m) => m.userId));
-  assert.ok(!(await seen(owner)).includes(ghost.id), 'hayalet üye listesinde görünmez');
+  const members = (u) => api('GET', `/api/rooms/${room}/members`, { token: u.token }).then((r) => r.body.members);
+  const seen = (u) => members(u).then((ms) => ms.map((m) => m.userId));
+  assert.ok(!(await seen(plain)).includes(ghost.id), 'hayalet sıradan dinleyicinin listesinde görünmez');
+  // Oda sahibi/moderatör güvenlik için görür, "ghost" işaretiyle (v2.183)
+  assert.equal((await members(owner)).find((m) => m.userId === ghost.id)?.ghost, true, 'sahip hayaleti işaretli görür');
   assert.ok((await seen(ghost)).includes(ghost.id), 'kendisi görür');
   const listed = (await api('GET', '/api/rooms', { token: owner.token })).body.rooms?.find((r) => r.id === room);
   if (listed) assert.equal(listed.memberCount, 2, 'hayalet sayılmaz');
@@ -1933,11 +1936,11 @@ test('WIP 10 + SWIP: kademeler, Vip hediye kilidi, hayalet mod', { skip, timeout
   assert.ok(!bulk.body.transactions.some((t) => t.receiverId === ghost.id));
   // Mikrofona çıkınca görünür
   ok(await api('POST', `/api/rooms/${room}/mic/take`, { token: ghost.token, body: {} }));
-  assert.ok((await seen(owner)).includes(ghost.id), 'mikrofondaki hayalet görünür');
+  assert.ok((await seen(plain)).includes(ghost.id), 'mikrofondaki hayalet herkese görünür');
   // Üyelik bitince hayalet mod kendiliğinden etkisiz
   ok(await api('POST', `/api/rooms/${room}/mic/leave`, { token: ghost.token, body: {} }));
   await sql('UPDATE user_wip SET expires_at = NOW() - INTERVAL \'1 second\' WHERE user_id = $1', [ghost.id]);
-  assert.ok((await seen(owner)).includes(ghost.id), 'SWIP bitince görünür');
+  assert.ok((await seen(plain)).includes(ghost.id), 'SWIP bitince herkese görünür');
 });
 
 test('şanslı hediye: alıcı payı, kazanç, ayar sınırları', { skip, timeout: 60000 }, async () => {
@@ -2176,7 +2179,24 @@ test('dolar cüzdanı: bakiye, admin\'e gönderim (öde / reddet / vazgeç), bay
   assert.equal(await cents(h), '4000');
   const list = await api('GET', '/api/admin/usd?status=pending', { token: U.d.token });
   ok(list);
-  assert.ok(list.body.withdrawals.some((x) => x.id === w1.body.withdrawal.id && x.account === 'TR00 1111' && x.username));
+  // Ödeme bilgisi listede maskelidir (tam IBAN / adres hiçbir listede dönmez).
+  assert.ok(list.body.withdrawals.some((x) => x.id === w1.body.withdrawal.id && x.account === '**** 1111' && x.username));
+  assert.ok(!JSON.stringify(list.body).includes('TR00 1111'), 'yönetim listesinde tam ödeme bilgisi yok');
+  assert.equal(w1.body.withdrawal.account, '**** 1111', 'talep yanıtında da maskeli');
+  const myWallet = await api('GET', '/api/usd/me', { token: h.token });
+  ok(myWallet);
+  assert.ok(!JSON.stringify(myWallet.body).includes('TR00 1111'), 'kullanıcının kendi cüzdan yanıtında da maskeli');
+  // Tam bilgi: yalnız tam yetkili yönetici, ayrı uçtan; her görüntüleme denetim kaydına yazılır (kayda tam değer yazılmaz).
+  status(await api('GET', `/api/admin/usd/withdrawals/${w1.body.withdrawal.id}/account`, { token: h.token }), 403, 'yayıncı tam ödeme bilgisini göremez');
+  const full = await api('GET', `/api/admin/usd/withdrawals/${w1.body.withdrawal.id}/account`, { token: U.d.token });
+  ok(full);
+  assert.equal(full.body.account, 'TR00 1111');
+  const viewLog = (await pool.query(
+    `SELECT metadata FROM financial_audit_logs WHERE action = 'usd_withdraw_account_view' AND reference_id = $1`, [w1.body.withdrawal.id],
+  )).rows;
+  assert.equal(viewLog.length, 1, 'görüntüleme bir kez kaydedildi');
+  assert.ok(!JSON.stringify(viewLog[0].metadata).includes('TR00 1111'), 'denetim kaydında tam ödeme bilgisi yok');
+  status(await api('GET', `/api/admin/usd/withdrawals/${crypto0.randomUUID()}/account`, { token: U.d.token }), 404);
   assert.ok(BigInt(list.body.totals.pendingCents) >= 6000n);
   status(await api('POST', `/api/usd/withdrawals/${w3.body.withdrawal.id}/cancel`, { token: d.token }), 404, 'başkasının talebi');
   const c3 = await api('POST', `/api/usd/withdrawals/${w3.body.withdrawal.id}/cancel`, { token: h.token });

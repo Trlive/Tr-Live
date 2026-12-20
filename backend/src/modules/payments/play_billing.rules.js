@@ -22,7 +22,9 @@ export function judgePurchase(p, userId) {
     return { ok: false, code: 'wrong_account', message: 'Bu satın alma başka bir hesaba ait.' };
   }
   const quantity = Math.max(1, Math.min(Number.parseInt(String(p.quantity ?? 1), 10) || 1, 100));
-  return { ok: true, quantity, orderId: p.orderId ? String(p.orderId) : null, alreadyConsumed: p.consumptionState === 1 };
+  // regionCode: Google'ın bildirdiği satın alma ülkesi (ISO 3166-1 alfa-2). Pazar belirlemede sinyaldir (G1).
+  const regionCode = typeof p.regionCode === 'string' && /^[A-Z]{2}$/.test(p.regionCode) ? p.regionCode : null;
+  return { ok: true, quantity, orderId: p.orderId ? String(p.orderId) : null, alreadyConsumed: p.consumptionState === 1, regionCode };
 }
 
 /** Servis hesabı JWT'si (RS256) — Google OAuth "jwt-bearer" akışı için. Ek paket gerekmez. */

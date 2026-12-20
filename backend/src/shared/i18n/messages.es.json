@@ -752,6 +752,7 @@
 "Çok fazla Coin yükleme yaptınız; biraz sonra tekrar deneyin.": "Hiciste demasiadas cargas de Monedas; inténtalo de nuevo en un momento.",
 "Çok fazla hatalı deneme. Yeni kod isteyin.": "Demasiados intentos fallidos. Solicita un código nuevo.",
 "Çok fazla hatalı deneme. {0} dakika sonra tekrar deneyin.": "Demasiados intentos fallidos. Inténtalo de nuevo en {0} minutos.",
+"Çok fazla hatalı doğrulama kodu. {0} dakika sonra tekrar deneyin.": "Demasiados intentos fallidos. Inténtalo de nuevo en {0} minutos.",
 "Çok fazla hatalı şifre denemesi. Biraz sonra tekrar deneyin.": "Demasiados intentos de contraseña fallidos. Inténtalo de nuevo en un momento.",
 "Çok fazla istek gönderildi. Lütfen biraz bekleyin.": "Demasiadas solicitudes. Espera un momento.",
 "Çok hızlı işlem yapıyorsunuz. Lütfen biraz bekleyin.": "Vas demasiado rápido. Espera un momento.",

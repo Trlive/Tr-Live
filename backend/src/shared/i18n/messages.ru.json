@@ -752,6 +752,7 @@
 "Çok fazla Coin yükleme yaptınız; biraz sonra tekrar deneyin.": "Слишком много загрузок монет; повторите чуть позже.",
 "Çok fazla hatalı deneme. Yeni kod isteyin.": "Слишком много неверных попыток. Запросите новый код.",
 "Çok fazla hatalı deneme. {0} dakika sonra tekrar deneyin.": "Слишком много неверных попыток. Повторите через {0} мин.",
+"Çok fazla hatalı doğrulama kodu. {0} dakika sonra tekrar deneyin.": "Слишком много неверных попыток. Повторите через {0} мин.",
 "Çok fazla hatalı şifre denemesi. Biraz sonra tekrar deneyin.": "Слишком много неверных вводов пароля. Повторите чуть позже.",
 "Çok fazla istek gönderildi. Lütfen biraz bekleyin.": "Слишком много запросов. Подождите немного.",
 "Çok hızlı işlem yapıyorsunuz. Lütfen biraz bekleyin.": "Вы действуете слишком быстро. Подождите немного.",

@@ -99,10 +99,10 @@ export function cachedMedia(id) {
   return hit;
 }
 
-export function rememberMedia(id, mime, data) {
+export function rememberMedia(id, mime, data, prot = false) {
   if (!data || data.length > CACHE_ITEM_MAX) return;
   forgetMedia(id);
-  cache.set(id, { mime, data });
+  cache.set(id, { mime, data, prot: prot === true });
   cacheBytes += data.length;
   for (const [k, v] of cache) {
     if (cacheBytes <= CACHE_MAX_BYTES) break;

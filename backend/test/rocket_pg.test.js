@@ -94,7 +94,7 @@ describe('Roket PostgreSQL', { skip, timeout: 60000 }, () => {
 
   test('yeni tura geçilince roket sıfırlanır; BUFF combo ile 2 kat', async () => {
     const a = await mkUser();
-    const later = Date.now() + 12 * 3600 * 1000; // bir sonraki tur
+    const later = Date.now() + 24 * 3600 * 1000; // bir sonraki tur (24 saat)
     const r = await fuel({ senderId: a, amount: 100n, combo: 5, nowMs: later });
     assert.equal(r.brief.level, 1);
     assert.equal(r.brief.fuel, '200', 'BUFF: 2 kat');
@@ -151,5 +151,38 @@ describe('Roket PostgreSQL', { skip, timeout: 60000 }, () => {
     await db.query(`DELETE FROM rocket_fuel_log WHERE room_id = $1`, [room2]);
     await db.query(`DELETE FROM user_wip WHERE user_id = ANY($1::uuid[])`, [[a, hi]]);
     await db.query(`DELETE FROM rooms WHERE id = $1`, [room2]);
+  });
+
+  test('oda kapatılıp yeniden açılınca roket kaldığı yerden devam eder; önceki günün roketi taşınmaz', async () => {
+    const { openFromProfile } = await import('../src/modules/rooms/rooms.shared.js');
+    const host = await mkUser();
+    const a = await mkUser();
+    const profile = { name: 'Taşıma odası', room_type: 'audio', seat_count: 8, tags: [], theme: 'default', room_number: 900000 + Math.floor(Math.random() * 90000) };
+    const first = (await openFromProfile(host, profile, false)).room;
+    await svc.addRocketFuel({ roomId: first.id, txId: crypto.randomUUID(), senderId: a, amount: 400n });
+    await db.query(`UPDATE rooms SET is_active = FALSE, closed_at = NOW() WHERE id = $1`, [first.id]); // oda kapandı
+    const second = (await openFromProfile(host, profile, false)).room;
+    assert.notEqual(second.id, first.id, 'yeniden açılış yeni oda kaydıdır');
+    const v = await svc.rocketView(second.id, a);
+    assert.equal(v.fuel, '400', 'yakıt yeni odada devam eder');
+    assert.equal(v.myFuel, '400', 'katkılar da taşınır (MVP sırası korunur)');
+    // Taşınan roket yeni odada dolmaya devam eder ve patlar.
+    const out = await svc.addRocketFuel({ roomId: second.id, txId: crypto.randomUUID(), senderId: a, amount: 700n });
+    assert.equal(out.boomed.length, 1, '400 + 700 ≥ 1000 → LV1 patlar');
+
+    // Önceki günün roketi: yeni güne geçince taşınmaz (gün dönümünde sıfırlanır).
+    await db.query(`UPDATE rooms SET is_active = FALSE, closed_at = NOW() WHERE id = $1`, [second.id]);
+    await db.query(`UPDATE rocket_state SET round_start = round_start - INTERVAL '1 day' WHERE room_id = $1`, [second.id]);
+    const third = (await openFromProfile(host, profile, false)).room;
+    const v3 = await svc.rocketView(third.id, a);
+    assert.equal(v3.level, 1);
+    assert.equal(v3.fuel, '0', 'dünkü roket bugüne taşınmaz');
+
+    const ids = [first.id, second.id, third.id];
+    for (const t of ['rocket_explosions', 'rocket_contrib', 'rocket_state', 'rocket_fuel_log', 'room_members', 'mic_sessions']) {
+      await db.query(`DELETE FROM ${t} WHERE room_id = ANY($1::uuid[])`, [ids]).catch(() => {});
+    }
+    await db.query(`DELETE FROM inventory_items WHERE user_id = ANY($1::uuid[])`, [[host, a]]);
+    await db.query(`DELETE FROM rooms WHERE id = ANY($1::uuid[])`, [ids]);
   });
 });

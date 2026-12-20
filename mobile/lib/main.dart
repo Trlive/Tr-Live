@@ -10,6 +10,8 @@ import 'screens/home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/update_screen.dart';
 import 'services/api.dart';
+import 'services/app_integrity.dart';
+import 'services/secure_assets.dart';
 import 'services/denoiser.dart';
 import 'services/app_visibility.dart';
 import 'hybrid/feature_flags/feature_flags.dart';
@@ -22,6 +24,7 @@ import 'services/push_service.dart';
 import 'services/session.dart';
 import 'services/socket_service.dart';
 import 'widgets/app_theme.dart';
+import 'widgets/brand_intro.dart';
 import 'widgets/common.dart';
 import 'services/effect_prefs.dart';
 import 'services/screen_guard.dart';
@@ -92,6 +95,7 @@ Future<void> _boot() async {
   // Uygulama ekranda mı: arka plandayken periyodik sorgular durur (pil/internet).
   AppVisibility.instance.init();
   // Özellik bayrakları (hibrit katmanın geri alma düğmesi) uygulama öne geldiğinde de tazelenir; en çok dakikada bir.
+  Flags.onConfig = (c) => unawaited(BrandIntro.remember(c));
   AppVisibility.foreground.addListener(() {
     if (AppVisibility.isForeground) unawaited(Flags.refreshIfStale());
   });
@@ -156,7 +160,22 @@ Future<void> _boot() async {
       navigatorKey.currentState?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const _Boot()), (_) => false);
     });
   });
-  runApp(const TRLiveApp());
+  // Paketli görseller şifreli: bütün ekranlar çözen paketten okur (services/secure_assets.dart).
+  runApp(DefaultAssetBundle(bundle: SecureAssetBundle.instance, child: const TRLiveApp()));
+  // Değiştirilmiş (yeniden imzalanmış) APK açılmaz (services/app_integrity.dart). Yalnız resmî APK derlemesinde etkin.
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    if (await AppIntegrity.check()) return;
+    _updateShown = true;
+    navigatorKey.currentState?.pushAndRemoveUntil(
+      MaterialPageRoute(
+        builder: (_) => UpdateRequiredScreen(
+          message: tx('Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.'),
+          onRetry: () {},
+        ),
+      ),
+      (_) => false,
+    );
+  });
   // Yönetimden "herkese telefon bildirimi". İzin penceresi açılış ekranı çizilmeden açılırsa bazı telefonlarda
   // uygulama logoda takılı kalıyordu: ilk kare çizildikten birkaç saniye sonra başlatılır.
   WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -248,6 +267,9 @@ class _BootState extends State<_Boot> {
       SocketService.instance.start();
       ErrorLog.flushSaved();
       _go(const HomeScreen());
+      // Açılış marka gösterimi: ana sayfanın üstüne bindirilir (ana sayfa altta yüklenir), "Geç" ile kapanır.
+      final ov = navigatorKey.currentState?.overlay;
+      if (ov != null) unawaited(BrandIntro.maybeShow(ov));
       // Zorunlu olmayan "yeni sürüm var" bildirimi (ana sayfa açıldıktan biraz sonra).
       Future.delayed(const Duration(seconds: 3), () {
         final c = navigatorKey.currentState?.overlay?.context;

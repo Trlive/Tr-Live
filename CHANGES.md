@@ -1,3 +1,173 @@
+## 2.183.0 — Saatlik sıralama + şampiyon ödülleri, yeni dalga/kart tasarımları, roket 24 saat, kod temizliği
+
+- **Saatlik sıralama:** Sıralama ekranında "Saatlik" sekmesi (yayıncı + destekçi, geri sayım, geçen saat). Ödüller
+  açık: 1. yayıncıya cinsiyet rengine göre (pembe/mavi) çerçeve + sohbet balonu + rozet + özel profil kartı + özel
+  oda kartı (24 saat); ilk 3 destekçiye çerçeve + balon + rozet; 1.000.000 puan üstünde 1. yayıncı ve 1. destekçiye
+  10.000 Coin. 1. yayıncının odası 15 dakika listede en üstte, "Saatlik 1" şeridiyle (migration 159–160).
+- **Tasarımlar (kodla çizilir, APK'ya dosya eklenmedi):** mavi ve pembe mikrofon dalgası (gerçek ses seviyesine
+  göre), 2 profil kartı (Aurora, Kraliyet), 2 oda kartı (Neon, Altın), şampiyon çerçeve/balon/rozet seti.
+- **Roket:** oda kapanınca sıfırlanmıyor; her gün 00:00'da (TR) sıfırlanır. "Roket patladı" tam ekran animasyonu.
+- **Açılış gösterimi:** geçilebilir marka gösterimi, sıklığı panelden.
+- **Hayalet mod:** oda sahibi/yardımcı/moderatör hayalet dinleyiciyi listede işaretli görür; sıradan dinleyici görmez. Odanın gerçek üyesidir (yasak ve kapasite uygulanır), herkese açık kişi sayısında görünmez.
+- **Panel:** Saatlik sıralama → "Şampiyon ödülleri" (sabitleme dakikası, süre, destekçi sayısı; Coin alanları yalnız
+  owner).
+- **Temizlik:** gereksiz importlar (7 Dart, 2 panel dosyası), tekrarlı yorum, analytics↔rooms modül döngüsü
+  (sabitleme sorgusu `rooms/hourly_pin.service.js`'e taşındı).
+- Durum tablosu: `docs/SOSYAL_OZELLIKLER.md`.
+
+## 2.182.0 — Güvenlik denetimi düzeltmeleri + dijital varlık koruması
+
+- **Güvenlik denetimi** (`docs/security/`, 10 belge): 6 bulgu (P2: 3, P3: 3). Düzeltilip test edilenler: 2FA kaba
+  kuvvet/tekrar (SEC-03, migration 157), prototip anahtarları (SEC-04), uygulama yedeği kapalı (SEC-02; APK denetimi
+  CI'da). Açık: eski imza anahtarı git geçmişinde (SEC-01), KYC anahtarları owner/hukuk kararı (SEC-06).
+- **Korumalı medya:** hediye, çerçeve, efekt ve simgeler (`/media/<uuid>`) artık yalnız oturumla verilir. Varlık listesi
+  girişli. Ortak önbellekte saklanmaz. R2'de 10 dakikalık imzalı adres kullanılır. Hesap başına saatte 1500 sınırı ve
+  sayacı var (migration 158, `GET /api/admin/media-access`). Panel HttpOnly çerez kullanır. Zorunluluk panelde en
+  düşük sürüm ≥ 2.182.0 yapılınca açılır; eski uygulamalar o ana kadar bozulmaz.
+- **APK görselleri şifreli:** 162 arayüz görseli derlemede ChaCha20 ile şifrelenir ve bellekte çözülür. Tasarım
+  değişmedi. CI, şifresiz görsel ya da APK içinde animasyon bulursa APK'yı reddeder.
+- **Kurcalama kilidi:** farklı imzayla yeniden paketlenmiş APK açılmaz (sertifika parmak izi derlemede gömülür).
+- Ayrıntı ve saldırı testleri: `docs/security/VARLIK_KORUMA.md`.
+- **Yeni alarmlar:** ses/görüntü sunucusu art arda iki denetimde yanıt vermezse kritik alarm; medya indirme sınırına
+  takılan hesaplar için uyarı. İkisi de yöneticilere bildirim gönderir (`alerts.service.js`).
+- Nihai üretim hazırlık raporu: `docs/NIHAI_URETIM_HAZIRLIK.md` (karar, kalan işler, ikinci sunucu durumu).
+
+## 2.181.0 — Medya: ağ geçişinde hızlı kurtarma, ayrı medya sunucusu, 1000 dinleyici ölçümü
+
+- **Wi-Fi ↔ mobil veri geçişi (uygulama):** LiveKit bağlantıları artık ICE adaylarını sürekli topluyor
+  (`gather_continually`, `mobile/lib/services/rtc_config.dart`). Önceden 2.14.0 adayları bir kez topluyordu; ağ
+  değişince ses, PeerConnection kopup SDK yeniden bağlanana kadar gelmiyordu. Şimdi yeni ağın adayları hemen sunucuya
+  gider. SDK yükseltilmedi: flutter_webrtc 1.6.3'ün Android tarafı bu ayarı zaten okuyor, 2.14.0 yalnız yazmıyordu.
+  Ses zinciri, kodek, gecikme ayarları değişmedi. Telefonda ağ geçişiyle doğrulanmadı.
+- **livekit_client 2.15.0 deneyi:** ayrı dalda (`ccr-80e047e0-deney-livekit-2.15`, flutter_webrtc 1.7.0). Ana dala
+  alınmadı: cihazda mevcut sürümden iyi olduğu gösterilmedi. Ağ geçişi kazancı yukarıdaki değişiklikle zaten alındı.
+- **Ayrı medya sunucusu (sunucu):** `deploy/livekit-sfu/` (kurulum betiği, compose, kapasite ve kurulum kılavuzu).
+  Ana sunucuda extra.env'e `LIVEKIT_EXTERNAL_URL/KEY/SECRET` yazılınca uygulama o sunucuya bağlanır, yerel LiveKit
+  durur. Ayar yoksa kurulum birebir eskisi gibi. Geri dönüş: üç satırı silmek.
+- **Ölçüm:** 3 mikrofon + 1000 dinleyici (gerçek WebRTC): 3000/3000 iz, %0 kayıp, sunucu 0,83 çekirdek, 2,2 GB.
+  1500 dinleyici bu test makinesinde ölçülemedi (yük üreticisi makineyi dolduruyor); hesap ve test adımları
+  `deploy/livekit-sfu/README.md`.
+
+## 2.180.0 — Ses: bayraklar kaldırıldı, tek "Gürültü engelleme" anahtarı
+
+- **Tek anahtar:** Efekt ve ses → "Gürültü engelleme: AÇIK / KAPALI". WebRTC gürültü bastırması her zaman
+  kendiliğinden açık (v2.163.6 zinciri). Anahtar yalnız yapay zekâyı (RNNoise) açar; açıkken WebRTC NS'nin yerine
+  geçer, iki NS üst üste çalışmaz. Varsayılan KAPALI. KAPALI iken zincire hiç dokunulmaz. Geçiş mikrofonu yeniden
+  başlatmaz. Yerel motoru olmayan cihazda anahtar gösterilmez (standart NS yine açık).
+- **Bayraklar kaldırıldı (migration 156):** `trlive_ai_noise_suppression`, `trlive_smart_music_preservation`,
+  `trlive_spatial_audio`. Müzik koruma yapay zekâ açıkken, 3D ses kablolu/USB kulaklıkta kendiliğinden çalışır.
+  Geri alma: `tools/sql/geri_al_156_ses_bayraklari.sql`.
+- **Kalan bayraklar:** `game_center`, `sdui_home`, `room_rocket` (açık; acil kapatma düğmesi). Finans anahtarları
+  kapalı kalır: şifreleme anahtarı ve hukuki onay olmadan açılırsa çekim ve siparişleri durdurur.
+- Cihazda dinlenerek doğrulanmadı.
+- **Finans canlıya geçişi kendiliğinden:** güncellemeden önce otomatik veritabanı yedeği (alınamazsa sürüm uygulanmaz);
+  finans şifreleme anahtarları kurulumda bir kez üretilir (üzerine yazılmaz) ve günlük şifreli yedekte owner açık
+  anahtarıyla saklanır (`trlive-finkeys.enc`); TCMB kuru açılışta hemen çekilir; eski çekim hesapları (yedek şifrelemesi
+  kuruluysa) kendiliğinden şifrelenir. Kur zorunluluğu ve kimlik kapıları panelden owner kararıyla açılır (varsayılan
+  kapalı). Ayrıntı: `docs/FINANS_ANAHTAR_YONETIMI.md`.
+
+## Sunucu + panel: finans altyapısı (kur, sipariş görüntüsü, KYC, iade/ters ibraz, muhasebe)
+
+Bütün davranış değişiklikleri `finance_switches` anahtarlarıyla **varsayılan KAPALI**; fiyat, Coin/Elmas oranı, maaş,
+komisyon ve bakiyeler değişmedi. Canlıya alınmadı.
+
+- **Kur (migration 151):** `fx_rates` (TCMB / CBA / elle; kaynak, değer, alınma ve geçerlilik zamanı, sürüm;
+  satırlar değiştirilemez). Bant dışı veya elle girilen kur owner onayı olmadan yürürlüğe girmez. Bayat kur sessizce
+  kullanılmaz: `fx_required_for_orders` açıksa geçerli kur yokken yeni sipariş durur. AZN yalnız altyapı.
+- **Sipariş görüntüsü (152):** web ve Play siparişine pazar (`TR`), beyan ülkesi, ödeme ülkesi (Play `regionCode`),
+  USD referans ve kur sürümü yazılır; yazıldıktan sonra veritabanı değiştirmeye izin vermez. TRY ve USD ayrı sütun.
+- **KYC + şifreli IBAN (153):** `kyc_profiles` (yasal ad şifreli), `payout_accounts` (IBAN mod-97, şifreli,
+  sahiplik incelemesi, üçüncü kişi hesabı reddedilir). `withdraw_kyc_required` açılınca çekim, owner onaylı kimlik ve
+  doğrulanmış hesap ister; `dealer_transfer_kyc_required` açılınca Fasulye→bayi aktarımı da. Anahtarlar yalnız
+  ortamda: `docs/FINANS_ANAHTAR_YONETIMI.md`.
+- **İade / ters ibraz (154):** tam/kısmi iade, ters ibraz (açık → kazanıldı/kaybedildi). Orijinal kayıt silinmez,
+  ters kayıt eklenir; Coin bakiyesi eksiye düşmez, harcanmış kısım `coin_debts` borcu olur ve sonraki yüklemeden
+  mahsup edilir; kısmi iade toplamı sipariş tutarını aşamaz; tekrar bildirim ikinci borç açmaz. Kaybedilince hesap
+  askıya alınır ve son 365 günde aynı **cihaz kimliğiyle** giren hesaplar elle inceleme listesine düşer (IP / Wi-Fi
+  kullanılmaz, otomatik yasak yok). Kazanılınca borç ve kısıtlamalar geri alınır. Elmas/hakediş silinmez; ödeme
+  bekletmesi yalnız owner'ın açtığı `payout` kısıtlamasıyla.
+- **Muhasebe (155):** `fin_journal` görünümü (yeni defter değil; her satır iki bacak, birimler ayrı) + günlük
+  kontroller (ajans primi ve maaş tek ödeme, çekim defteri, bayi aktarımı, siparişin tek yüklenmesi, iade sınırı, borç mahsubu, defter dengesi) + USD/TRY ayrı finans raporu.
+- **Panel:** Mali kayıtlar → "Kur ve finans güvenliği" sekmesi: durum ve anahtarlar, kur geçmişi + elle kur + onay,
+  KYC, ödeme hesapları, iade/ters ibraz, borçlar, kısıtlamalar, cihaz incelemesi, kontrol ve rapor. Kararlar sunucuda
+  owner + MFA. Not: çekim kapısı `kyc_profiles` kaydına bakar; "Kullanıcılar → KYC" durumu tek başına yetmez.
+- **Senaryo:** `backend/tools/usd_scenarios.mjs` → `docs/USD_KUR_SENARYOLARI.md` (51 TL taban; 52/53/55/60 stres).
+  Komisyon oranları varsayımdır.
+- **Düzeltilen hatalar (testle bulundu):** elle kur kaydı ve kısıtlama ekleme SQL'inde tip çıkarım hatası (ikisi de
+  canlıda bu yolları kırardı); TCMB bülten numarası hiç okunmuyordu.
+- **Geri alma:** `tools/sql/geri_al_151_155_finans_altyapisi.sql` (şifreli çekim varken durur; önce
+  `node backend/tools/encrypt_withdrawal_accounts.mjs --decrypt --apply`). Yerel provada geri al + yeniden kur geçti.
+- Testler: `test/finance_infra_rules.test.js` 8/8, `test/finance_infra_pg.test.js` 7/7 (gerçek PostgreSQL), tam birim
+  takımı 0 hata, CI PG satırı 79/79. Panel: tsc, eslint, build temiz.
+
+## Sunucu + panel: IBAN / ödeme bilgisi maskeleme (PR-2) ve G8 salt okunur sayım hazırlığı
+
+- **Maskeleme (`middleware/security/redact.js` → `maskAccount`, IBAN kuralı):** çekim talebindeki ödeme bilgisi
+  (IBAN, cüzdan adresi, hesap/kart numarası) artık hiçbir listede tam dönmez: kullanıcının kendi cüzdan yanıtında,
+  talep yanıtında, yönetim listesinde ve işlem anahtarı önbelleğinde (`idempotency_keys.response`, 24 saatte silinir)
+  maskelidir. Örnek: `Ahmet Yılmaz TR12 **** **** **** **** **90 12`. Alıcı adı görünür kalır.
+- **Kayıtlar:** sunucu kayıtlarında metin içindeki IBAN'lar maskelenir; `account` / `iban` alanları değeriyle gizlenir.
+  UUID ve özet değerleri etkilenmez.
+- **Tam bilgi:** yalnız tam yetkili yönetici, ödeme anında ayrı istekle görür
+  (`GET /api/admin/usd/withdrawals/:id/account`, `Cache-Control: no-store`). Her görüntüleme `financial_audit_logs`'a
+  `usd_withdraw_account_view` olarak yazılır; kayda yalnız maskeli değer girer. Panel → Fasulye Cüzdanı: "Tam ödeme
+  bilgisini göster (kayda geçer)" düğmesi.
+- Veritabanında değer hâlâ düz metindir; şifreleme ve IBAN biçim/sahiplik kontrolü PR-7a'dadır. Para akışı, çekim
+  kuralları, tutarlar değişmedi.
+- **G8 hazırlığı:** sunucu paneli → Mutabakat kanıtı → "Taban al" artık her defterin satır sayısını ve
+  `agency_commissions` için bekleyen/ödenmiş/toplam/ilk/son satırını salt okunur oturumda yazar. Ayrıntılı kontrol:
+  `tools/sql/salt_okunur_agency_commissions.sql` (READ ONLY + ROLLBACK, istatistik sıfırlanmaz). Canlıda çalıştırılmadı.
+- **Kilit testi:** `test/agency_commissions_guard.test.js`. Uygulama kodunun bu tabloya yazmadığını/okumadığını ve
+  ajans priminin tek ödeme yolunun `agency_statements → agency_bonus` olduğunu doğrular; yeni referans eklenirse düşer.
+- Testler: `test/redact.test.js` 4/4, `test/agency_commissions_guard.test.js` 3/3, e2e "dolar cüzdanı" (maskeli liste,
+  yayıncıya 403, tam bilgi + tek denetim kaydı, kayıtta tam değer yok, bilinmeyen talep 404). Bilerek bozulan kodu
+  testler yakaladı (IBAN kuralı kapatılınca 2 test, sahte INSERT eklenince 2 test düştü).
+- **Mutabakat yarış düzeltmesi (`wallet/reconcile.service.js`):** günlük kontrol taban alırken aynı anda bir
+  kullanıcı/bayi silinirse çalışma FK hatasıyla (23503) tümden düşüyordu (CI'da bir kez görüldü). Tabanı olmayan satırlar artık
+  önce ayrı sorguda `FOR KEY SHARE … SKIP LOCKED` ile kilitlenir (yalnız users / dealer_accounts; defter tablolarına
+  kilit konmaz), taban aynı işlemde yazılır (silinmekte olan satır atlanır, sonraki çalışmada alınır); fark kayıtları
+  silinmiş satırı süzer; FK yarışı/kilitlenme (40P01) için en çok 3 deneme. Yerel yarış denemesi (25 çalışma, eşzamanlı
+  2000 silme): eski kod 25/25 düştü, yeni kod 25/25 geçti. Hesaplama ve bakiyeler değişmedi.
+- Belgeler: `docs/USD_REFERANSLI_FINANS.md` (USD referanslı finans analizi, TASLAK). Güncellendi: `OPEN_RISKS.md`
+  (SEC-G7-1/2, R-16…R-18), `FINANCIAL_REMEDIATION_PLAN.md`, `FINANCIAL_DECISIONS.md`. `TEK_MERKEZLI_FINANS_KARARI.md`
+  Ek-A'daki en kötü durum hesabındaki hata düzeltildi.
+
+## Sunucu: Fasulye ve bayi stoğu mutabakatı (PR-1, uygulama değişmedi)
+
+- Günlük mutabakat artık Coin ve Elmas'a ek olarak **Fasulye** (`users.usd_cents` ↔ `usd_transactions`) ve **bayi stoğunu**
+  (`dealer_accounts.coin_balance` ↔ `dealer_transactions`) da denetliyor. Yalnız okur ve kaydeder; hiçbir bakiyeye dokunmaz.
+- Bayi stoğu kuralı koddaki yazım yerlerinden çıkarıldı: artı türler (stok alımı, bonus, yükleme, promosyon, talep onayı,
+  Fasulye'den aktarım, alt bayiden giriş); eksi türler (satış, alt bayiye çıkış) yalnız 'done' / 'scheduled' iken.
+  İptal edilen ve iade edilen satışın net etkisi sıfır. Tanınmayan tür tahminle işaretlenmez, bayi fark listesine girer.
+- Migration 150: ayrı taban tabloları (`recon_usd_baseline`, `recon_dealer_baseline`), `recon_dealer_items`, mevcut
+  mutabakat tablolarına varsayılanlı sütunlar. Mevcut satırlar değişmez. Geri alma: `tools/sql/geri_al_150_recon_usd_dealer.sql`.
+- Panel → Mutabakat: Fasulye farkı sütunu, "Bayi stok farkları" tablosu, bayi sayısı. Fark alarmı bayi farkını da kapsar.
+- Testler (yerel PostgreSQL 16, gerçek veritabanı): `test/reconcile.test.js` 4/4. Gerçek bayi satış, iptal, kapalı
+  kullanıcıya iade ve alt bayi aktarım fonksiyonlarıyla fark çıkmadığı doğrulandı; işaret kuralı bilerek bozulunca 2 test
+  düşüyor. Bu dosya artık CI'da gerçek PostgreSQL ile koşuyor (önceden veritabanısız atlanıyordu).
+- Karar: ülke çelişkisinde Coin yüklemesi durmaz (G1-a, `docs/TEK_MERKEZLI_FINANS_KARARI.md`).
+- Canlıda çalıştırılmadı. Birleştirilince ilk günlük çalışma tüm kullanıcılar ve bayiler için taban alır; fark ancak
+  sonraki çalışmalarda raporlanır.
+
+## Sunucu kurulum + kapasite ölçümü (uygulama değişmedi)
+
+- `deploy/livekit.yaml` (genel/yedek kurulum) UDP medyayı 50000–50100 aralığından veriyordu: yük testinde 10 mikrofon +
+  100 dinleyicide 100 dinleyicinin 60'ı bağlanamadı. Canlı Oracle kurulumundaki gibi tek UDP porta (7882) çevrildi;
+  `deploy/ufw.sh` güncellendi. Canlı Oracle kurulumu (`deploy/oracle/`) zaten tek port kullanıyordu, etkilenmez.
+- `tools/livekit_load/`: canlıyla aynı LiveKit sürümüne karşı gerçek ses trafiğiyle oda kapasitesi testi ve sonuçları.
+- Rapor: `docs/MEDYA_MUHENDISLIGI_RAPORU.md` (13 başlık, statülü).
+
+## v2.179.0 — Ses kalitesi geri yüklendi (v2.163.6 zinciri varsayılan)
+
+- Regresyon analizi: SDK, MainActivity ve yayın ayarları v2.163.6 (`f65169b`) ile aynı; değişen tek şey yapay zekâ
+  gürültü engelleme yolu. v2.178.3'te motor telefonda ilk kez gerçekten çalıştı. Masaüstü ölçümünde (gerçek WebRTC m150
+  APM) RNNoise zinciri konuşmayı 2,1–5,3 dB daha fazla kısıyor, bozulmayı 2,3–4,1 dB artırıyor, 14 ms gecikme ekliyor.
+- Yapay zekâ gürültü engelleme yeni sunucu bayrağı `trlive_ai_noise_suppression` arkasına alındı, VARSAYILAN KAPALI
+  (migration 149: bayrak kapalı ve %0 eklenir, mevcut satıra dokunulmaz; anahtar yoksa da kapalı sayılır). Kapalıyken ses zinciri v2.163.6 ile birebir aynı: motor yok,
+  çalışma anında işleme ayarı yok, yerleşik NS'ye dokunulmuyor; anahtar eski sürümdeki gibi izi yeniden başlatıyor.
+- Ayrıntı ve tablolar: docs/SES_KALITESI_GERI_YUKLEME.md. Yeni test: mobile/test/denoiser_flag_off_test.dart.
+- Cihazda ve dinlenerek doğrulanmadı.
+
 ## v2.178.3 — Gürültü engelleme: gerçek neden bulundu ve düzeltildi ([controller])
 
 - Telefonda (Omix O1, 2.178.2) durum satırı `[controller]` kodunu gösterdi: yapay zekâ motoru WebRTC'nin ses işleme
