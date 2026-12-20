@@ -4,7 +4,8 @@ import { Router } from 'express';
 import { DEFAULT_PAY_LEVELS, SETTING_COLUMNS, getConfig, TRANSFER_SELECT, agencyDupError, agencyIdByCode, auditStaff, applyTransfer, cleanPublic, config, configJson, createAgency, ensureAgencyCode, fail, hub, loadConfig, logTransfer, notifyTransferResult, notifyUser, oneOf, positiveInt, query, requireSuperAdmin, savePayLevels, text, transferJson, tx, uuid, validateAgencyConfig, validateGrades, validatePayLevels } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { assertNoSalaryLoop } from '../agencies/salary_loop_guard.service.js';
-import { paybackPreview } from '../payroll/paytable.rules.js';
+import { paybackPreview, payLevelJson } from '../payroll/paytable.rules.js';
+import { PAY_PLANS, PLAN_DIAMONDS_PER_USD, presetLevels, voiceShareBps, videoShareBps } from '../payroll/pay_presets.js';
 import { adminList as listDisputes, adminDecide as decideDispute } from '../agencies/agency_disputes.service.js';
 
 export const router = Router();
@@ -184,12 +185,26 @@ router.put('/pay-levels', requireSuperAdmin, requireOwner, async (req, res) => {
   // Yeni tablo, kayıtlı Fasulye→Coin kurlarıyla para döngüsü kurmasın (bkz. paytable.rules.js salaryLoopError).
   const current = await loadConfig();
   await assertNoSalaryLoop(query, {}, kind === 'video' ? { levels: current.levels, videoLevels: levels } : { levels, videoLevels: current.videoLevels });
+  // before: kayıttan önceki tablo — geri dönüş için (GET /pay-levels/previous). Denetim kaydı değiştirilemez.
+  const before = (kind === 'video' ? current.videoLevels : current.levels).map(payLevelJson);
   await tx(async (c) => {
     await savePayLevels(c, levels, kind);
     await c.query(`INSERT INTO financial_audit_logs(admin_id, action, reference_type, metadata) VALUES($1,'pay_levels_update','agency_config',$2)`,
-      [req.user.id, JSON.stringify({ levels: levels.length, kind })]);
+      [req.user.id, JSON.stringify({ levels: levels.length, kind, before })]);
   });
   res.json({ config: configJson(await loadConfig()) });
+});
+
+// Son kayıttan (ya da varsayılana dönüşten) önceki tablo. YALNIZ OKUR: panel düzenleyiciyi doldurur, kayıt yine owner + 2FA.
+router.get('/pay-levels/previous', requireSuperAdmin, async (req, res) => {
+  const kind = req.query.kind === 'video' ? 'video' : 'audio';
+  const r = (await query(
+    `SELECT metadata->'before' AS before, created_at FROM financial_audit_logs
+     WHERE action IN ('pay_levels_update', 'pay_levels_reset') AND reference_type = 'agency_config'
+       AND metadata->>'kind' = $1 AND jsonb_typeof(metadata->'before') = 'array'
+     ORDER BY created_at DESC LIMIT 1`, [kind],
+  )).rows[0];
+  res.json({ kind, savedAt: r ? r.created_at : null, levels: r ? validatePayLevels(r.before).map(payLevelJson) : null });
 });
 
 // ---------------------------------------------------------------- Maaş tablosu geri dönüş önizlemesi
@@ -273,11 +288,30 @@ router.post('/pay-levels/preview', requireSuperAdmin, async (req, res) => {
   res.json({ kind, usdTryKurus: String(usdTryKurus), current: run(saved), proposed: proposed ? run(proposed) : null });
 });
 
+// Hazır tarifeler (docs/MAAS_COIN_CIZELGESI.md): kayıtlı tablonun kotalarına / şartlarına / ödüllerine önerilen tutarları yazar.
+// YALNIZ OKUR: panel düzenleyiciyi doldurur, kayıt yine owner + 2FA ile PUT /pay-levels'tan yapılır.
+router.get('/pay-levels/presets', requireSuperAdmin, async (req, res) => {
+  const kind = req.query.kind === 'video' ? 'video' : 'audio';
+  const current = await loadConfig();
+  const base = kind === 'video' ? current.videoLevels : current.levels;
+  res.json({
+    kind, diamondsPerUsd: String(PLAN_DIAMONDS_PER_USD),
+    plans: Object.values(PAY_PLANS).map((p) => ({
+      key: p.key, label: p.label, agencyBps: p.agencyBps,
+      levels: presetLevels(base, p, kind).map((l) => ({
+        ...payLevelJson(l), shareBps: kind === 'video' ? videoShareBps(p, l.diamonds) : voiceShareBps(p, l.diamonds),
+      })),
+    })),
+  });
+});
+
 router.post('/pay-levels/reset', requireSuperAdmin, requireOwner, async (req, res) => {
+  const kind = req.body?.kind === 'video' || req.query.kind === 'video' ? 'video' : 'audio';
+  const current = await loadConfig();
+  const before = (kind === 'video' ? current.videoLevels : current.levels).map(payLevelJson);
   await tx(async (c) => {
-    const kind = req.body?.kind === 'video' || req.query.kind === 'video' ? 'video' : 'audio';
     await savePayLevels(c, DEFAULT_PAY_LEVELS, kind);
-    await c.query(`INSERT INTO financial_audit_logs(admin_id, action, reference_type, metadata) VALUES($1,'pay_levels_reset','agency_config',$2)`, [req.user.id, JSON.stringify({ kind })]);
+    await c.query(`INSERT INTO financial_audit_logs(admin_id, action, reference_type, metadata) VALUES($1,'pay_levels_reset','agency_config',$2)`, [req.user.id, JSON.stringify({ kind, before })]);
   });
   res.json({ config: configJson(await loadConfig()) });
 });

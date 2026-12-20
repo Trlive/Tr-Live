@@ -167,8 +167,8 @@ Okuma:
   değil. Davet primi %5 ek maliyet.
 - **Görüntülü tablo:** canlıda sesliden farklı düzenlenmiş olabilir (**DOĞRULANMADI**). Döngü koruması iki tabloyu
   birlikte denetler (`cheapestDiamondsPerUsd(pay.levels, pay.videoLevels)`).
-- Daha önce önerilen tablo (`docs/MAAS_COIN_CIZELGESI.md` §3) en kötü durumu belirgin iyileştirir. Bu bir ticari
-  karardır, bu çalışmada **uygulanmadı**.
+- Önerilen tablolar (`docs/MAAS_COIN_CIZELGESI.md` §6: Plan A / Plan B, panelde "Hazır tarife") en kötü durumu
+  belirgin iyileştirir. Bu bir ticari karardır, bu çalışmada **uygulanmadı**.
 - Kanıt: panelde **Maaş → Geri dönüş önizlemesi** (`paybackPreview`) aynı hesabı kayıtlı tablo ve paketlerle yapar. Bu
   önizleme TL→$ için tek kur ayarını (`payUsdtRateKurus`) kullanır; kur tablosu gelince ona bağlanmalıdır.
 
@@ -244,7 +244,7 @@ yaklaşık hesaplanır.
 3. **Fiyat geçişi:** önce yalnız önizleme (bugünkü TL fiyat ↔ USD listeden hesaplanan TL; hiçbir şey değişmez). Owner
    onayından sonra fiyat güncellenir. `coin_packages` zaten `finance_guard` (migration 128) ile korunuyor.
 4. **Maaş ve hakediş:** kapanmış dönemler değişmez. Tablo değişikliği olursa sözleşmedeki 15 günlük duyuru süresi
-   geçerlidir (`MAAS_COIN_CIZELGESI.md` §5).
+   geçerlidir (`MAAS_COIN_CIZELGESI.md` §16).
 5. **Geri alma:** her PR'ın geri alma betiği yalnız eklenen tablo ve sütunları kaldırır. Fiyat değişikliği eski satır
    değerine döndürülür (önceki değer `financial_audit_logs`'ta).
 
@@ -294,4 +294,4 @@ Düzeltme PR-7a'dadır; duyuru tarihi owner kararıdır.
 4. TL yuvarlama kuralı (öneri: yukarı ",99").
 5. Bayi toptan USD listesi; yedek listedeki tutarsızlığın (1M = 7.500 TL) giderilmesi.
 6. Fasulye → Coin ve bayi kurları (bugün 4.000; değişiklik ancak ayrı onayla).
-7. Maaş tablosu: bugünkü tablo mu, `MAAS_COIN_CIZELGESI.md` önerisi mi (ticari karar; bu belge değiştirmez).
+7. Maaş tablosu: bugünkü tablo mu, `MAAS_COIN_CIZELGESI.md` Plan A / Plan B mi (ticari karar; bu belge değiştirmez).

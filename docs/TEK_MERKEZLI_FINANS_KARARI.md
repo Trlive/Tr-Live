@@ -287,7 +287,7 @@ Her geçiş `payment_dispute_events` tablosuna eklenir. Durum geriye yalnız tan
 > AZN fiyatlandırması açılırsa yeniden hesaplanmalıdır. Doğru hesap: `docs/USD_REFERANSLI_FINANS.md` §5.
 
 **Varsayımlar:**
-- 1 $ = 43 TL (`docs/MAAS_COIN_CIZELGESI.md` ile aynı).
+- 1 $ = 43 TL (`docs/MAAS_COIN_CIZELGESI.md`'nin Kasım 2026 sürümüyle aynı; güncel sürüm 51 TL kullanır).
 - 1 $ = 1,70 AZN (CBA resmî kuru, uygulamada canlıdan alınmalı).
 - KDV: TR %20, AZ %18. Mali müşavir teyidi gerekir.
 - Sağlayıcı komisyonu bilinmiyor; %2 / %3,5 / %5 senaryoları, Play için %15.
@@ -299,9 +299,10 @@ Her geçiş `payment_dispute_events` tablosuna eklenir. Durum geriye yalnız tan
 | Maaş tablosu | En kötü durum marjı (KDV ve %2–3,5 komisyon sonrası) |
 |---|---|
 | Bugünkü (≈ 10.600 Elmas / 1 $) | **%−2 ile %−4** (zarar) |
-| Önerilen (≈ 13.750 Elmas / 1 $) | **%+19 ile %+21** |
+| Kasım 2026 önerisi (≈ 13.750 Elmas / 1 $) | **%+19 ile %+21** |
 
-- Bu sonuç `MAAS_COIN_CIZELGESI.md` §2'deki "%67–78 geri dönüş" uyarısını vergi dahil hesapla doğruluyor.
+- Bu sonuç Kasım 2026 önerisindeki "%67–78 geri dönüş" uyarısını vergi dahil hesapla doğruluyor (güncel ölçü:
+  `MAAS_COIN_CIZELGESI.md` §2, net gelire göre %86–99).
 - **Tutarsızlık:** yedek bayi listesinde 1.000.000 Coin = 7.500 TL (`payments/dealer_packages.js:13`, ≈ 133 Coin/TL). Bu, perakende paketten (≈ 163 Coin/TL) ve belgedeki 192 Coin/TL'den farklı. Canlı değerler panelden okunmalı.
 
 **Gelecek AZN için Coin/AZN oranı** (en kötü durumda %20 marj hedefi):

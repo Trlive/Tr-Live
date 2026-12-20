@@ -274,6 +274,8 @@
     "GET /overview/pending",
     "GET /panel-links",
     "GET /panel-links/admin",
+    "GET /pay-levels/presets",
+    "GET /pay-levels/previous",
     "GET /payouts",
     "GET /payouts/:id",
     "GET /payouts/salary-status/:userId",
@@ -732,11 +734,11 @@
     "USE /:id/panel",
     "USE /v1  ×2"
   ],
-  "total": 726,
+  "total": 728,
   "files": {
     "modules/admin/admin.routes.js": 1,
     "modules/admin/admin_activity.routes.js": 4,
-    "modules/admin/admin_agencies.routes.js": 19,
+    "modules/admin/admin_agencies.routes.js": 21,
     "modules/admin/admin_catalog.routes.js": 37,
     "modules/admin/admin_coins.routes.js": 1,
     "modules/admin/admin_dealers.routes.js": 13,
