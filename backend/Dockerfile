@@ -8,6 +8,8 @@ COPY package*.json ./
 # npm ci: yalnızca package-lock.json'daki sürümler kurulur (her derleme aynı paketleri alır; rapor Y-03).
 RUN npm ci --omit=dev && npm cache clean --force
 COPY src ./src
+# Fotoğraf müstehcenlik denetimi modeli (MobileNetV2, MIT, ~2,6 MB): yükleme anında sunucuda çalışır.
+COPY models ./models
 # Kurulumun kendiliğinden çalıştırdığı tek seferlik bakım aracı (deploy/oracle/install.sh → fin_encrypt_legacy).
 COPY tools/encrypt_withdrawal_accounts.mjs ./tools/
 # Yüklenen profil görselleri için kalıcı bir dizin (volume bağlayın: -v trlive-uploads:/app/uploads)

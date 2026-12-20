@@ -1,3 +1,18 @@
+## 2.185.0 — +18 / müstehcen fotoğraf filtresi (kendi sunucumuzda, ücretsiz)
+
+- **Otomatik tarama:** profil fotoğrafı, hareketli profil, kapak, oda kapağı, Anlar gönderisi, aile logosu ve mesajdaki
+  fotoğraflar yükleme anında sunucuda taranır (açık kaynak MobileNetV2 modeli, MIT lisansı, `backend/models/`; dış servis
+  ve ücret yok; görsel başına ~0,1 sn). Hareketli görsellerde 4 kareye bakılır.
+- **Açıkça müstehcen:** kabul edilmez, **saklanmaz**; kullanıcı "topluluk kurallarına uygun değil" mesajı alır. Yalnız
+  deneme kaydı (kim, ne zaman, puan) tutulur.
+- **Emin olunamayan:** kabul edilir ama onaylanana kadar yalnız sahibi ve yetkililer görür; Yönetim → Destek ve Güvenlik →
+  **Fotoğraf İnceleme** ekranında Onayla / Kaldır. Kaldırılan fotoğraf profilden/odadan/aileden düşer, dosya silinir,
+  hesaba uyarı yazılır.
+- **Tekrar deneyen:** 24 saatte 3 reddedilen hesap 24 saat fotoğraf yükleyemez.
+- **Sınırlar:** model yaş tahmini yapamaz (reşit olmayan içerik şikâyeti insan incelemesinde kalır); kusursuz değildir,
+  gri durumlar insan incelemesine düşer. Sunucuda ffmpeg yoksa tarama yapılamaz; inceleme ekranı bunu kırmızı uyarıyla gösterir.
+- Migration 162 (`image_moderation` tablosu; geri alma: `tools/sql/geri_al_162_image_moderation.sql`).
+
 ## 2.184.1 — Owner tanıma, silinmiş görsel kayıtları
 
 - **Owner:** sunucu panelinde owner alanına "admin" gibi rakam olmayan uygulama ID'si yazılınca sunucu bunu tanımıyordu

@@ -169,3 +169,14 @@ export async function topDownloaders(hours = 24, limit = 50) {
 
 /** Testler için. */
 export function _resetMediaAccess() { counters.clear(); warned = new Set(); protMemo.clear(); anonDenied = 0; anonWould = 0; }
+
+/** İncelemedeki görseli (meta.mod = 'pending') görebilir mi: yükleyen kişi ya da yetkili (admin / yardımcı admin). */
+export async function canSeePending(uid, ownerId) {
+  if (!uid) return false;
+  if (ownerId && String(uid) === String(ownerId)) return true;
+  try {
+    return (await query(`SELECT 1 FROM users WHERE id = $1 AND system_role IN ('admin','support')`, [uid])).rowCount > 0;
+  } catch {
+    return false;
+  }
+}

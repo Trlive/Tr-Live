@@ -11,7 +11,7 @@ import { levelInfo, levelExp } from './levels.rules.js';
 import { loadProfile } from './profile.service.js';
 import { activeWip, requireFeature } from '../system/wip.service.js';
 import { isAnimatedImage, mimeFor } from '../media/media.service.js';
-import { detectImage, storeImage, removeUpload, removeAnimatedAvatar, IMAGE_TYPES } from '../media/images.service.js';
+import { detectImage, storeImage, storeScreened, removeUpload, removeAnimatedAvatar, IMAGE_TYPES } from '../media/images.service.js';
 import { publicUser, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS } from '../../shared/utils/views.js';
 import { announceUserChange, attachCurrentRooms } from './users.service.js';
 import { cleanPublic } from '../../middleware/security/safe_text.js';
@@ -251,11 +251,7 @@ function imageUpload(column, allowAnimated = false) {
       // Hareketli profil fotoğrafı: WIP ayrıcalığı (kademesi panelden ayarlanır).
       await requireFeature(req.user.id, 'animatedAvatar', 'Hareketli profil fotoğrafı');
       if (buf.length > 5 * 1024 * 1024) throw fail('Hareketli fotoğraf 5 MB’tan küçük olmalı.');
-      const r = await query(
-        `INSERT INTO media_files(kind, mime, ext, size_bytes, data, meta, created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-        [animated, mimeFor(animated), animated, buf.length, buf, JSON.stringify({ purpose: 'avatar_animated' }), req.user.id],
-      );
-      const url = `/media/${r.rows[0].id}.${animated}`;
+      const url = await storeScreened(buf, { kind: animated, mime: mimeFor(animated), ext: animated, ownerId: req.user.id, purpose: 'avatar_animated' });
       // Önceki sabit fotoğraf yedeklenir; WIP 5 bitince ona dönülür.
       await query(
         `UPDATE users SET static_avatar_url = CASE WHEN avatar_animated THEN static_avatar_url ELSE avatar_url END, avatar_animated = TRUE, avatar_url = $1, updated_at = NOW() WHERE id = $2`,

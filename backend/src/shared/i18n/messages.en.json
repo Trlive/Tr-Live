@@ -1,4 +1,7 @@
 {
+"Bu fotoğraf için zaten karar verilmiş.": "A decision has already been made for this photo.",
+"Bu fotoğraf topluluk kurallarına uygun değil. Lütfen başka bir fotoğraf seçin.": "This photo does not meet the community guidelines. Please choose another photo.",
+"Uygunsuz fotoğraf denemeleri nedeniyle fotoğraf yükleme 24 saat kapalı.": "Photo uploads are disabled for 24 hours due to repeated inappropriate photo attempts.",
 "Özel senaryo listesi en çok {0} öğe olmalı.": "The custom scenario list can have at most {0} items.",
 "Özel senaryo {0}: {1} {2}-{3} arasında tam sayı olmalı.": "Custom scenario {0}: {1} must be a whole number between {2} and {3}.",
 "Başka bir transfer isteğiniz bekliyor.": "You already have another pending transfer request.",
