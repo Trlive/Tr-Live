@@ -346,6 +346,8 @@ describe('Ajans transferi ve uyuşmazlık kaydı (PostgreSQL + HTTP)', { skip, t
     await db.query(`INSERT INTO finance_owners(user_id) VALUES($1) ON CONFLICT DO NOTHING`, [U.admin.id]);
     try {
       await expect(call('GET', '/api/admin/pay-levels/previous', U.support), 403, 'destek rolü göremez');
+      // Görüntülü tablonun geçmişi (CI'da e2e aynı veritabanında görüntülü tabloyu kaydetmiş olabilir): sesli kayıtlar ona dokunmamalı.
+      const videoBefore = await expect(call('GET', '/api/admin/pay-levels/previous?kind=video', U.admin), 200);
       const h0 = await hash();
       const l1 = async () => (await db.query(`SELECT salary2_cents::text AS s FROM host_pay_levels WHERE level = 1`)).rows[0].s;
       const s0 = await l1();
@@ -362,8 +364,8 @@ describe('Ajans transferi ve uyuşmazlık kaydı (PostgreSQL + HTTP)', { skip, t
       assert.equal(await hash(), h0, 'tablo birebir eski hâline döndü');
       const again = await expect(call('GET', '/api/admin/pay-levels/previous?kind=audio', U.admin), 200);
       assert.equal(again.levels[0].salary2Cents, planA.levels[0].salary2Cents, 'zincir: son kayıttan önceki tablo artık Plan A');
-      const none = await expect(call('GET', '/api/admin/pay-levels/previous?kind=video', U.admin), 200);
-      assert.equal(none.levels, null, 'görüntülü tablo hiç kaydedilmedi: önceki tablo yok');
+      const videoAfter = await expect(call('GET', '/api/admin/pay-levels/previous?kind=video', U.admin), 200);
+      assert.deepEqual(videoAfter, videoBefore, 'sesli tablo kayıtları görüntülü tablonun geçmişini değiştirmez');
       const rows = (await db.query(
         `SELECT jsonb_array_length(metadata->'before') AS n FROM financial_audit_logs WHERE admin_id = $1 AND action = 'pay_levels_update' ORDER BY created_at`, [U.admin.id],
       )).rows;

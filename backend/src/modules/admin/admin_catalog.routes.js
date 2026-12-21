@@ -5,13 +5,27 @@ import { Router } from 'express';
 import { COLORED_IDS, GIFT_TABS, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, ensureVapc, equipIfNone, express, fail, filling, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packBusy, packStatus, positiveInt, prepareMp4, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { topDownloaders } from '../media/media_access.service.js';
+import { getConfig } from '../system/app_config.service.js';
+import { currentRate } from '../finance/fx.service.js';
+import { storePriceCents, usdCentsOf } from '../../shared/rules/store_pricing.rules.js';
 
 export const router = Router();
 
 // ---------------- Coin paketleri (yönetici) ----------------
 router.get('/coin-packages', requireSuperAdmin, async (_req, res) => {
-  const r = await query(`SELECT * FROM coin_packages ORDER BY is_active DESC, sort_order, coins`);
-  res.json({ packages: r.rows.map((x) => ({ id: x.id, coins: String(x.coins), priceCents: String(x.price_cents), currency: x.currency, isActive: x.is_active, playProductId: x.play_product_id ?? null, bonusCoins: String(x.bonus_coins ?? 0) })) });
+  const [r, cfg, fx] = await Promise.all([query(`SELECT * FROM coin_packages ORDER BY is_active DESC, sort_order, coins`), getConfig(), currentRate('TRY')]);
+  const play = Number(cfg.storePlayMarkupBps); const apple = Number(cfg.storeAppleMarkupBps);
+  res.json({
+    store: {
+      playMarkupBps: play, appleMarkupBps: apple,
+      usdRate: fx ? String(fx.rate_micro) : null, usdRateSource: fx?.source ?? null, usdRateValidUntil: fx?.source_ref?.validUntil ?? null,
+    },
+    packages: r.rows.map((x) => ({
+      id: x.id, coins: String(x.coins), priceCents: String(x.price_cents), currency: x.currency, isActive: x.is_active, playProductId: x.play_product_id ?? null, bonusCoins: String(x.bonus_coins ?? 0),
+      playPriceCents: String(storePriceCents(x.price_cents, play)), applePriceCents: String(storePriceCents(x.price_cents, apple)),
+      usdCents: fx ? String(usdCentsOf(x.price_cents, fx.rate_micro)) : null,
+    })),
+  });
 });
 
 router.post('/coin-packages', requireSuperAdmin, requireOwner, async (req, res) => {

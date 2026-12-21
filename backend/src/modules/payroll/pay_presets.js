@@ -21,11 +21,11 @@ const SALARY1_BPS = 6000n;
 
 export const PAY_PLANS = Object.freeze({
   A: Object.freeze({
-    key: 'A', label: 'Plan A — sürdürülebilir (önerilen)',
+    key: 'A', label: 'Plan A — sürdürülebilir',
     voiceFromBps: 4000, voiceToBps: 5500, videoMulBps: 15000, videoCapBps: 6500, agencyBps: 1000,
   }),
   B: Object.freeze({
-    key: 'B', label: 'Plan B — iddialı',
+    key: 'B', label: 'Plan B — seçilen (21.12.2026)',
     voiceFromBps: 4500, voiceToBps: 6000, videoMulBps: 15000, videoCapBps: 7000, agencyBps: 1000,
   }),
 });

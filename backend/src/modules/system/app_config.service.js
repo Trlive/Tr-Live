@@ -120,6 +120,10 @@ export const CONFIG_DEFAULTS = Object.freeze({
   // ülke kodları, virgülle (ör. "US,GB,DE"). Yan yüklenen APK (direct) bu ayardan etkilenmez.
   altBillingEnabled: false,
   altBillingCountries: '',
+  // Mağaza fiyatı web fiyatından bu kadar yüksek (bps; 1500 = %15). Google / Apple payını karşılar. Panel önerilen mağaza
+  // fiyatını gösterir; gerçek fiyat Play Console / App Store Connect'te girilir.
+  storePlayMarkupBps: 1500,
+  storeAppleMarkupBps: 1500,
   // Medya bütçesi: hediye / çerçeve / efekt dosyalarının üst sınırları. Telefonun belleği ve video çözücüsü sınırlı;
   // sınırı aşan dosya yüklenirken (ve "Medya bütçesi" ekranından mevcutlarda) otomatik olarak bu sınıra indirilir.
   mediaBudgetAuto: true, // yüklenen dosyayı otomatik sınıra indir
@@ -232,7 +236,7 @@ export function validateConfigPatch(body) {
         luckyRtpBps: [0, 9000], luckyJackpotShareBps: [0, 8000], luckyReceiverBps: [0, 5000], luckyMaxWin: [1, 1000000000], luckyAnnounceMultiplier: [10, 1000],
         flyTextCoins: [0, 1000000], brandIntroSeconds: [2, 5], ludoEntrySilver: [0, 100000000], tekEntrySilver: [0, 100000000], checkinItemDays: [1, 90], smtpPort: [1, 65535],
         usdWithdrawMinCents: [100, 100000000], usdDealerMinCents: [100, 100000000], usdDealerCoinsPerUsd: [1, 100000000],
-        usdCoinsPerUsd: [1, 100000000], usdExchangeMinCents: [1, 100000000], payUsdtRateKurus: [100, 100000000], usdCoinsPerUsdOthers: [0, 100000000], usdDailyOutCents: [0, 100000000000], payOrderTtlMin: [5, 1440],
+        usdCoinsPerUsd: [1, 100000000], usdExchangeMinCents: [1, 100000000], payUsdtRateKurus: [100, 100000000], usdCoinsPerUsdOthers: [0, 100000000], usdDailyOutCents: [0, 100000000000], payOrderTtlMin: [5, 1440], storePlayMarkupBps: [0, 10000], storeAppleMarkupBps: [0, 10000],
         mediaMp4MaxWidth: [180, 1080], mediaMp4MaxHeight: [180, 1920], mediaMp4MaxFps: [10, 30], mediaMp4MaxKb: [256, 40960],
         mediaSvgaMaxKb: [256, 40960], mediaSvgaMaxSide: [128, 2048], mediaSvgaMaxDecodedMb: [8, 256],
         mediaImageMaxSide: [128, 2048], mediaImageMaxKb: [64, 20480], mediaSmallMaxSide: [128, 1024], mediaIconMaxSide: [64, 1024],

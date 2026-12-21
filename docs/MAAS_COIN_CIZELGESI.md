@@ -1,9 +1,57 @@
 # TR Live finans tasarımı: maaş, prim, Coin, bayi, hediye ve mağaza (Aralık 2026)
 
-> **Durum:** Bu belge bir **tasarım ve öneridir**. Canlıda hiçbir fiyat, maaş, prim veya oran değişmedi.
-> Maaş tabloları panelde **"Hazır tarife"** ile tek tuşla yüklenir, önizlenir ve yalnız owner (2FA) kaydeder.
-> Vergi ve komisyon oranları kamuya açık kaynaklardan alındı; **mali müşavirle doğrulanmalı**.
-> Planlama kuru **1 $ = 51 TL** (kodda sabit değil; canlıda kur tablosu kullanılır).
+## 0. Yürürlükteki kararlar (owner, 21.12.2026 — sürüm 2.188.0)
+
+| Konu | Karar | Sistemde |
+|---|---|---|
+| Maaş tablosu | **Plan B**: sesli %45→%60, görüntülü = sesli × 1,5 (tavan %70), ajans primi %10 | Güncelleme kurulunca sunucu ilk açılışta sesli ve görüntülü tabloyu **bir kez** Plan B'ye çevirir (kotalar ve şartlar aynı kalır). Önceki tablo denetim kaydında: panel → "Önceki tabloyu yükle". |
+| Bayi | Toptan fiyat = web fiyatı **−%8** (50 TL'ye yuvarlı); hacim kademe bonusları değişmedi | Migration 164 bayi paketlerini günceller; eski fiyatlar geri alma için kayıtta. |
+| Kur | **1 $ = 52 TL, 6 ay sabit** (22.06.2027'ye kadar) | Kur tablosunda "sabit" kayıt; TCMB kurları rapor için yazılmaya devam eder ama geçerli kur 52'dir. Süre bitince normal kural döner. |
+| Google Play / App Store | Mağaza fiyatı web fiyatından yüksek, **ayarlanabilir** (başlangıç %15 / %15) | Panel → Mali kayıtlar → Coin paketleri: "Mağaza fiyat farkı" ve her paketin önerilen Play / App Store fiyatı. Aynı fiyat Play Console / App Store Connect'e girilir. |
+| Web fiyatları | Değişmedi (7.000 Coin = 42,99 TL ≈ 0,83 $) | — |
+| Maaş ödemesinde kesinti | Stopaj ve dağıtım payını **aracı kurum** ödeme yaparken yayıncı / ajanstan keser | Uygulamada ek kesinti yok. |
+
+Bayi paketleri (web fiyatının %8 altı):
+
+| Coin | Mevcut fiyat | Önerilen fiyat | 1 TL'ye Coin |
+|---:|---:|---:|---:|
+| 480K | 2.500 TL | 2.700 TL | 177,8 |
+| 960K | 5.000 TL | 5.400 TL | 177,8 |
+| 2,88M | 15.000 TL | 16.250 TL | 177,2 |
+| 4,8M | 25.000 TL | 27.100 TL | 177,1 |
+| 9,6M | 50.000 TL | 54.250 TL | 177,0 |
+| 19,2M | 100.000 TL | 108.500 TL | 177,0 |
+
+Coin paketleri ve önerilen mağaza fiyatı (fark %15):
+
+| Coin | Web / havale (KDV dahil) | Google Play | 1 TL'ye Coin (web) | Web bonusu |
+|---:|---:|---:|---:|---:|
+| 7.000 | 42,99 TL | 49,99 TL | 162,8 | %0,0 |
+| 35.000 | 214,99 TL | 244,99 TL | 162,8 | %0,0 |
+| 70.500 | 429,99 TL | 494,99 TL | 164,0 | %0,7 |
+| 142.000 | 849,99 TL | 974,99 TL | 167,1 | %2,6 |
+| 360.000 | 2.149,99 TL | 2.469,99 TL | 167,4 | %2,8 |
+| 725.000 | 4.299,99 TL | 4.944,99 TL | 168,6 | %3,5 |
+| 1.460.000 | 8.499,99 TL | 9.774,99 TL | 171,8 | %5,5 |
+
+100.000 TL brüt satış başına (52 TL kur, bayi %8, mağaza +%15):
+
+| Senaryo | Net gelir | Plan | Ortalama ödeme oranı | Maaş + prim | **Şirkete kalan (vergi ve gider öncesi)** |
+|---|---:|---|---:|---:|---:|
+| İyimser | $1.542 | Mevcut | %89,5 | $1.107 | **$435 (%28,2)** |
+| İyimser | $1.542 | Plan A | %63,1 | $780 | **$762 (%49,4)** |
+| İyimser | $1.542 | Plan B | %68,1 | $842 | **$700 (%45,4)** |
+| Normal | $1.519 | Mevcut | %89,5 | $1.246 | **$273 (%18,0)** |
+| Normal | $1.519 | Plan A | %63,1 | $878 | **$641 (%42,2)** |
+| Normal | $1.519 | Plan B | %68,1 | $949 | **$571 (%37,6)** |
+| Kötü | $1.295 | Mevcut | %89,5 | $1.560 | **-$265 (%-20,4)** |
+| Kötü | $1.295 | Plan A | %64,6 | $1.125 | **$170 (%13,2)** |
+| Kötü | $1.295 | Plan B | %69,6 | $1.213 | **$82 (%6,4)** |
+
+Senaryo varsayımları: İyimser: Web %50 · Havale %5 · Bayi %35 · Play %10 (pay %15), ücretsiz Coin %10, maaşa giren elmas %70, ters ibraz %0,5, kur 52, görüntülü elmas %25; Normal: Web %35 · Havale %5 · Bayi %40 · Play %20 (pay %15), ücretsiz Coin %15, maaşa giren elmas %75, ters ibraz %1, kur 52, görüntülü elmas %25; Kötü: Web %20 · Havale %0 · Bayi %40 · Play %40 (pay %30), ücretsiz Coin %25, maaşa giren elmas %85, ters ibraz %2, kur 55, görüntülü elmas %35.
+
+> Aşağıdaki bölümler (1–18) karar öncesi tasarım çalışmasıdır; rakamların bir kısmı 51 TL kur ve %10 bayi varsayımıyla hesaplandı.
+> Güncel rakamlar yukarıdaki tablolardır. Vergi ve komisyon oranları **mali müşavirle doğrulanmalı**.
 > Tablolar `node backend/tools/economy_plan.mjs` ile yeniden üretilir; plan tanımları `backend/src/modules/payroll/pay_presets.js` içindedir.
 
 ## 1. Kısa cevap

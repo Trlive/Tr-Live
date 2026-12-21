@@ -27,8 +27,21 @@ const latestActive = async (run, quote) => (await run(
   `SELECT * FROM fx_rates WHERE quote = $1 AND status = 'active' ORDER BY version DESC LIMIT 1`, [quote],
 )).rows[0] ?? null;
 
+/** Süresi dolmamış en son sabit kur ('fixed', source_ref.validUntil); yoksa null. */
+export async function pinnedRate(run, quote, now = Date.now()) {
+  const r = (await run(
+    `SELECT * FROM fx_rates WHERE quote = $1 AND status = 'active' AND source = 'fixed' ORDER BY version DESC LIMIT 1`, [quote],
+  )).rows[0];
+  const until = Date.parse(r?.source_ref?.validUntil ?? '');
+  return r && Number.isFinite(until) && now < until ? r : null;
+}
+
 /** Geçerli ve bayat olmayan kur satırı; yoksa null. */
 export async function currentRate(quote, { run = query, now = Date.now() } = {}) {
+  // Sabit fiyat kuru (owner kararı, migration 164: 6 ay 1 $ = 52 TL). Süresi içinde bayatlık / bant kuralı uygulanmaz ve
+  // sonradan gelen TCMB kurları (rapor için yazılmaya devam eder) onun yerine geçmez. Süre dolunca normal kural döner.
+  const fixed = await pinnedRate(run, quote, now);
+  if (fixed) return fixed;
   const sw = await getSwitches(run);
   const r = await latestActive(run, quote);
   if (!r || isStale(r.valid_from, sw.fx_max_age_hours, now)) return null;

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// TR Live ekonomi hesap aracı (v2.187.0) — YALNIZ HESAPLAR, hiçbir veriye / ayara dokunmaz.
+// TR Live ekonomi hesap aracı (v2.188.0) — YALNIZ HESAPLAR, hiçbir veriye / ayara dokunmaz.
 //
 //   node tools/economy_plan.mjs            → docs/MAAS_COIN_CIZELGESI.md'deki tabloları Markdown olarak yazdırır
 //   node tools/economy_plan.mjs --json     → aynı sonuçlar JSON
@@ -10,20 +10,20 @@ import { DEFAULT_PAY_LEVELS } from '../src/modules/payroll/paytable.rules.js';
 import { PAY_PLANS, PLAN_DIAMONDS_PER_USD, presetLevels, payoutBps } from '../src/modules/payroll/pay_presets.js';
 
 export const ASSUME = Object.freeze({
-  fx: 51, // planlama kuru: 1 $ = 51 TL (sabit kodlanmaz; canlıda fx_rates tablosu)
+  fx: 52, // fiyat kuru: 1 $ = 52 TL, 6 ay sabit (owner kararı 21.12.2026; canlıda fx_rates 'fixed' satırı)
   vat: 0.20, // KDV (Coin satışı dijital hizmet)
   paytrFee: 0.025, // sanal POS komisyonu (%2,19–%2,99 aralığının ortası)
   dealerPayFee: 0.01, // bayi tahsilatı (havale / USDT / POS karışımı)
   webCoinsPerTl: 7000 / 42.99, // mevcut en küçük paket: 7.000 Coin = 42,99 TL
   dealerDiscountNow: 1 - (7000 / 42.99) / 192, // mevcut bayi paketleri: 1 TL = 192 Coin  (≈ %15,2 indirim)
-  dealerDiscountPlan: 0.10, // önerilen bayi indirimi (kullanıcının %10 bayi kararı)
+  dealerDiscountPlan: 0.08, // bayi indirimi: web fiyatının %8 altı (owner kararı 21.12.2026)
   dealerTierAvg: 0.02, // bayilerin ortalama aylık hacim bonusu
-  playMarkupPlan: 0.14, // önerilen: Play fiyatı web'den %14 yüksek (Play payını karşılar)
+  playMarkupPlan: 0.15, // Google Play / App Store fiyatı web'den %15 yüksek (panelden ayarlanır: storePlayMarkupBps / storeAppleMarkupBps)
 });
 
 const SCENARIOS = Object.freeze({
-  iyimser: { label: 'İyimser', mix: { web: 0.50, havale: 0.05, dealer: 0.35, play: 0.10 }, playFee: 0.15, free: 0.10, paidShare: 0.70, chargeback: 0.005, fxMove: 51, videoShare: 0.25 },
-  normal: { label: 'Normal', mix: { web: 0.35, havale: 0.05, dealer: 0.40, play: 0.20 }, playFee: 0.15, free: 0.15, paidShare: 0.75, chargeback: 0.01, fxMove: 51, videoShare: 0.25 },
+  iyimser: { label: 'İyimser', mix: { web: 0.50, havale: 0.05, dealer: 0.35, play: 0.10 }, playFee: 0.15, free: 0.10, paidShare: 0.70, chargeback: 0.005, fxMove: 52, videoShare: 0.25 },
+  normal: { label: 'Normal', mix: { web: 0.35, havale: 0.05, dealer: 0.40, play: 0.20 }, playFee: 0.15, free: 0.15, paidShare: 0.75, chargeback: 0.01, fxMove: 52, videoShare: 0.25 },
   kotu: { label: 'Kötü', mix: { web: 0.20, havale: 0.00, dealer: 0.40, play: 0.40 }, playFee: 0.30, free: 0.25, paidShare: 0.85, chargeback: 0.02, fxMove: 55, videoShare: 0.35 },
 });
 
@@ -104,13 +104,13 @@ export function tables({ flat = false } = {}) {
   return out;
 }
 
-// Önerilen Coin paketleri: mevcut üç paket aynı kalır; büyük paketlerde küçük bonus. Play fiyatı web +%14 (x9,99'a yuvarlı).
+// Önerilen Coin paketleri: mevcut üç paket aynı kalır; büyük paketlerde küçük bonus. Play / App Store fiyatı web +%15 (x9,99'a yuvarlı).
 export const WEB_PACKAGES = Object.freeze([
   [7000, 42.99], [35000, 214.99], [70500, 429.99], [142000, 849.99], [360000, 2149.99], [725000, 4299.99], [1460000, 8499.99],
 ]);
 const nice = (tl) => Math.max(0.99, Math.round(tl / 5) * 5 - 0.01);
 export const playPrice = (tl) => nice(tl * (1 + ASSUME.playMarkupPlan));
-// Önerilen bayi paketleri: web fiyatının %10 altı (50 TL'ye yuvarlı), kademe bonusu ayrıca.
+// Bayi paketleri: web fiyatının %8 altı (50 TL'ye yuvarlı), kademe bonusu ayrıca.
 export const DEALER_COINS = Object.freeze([480000, 960000, 2880000, 4800000, 9600000, 19200000]);
 export const dealerPrice = (coins) => Math.round((coins / ASSUME.webCoinsPerTl) * (1 - ASSUME.dealerDiscountPlan) / 50) * 50;
 
@@ -130,14 +130,14 @@ function markdown() {
   const T = tables();
   const lines = [];
   const p = (s = '') => lines.push(s);
-  p('### Kanal başına net değer (1 $ = 51 TL)');
+  p('### Kanal başına net değer (1 $ = 52 TL)');
   p('| Kanal | 1 TL\'ye Coin | 1 TL\'den kalan net | 1 $ net için elmas |');
   p('|---|---:|---:|---:|');
   const row = (label, c) => p(`| ${label} | ${dec(c.coinsPerTl)} | ${dec(c.net * 100)} kuruş | ${num(Math.round(diamondsPerUsd(c)))} |`);
   for (const [k, c] of Object.entries(channels({ plan: false }))) row(k === 'play' ? `${c.label}, Play fiyatı = web` : c.label, c);
   const cp = channels({ plan: true });
   row(`**Önerilen:** ${cp.dealer.label}`, cp.dealer);
-  row('**Önerilen:** Google Play %15, fiyat web +%14', cp.play);
+  row('**Önerilen:** Google Play %15, fiyat web +%15', cp.play);
   p();
   for (const h of [55, 60]) {
     p(`### Brüt üzerinden %${h} yayıncı + %10 ajans + %10 bayi: 100 TL satıştan şirkete kalan`);
@@ -171,7 +171,7 @@ function markdown() {
     p(`| ${num(c)} | ${dec(tl, 2)} TL | ${dec(playPrice(tl), 2)} TL | ${dec(per)} | %${dec(Math.max(0, ((per / ASSUME.webCoinsPerTl) - 1) * 100))} |`);
   }
   p();
-  p('### Önerilen bayi paketleri (web fiyatının %10 altı)');
+  p('### Bayi paketleri (web fiyatının %8 altı)');
   p('| Coin | Mevcut fiyat | Önerilen fiyat | 1 TL\'ye Coin |');
   p('|---:|---:|---:|---:|');
   for (const c of DEALER_COINS) p(`| ${short(c)} | ${num(c / 192)} TL | ${num(dealerPrice(c))} TL | ${dec(c / dealerPrice(c))} |`);

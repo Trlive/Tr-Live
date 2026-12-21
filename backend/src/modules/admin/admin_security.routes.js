@@ -359,7 +359,7 @@ export const OWNER_CONFIG_KEYS = new Set([
   'usdEnabled', 'usdAutoCredit', 'usdWithdrawMinCents', 'usdDealerMinCents', 'usdDealerCoinsPerUsd', 'usdCoinsPerUsd',
   'usdCoinsPerUsdOthers', 'usdExchangeMinCents', 'usdDailyOutCents',
   'payPaytrEnabled', 'payUsdtEnabled', 'payBankEnabled', 'payWebTopupEnabled', 'payUsdtRateKurus', 'payOrderTtlMin', 'payBankInfo',
-  'altBillingEnabled', 'altBillingCountries',
+  'altBillingEnabled', 'altBillingCountries', 'storePlayMarkupBps', 'storeAppleMarkupBps',
 ]);
 
 router.put('/app-config', requireSuperAdmin, async (req, res) => {

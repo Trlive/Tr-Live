@@ -1,3 +1,20 @@
+## 2.188.0 — Owner finans kararları: Plan B, bayi %8, 6 ay sabit 52 TL kur, mağaza fiyat farkı
+
+- **Maaş tablosu Plan B** (sesli %45→%60, görüntülü = sesli × 1,5, tavan %70, ajans %10). Uygulama henüz canlı
+  olmadığı için bekleme yok: güncelleme kurulunca sunucu ilk açılışta sesli ve görüntülü tabloyu bir kez Plan B'ye
+  çevirir. Kotalar ve şartlar aynı kalır, önceki tablo denetim kaydına yazılır ("Önceki tabloyu yükle"). İki sunucu
+  aynı anda açılsa da tek kez uygulanır; owner tanımlı değilse bekler ve saatte bir yeniden dener.
+- **Bayi fiyatları web fiyatının %8 altı** (480K Coin: 2.500 → 2.700 TL). Hacim kademe bonusları değişmedi. Eski
+  fiyatlar geri alma için kayıtta.
+- **Kur 6 ay sabit: 1 $ = 52 TL** (22.06.2027'ye kadar). TCMB kurları rapor için kaydedilmeye devam eder; geçerli kur
+  sabit kurdur, bayatlık ve bant kuralına takılmaz. Süre bitince normal kural döner. Web fiyatları değişmedi.
+- **Google Play / App Store fiyat farkı ayarlanabilir** (başlangıç %15 / %15, owner + 2FA). Panel → Mali kayıtlar →
+  Coin paketleri her paketin web fiyatını, $ karşılığını ve önerilen Play / App Store fiyatını gösterir.
+- Maaş ödemesindeki stopaj ve dağıtım payını aracı kurum kesiyor; uygulamada ek kesinti yok.
+- v2.187.0 CI'ındaki tek kırmızı test düzeltildi (e2e aynı veritabanında görüntülü tabloyu önceden kaydediyordu).
+- Testler: yeni `finance_decisions_pg.test.js` (gerçek PostgreSQL: bayi fiyatı, sabit kur, Plan B'nin tek seferlik ve
+  eşzamanlı güvenli uygulanması, mağaza fiyatı). Geri alma: `tools/sql/geri_al_164_finance_decisions.sql`.
+
 ## 2.187.0 — Finans tasarımı, hazır maaş tarifeleri, görüntülü maaş düzeltmesi
 
 - **Görüntülü maaş 0 $ çıkıyordu — düzeltildi.** Ay sonu kuralı açıkken (varsayılan) görüntülü yayın maaşı hiç
