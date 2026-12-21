@@ -498,6 +498,7 @@
     "POST /dealers/:dealerId/update",
     "POST /decline/:userId",
     "POST /diamonds/exchange",
+    "POST /discount",
     "POST /email/confirm",
     "POST /email/send",
     "POST /end",
@@ -734,7 +735,7 @@
     "USE /:id/panel",
     "USE /v1  ×2"
   ],
-  "total": 728,
+  "total": 729,
   "files": {
     "modules/admin/admin.routes.js": 1,
     "modules/admin/admin_activity.routes.js": 4,
@@ -762,7 +763,7 @@
     "modules/contracts/contracts.routes.js": 8,
     "modules/dealers/dealer_api.routes.js": 9,
     "modules/dealers/dealer_topup_page.routes.js": 1,
-    "modules/dealers/dealers.routes.js": 26,
+    "modules/dealers/dealers.routes.js": 27,
     "modules/events/events.routes.js": 2,
     "modules/families/families.routes.js": 26,
     "modules/game_center/game_center.routes.js": 59,

@@ -1,3 +1,8 @@
+## 2.188.0 — ek (21.12.2026): elle değiştirilebilir oranlar
+- Kur: panelde elle girilen kur 6 aylık sabit 52 TL kurunun yerine geçer (Finans işlemleri → Elle kur girişi).
+- Bayi iskontosu: Bayi Mağazası'nda "Bayi iskontosu (%)" — bütün aktif paketler tek seferde yeniden fiyatlanır, eski fiyatlar denetim kaydında; yalnız owner (2FA).
+- Yayıncı maaşı ve ajans primi zaten seviye seviye elle düzenleniyordu (Maaş tabloları).
+
 ## 2.188.0 — Owner finans kararları: Plan B, bayi %8, 6 ay sabit 52 TL kur, mağaza fiyat farkı
 
 - **Maaş tablosu Plan B** (sesli %45→%60, görüntülü = sesli × 1,5, tavan %70, ajans %10). Uygulama henüz canlı

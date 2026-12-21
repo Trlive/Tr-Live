@@ -361,6 +361,7 @@
 "Firebase proje kimliği geçersiz (ör. trlive-12345).": "Invalid Firebase project ID (e.g. trlive-12345).",
 "Firebase uygulama kimliği 1:...:android:... biçiminde olmalı.": "The Firebase app ID must be in the format 1:...:android:....",
 "Fiyat geçersiz.": "Invalid price.",
+"İskonto oranı 0 ile 50 arasında olmalı.": "Discount rate must be between 0 and 50.",
 "Form alanı \"{0}\" birden fazla kez kullanılmış.": "Form field \"{0}\" is used more than once.",
 "Genel ayarlar geçersiz.": "Invalid general settings.",
 "Gerekçe yazın — karar sonradan denetlenebilmeli.": "Write a reason — the decision must be auditable later.",

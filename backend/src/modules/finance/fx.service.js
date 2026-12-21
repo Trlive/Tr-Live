@@ -41,7 +41,15 @@ export async function currentRate(quote, { run = query, now = Date.now() } = {})
   // Sabit fiyat kuru (owner kararı, migration 164: 6 ay 1 $ = 52 TL). Süresi içinde bayatlık / bant kuralı uygulanmaz ve
   // sonradan gelen TCMB kurları (rapor için yazılmaya devam eder) onun yerine geçmez. Süre dolunca normal kural döner.
   const fixed = await pinnedRate(run, quote, now);
-  if (fixed) return fixed;
+  if (fixed) {
+    // Owner sabit kuru panelden elle değiştirebilir: sabit kurdan SONRA girilmiş ve geçerli olmuş elle kur, sabit sürenin
+    // sonuna kadar onun yerine geçer (bayatlık kuralı yok). TCMB kayıtları yine yalnız rapor içindir.
+    const manual = (await run(
+      `SELECT * FROM fx_rates WHERE quote = $1 AND status = 'active' AND source = 'manual' AND version > $2 ORDER BY version DESC LIMIT 1`,
+      [quote, fixed.version],
+    )).rows[0];
+    return manual ?? fixed;
+  }
   const sw = await getSwitches(run);
   const r = await latestActive(run, quote);
   if (!r || isStale(r.valid_from, sw.fx_max_age_hours, now)) return null;

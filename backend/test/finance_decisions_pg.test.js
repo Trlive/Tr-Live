@@ -11,10 +11,18 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import pg from 'pg';
 import { storePriceCents, usdCentsOf } from '../src/shared/rules/store_pricing.rules.js';
+import { dealerPriceFor } from '../src/modules/payments/dealer_packages.js';
 
 const BASE = process.env.DATABASE_URL;
 const skip = !BASE && 'DATABASE_URL yok';
 const rnd = () => Math.random().toString(36).slice(2, 10);
+
+test('F5: toplu bayi iskontosu fiyatı (liste × (1 − oran), 50 TL yuvarlama)', () => {
+  assert.equal(dealerPriceFor(2935, 8), 2700);
+  assert.equal(dealerPriceFor(2935, 10), 2650);
+  assert.equal(dealerPriceFor(2935, 0), 2950);
+  assert.equal(dealerPriceFor(30, 8), 50, 'en az 50 TL');
+});
 
 test('F4: mağaza önerilen fiyatı ve $ karşılığı', () => {
   assert.equal(storePriceCents(4299, 1500), 4999, '42,99 × 1,15 = 49,44 → 49,99');
@@ -83,6 +91,11 @@ describe('Finans kararları 2.188.0 (PostgreSQL)', { skip, timeout: 120000 }, ()
     await db.query(`INSERT INTO fx_rates(quote, rate_micro, source, version, status) VALUES('TRY', 43500000, 'tcmb', $1, 'active')`, [v]);
     const r1 = await currentRate('TRY');
     assert.equal(r1.source, 'fixed', 'yeni TCMB kuru sabit kurun yerine geçmez (rapor için kayıtlı)');
+    // Owner panelden elle kur girerse sabit kurun yerine geçer (sabit süre içinde, bayatlık kuralı yok).
+    await db.query(`INSERT INTO fx_rates(quote, rate_micro, source, version, status, valid_from) VALUES('TRY', 53000000, 'manual', $1, 'active', NOW() - INTERVAL '30 days')`, [Number(v) + 1]);
+    const rm = await currentRate('TRY');
+    assert.equal(rm.source, 'manual', 'elle girilen kur sabit kurun yerine geçer');
+    assert.equal(String(rm.rate_micro), '53000000');
     const after = await currentRate('TRY', { now: Date.parse('2027-06-22T00:00:00Z') });
     assert.ok(!after || after.source === 'tcmb', 'süre dolunca sabit kur uygulanmaz');
   });
