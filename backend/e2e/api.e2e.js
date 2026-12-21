@@ -141,6 +141,11 @@ before(async () => {
     await roPool.end();
     FIN_DB = as('trlive_finance', pw.fin_pw); // Konu 3 doğrudan rol testi için (kullanıcılar oluştuktan sonra)
   }
+  // Beta finans kilidi (migration 165): kurulumda AÇIK gelir (beta güvenliği). Bu takım finans iş mantığını sınar; kilidin
+  // kendisi test/finance_lock_pg.test.js'te ayrıca kanıtlanır. Varsayılanı doğrula, sonra yalnız bu test veritabanında kapat.
+  const lk = (await sql(`SELECT key, value FROM finance_switches WHERE key IN ('financial_lock','beta_test_mode') ORDER BY key`)).rows;
+  assert.deepEqual(lk.map((r) => [r.key, r.value]), [['beta_test_mode', true], ['financial_lock', true]], 'migration 165 kilidi açık kurar');
+  await sql(`UPDATE finance_switches SET value = 'false' WHERE key IN ('financial_lock','beta_test_mode')`);
   server = spawn(process.execPath, ['src/server.js'], { cwd: dir, env, stdio: ['ignore', 'inherit', 'inherit'] });
   for (let i = 0; i < 60; i++) {
     try { if ((await fetch(`${BASE}/health`)).ok) return; } catch { /* henüz kalkmadı */ }

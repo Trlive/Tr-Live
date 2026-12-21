@@ -12,6 +12,7 @@
   "admin -> media",
   "admin -> moderation",
   "admin -> notifications",
+  "admin -> payments",
   "admin -> payroll",
   "admin -> rooms",
   "admin -> sdui",

@@ -71,12 +71,18 @@ router.get('/orders/:orderNo/events', async (req, res) => {
 router.post('/orders/:orderNo/confirm', requireOwner, userLimit('pay_confirm', 120, 3600e3), async (req, res) => {
   const no = String(req.params.orderNo);
   if (!ORDER_NO_RE.test(no)) throw fail('Sipariş bulunamadı.', 404);
-  const o = (await query(`SELECT provider FROM payment_orders WHERE order_no = $1`, [no])).rows[0];
+  const o = (await query(
+    `SELECT o.provider, EXISTS (SELECT 1 FROM payment_events e WHERE e.order_id = o.id AND e.kind = 'held_finance_lock') AS held
+       FROM payment_orders o WHERE o.order_no = $1`, [no],
+  )).rows[0];
   if (!o) throw fail('Sipariş bulunamadı.', 404);
-  if (o.provider === 'paytr') throw fail('Kart ödemesi elle teyit edilmez; PayTR bildirimi bekleyin (PayTR panelinden yeniden bildirim gönderilebilir).', 409);
-  const ref = text(req.body?.reference, 'Dekont / işlem no', { required: true, max: 120 });
+  // Finans kilidinde bekletilen kart ödemesi: imzası ve tutarı doğrulanmış PayTR bildirimi kayıtlı (held_finance_lock);
+  // PayTR'a "OK" dönüldüğü için bildirim tekrar gelmez. Kilit açıldıktan sonra owner bu kayda dayanarak yazdırır.
+  const heldCard = o.provider === 'paytr' && o.held === true;
+  if (o.provider === 'paytr' && !heldCard) throw fail('Kart ödemesi elle teyit edilmez; PayTR bildirimi bekleyin (PayTR panelinden yeniden bildirim gönderilebilir).', 409);
+  const ref = heldCard ? no : text(req.body?.reference, 'Dekont / işlem no', { required: true, max: 120 });
   try {
-    const out = await settle({ orderNo: no, provider: o.provider, providerRef: o.provider === 'usdt_trc20' ? ref.toLowerCase() : ref, adminId: req.user.id, source: 'admin' });
+    const out = await settle({ orderNo: no, provider: o.provider, providerRef: o.provider === 'usdt_trc20' ? ref.toLowerCase() : ref, adminId: req.user.id, source: heldCard ? 'admin_held' : 'admin' });
     if (out.already) throw fail('Bu sipariş zaten ödendi.', 409);
   } catch (e) {
     if (e.code === '23505') throw fail('Bu dekont / işlem no başka bir siparişte kullanılmış.', 409);

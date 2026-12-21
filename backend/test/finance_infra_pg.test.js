@@ -82,12 +82,13 @@ describe('Finans altyapısı (PostgreSQL)', { skip, timeout: 180000 }, () => {
     owner = await mkUser();
     await db.query(`UPDATE users SET role = 'owner' WHERE id = $1`, [owner]).catch(() => {});
     // Bu dosya anahtarları kendi açıp kapatır; diğer test dosyaları varsayılanla (hepsi kapalı) çalışır.
-    for (const k of Object.keys(sw.SWITCH_DEFAULTS)) await setSw(k, sw.SWITCH_DEFAULTS[k]);
+    // Beta kilidi anahtarları (LOCK_KEYS) yalnız kilit ekranından değişir; burada dokunulmaz (finance_lock_pg sınar).
+    for (const k of Object.keys(sw.SWITCH_DEFAULTS).filter((x) => !sw.LOCK_KEYS.includes(x))) await setSw(k, sw.SWITCH_DEFAULTS[k]);
   });
 
   after(async () => {
     if (!db) return;
-    for (const k of Object.keys(sw.SWITCH_DEFAULTS)) await setSw(k, sw.SWITCH_DEFAULTS[k]).catch(() => {});
+    for (const k of Object.keys(sw.SWITCH_DEFAULTS).filter((x) => !sw.LOCK_KEYS.includes(x))) await setSw(k, sw.SWITCH_DEFAULTS[k]).catch(() => {});
     await db.closeDb();
   });
 

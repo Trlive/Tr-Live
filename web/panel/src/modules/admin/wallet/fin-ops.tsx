@@ -10,14 +10,15 @@ import { ActionMsg, Tabs, btnGhost, btnSmall, selectCls, useAction } from "@/sha
  * Kur ve finans güvenliği (owner işlemleri). Bütün kararlar sunucuda owner + MFA ile korunur; bu ekran yalnız arayüzdür.
  * USD yalnız referanstır, gerçek tahsilat TRY'dir; ekranda ikisi ayrı sütunlarda gösterilir, toplanmaz.
  */
-type Sub = "status" | "fx" | "kyc" | "payout" | "disputes" | "debts" | "restrictions" | "devices" | "checks";
+type Sub = "lock" | "status" | "fx" | "kyc" | "payout" | "disputes" | "debts" | "restrictions" | "devices" | "checks";
 
 export default function FinOps() {
-  const [tab, setTab] = useState<Sub>("status");
+  const [tab, setTab] = useState<Sub>("lock");
   return (
     <div>
       <Tabs
         tabs={[
+          { key: "lock", label: "Beta finans kilidi" },
           { key: "status", label: "Durum ve anahtarlar" },
           { key: "fx", label: "Kur" },
           { key: "kyc", label: "Kimlik (KYC)" },
@@ -31,6 +32,7 @@ export default function FinOps() {
         value={tab}
         onChange={setTab}
       />
+      {tab === "lock" && <BetaLock />}
       {tab === "status" && <Status />}
       {tab === "fx" && <Fx />}
       {tab === "kyc" && <Kyc />}
@@ -67,6 +69,134 @@ const SWITCH_TEXT: Record<string, string> = {
   dealer_transfer_kyc_required: "Fasulye→bayi aktarımında kimlik zorunlu",
 };
 
+// Bu anahtarlar "Beta finans kilidi" sekmesinde yönetilir (sunucu genel PUT ile değiştirmeye izin vermez).
+const LOCK_PANEL_KEYS = new Set(["financial_lock", "beta_test_mode", "finance_live_since"]);
+
+type LockPreview = {
+  state: { locked: boolean; beta: boolean; liveSince: string | null; ops: Record<string, boolean> };
+  switches: Record<string, { key: string; label: string; enabled: boolean; effective: boolean }>;
+  obligations: {
+    heldOrders: { count: number; amountMinor: string; coins: string };
+    pendingWithdrawals: { count: number; cents: string };
+    usdBalances: { users: number; cents: string };
+    pendingHostSalaries: { count: number; cents: string };
+    pendingAgencyPayouts: { count: number; cents: string };
+    scheduledDealerDeliveries: { count: number; coins: string };
+  };
+  checks: { key: string; title: string; ok: boolean; detail: string; blocker: boolean }[];
+  ready: boolean;
+  confirmToken: string;
+};
+
+const usd = (cents: string) => `${(Number(cents) / 100).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
+const tl = (minor: string) => `${(Number(minor) / 100).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} TL`;
+
+/**
+ * Beta finans kilidi (yalnız owner + MFA; sunucu her uçta ayrıca zorlar). Kilitlemek anında olur.
+ * Açmak: önizleme (bekleyen yükümlülükler + hazırlık kontrolleri) → gerekçe → onay kodu ile açılış.
+ */
+function BetaLock() {
+  const { data, error, loading, reload } = useApi<LockPreview>("/api/admin/fin/lock");
+  const { busy, msg, run } = useAction();
+  const [reason, setReason] = useState("");
+  const [endBeta, setEndBeta] = useState(true);
+  const [seen, setSeen] = useState(false);
+
+  if (loading && !data) return <Loading />;
+  if (error) return <ErrorBox message={error} onRetry={reload} />;
+  if (!data) return null;
+  const { state, obligations: o } = data;
+  const closed = state.locked || state.beta;
+  const r = reason.trim();
+  return (
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <StatCard label="Acil kilit" value={state.locked ? "KİLİTLİ" : "Açık"} note="Açıkken bütün alt ayarları ezer" />
+        <StatCard label="Beta test modu" value={state.beta ? "AÇIK" : "Kapalı"} note="Gerçek para işlemleri kapalı, kazanç hak doğurmaz" />
+        <StatCard label="Gerçek kazanç başlangıcı" value={state.liveSince ? fmtDate(state.liveSince) : "Henüz yok"} note="Maaş/prim bu tarihten sonraki hediyelerle hesaplanır" />
+      </div>
+
+      <Card title="Gerçek para işlemleri" subtitle={closed ? "Kilit veya beta modu açık: aşağıdaki ayarlar ne olursa olsun hepsi KAPALI uygulanır." : "Her işlem ayrı kapatılabilir; gerekçe kayda yazılır."}>
+        <ActionMsg msg={msg} />
+        <div className={tableWrap}>
+          <table className={tableCls}>
+            <thead><tr><th className={thCls}>İşlem</th><th className={thCls}>Ayar</th><th className={thCls}>Uygulanan</th><th className={thCls}></th></tr></thead>
+            <tbody>
+              {Object.entries(data.switches).map(([op, sw]) => (
+                <tr key={op}>
+                  <td className={tdCls}>{sw.label}<div className="text-xs text-gray-500">{sw.key}</div></td>
+                  <td className={tdCls}><Badge tone={sw.enabled ? "green" : "gray"}>{sw.enabled ? "Açık" : "Kapalı"}</Badge></td>
+                  <td className={tdCls}><Badge tone={sw.effective ? "green" : "red"}>{sw.effective ? "Çalışıyor" : "Durdu"}</Badge></td>
+                  <td className={tdCls}>
+                    <button className={btnSmall} disabled={busy} onClick={() => run("Ayar kaydedildi.", async () => {
+                      const why = ask(`${sw.label} — ${sw.enabled ? "kapatma" : "açma"} gerekçesi`);
+                      await api(`/api/admin/fin/switches/${sw.key}`, { method: "PUT", body: { value: !sw.enabled, reason: why } }); reload();
+                    })}>{sw.enabled ? "Kapat" : "Aç"}</button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card title="Bekleyen gerçek yükümlülükler" subtitle="Kilit bunları iptal etmez; açılışta tek tek karar verilir.">
+        <div className={tableWrap}>
+          <table className={tableCls}>
+            <tbody>
+              <tr><td className={tdCls}>Kilitte bekletilen ödemeler (para alındı, Coin yüklenmedi)</td><td className={tdCls}>{o.heldOrders.count} adet · {tl(o.heldOrders.amountMinor)} · {fmtNumber(Number(o.heldOrders.coins))} Coin</td></tr>
+              <tr><td className={tdCls}>Bekleyen para çekme talepleri</td><td className={tdCls}>{o.pendingWithdrawals.count} adet · {usd(o.pendingWithdrawals.cents)}</td></tr>
+              <tr><td className={tdCls}>Kullanıcılardaki USD bakiyesi</td><td className={tdCls}>{o.usdBalances.users} kişi · {usd(o.usdBalances.cents)}</td></tr>
+              <tr><td className={tdCls}>Ödenmemiş yayıncı maaşları</td><td className={tdCls}>{o.pendingHostSalaries.count} adet · {usd(o.pendingHostSalaries.cents)}</td></tr>
+              <tr><td className={tdCls}>Ödenmemiş ajans hakedişleri</td><td className={tdCls}>{o.pendingAgencyPayouts.count} adet · {usd(o.pendingAgencyPayouts.cents)}</td></tr>
+              <tr><td className={tdCls}>Zamanlanmış bayi teslimleri</td><td className={tdCls}>{o.scheduledDealerDeliveries.count} adet · {fmtNumber(Number(o.scheduledDealerDeliveries.coins))} Coin</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card title="Hazırlık kontrolleri" subtitle={data.ready ? "Engelleyici sorun yok." : "Kırmızı (engelleyici) kontrol varken kilit açılamaz."}>
+        <div className={tableWrap}>
+          <table className={tableCls}>
+            <tbody>
+              {data.checks.map((c) => (
+                <tr key={c.key}>
+                  <td className={tdCls}>{c.title}{c.blocker ? "" : <span className="text-xs text-gray-500"> (uyarı)</span>}</td>
+                  <td className={tdCls}><Badge tone={c.ok ? "green" : c.blocker ? "red" : "gold"}>{c.ok ? "Tamam" : "Sorun"}</Badge></td>
+                  <td className={tdCls}>{c.detail}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      <Card title="Kilit işlemi" subtitle="Kilitlemek anında olur. Açmak için önizlemeyi gördüğünü onaylaman gerekir; arada bir şey değişirse sunucu reddeder.">
+        <div className="space-y-3">
+          <input className={inputCls} placeholder="Gerekçe (zorunlu)" value={reason} onChange={(e) => setReason(e.target.value)} />
+          <div className="flex flex-wrap gap-2">
+            <button className={btnSmall} disabled={busy || r.length < 3} onClick={() => run("Acil kilit devrede.", async () => {
+              await post("/api/admin/fin/lock/engage", { reason: r }); setReason(""); reload();
+            })}>Acil kilidi aç (her şeyi durdur)</button>
+            <button className={btnGhost} disabled={busy || r.length < 3 || state.beta} onClick={() => run("Beta modu açıldı.", async () => {
+              await post("/api/admin/fin/lock/engage", { reason: r, beta: true }); setReason(""); reload();
+            })}>Beta moduna geri al</button>
+          </div>
+          {closed && (
+            <div className="space-y-2 border-t pt-3">
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={seen} onChange={(e) => setSeen(e.target.checked)} /> Bekleyen yükümlülükleri ve kontrolleri gördüm.</label>
+              <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={endBeta} onChange={(e) => setEndBeta(e.target.checked)} /> Beta modunu da bitir (gerçek kazanç bugünden başlar)</label>
+              <button className={btnSmall} disabled={busy || !seen || !data.ready || r.length < 3} onClick={() => run("Finansal işlemler açıldı.", async () => {
+                await post("/api/admin/fin/lock/open", { reason: r, confirmToken: data.confirmToken, endBeta }); setReason(""); setSeen(false); reload();
+              })}>Finansal işlemleri aç</button>
+            </div>
+          )}
+        </div>
+      </Card>
+    </div>
+  );
+}
+
 function Status() {
   const { data, error, loading, reload } = useApi<{
     switches: Record<string, boolean | number>; defaults: Record<string, boolean | number>;
@@ -93,7 +223,7 @@ function Status() {
           <table className={tableCls}>
             <thead><tr><th className={thCls}>Ayar</th><th className={thCls}>Değer</th><th className={thCls}>Varsayılan</th><th className={thCls}></th></tr></thead>
             <tbody>
-              {Object.entries(data.switches).map(([k, v]) => (
+              {Object.entries(data.switches).filter(([k]) => !LOCK_PANEL_KEYS.has(k) && !k.startsWith("fin_")).map(([k, v]) => (
                 <tr key={k}>
                   <td className={tdCls}>{SWITCH_TEXT[k] ?? k}<div className="text-xs text-gray-500">{k}</div></td>
                   <td className={tdCls}>{typeof v === "boolean" ? <Badge tone={v ? "green" : "gray"}>{v ? "Açık" : "Kapalı"}</Badge> : fmtNumber(v)}</td>

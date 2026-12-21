@@ -1,3 +1,20 @@
+## 2.189.0 — Google Play beta finans kilidi (21.12.2026)
+
+- **Merkezi kilit (migration 165):** `financial_lock` (acil kilit) ve `beta_test_mode` güncelleme kurulunca **AÇIK** başlar.
+  Açıkken bütün gerçek para işlemleri sunucuda durur (HTTP 423, `finance_locked`); uygulama sunucunun mesajını gösterir.
+- **7 ayrı anahtar:** Coin satın alma, Coin satışı (bayi), para çekme, maaş, ajans ödemesi, bayi ödemesi (Fasulye→bayi), Fasulye dönüşümü.
+  Kilit veya beta açıksa hiçbir alt anahtar onu aşamaz. Alt anahtar değişikliği gerekçe ister.
+- **Kapılar (sunucu):** web sipariş, Google Play doğrulama, bayi yükleme talebi/onayı, bayi satış/alt bayi aktarımı, çekim talebi ve
+  "ödendi", Fasulye→bayi, Fasulye→Coin, ay sonu maaş/ajans kapanışı, anlık maaş ve otomatik aktarım zamanlayıcıları, hakediş "öde"/"hepsini öde",
+  yönetici USD artışı.
+- **Webhook:** PayTR/USDT ödemesi kilitteyken gelirse Coin yüklenmez, sipariş "bekletildi" olarak tek kez işaretlenir (tekrarlar çift kayıt üretmez).
+  Açılıştan sonra owner bu siparişi panelden onaylar (tek yükleme) ya da iptal eder.
+- **Beta kazancı hak doğurmaz:** `finance_live_since` öncesindeki hediyeler maaşa, ajans primine ve çekilebilir bakiyeye dönüşmez (ay sonu Elmas bakiyesi de sınırlandı).
+- **Yalnız owner + 2FA:** kilit ekranı, kilitleme ve açma; her değişiklik denetim kaydına (kim, ne zaman, önce/sonra, gerekçe, 2FA) yazılır.
+- **Açılış:** önizleme (bekleyen yükümlülükler + hazırlık kontrolleri) → onay kodu → açılış; arada bir şey değişirse 409. Engelleyici kontrol varken açılmaz.
+- **Panel:** Finans işlemleri → "Beta finans kilidi" sekmesi.
+- Geri alma: `tools/sql/geri_al_165_finance_beta_lock.sql`.
+
 ## 2.188.0 — ek (21.12.2026): elle değiştirilebilir oranlar
 - Kur: panelde elle girilen kur 6 aylık sabit 52 TL kurunun yerine geçer (Finans işlemleri → Elle kur girişi).
 - Bayi iskontosu: Bayi Mağazası'nda "Bayi iskontosu (%)" — bütün aktif paketler tek seferde yeniden fiyatlanır, eski fiyatlar denetim kaydında; yalnız owner (2FA).

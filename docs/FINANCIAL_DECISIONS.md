@@ -217,3 +217,10 @@ Ayrıntı ve ön koşullar: `docs/FINANCIAL_REMEDIATION_PLAN.md`.
   için hatalıydı.
 - Ayrıntı ve hesaplar: `docs/USD_REFERANSLI_FINANS.md`.
 
+
+## Beta finans kilidi (21.12.2026, v2.189.0)
+
+- Google Play beta süresince gerçek para işlemleri sunucuda kapalı: `financial_lock=true`, `beta_test_mode=true` (migration 165, yalnız satır yoksa eklenir).
+- Beta kazançları gerçek maaş, ajans primi veya çekilebilir bakiyeye dönüşmez; gerçek kazanç `finance_live_since` (ilk açılışta bir kez yazılır) tarihinden başlar.
+- Mevcut bakiyeler ve geçmiş kayıtlar silinmez, sıfırlanmaz. Bekleyen yükümlülükler panelde ayrıca listelenir.
+- Açma/kapama yalnız owner + 2FA, gerekçeli ve denetim kayıtlı. Açılış önizleme + onay kodu + hazırlık kontrolleri ister.

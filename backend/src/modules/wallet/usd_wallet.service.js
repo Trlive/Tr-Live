@@ -16,6 +16,7 @@ import { getConfig } from '../system/app_config.service.js';
 import { BROADCASTER_CONTRACT_SQL, agencyContractSql } from '../contracts/contracts.rules.js';
 import { payoutHeldUsers } from '../finance/disputes.service.js';
 import { preparePayout, assertPayoutStillValid, assertDealerTransferAllowed, plainWithdrawalAccount } from '../finance/kyc.service.js';
+import { assertFinanceOpen, statementOp } from '../finance/finance_lock.service.js';
 
 export const CREDIT_TYPES = ['salary', 'agency_bonus', 'assistant_share', 'referral_bonus'];
 
@@ -109,6 +110,7 @@ export async function isWalletPeriod(c, periodId) {
 
 /** Tek bir hesap özetinin tutarını alıcısının cüzdanına yatırır (özetin durumunu DEĞİŞTİRMEZ). Yatırılan tutarı döndürür. */
 export async function creditStatement(c, kind, row, adminId) {
+  await assertFinanceOpen(statementOp(kind), (t, p) => c.query(t, p));
   const st = STATEMENTS[kind];
   const cents = BigInt(row[st.amount] ?? 0);
   if (cents <= 0n) return 0n;
@@ -148,6 +150,7 @@ export async function creditStatement(c, kind, row, adminId) {
 export const SALARY_PAYABLE_SQL = BROADCASTER_CONTRACT_SQL;
 
 export async function creditPeriod(c, periodId, adminId, { kinds = null, note = 'Dolar cüzdanına yatırıldı' } = {}) {
+  for (const op of new Set((kinds ?? Object.keys(STATEMENTS)).map(statementOp))) await assertFinanceOpen(op, (t, p) => c.query(t, p));
   const sets = [
     // Maaş ödemesinin kapısı: TELEFON DOĞRULAMASI.
     //
@@ -215,6 +218,7 @@ export async function walletOf(userId) {
 
 /** Admin'e gönderim: tutar hemen düşer, talep bekler. */
 export async function requestWithdrawal(userId, { cents, method, account, holderName = null }) {
+  await assertFinanceOpen('withdraw');
   const s = usdSettings(await getConfig());
   if (!s.enabled) throw fail('Dolar gönderimi şu an kapalı.', 403);
   // NAKİT/USD ÇIKIŞI kimlik kapısı (K2, 2.3/2.4): para ÇEKMEK için telefon doğrulanmış olmalı. Maaşın/Fasulyenin YATMASI
@@ -249,6 +253,8 @@ async function closeWithdrawal(id, status, { actorId, note = null, ownerId = nul
     const w = (await c.query(`SELECT * FROM usd_withdrawals WHERE id = $1 FOR UPDATE`, [id])).rows[0];
     if (!w || (ownerId && w.user_id !== ownerId)) throw fail('Talep bulunamadı.', 404);
     if (w.status !== 'pending') throw fail('Bu talep zaten sonuçlandırılmış.', 409);
+    // Kilitliyken bekleyen çekim ÖDENMEZ (ret ve kullanıcı iptali para çıkışı olmadığı için açık kalır).
+    if (status === 'paid') await assertFinanceOpen('withdraw', (t, p) => c.query(t, p));
     const row = (await c.query(
       `UPDATE usd_withdrawals SET status = $2, admin_note = $3, decided_by = $4, decided_at = NOW() WHERE id = $1 RETURNING *`,
       [id, status, note, actorId],
@@ -297,6 +303,7 @@ export async function transferDealers(userId) {
 
 /** Bayiye gönderim: dolar anında düşer, karşılığı Coin bayinin stokuna eklenir. Geri alınamaz. */
 export async function transferToDealer(userId, { dealerId, cents }) {
+  await assertFinanceOpen('dealer_payout');
   const s = usdSettings(await getConfig());
   if (!s.enabled) throw fail('Dolar gönderimi şu an kapalı.', 403);
   if (cents < s.dealerMinCents) throw fail(`En az ${Number(s.dealerMinCents) / 100} dolar gönderebilirsiniz.`);
@@ -335,6 +342,7 @@ export async function transferToDealer(userId, { dealerId, cents }) {
  * Anında işlenir ve geri alınamaz. Fasulye çıkışı deftere, Coin girişi alıcının Coin geçmişine yazılır.
  */
 export async function exchangeToCoins(userId, { cents, targetUserId = null }) {
+  await assertFinanceOpen('bean_convert');
   const s = usdSettings(await getConfig());
   if (!s.enabled) throw fail('Fasulye işlemleri şu an kapalı.', 403);
   if (cents < s.exchangeMinCents) throw fail(`En az ${beansText(s.exchangeMinCents)} Fasulye çevirebilirsiniz.`);
@@ -391,6 +399,8 @@ export async function exchangeToCoins(userId, { cents, targetUserId = null }) {
 
 /** Admin: elle düzeltme (işaretli tutar). Eksiye düşüremez. */
 export async function adminAdjust(adminId, { userId, cents, note }) {
+  // Artı yönlü düzeltme yeni Fasulye (ödeme alacağı) yaratır: kilitte yapılmaz. Eksi yönlü düzeltme serbest.
+  if (BigInt(cents) > 0n) await assertFinanceOpen('payroll');
   return tx(async (c) => {
     const after = await move(c, { userId, cents, type: 'admin_adjust', note, actorId: adminId });
     await c.query(

@@ -47,6 +47,9 @@ describe('Finans kararları 2.188.0 (PostgreSQL)', { skip, timeout: 120000 }, ()
       env: { ...process.env, DATABASE_URL: url, MIGRATION_DATABASE_URL: '', MIGRATION_SET_ROLE: '' }, encoding: 'utf8',
     });
     assert.equal(mig.status, 0, `migration başarısız: ${mig.stderr}`);
+    // Migration 165 beta finans kilidini AÇIK kurar; bu dosya kilit kapalıyken iş mantığını sınar (kilit: finance_lock_pg).
+    { const c = new pg.Client({ connectionString: url }); await c.connect();
+      await c.query(`UPDATE finance_switches SET value = 'false' WHERE key IN ('financial_lock','beta_test_mode')`); await c.end(); }
     process.env.DATABASE_URL = url;
     delete process.env.FINANCE_DATABASE_URL;
     process.env.JWT_SECRET ||= 'finance-decisions-pg-test-secret-0123456789';

@@ -9,6 +9,7 @@ import { creditPeriod } from './usd_wallet.service.js';
 import { getConfig } from '../system/app_config.service.js';
 import { evaluateWeightedSalary, weightedJson } from '../payroll/salary_weights.rules.js';
 import { netOfAdvance } from './instant_salary.rules.js';
+import { assertFinanceOpen, earningsStart } from '../finance/finance_lock.service.js';
 
 export const loadConfig = loadPayConfig;
 
@@ -162,8 +163,12 @@ async function convertLeftoverDiamonds(c, periodId, b, skipIds = []) {
  * yayıncıya hediye bekletilmez). Bakiye bu arada düştüyse (bozdurma) kalan bakiyenin karşıladığı seviyeye iner; o da
  * tutmazsa görüntülü maaş ödenmez. Dönüş: son değerlendirme (consume = gerçekten düşülen kota).
  */
-async function consumeVideoQuota(c, { cfg, m, evOk, userId, periodKey }) {
-  const readBalance = async () => BigInt((await c.query(`SELECT diamonds FROM users WHERE id = $1`, [userId])).rows[0]?.diamonds ?? 0);
+async function consumeVideoQuota(c, { cfg, m, evOk, userId, periodKey, cap = null }) {
+  // cap: canlıya geçiş dönemi — beta elması kota sayılmasın diye bakiye, canlı dönemde kazanılan kalan elmasla sınırlı.
+  const readBalance = async () => {
+    const raw = BigInt((await c.query(`SELECT diamonds FROM users WHERE id = $1`, [userId])).rows[0]?.diamonds ?? 0);
+    return cap !== null && raw > cap ? cap : raw;
+  };
   let v = evaluateVideoSide(cfg, m, { eventsOk: evOk, balance: await readBalance() });
   for (let i = 0; i < 2; i += 1) {
     if (v.consume <= 0n) return v;
@@ -189,6 +194,11 @@ export async function closePeriod({ adminId, periodKey, force = false }) {
   if (b.end > new Date() && !force) throw fail('Bu dönem henüz bitmedi.', 409);
   return tx(async (c) => {
     const run = (t, p) => c.query(t, p);
+    // Finans kilidi: beta / acil kilitte dönem kapanmaz (maaş ve ajans primi alacağı doğmaz).
+    await assertFinanceOpen('payroll', run);
+    await assertFinanceOpen('agency_payout', run);
+    // Beta bittiyse beta dönemindeki yayın süresi / hediye kazancı bu dönemin hesabına girmez.
+    const es = await earningsStart(b.start, run);
     // Dönem kapanışı tüm yayıncıların ay verisini tarar: genel 30 sn sorgu sınırı bu işlemde 10 dk (yalnızca bu işlem için).
     await c.query(`SET LOCAL statement_timeout = '10min'`);
     await c.query(`SELECT pg_advisory_xact_lock(hashtext('payout_close'))`);
@@ -218,8 +228,8 @@ export async function closePeriod({ adminId, periodKey, force = false }) {
       `SELECT b.user_id, b.agency_id, b.approved_at, b.pay_method_pref, b.contract_tier FROM broadcasters b
        WHERE b.status = 'approved' AND b.agency_id IS NOT NULL ORDER BY b.user_id`,
     )).rows;
-    const metrics = await hostPeriodMetrics(hosts, b.start, b.end, cfg.settings.validDayMinutes, run, videoRules(cfg.settings));
-    const ev = cfg.settings.requireOfficialEvents ? await eventCounts(hosts.map((h) => h.user_id), b.start, b.end, run) : new Map();
+    const metrics = await hostPeriodMetrics(hosts, es, b.end, cfg.settings.validDayMinutes, run, videoRules(cfg.settings));
+    const ev = cfg.settings.requireOfficialEvents ? await eventCounts(hosts.map((h) => h.user_id), es, b.end, run) : new Map();
     let totalSalary = 0n; let hostCount = 0;
     const rewarded = []; const paidHosts = [];
     const convert = cfg.settings.monthEndDiamondConvert === true;
@@ -230,7 +240,11 @@ export async function closePeriod({ adminId, periodKey, force = false }) {
       // Satır kilitlenmez (dönem kapanırken yayıncıya hediye bekletilmesin); Yöntem 2 düşümü aşağıda koşullu UPDATE ile yapılır.
       // Etkin bakiye = bakiye + avansla zaten düşülen elmas: avansın kendi düşümü "elmas bozdurma" şartını bozmasın.
       const ac = advConsumed.get(h.user_id) ?? 0n;
-      const balance = BigInt((await c.query(`SELECT diamonds FROM users WHERE id = $1`, [h.user_id])).rows[0]?.diamonds ?? 0) + ac;
+      const rawBalance = BigInt((await c.query(`SELECT diamonds FROM users WHERE id = $1`, [h.user_id])).rows[0]?.diamonds ?? 0) + ac;
+      // Canlıya geçişin olduğu dönem (beta bitişi dönemin içinde): Yöntem 2'nin baktığı bakiye, beta bitişinden sonra
+      // kazanılan elmasla sınırlıdır. Beta (test) hediyelerinden biriken elmas maaşa / kotaya sayılmaz. Sonraki dönemler aynen.
+      const liveCap = es > b.start ? m.diamonds : null;
+      const balance = liveCap !== null && rawBalance > liveCap ? liveCap : rawBalance;
       const evOk = !cfg.settings.requireOfficialEvents || (ev.get(h.user_id) ?? 0) >= cfg.settings.minEventCount;
       // Sesli ve görüntülü ayrı hesaplanır (ayar açıksa); e.salaryCents iki tarafın toplamıdır.
       let e = evaluateHost(cfg, m, { pref: h.pay_method_pref, eventsOk: evOk, balance });
@@ -290,7 +304,9 @@ export async function closePeriod({ adminId, periodKey, force = false }) {
       // ödenmez: elması düşülmeden ödenen maaş, kalan elmas Coin'e çevrilince aynı elmasın iki kez ödenmesi olurdu.
       let videoConsumed = 0n;
       if (!useWeighted && convert && e.split && m.video.diamonds > 0n) {
-        const v = await consumeVideoQuota(c, { cfg, m, evOk, userId: h.user_id, periodKey: b.key });
+        const v = await consumeVideoQuota(c, {
+          cfg, m, evOk, userId: h.user_id, periodKey: b.key, cap: liveCap === null ? null : (liveCap > consumed ? liveCap - consumed : 0n),
+        });
         videoConsumed = v.consume;
         e = { ...e, video: v, videoCents: v.salaryCents, salaryCents: e.audioCents + v.salaryCents, videoConsume: v.consume };
       }
@@ -341,7 +357,7 @@ export async function closePeriod({ adminId, periodKey, force = false }) {
     const conversion = convert ? await convertLeftoverDiamonds(c, p.id, b, weightedHosts) : { users: 0, diamonds: 0n, coins: 0n };
 
     // ---- Ajans primleri (yayıncı başına: o ajanstayken aldığı elmasa göre), asistan payları ----
-    const gifts = await agencyGiftRows(null, b.start, b.end, run);
+    const gifts = await agencyGiftRows(null, es, b.end, run); // beta dönemi hediyeleri ajans primine sayılmaz
     const agencies = (await c.query(`SELECT id, referrer_agency_id FROM agencies WHERE status = 'active'`)).rows;
     const invitedBy = new Map(); // userId → { agencyId, invitedBy }
     for (const r of (await c.query(`SELECT user_id, agency_id, invited_by FROM broadcasters WHERE agency_id IS NOT NULL AND invited_by IS NOT NULL`)).rows) {
