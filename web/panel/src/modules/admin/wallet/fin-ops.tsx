@@ -127,7 +127,7 @@ function Fx() {
   const [note, setNote] = useState("");
   return (
     <div className="space-y-6">
-      <Card title="Elle kur girişi" subtitle="Elle girilen kur owner onayıyla yürürlüğe girer. Eski kayıtlar değişmez; her giriş yeni sürümdür.">
+      <Card title="Elle kur girişi" subtitle="Fiyatlarda kullanılan kuru buradan değiştirirsin: elle girilen kur 6 aylık sabit kurun (52 TL) yerine geçer. Büyük değişiklik onay bekler. Eski kayıtlar ve geçmiş siparişler değişmez.">
         <ActionMsg msg={msg} />
         <div className="flex flex-wrap gap-2">
           <select className={selectCls} value={quote} onChange={(e) => setQuote(e.target.value)} aria-label="Para birimi">

@@ -27,3 +27,6 @@ export async function loadPackages(run, { all = false } = {}) {
   }
   return DEALER_TOPUP_PACKAGES;
 }
+
+/** Toplu iskontoda bayi fiyatı: liste (web) fiyatı × (1 − oran%), 50 TL'ye yuvarlı, en az 50 TL. */
+export const dealerPriceFor = (listTry, percent) => Math.max(50, Math.round((Number(listTry) * (100 - Number(percent))) / 100 / 50) * 50);

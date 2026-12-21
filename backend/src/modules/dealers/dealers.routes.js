@@ -2,11 +2,13 @@ import { requireContract } from '../contracts/contracts.routes.js';
 import { Router } from 'express';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
+import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { userLimit } from '../../middleware/security/firewall.js';
 import { fail, bigAmount, text, uuid } from '../../shared/errors/http.js';
 import crypto from 'node:crypto';
 import { dealerSell, deliverScheduled, transferToSub, cancelScheduled } from './dealers.service.js';
 import { createOrder, orderView, dealerShop } from '../payments/payments.service.js';
+import { dealerPriceFor } from '../payments/dealer_packages.js';
 import { getConfig } from '../system/app_config.service.js';
 import { clientChannel, externalPaymentAllowed } from '../payments/billing_choice.rules.js';
 import { ORDER_NO_RE, toScaled4, profitSummary } from '../payments/payments.rules.js';
@@ -355,6 +357,29 @@ shopAdminRouter.put('/packages/:code', async (req, res) => {
     [code, coins.toString(), price, list, text(b.label, 'Ad', { max: 80 }) ?? '', b.active !== false, Number.parseInt(b.sortOrder, 10) || 0, bonus.toString()],
   );
   res.json({ ok: true, code: r.rows[0].code });
+});
+
+// Toplu bayi iskontosu: her aktif paketin bayi fiyatı = liste (web) fiyatı × (1 − oran), 50 TL'ye yuvarlı. Liste fiyatı
+// olmayan paket atlanır. Eski fiyatlar denetim kaydına yazılır (geri dönmek için aynı ekrandan eski oran girilir).
+shopAdminRouter.post('/discount', requireOwner, async (req, res) => {
+  const pct = Number(String(req.body?.percent ?? '').replace(',', '.'));
+  if (!Number.isFinite(pct) || pct < 0 || pct > 50) throw fail('İskonto oranı 0 ile 50 arasında olmalı.');
+  const changed = await tx(async (c) => {
+    const rows = (await c.query(`SELECT code, price_try, list_try FROM dealer_packages WHERE active AND list_try > 0 ORDER BY code FOR UPDATE`)).rows;
+    const out = [];
+    for (const r of rows) {
+      const price = dealerPriceFor(r.list_try, pct);
+      if (price === Number(r.price_try)) continue;
+      await c.query(`UPDATE dealer_packages SET price_try = $2 WHERE code = $1`, [r.code, price]);
+      out.push({ code: r.code, before: Number(r.price_try), after: price });
+    }
+    await c.query(
+      `INSERT INTO financial_audit_logs(admin_id, action, reference_type, reference_id, metadata) VALUES($1,'dealer_discount_set','dealer_packages','all',$2)`,
+      [req.user.id, JSON.stringify({ percent: pct, changed: out })],
+    );
+    return out;
+  });
+  res.json({ ok: true, percent: pct, changed });
 });
 
 shopAdminRouter.delete('/packages/:code', async (req, res) => {

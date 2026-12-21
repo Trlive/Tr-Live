@@ -27,6 +27,7 @@ export default function AdminDealerShop() {
       {error && <ErrorBox message={error} onRetry={reload} />}
       {data && (
         <div className="space-y-4">
+          <DiscountCard packages={data.packages} onDone={reload} />
           <Card title="Toptan paketler" subtitle="Bayinin göreceği Coin miktarı ve TL fiyatı.">
             <div className="space-y-3">
               {data.packages.map((p) => <PkgRow key={p.code} p={p} onDone={reload} />)}
@@ -51,6 +52,26 @@ export default function AdminDealerShop() {
         </div>
       )}
     </div>
+  );
+}
+
+function DiscountCard({ packages, onDone }: { packages: Pkg[]; onDone: () => void }) {
+  const withList = packages.filter((p) => p.active && p.listTry > 0);
+  const now = withList.length ? Math.round((1 - withList[0].priceTry / withList[0].listTry) * 1000) / 10 : null;
+  const [pct, setPct] = useState("");
+  const { busy, msg, run } = useAction();
+  return (
+    <Card title="Bayi iskontosu" subtitle="Bütün aktif paketlerin bayi fiyatı web fiyatının bu oran kadar altına çekilir (50 TL'ye yuvarlanır). Eski fiyatlar denetim kaydında kalır. Yalnız owner (2FA).">
+      <div className="flex flex-wrap items-end gap-3">
+        <div className="text-sm text-gray-400">Şu anki oran: <b className="text-[#d7b56d]">{now === null ? "—" : `%${now}`}</b></div>
+        <Field label="Yeni oran (%)"><input className={inputCls} value={pct} inputMode="decimal" placeholder="8" onChange={(e) => setPct(e.target.value.replace(/[^\d.,]/g, ""))} /></Field>
+        <button type="button" disabled={busy || !pct} className={btnSmall} onClick={() => run("İskonto uygulandı.", async () => {
+          if (!window.confirm(`Bütün bayi paketleri %${pct} iskontoyla yeniden fiyatlansın mı?`)) return false;
+          await api("/api/admin/dealer-shop/discount", { method: "POST", body: { percent: pct } }); setPct(""); onDone();
+        })}>Uygula</button>
+      </div>
+      <ActionMsg msg={msg} />
+    </Card>
   );
 }
 
