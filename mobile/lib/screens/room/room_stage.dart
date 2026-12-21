@@ -36,14 +36,14 @@ extension _RoomStage on _RoomScreenState {
     );
   }
 
-  /// 1.250 → 1,2K · 3.400.000 → 3,4M (dar koltukta sığsın).
-  static String _short(String v) => shortAmount(v);
-
   /// Sayı tahtası rozeti: siyah-altın kapsül, Elmas simgesi + puan; büyüklüğü koltuğa göre (sık modlarda küçülür).
   Widget _scoreBadge(String userId, double slotSize) {
     final v = _scores[userId] ?? '0';
     final fs = (slotSize * 0.17).clamp(8.5, 12.5);
-    return Container(
+    // 121.22K gibi uzun değerde koltuk genişliğine sığması için küçülür, kırpılmaz.
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Container(
       padding: EdgeInsets.symmetric(horizontal: fs * 0.55, vertical: fs * 0.12),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(fs),
@@ -51,7 +51,8 @@ extension _RoomStage on _RoomScreenState {
         border: Border.all(color: const Color(0xFFF2B92A), width: 1),
         boxShadow: const [BoxShadow(color: Color(0x66F2B92A), blurRadius: 5)],
       ),
-      child: Text('💎${_short(v)}', maxLines: 1, style: TextStyle(fontSize: fs, height: 1.1, fontWeight: FontWeight.w900, color: const Color(0xFFFFD54F))),
+      child: Text('💎${fmtCompact(v)}', maxLines: 1, style: TextStyle(fontSize: fs, height: 1.1, fontWeight: FontWeight.w900, color: const Color(0xFFFFD54F))),
+      ),
     );
   }
 
@@ -390,7 +391,7 @@ extension _RoomStage on _RoomScreenState {
                 ),
               ]),
               if (_sbActive)
-                Text('💎 ${fmtNumber(_scores[userId] ?? 0)}', maxLines: 1, style: TextStyle(fontSize: fs * 0.95, height: 1.15, color: Colors.amberAccent, shadows: shadow)),
+                Text('💎 ${fmtCompact(_scores[userId] ?? 0)}', maxLines: 1, style: TextStyle(fontSize: fs * 0.95, height: 1.15, color: Colors.amberAccent, shadows: shadow)),
             ]),
           ),
         ]),

@@ -639,7 +639,7 @@ class _FamilyHeader extends StatelessWidget {
                 ]),
               ),
               SizedBox(height: 4 * k),
-              Text('${fmtNumber(family['totalPoints'])} / ${fmtNumber(family['nextPoints'])} 🔥', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 11 * k)),
+              Text('${fmtCompact(family['totalPoints'], decimals: 0)} / ${fmtCompact(family['nextPoints'], trim: true)} 🔥', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 11 * k)),
             ],
           ]),
         ),
@@ -882,7 +882,7 @@ class _FamilyMembersPageState extends State<FamilyMembersPage> {
                     trailing: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.end, children: [
                       Text(tx('Bu haftaki katkısı'), style: TextStyle(color: Pal.text, fontSize: 12)),
                       const SizedBox(height: 4),
-                      Text('${_compact(m['weekPoints'])} 🔥', style: const TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 14)),
+                      Text('${fmtCompact(m['weekPoints'])} 🔥', style: const TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 14)),
                     ]),
                   ),
                   const Divider(height: 1, color: Pal.outline),
@@ -894,13 +894,6 @@ class _FamilyMembersPageState extends State<FamilyMembersPage> {
       ),
     );
   }
-}
-
-String _compact(dynamic v) {
-  final n = num.tryParse('$v') ?? 0;
-  if (n >= 1000000) return '${(n / 1000000).toStringAsFixed(n % 1000000 == 0 ? 0 : 1)}M';
-  if (n >= 1000) return '${(n / 1000).toStringAsFixed(n % 1000 == 0 ? 0 : 1)}K';
-  return '${n.toInt()}';
 }
 
 /// İstekler: başvuranlar (X reddet, ✓ kabul).
@@ -1339,7 +1332,7 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
                 child: Column(children: [
                   Text(tx('Bu hafta için katkı'), style: TextStyle(color: Colors.white70, fontSize: 13)),
                   const SizedBox(height: 4),
-                  Text('${fmtNumber(d['weekTotal'])} 🔥', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 28)),
+                  Text('${fmtCompact(d['weekTotal'])} 🔥', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 28)),
                   const SizedBox(height: 4),
                   Text('Bu hafta: ${_date(d['weekStart'] as String?)} - ${_date(d['weekEnd'] as String?)}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
                   const SizedBox(height: 14),
@@ -1354,8 +1347,8 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
                         child: Column(children: [
                           const Fig('coin_crown', width: 40, height: 40),
                           const SizedBox(height: 4),
-                          Text(_compact(t['coins']), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
-                          Text('${_compact(t['need'])} 🔥', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                          Text(fmtCompact(t['coins'], trim: true), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+                          Text('${fmtCompact(t['need'], trim: true)} 🔥', style: const TextStyle(color: Colors.white70, fontSize: 11)),
                           const SizedBox(height: 6),
                           SizedBox(
                             height: 30,
@@ -1374,7 +1367,7 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
                       child: Text(
-                        '${_compact(next.first['coins'])} coins talep etmek için hâlâ ${_compact((num.tryParse('${next.first['need']}') ?? 0) - total)} katkıya ihtiyacınız var',
+                        '${fmtCompact(next.first['coins'], trim: true)} coins talep etmek için hâlâ ${fmtCompact((num.tryParse('${next.first['need']}') ?? 0) - total, trim: true)} katkıya ihtiyacınız var',
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: Colors.white, fontSize: 12),
                       ),
@@ -1415,7 +1408,7 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
                   const SizedBox(height: 10),
                   Text(
                     '1- Ailenin başkanı, kişisel coin tüketimi karşılığında bir yüzde indirim alabilir.\n'
-                    '2- Toplam harcama, indirimden önce en az ${_compact(cash['minSpend'] ?? 10000)} olmalıdır (şu an ${fmtNumber(cash['spent'] ?? 0)}).\n'
+                    '2- Toplam harcama, indirimden önce en az ${fmtCompact(cash['minSpend'] ?? 10000, trim: true)} olmalıdır (şu an ${fmtNumber(cash['spent'] ?? 0)}).\n'
                     '3- Hediyeler, WIP satın alımları, mağaza ürünleri (araç, çerçeve vb.) kişisel tüketime dahildir.\n'
                     '4- Her tüketim orana göre gerçek zamanlı olarak hesaplanır ve biriktirilir.',
                     style: const TextStyle(color: Pal.text, fontSize: 12.5, height: 1.45),

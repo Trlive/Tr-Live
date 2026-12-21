@@ -197,6 +197,40 @@ String fmtNumber(dynamic v) {
   return '${neg ? '-' : ''}$buf';
 }
 
+/// Sayaç kısaltması (YoHo tarzı) — uygulamadaki **tek** kısaltma yardımcısı.
+///
+/// - 1.000 altı tam: `999` → "999".
+/// - Sayaç (varsayılan, iki ondalık): `7024` → "7.02K", `121229` → "121.22K",
+///   `74370000` → "74.37M", `2270000000` → "2.27B", `1000000` → "1.00M".
+///   Oda toplamı, koltuk elması, PK, sıralama, takipçi gibi **sayaçlar** için.
+/// - `decimals: 0` (roket yakıtı): `27500` → "27K", `502900` → "502K".
+/// - `trim: true` (hedef/fiyat rozeti): `1000000` → "1M", `1500000` → "1.5M", `12500` → "12.5K".
+///
+/// Bakiye, hediye fiyatı ve hesaba geçen Coin **tam** yazılır ([fmtNumber]).
+///
+/// Ondalık her zaman en fazla iki hane: noktadan sonra üç hane olmadığı için Türkçe binlik
+/// ayırıcıyla ("1.500") karışmaz. Kesir **kırpılır**, yuvarlanmaz: 1.999.999 → "1.99M"
+/// (yukarı yuvarlamak olmayan değeri göstermek olurdu). BigInt ile çalışır, taşmaz.
+String fmtCompact(dynamic v, {int decimals = 2, bool trim = false}) {
+  final s = '${v ?? 0}'.trim();
+  final n = BigInt.tryParse(s) ?? BigInt.tryParse(s.split('.').first) ?? BigInt.zero;
+  final sign = n.isNegative ? '-' : '';
+  final a = n.abs();
+  const units = ['T', 'B', 'M', 'K'];
+  const exps = [12, 9, 6, 3];
+  for (var i = 0; i < units.length; i++) {
+    final d = BigInt.from(10).pow(exps[i]);
+    if (a < d) continue;
+    final whole = a ~/ d;
+    if (decimals <= 0) return '$sign$whole${units[i]}';
+    final scale = BigInt.from(10).pow(decimals);
+    var frac = ((a % d) * scale ~/ d).toString().padLeft(decimals, '0');
+    if (trim) frac = frac.replaceAll(RegExp(r'0+$'), '');
+    return frac.isEmpty ? '$sign$whole${units[i]}' : '$sign$whole.$frac${units[i]}';
+  }
+  return '$sign$a';
+}
+
 /// Kuruş cinsinden tutarı "12,50 USD" biçiminde gösterir.
 String fmtMoney(dynamic cents, [String currency = 'USD']) {
   final v = BigInt.tryParse((cents ?? 0).toString()) ?? BigInt.zero;

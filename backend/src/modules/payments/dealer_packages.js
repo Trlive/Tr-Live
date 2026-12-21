@@ -8,10 +8,11 @@
 // priceTry / listTry yalnızca GÖSTERİM amaçlıdır (bayinin platform DIŞINDA ödeyeceği toptan bedel ile perakende karşılığı);
 // uygulama içinde HİÇBİR tahsilat yapılmaz. Yönetici, bedelin tahsil edildiğini teyit edince talebi onaylar.
 export const DEALER_TOPUP_PACKAGES = [
-  { code: 'D_100K', coins: 100_000n, priceTry: 850, listTry: 1000, label: '100.000 Coin' },
-  { code: 'D_500K', coins: 500_000n, priceTry: 4000, listTry: 5000, label: '500.000 Coin' },
-  { code: 'D_1M', coins: 1_000_000n, priceTry: 7500, listTry: 10000, label: '1.000.000 Coin' },
-  { code: 'D_5M', coins: 5_000_000n, priceTry: 35000, listTry: 50000, label: '5.000.000 Coin' },
+  // v2.188.0: web fiyatının %8 altı (7.000 Coin = 42,99 TL; 50 TL'ye yuvarlı). Veritabanındaki paketler migration 164 ile.
+  { code: 'D_100K', coins: 100_000n, priceTry: 550, listTry: 614, label: '100.000 Coin' },
+  { code: 'D_500K', coins: 500_000n, priceTry: 2850, listTry: 3071, label: '500.000 Coin' },
+  { code: 'D_1M', coins: 1_000_000n, priceTry: 5650, listTry: 6141, label: '1.000.000 Coin' },
+  { code: 'D_5M', coins: 5_000_000n, priceTry: 28250, listTry: 30707, label: '5.000.000 Coin' },
 ];
 
 /** Yönetimden düzenlenen toptan paketler (dealer_packages); tablo yoksa / boşsa sabit liste. */

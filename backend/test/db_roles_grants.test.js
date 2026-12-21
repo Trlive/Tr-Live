@@ -122,8 +122,12 @@ test('finance_owners: uygulama kodu yazmıyor ve db_roles.sql uygulamaya yalnız
   assert.deepEqual(bad, [], 'owner listesini yalnızca sunucu (kurulum / panel) yazar');
 });
 
-test('migration 128 ekonomi anahtar listesi OWNER_CONFIG_KEYS ile aynı', async () => {
-  const mig = readFileSync(path.resolve(here, '../src/migrations/128_finance_guard.sql'), 'utf8');
+test('finance_guard ekonomi anahtar listesi (en son tanımlayan migration) OWNER_CONFIG_KEYS ile aynı', async () => {
+  // Liste 128'de başladı; sonraki migration'lar işlevi yeniden tanımlayabilir (164: mağaza fiyat farkı). Geçerli olan en sonuncusu.
+  const dir = path.resolve(here, '../src/migrations');
+  const last = readdirSync(dir).filter((f) => f.endsWith('.sql')).sort()
+    .filter((f) => /owner_keys text\[\] := ARRAY\[/.test(readFileSync(path.join(dir, f), 'utf8'))).pop();
+  const mig = readFileSync(path.join(dir, last), 'utf8');
   const arr = mig.match(/owner_keys text\[\] := ARRAY\[([\s\S]*?)\];/)[1].match(/'([A-Za-z]+)'/g).map((x) => x.slice(1, -1)).sort();
   const { OWNER_CONFIG_KEYS } = await import('../src/modules/admin/admin_security.routes.js');
   assert.deepEqual(arr, [...OWNER_CONFIG_KEYS].sort());

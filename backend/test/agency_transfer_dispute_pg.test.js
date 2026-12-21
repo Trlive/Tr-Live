@@ -16,6 +16,8 @@
 //  D6  yönetim: destek rolü ajans yönetimine hiç giremez (liste ve karar 403); incelemeye al → çözüldü; kapanan yeniden açılmaz; sonuç yazısız kapanmaz;
 //      geçmiş (3 olay) ve denetim kaydı; hiçbir Coin / bakiye / ajans üyeliği değişmez
 //  M1  maaş geri dönüş önizlemesi: yalnız yönetici; kayıtlı + düzenlenen tablo + özel senaryo; tablo, kayıt ve denetim değişmez
+//  M2  hazır maaş tarifesi (Plan A / B): yalnız yönetici; kota, şart, ödül aynen kalır; önizlemeden geçer; tablo ve denetim değişmez
+//  M3  owner Plan A'yı kaydeder; kayıttan önceki tablo denetim kaydında saklanır, okunup aynı uçla geri kaydedilince tablo birebir döner
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -294,5 +296,84 @@ describe('Ajans transferi ve uyuşmazlık kaydı (PostgreSQL + HTTP)', { skip, t
     await expect(call('POST', '/api/admin/pay-levels/preview', U.admin, { scenarios: [{ coins: 1000, priceCents: 100, storeFeeBps: 99999 }] }), 400, 'geçersiz senaryo');
     assert.equal(await table(), h0, 'kayıtlı maaş tablosu değişmedi');
     assert.equal(await audit(), a0, 'önizleme denetim kaydı / yazma üretmez');
+  });
+
+  test('M2: hazır tarife yalnız okur, kotaları ve şartları korur', async () => {
+    const hash = async (t) => (await db.query(
+      `SELECT md5(string_agg(level || ':' || diamonds || ':' || salary1_cents || ':' || salary2_cents || ':' || agency_cents, ',' ORDER BY level)) AS h FROM ${t}`,
+    )).rows[0].h;
+    const audit = async () => (await db.query(`SELECT COUNT(*)::int AS n FROM financial_audit_logs WHERE admin_id = $1`, [U.admin.id])).rows[0].n;
+    const h0 = [await hash('host_pay_levels'), await hash('host_pay_levels_video')]; const a0 = await audit();
+    await expect(call('GET', '/api/admin/pay-levels/presets', U.support), 403, 'destek rolü göremez');
+    await expect(call('GET', '/api/admin/pay-levels/presets', U.host), 403, 'kullanıcı göremez');
+    for (const [kind, t] of [['audio', 'host_pay_levels'], ['video', 'host_pay_levels_video']]) {
+      const saved = (await db.query(`SELECT * FROM ${t} ORDER BY level`)).rows;
+      const r = await expect(call('GET', `/api/admin/pay-levels/presets?kind=${kind}`, U.admin), 200);
+      assert.equal(r.kind, kind);
+      assert.deepEqual(r.plans.map((p) => p.key), ['A', 'B']);
+      for (const p of r.plans) {
+        assert.equal(p.levels.length, saved.length, `${kind}/${p.key}: her seviye`);
+        p.levels.forEach((l, i) => {
+          const b = saved[i];
+          assert.deepEqual(
+            [l.level, l.days, l.hours, l.gameHours, l.diamonds, l.vipLevel, l.vipDays, l.badge, l.specialIdDays, l.specialIdCount],
+            [b.level, b.required_days, b.required_hours, b.game_hours, String(b.diamonds), b.vip_level, b.vip_days, b.badge, b.special_id_days, b.special_id_count],
+            `${kind}/${p.key} L${b.level}: kota, şart ve ödül aynı`,
+          );
+          assert.equal(BigInt(l.salary2Cents) % 100n, 0n, 'tam dolar');
+          assert.ok(l.shareBps > 0 && l.shareBps <= 7000, `pay ${l.shareBps}`);
+        });
+      }
+      // Önerilen tablo, önizleme ucundan geçer (owner kaydetmeden önce bunu görür).
+      const sc = [{ label: 'Deneme', coins: '10500', priceCents: 100, storeFeeBps: 0 }];
+      const prev = await expect(call('POST', '/api/admin/pay-levels/preview', U.admin, { kind, levels: r.plans[0].levels, scenarios: sc }), 200);
+      const pc = prev.proposed.find((x) => x.key === 'custom1');
+      assert.equal(pc.rows.length, saved.length, 'önizleme her seviyeyi hesapladı');
+      assert.ok(pc.summary.maxBps <= (kind === 'video' ? 7500 : 6500), `Plan A en yüksek geri dönüş ${pc.summary.maxBps}`);
+    }
+    assert.deepEqual([await hash('host_pay_levels'), await hash('host_pay_levels_video')], h0, 'kayıtlı tablolar değişmedi');
+    assert.equal(await audit(), a0, 'hazır tarife denetim kaydı / yazma üretmez');
+  });
+
+  test('M3: owner tarifeyi kaydeder, önceki tablo denetim kaydından geri yüklenir', async () => {
+    const hash = async () => (await db.query(
+      `SELECT md5(string_agg(level || ':' || diamonds || ':' || salary1_cents || ':' || salary2_cents || ':' || agency_cents, ',' ORDER BY level)) AS h FROM host_pay_levels`,
+    )).rows[0].h;
+    const prevOwners = process.env.OWNER_USER_IDS;
+    process.env.OWNER_USER_IDS = U.admin.id; // owner + 2FA'lı oturum (requireOwner gevşetilmez)
+    // Veritabanı koruması (migration 128): maaş tablosunu yalnız finance_owners'taki hesap yazabilir. Canlıda bu satırı
+    // yalnız sunucu (süper kullanıcı) ekler; test veritabanında test ekler ve sonunda siler.
+    await db.query(`INSERT INTO finance_owners(user_id) VALUES($1) ON CONFLICT DO NOTHING`, [U.admin.id]);
+    try {
+      await expect(call('GET', '/api/admin/pay-levels/previous', U.support), 403, 'destek rolü göremez');
+      // Görüntülü tablonun geçmişi (CI'da e2e aynı veritabanında görüntülü tabloyu kaydetmiş olabilir): sesli kayıtlar ona dokunmamalı.
+      const videoBefore = await expect(call('GET', '/api/admin/pay-levels/previous?kind=video', U.admin), 200);
+      const h0 = await hash();
+      const l1 = async () => (await db.query(`SELECT salary2_cents::text AS s FROM host_pay_levels WHERE level = 1`)).rows[0].s;
+      const s0 = await l1();
+      const planA = (await expect(call('GET', '/api/admin/pay-levels/presets?kind=audio', U.admin), 200)).plans.find((p) => p.key === 'A');
+      await expect(call('PUT', '/api/admin/pay-levels', U.admin, { kind: 'audio', levels: planA.levels }), 200, 'Plan A kaydı');
+      assert.equal(await l1(), planA.levels[0].salary2Cents, 'tablo Plan A tutarlarına geçti');
+      assert.notEqual(await hash(), h0);
+      // Geri dönüş: önceki tablo denetim kaydından okunur (kaydetmez), owner aynı uçla geri kaydeder.
+      const prev = await expect(call('GET', '/api/admin/pay-levels/previous?kind=audio', U.admin), 200);
+      assert.ok(prev.savedAt, 'kayıt zamanı');
+      assert.equal(prev.levels[0].salary2Cents, s0, 'önceki tablo eski tutarları taşır');
+      assert.equal(await l1(), planA.levels[0].salary2Cents, 'önceki tabloyu okumak tabloyu değiştirmez');
+      await expect(call('PUT', '/api/admin/pay-levels', U.admin, { kind: 'audio', levels: prev.levels }), 200, 'geri dönüş kaydı');
+      assert.equal(await hash(), h0, 'tablo birebir eski hâline döndü');
+      const again = await expect(call('GET', '/api/admin/pay-levels/previous?kind=audio', U.admin), 200);
+      assert.equal(again.levels[0].salary2Cents, planA.levels[0].salary2Cents, 'zincir: son kayıttan önceki tablo artık Plan A');
+      const videoAfter = await expect(call('GET', '/api/admin/pay-levels/previous?kind=video', U.admin), 200);
+      assert.deepEqual(videoAfter, videoBefore, 'sesli tablo kayıtları görüntülü tablonun geçmişini değiştirmez');
+      const rows = (await db.query(
+        `SELECT jsonb_array_length(metadata->'before') AS n FROM financial_audit_logs WHERE admin_id = $1 AND action = 'pay_levels_update' ORDER BY created_at`, [U.admin.id],
+      )).rows;
+      assert.equal(rows.length, 2, 'iki kayıt, ikisi de denetimde');
+      for (const r of rows) assert.equal(r.n, prev.levels.length, 'her kayıt önceki tablonun tamamını saklar');
+    } finally {
+      if (prevOwners === undefined) delete process.env.OWNER_USER_IDS; else process.env.OWNER_USER_IDS = prevOwners;
+      await db.query(`DELETE FROM finance_owners WHERE user_id = $1`, [U.admin.id]);
+    }
   });
 });

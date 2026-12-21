@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Calculator, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
+import { Calculator, History, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { api, fmtMoney } from "@/core/api/api";
 import { Card, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
 import { ActionMsg, Tabs, btnGhost, btnSmall, useAction } from "@/shared/components/kit";
@@ -54,7 +54,7 @@ export function PayTables({ audio, video, currency, onSaved }: { audio: PayLevel
 
 function Editor({ kind, levels, currency, onSaved }: { kind: "audio" | "video"; levels: PayLevel[]; currency: string; onSaved: () => void }) {
   const [rows, setRows] = useState<Row[]>(() => levels.map(toRow));
-  const { busy, msg, run } = useAction();
+  const { busy, msg, setMsg, run } = useAction();
   useEffect(() => setRows(levels.map(toRow)), [levels]);
   const dirty = JSON.stringify(rows) !== JSON.stringify(levels.map(toRow));
   const set = (i: number, k: keyof Row, v: string) => setRows(rows.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
@@ -104,6 +104,30 @@ function Editor({ kind, levels, currency, onSaved }: { kind: "audio" | "video"; 
     run("", async () => {
       const body = { kind, levels: dirty ? parseRows() : null };
       setPreview(await api<Preview>("/api/admin/pay-levels/preview", { method: "POST", body }));
+      return false;
+    });
+  }
+
+  /** Hazır tarife: kayıtlı kotalar, şartlar ve ödüller kalır, yalnız tutarlar önerilenle dolar. KAYDETMEZ. */
+  function loadPreset(key: string) {
+    if (!key) return;
+    run("Hazır tarife yüklendi (kaydedilmedi). Geri dönüş önizlemesine bakın; uygunsa Kaydet.", async () => {
+      const r = await api<{ plans: { key: string; levels: PayLevel[] }[] }>(`/api/admin/pay-levels/presets?kind=${kind}`);
+      const plan = r.plans.find((x) => x.key === key);
+      if (!plan) throw new Error("Tarife bulunamadı.");
+      setRows(plan.levels.map(toRow));
+      setPreview(null);
+    });
+  }
+
+  /** Son kayıttan önceki tablo (denetim kaydından): geri dönüş için düzenleyiciye yükler. KAYDETMEZ. */
+  function loadPrevious() {
+    run("", async () => {
+      const r = await api<{ savedAt: string | null; levels: PayLevel[] | null }>(`/api/admin/pay-levels/previous?kind=${kind}`);
+      if (!r.levels || !r.savedAt) throw new Error("Önceki tablo kaydı yok.");
+      setRows(r.levels.map(toRow));
+      setPreview(null);
+      setMsg({ tone: "ok", text: `${new Date(r.savedAt).toLocaleString("tr-TR")} kaydından önceki tablo yüklendi (kaydedilmedi). Uygunsa Kaydet.` });
       return false;
     });
   }
@@ -165,6 +189,11 @@ function Editor({ kind, levels, currency, onSaved }: { kind: "audio" | "video"; 
         >
           <Plus size={15} /> Seviye ekle
         </button>
+        <select aria-label="Hazır tarife" className={`${inputCls} w-auto px-2 py-2 text-xs`} value="" disabled={busy} onChange={(e) => loadPreset(e.target.value)}>
+          <option value="">Hazır tarife…</option>
+          <option value="A">Plan A — sürdürülebilir (önerilen)</option>
+          <option value="B">Plan B — iddialı</option>
+        </select>
         <button type="button" className="gold-button disabled:opacity-60" disabled={busy || !dirty} onClick={save}>
           <Save size={16} /> Kaydet
         </button>
@@ -173,6 +202,9 @@ function Editor({ kind, levels, currency, onSaved }: { kind: "audio" | "video"; 
             Değişiklikleri geri al
           </button>
         )}
+        <button type="button" className={btnGhost} disabled={busy} onClick={loadPrevious}>
+          <History size={15} /> Önceki tabloyu yükle
+        </button>
         <button type="button" className={btnGhost} disabled={busy} onClick={reset}>
           <RefreshCw size={15} /> Varsayılana dön
         </button>

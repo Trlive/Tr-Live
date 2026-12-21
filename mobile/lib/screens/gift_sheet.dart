@@ -839,7 +839,7 @@ class _GiftSheetState extends State<_GiftSheet> with SingleTickerProviderStateMi
               child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                 const CircleAvatar(radius: 5.5, backgroundColor: Pal.amber),
                 const SizedBox(width: 3),
-                Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(_short(price), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)))),
+                Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(fmtNumber(price.toString()), style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Colors.white)))),
               ]),
             ),
           ]),
@@ -861,12 +861,6 @@ class _GiftSheetState extends State<_GiftSheet> with SingleTickerProviderStateMi
         decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(5)),
         child: Icon(icon, size: 11, color: Colors.white),
       );
-
-  String _short(BigInt v) {
-    final million = BigInt.from(1000000);
-    if (v >= million && v % million == BigInt.zero) return '${v ~/ million}M';
-    return v.toString();
-  }
 
   /// Combo düğmesi: kalan süre halkası + "COMBO xN" (dokununca aynı hediye tekrar gider).
   Widget _comboLabel() {

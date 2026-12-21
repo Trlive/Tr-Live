@@ -1,3 +1,46 @@
+## 2.188.0 — Owner finans kararları: Plan B, bayi %8, 6 ay sabit 52 TL kur, mağaza fiyat farkı
+
+- **Maaş tablosu Plan B** (sesli %45→%60, görüntülü = sesli × 1,5, tavan %70, ajans %10). Uygulama henüz canlı
+  olmadığı için bekleme yok: güncelleme kurulunca sunucu ilk açılışta sesli ve görüntülü tabloyu bir kez Plan B'ye
+  çevirir. Kotalar ve şartlar aynı kalır, önceki tablo denetim kaydına yazılır ("Önceki tabloyu yükle"). İki sunucu
+  aynı anda açılsa da tek kez uygulanır; owner tanımlı değilse bekler ve saatte bir yeniden dener.
+- **Bayi fiyatları web fiyatının %8 altı** (480K Coin: 2.500 → 2.700 TL). Hacim kademe bonusları değişmedi. Eski
+  fiyatlar geri alma için kayıtta.
+- **Kur 6 ay sabit: 1 $ = 52 TL** (22.06.2027'ye kadar). TCMB kurları rapor için kaydedilmeye devam eder; geçerli kur
+  sabit kurdur, bayatlık ve bant kuralına takılmaz. Süre bitince normal kural döner. Web fiyatları değişmedi.
+- **Google Play / App Store fiyat farkı ayarlanabilir** (başlangıç %15 / %15, owner + 2FA). Panel → Mali kayıtlar →
+  Coin paketleri her paketin web fiyatını, $ karşılığını ve önerilen Play / App Store fiyatını gösterir.
+- Maaş ödemesindeki stopaj ve dağıtım payını aracı kurum kesiyor; uygulamada ek kesinti yok.
+- v2.187.0 CI'ındaki tek kırmızı test düzeltildi (e2e aynı veritabanında görüntülü tabloyu önceden kaydediyordu).
+- Testler: yeni `finance_decisions_pg.test.js` (gerçek PostgreSQL: bayi fiyatı, sabit kur, Plan B'nin tek seferlik ve
+  eşzamanlı güvenli uygulanması, mağaza fiyatı). Geri alma: `tools/sql/geri_al_164_finance_decisions.sql`.
+
+## 2.187.0 — Finans tasarımı, hazır maaş tarifeleri, görüntülü maaş düzeltmesi
+
+- **Görüntülü maaş 0 $ çıkıyordu — düzeltildi.** Ay sonu kuralı açıkken (varsayılan) görüntülü yayın maaşı hiç
+  hesaplanmıyordu. Artık sesli gibi kota bakiyeden düşülerek tam maaş ödenir; kalan elmas dönem sonunda Coin'e çevrilir.
+  Gerçek PostgreSQL testiyle doğrulandı.
+- **Kısa sayılar her yerde:** oda toplamı, koltuk elması, PK, sıralama, profil, aile ve koruyucu puanları tek
+  yardımcıyla kısaltılır (11.111.111 → 11.11M, 7.020 → 7.02K). Roket "27K/1M" yazar. Bakiye ve hediye fiyatı tam
+  yazılır. Altı ayrı kopya biçimlendirici kaldırıldı.
+- **Finans tasarımı** (`docs/MAAS_COIN_CIZELGESI.md`; canlıda hiçbir fiyat, maaş veya oran değişmedi):
+  - Brüt satıştan %55–60 yayıncı + %10 ajans + %10 bayi neden yetmez: 100 TL'den KDV ve komisyonla şirkete web'de
+    15,8 TL, bayide 9,1 TL, Play'de 5,8 TL kalır.
+  - Bugünkü tablo netin %86–99'unu geri ödüyor; kötü senaryoda zarar.
+  - Net üzerinden iki plan: **Plan A** (önerilen) sesli %40 → %55, görüntülü = sesli × 1,5 (en çok %65), ajans %10;
+    **Plan B** sesli %45 → %60, görüntülü en çok %70. Kota büyüdükçe hem tutar hem oran artar.
+  - Üç örnek maaş listesi (44 seviye), üç senaryo, Coin / bayi / hediye / mağaza / Fasulye önerileri, vergi ve gider
+    tablosu, rakip karşılaştırması (kaynaklı, doğrulanmamış), mali müşavire sorulacaklar.
+  - Tablolar `node backend/tools/economy_plan.mjs` ile yeniden üretilir.
+- **Panel → Ayarlar → Ajans ve maaş → Yayıncı maaş tabloları:**
+  - **Hazır tarife:** Plan A / Plan B tutarlarını kayıtlı tablonun kotalarına, şartlarına ve ödüllerine yazar; kaydetmez.
+    Önizleme ile geri dönüş oranı görülür, Kaydet owner + 2FA ister (veritabanı koruması değişmedi).
+  - **Önceki tabloyu yükle:** her kayıtta ve sıfırlamada eski tablo denetim kaydına yazılır; tek tuşla geri alınır.
+    Daha önce kayıt eski değerleri saklamıyordu, yanlış bir kayıttan geri dönüş mümkün değildi.
+- Testler: `pay_presets.test.js` (8 test: oran bantları, ×1,5 ve tavan, kotalar/şartlar korunur, tam dolar, döngü
+  koruması 4.000 / 8.000 / 9.000 kur), `agency_transfer_dispute_pg.test.js` M2–M3 (yetki, salt okunur önizleme,
+  owner kaydı, denetim kaydından geri yükleme).
+
 ## 2.186.0 — Canlı yayın filtresi ve kademeli yayın yasağı
 
 - **Görüntülü yayında çıplaklık otomatik yakalanır:** kamerası açık koltuktaki kişinin uygulaması 15–20 sn'de bir

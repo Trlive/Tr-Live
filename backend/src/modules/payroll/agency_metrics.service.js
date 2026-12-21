@@ -284,10 +284,20 @@ export const videoRules = (settings) => ({
   shortfallCutBps: settings.videoShortfallCutBps ?? 0,
 });
 
+/** Görüntülü tarafın değerlendirmesi: evaluateHost ve dönem kapanışındaki koşullu düşüm aynı girdiyi kullanır. */
+export function evaluateVideoSide(cfg, m, { eventsOk = true, balance = null } = {}) {
+  return evaluateVideoPay({
+    levels: cfg.videoLevels ?? cfg.levels, settings: cfg.settings, video: videoRules(cfg.settings), eventsOk, balance,
+    metrics: { seconds: m.video.seconds, validDays: m.video.validDays, gameSeconds: m.gameSeconds, diamonds: m.video.diamonds },
+  });
+}
+
 /**
  * Bir yayıncının maaş hesabı: ayrı hesap açıkken sesli (cfg.levels) ve görüntülü (cfg.videoLevels) ayrı değerlendirilir.
- * Dönüş: sesli değerlendirme + { salaryCents: TOPLAM, audioCents, videoCents, video: görüntülü değerlendirme | null }.
- * Bakiye yöntemi (Yöntem 2) yalnızca sesli tabloda geçerlidir.
+ * Dönüş: sesli değerlendirme + { salaryCents: TOPLAM, audioCents, videoCents, video: görüntülü değerlendirme | null,
+ * videoConsume }. consume yalnızca SESLİ kotadır (avanslar yalnız sesli taraftan verilir); görüntülü kota videoConsume'dadır.
+ * Ay sonu kuralı kapalıyken bakiye yöntemi (Yöntem 2) yalnızca sesli tabloda geçerlidir; açıkken iki taraf da kotayı
+ * bakiyeden düşer: önce sesli, kalan bakiyeden görüntülü (aynı elmas iki kez sayılmaz).
  */
 export function evaluateHost(cfg, m, { pref = 0, eventsOk = true, balance = 0n } = {}) {
   const split = cfg.settings.splitByRoomType !== false;
@@ -298,12 +308,14 @@ export function evaluateHost(cfg, m, { pref = 0, eventsOk = true, balance = 0n }
     levels: cfg.levels, settings: cfg.settings, pref, eventsOk,
     metrics: { seconds: src.seconds, validDays: src.validDays, gameSeconds: m.gameSeconds, diamonds: src.diamonds, balance },
   });
-  const video = split ? evaluateVideoPay({
-    levels: cfg.videoLevels ?? cfg.levels, settings: cfg.settings, video: videoRules(cfg.settings), eventsOk,
-    metrics: { seconds: m.video.seconds, validDays: m.video.validDays, gameSeconds: m.gameSeconds, diamonds: m.video.diamonds },
-  }) : null;
+  const bal = BigInt(balance ?? 0);
+  const left = bal > audio.consume ? bal - audio.consume : 0n;
+  const video = split ? evaluateVideoSide(cfg, m, { eventsOk, balance: left }) : null;
   const videoCents = video ? video.salaryCents : 0n;
-  return { ...audio, audioCents: audio.salaryCents, videoCents, salaryCents: audio.salaryCents + videoCents, video, split };
+  return {
+    ...audio, audioCents: audio.salaryCents, videoCents, salaryCents: audio.salaryCents + videoCents, video, split,
+    videoConsume: video ? video.consume : 0n,
+  };
 }
 
 export async function estimateHosts(hosts, cfg, bounds, run = query) {

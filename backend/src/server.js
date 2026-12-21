@@ -27,6 +27,7 @@ import { startTransferTicker } from './modules/agencies/agency_ops.service.js';
 import { startSalaryTransferTicker } from './modules/wallet/salary_transfer.service.js';
 import { startInstantSalaryTicker } from './modules/wallet/instant_salary.service.js';
 import { startAutoCloseTicker } from './modules/wallet/period_autoclose.service.js';
+import { startFinanceRolloutTicker } from './modules/admin/finance_rollouts.service.js';
 import { startPaymentTicker } from './modules/payments/payments.service.js';
 import { startFxTicker } from './modules/finance/fx.service.js';
 import { startFinanceChecksTicker } from './modules/finance/finance_checks.service.js';
@@ -126,6 +127,8 @@ const salaryTicker = startSalaryTransferTicker(nonOverlapping);
 const instantSalaryTicker = startInstantSalaryTicker(nonOverlapping);
 // Ay sonu: biten dönem 10 dakika sonra kendiliğinden kapanır (maaş yazılır, kalan elmas Coin'e çevrilir). Ayar: autoClosePeriod.
 const autoCloseTicker = startAutoCloseTicker(nonOverlapping);
+// Owner finans kararları (migration 164 finance_rollouts): açılışta bir kez uygulanır (ör. maaş tablosu Plan B).
+const financeRolloutTicker = startFinanceRolloutTicker(nonOverlapping);
 // Ödeme siparişleri: süre aşımı + USDT (TRC20) zincir kontrolü, dakikada bir.
 const paymentTicker = startPaymentTicker(nonOverlapping);
 // Kur: saatte bir TCMB (finance_switches.fx_auto_fetch; aynı bülten tekrar yazılmaz, bant dışı değişim owner onayına düşer).
@@ -158,6 +161,7 @@ async function shutdown(signal) {
   clearInterval(reconcileTicker);
   clearInterval(dealerDeliveryTicker);
   clearInterval(autoCloseTicker);
+  clearInterval(financeRolloutTicker);
   clearInterval(paymentTicker);
   clearInterval(fxTicker);
   clearInterval(financeChecksTicker);

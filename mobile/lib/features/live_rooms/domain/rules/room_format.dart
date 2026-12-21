@@ -5,31 +5,6 @@
 library;
 
 import 'package:flutter/material.dart';
-import '../../../../widgets/common.dart';
-
-/// Büyük sayıyı kısaltır: 12.500 → "12,5K", 3.400.000 → "3,4M", 5.000.000 → "5M".
-///
-/// Binlik kısaltma **10.000'den** başlar, 1.000'den değil: 2.500 Coin'lik bir hediyeyi "2,5K"
-/// diye göstermek, tam sayıyı görmek isteyen kullanıcıyı rahatsız ediyordu. 10.000 altındaki
-/// değerler nokta ayracıyla tam yazılır.
-///
-/// Kesir **yuvarlanmaz, kırpılır**: 1.999.999 → "1,9M". Yukarı yuvarlamak kullanıcıya elinde
-/// olmayan bakiyeyi göstermek olurdu.
-///
-/// Üç haneye ulaşan değerlerde kesir düşer (120,4M yerine "120M"): dar ekranda taşmasın.
-String shortAmount(String v) {
-  final n = BigInt.tryParse(v) ?? BigInt.zero;
-  String f(BigInt x, int d, String u) {
-    final whole = x ~/ BigInt.from(d);
-    final frac = (x % BigInt.from(d)) * BigInt.from(10) ~/ BigInt.from(d);
-    return whole >= BigInt.from(100) || frac == BigInt.zero ? '$whole$u' : '$whole,$frac$u';
-  }
-
-  if (n >= BigInt.from(1000000000)) return f(n, 1000000000, 'B');
-  if (n >= BigInt.from(1000000)) return f(n, 1000000, 'M');
-  if (n >= BigInt.from(10000)) return f(n, 1000, 'K');
-  return fmtNumber(n.toString());
-}
 
 /// İlk harfi büyütür.
 ///

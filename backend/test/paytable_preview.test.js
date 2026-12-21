@@ -1,5 +1,6 @@
 // Maaş tablosu geri dönüş önizlemesi (paytable.rules.js paybackPreview) — saf hesap, veritabanı yok.
-// docs/MAAS_COIN_CIZELGESI.md'deki iki iddia koddaki gerçek tabloyla yeniden hesaplanır:
+// MAAS_COIN_CIZELGESI.md'nin Kasım 2026 sürümündeki (git geçmişinde) iki iddia koddaki gerçek tabloyla yeniden hesaplanır
+// (güncel Plan A / Plan B testleri: pay_presets.test.js):
 //  - bugünkü (varsayılan, göç 047) tabloda bayi fiyatıyla kullanıcının ödediğinin %67–78'i yayıncı + ajansa döner,
 //  - önerilen tabloda bu oran seviye 1–5 ≈ %50, 6–15 ≈ %55, 16–24 ≈ %60 olur.
 // Hiçbir oran değiştirilmez: önizleme yalnız hesaplar.

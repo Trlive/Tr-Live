@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import 'app_theme.dart';
+import 'common.dart' show fmtCompact;
 import 'video_grid.dart';
 
 /// Koltuk düzeni seçici: sayı çipleri ve seçilen düzenin küçük önizlemesi.
@@ -349,7 +350,7 @@ Future<void> showMicModeSheet(
                     ? null
                     : (owned
                         ? _pill(tx('Hakkın var'), Pal.green, Colors.white)
-                        : (price == null ? null : _pill('🪙 ${_compact(price)}', Pal.cyan, Pal.onBright)));
+                        : (price == null ? null : _pill('🪙 ${fmtCompact(price, trim: true)}', Pal.cyan, Pal.onBright)));
                 return card(
                   selected: birthdayActive,
                   thumb: SeatModeThumb(kBirthdaySeats, colors: colors, skin: kBirthdaySkin),
@@ -443,11 +444,3 @@ Widget _pill(String text, Color bg, Color fg) => Container(
       child: Text(text, maxLines: 1, style: TextStyle(color: fg, fontSize: 11, fontWeight: FontWeight.w800)),
     );
 
-/// Büyük sayıları kısaltır (12500 → 12,5K) — fiyat rozetleri için.
-String _compact(Object? v) {
-  final n = num.tryParse('${v ?? ''}') ?? 0;
-  String trim(double x) => x.toStringAsFixed(x >= 10 ? 0 : 1).replaceAll(RegExp(r'\.0$'), '');
-  if (n >= 1000000) return '${trim(n / 1000000)}M';
-  if (n >= 1000) return '${trim(n / 1000)}K';
-  return n.toStringAsFixed(0);
-}

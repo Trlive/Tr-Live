@@ -11,6 +11,7 @@ import { AuditTable, GiftIcon, txTypeText } from "@/modules/admin/users/user-his
 import Reconcile from "./reconcile";
 import Budgets from "./budgets";
 import FinOps from "./fin-ops";
+import { ConfigForm } from "@/modules/admin/settings/config-form";
 
 type TabKey = "actions" | "wallet" | "reconcile" | "budgets" | "gifts" | "packages" | "finops";
 
@@ -235,7 +236,8 @@ function Gifts() {
   );
 }
 
-type Pkg = { id: string; coins: string; priceCents: string; currency: string; isActive: boolean; playProductId: string | null; bonusCoins: string };
+type Pkg = { id: string; coins: string; priceCents: string; currency: string; isActive: boolean; playProductId: string | null; bonusCoins: string; playPriceCents: string; applePriceCents: string; usdCents: string | null };
+type StoreInfo = { playMarkupBps: number; appleMarkupBps: number; usdRate: string | null; usdRateSource: string | null; usdRateValidUntil: string | null };
 
 /** Google Play ürün kimliği ve ek Coin (paket başına). Boş kimlik: paket uygulamada satılmaz. */
 function PlayIdEditor({ p, onDone }: { p: Pkg; onDone: () => void }) {
@@ -259,13 +261,20 @@ function PlayIdEditor({ p, onDone }: { p: Pkg; onDone: () => void }) {
 }
 
 function Packages() {
-  const { data, error, loading, reload } = useApi<{ packages: Pkg[] }>("/api/admin/coin-packages");
+  const { data, error, loading, reload } = useApi<{ packages: Pkg[]; store?: StoreInfo }>("/api/admin/coin-packages");
   const { busy, msg, run } = useAction();
   const [coins, setCoins] = useState("");
   const [price, setPrice] = useState("");
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-      <Card title="Coin paketleri" subtitle="Uygulamadaki Coin Yükle ekranı (Google Play). Bir paketin uygulamada görünmesi için Google Play ürün kimliği girilmeli ve aynı kimlik Play Console'da tanımlı olmalı; kullanıcıya gösterilen fiyatı Google belirler.">
+      <Card title="Coin paketleri" subtitle="Fiyat = web / havale fiyatı. Google Play ve App Store için önerilen fiyat aşağıdaki farkla hesaplanır; aynı fiyatı Play Console / App Store Connect'te girin (mağazada kullanıcıya gösterilen fiyatı mağaza belirler). Bir paketin uygulamada görünmesi için Google Play ürün kimliği girilmeli.">
+        {data?.store && (
+          <p className="mb-2 text-xs text-gray-400">
+            Kur: {data.store.usdRate ? `1 $ = ${(Number(data.store.usdRate) / 1e6).toLocaleString("tr-TR")} TL` : "geçerli kur yok"}
+            {data.store.usdRateSource === "fixed" && data.store.usdRateValidUntil ? ` (sabit, ${fmtDate(data.store.usdRateValidUntil)} tarihine kadar)` : ""}
+            {" · "}Google Play farkı %{data.store.playMarkupBps / 100} · App Store farkı %{data.store.appleMarkupBps / 100}
+          </p>
+        )}
         <ActionMsg msg={msg} />
         {loading && !data && <Loading />}
         {error && <ErrorBox message={error} onRetry={reload} />}
@@ -276,7 +285,13 @@ function Packages() {
               <li key={p.id} className="flex items-start justify-between gap-3 rounded-xl border border-[#262117] bg-[#141210] px-4 py-3">
                 <span>
                   <span className="block font-semibold text-white">{fmtNumber(p.coins)} Coin</span>
-                  <span className="text-xs text-gray-400">{fmtMoney(p.priceCents, p.currency)}</span>
+                  <span className="text-xs text-gray-400">
+                    Web {fmtMoney(p.priceCents, p.currency)}
+                    {p.usdCents ? ` (≈ $${(Number(p.usdCents) / 100).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })})` : ""}
+                  </span>
+                  <span className="block text-xs text-gray-400">
+                    Google Play {fmtMoney(p.playPriceCents, p.currency)} · App Store {fmtMoney(p.applePriceCents, p.currency)}
+                  </span>
                   <PlayIdEditor p={p} onDone={reload} />
                 </span>
                 <span className="flex items-center gap-2">
@@ -300,6 +315,15 @@ function Packages() {
           </ul>
         )}
       </Card>
+      <div className="space-y-6">
+      <ConfigForm
+        title="Mağaza fiyat farkı"
+        fields={[
+          { key: "storePlayMarkupBps", label: "Google Play fiyatı web fiyatından yüksek", type: "int", scale: 100, suffix: "%" },
+          { key: "storeAppleMarkupBps", label: "App Store fiyatı web fiyatından yüksek", type: "int", scale: 100, suffix: "%" },
+        ]}
+        onSaved={reload}
+      />
       <Card title="Yeni paket">
         <div className="space-y-3">
           <input value={coins} onChange={(e) => setCoins(e.target.value.replace(/\D/g, ""))} inputMode="numeric" placeholder="Coin (ör. 10000)" className={inputCls} aria-label="Coin" />
@@ -323,6 +347,7 @@ function Packages() {
           <p className="text-xs text-gray-500">Paketi ekledikten sonra listede Google Play ürün kimliğini girin. Play Console → Para kazanma → Uygulama içi ürünler&apos;de aynı kimlikle tüketilebilir (consumable) ürün oluşturun.</p>
         </div>
       </Card>
+      </div>
     </div>
   );
 }

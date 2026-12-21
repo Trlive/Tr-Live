@@ -5,7 +5,6 @@ import '../l10n/l10n.dart';
 import '../services/api.dart';
 import '../services/error_log.dart';
 import 'common.dart';
-import 'room_sheets.dart' show fmtCompact;
 
 /// Seviye teması: roket görselinin renkleriyle uyumlu vurgu ve diyalog zemini. LV1 zümrüt → LV5 altın.
 class RocketTheme {
@@ -538,7 +537,7 @@ class RocketDockView extends StatelessWidget {
             RocketBar(value: pct, colors: t.bar, height: 5),
             const SizedBox(height: 3),
             Text(
-              done ? tx('Tamamlandı') : '${fmtCompact(r['fuel'])} / ${fmtCompact(r['target'])}',
+              done ? tx('Tamamlandı') : '${fmtCompact(r['fuel'], decimals: 0)}/${fmtCompact(r['target'], trim: true)}',
               maxLines: 1,
               style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800, shadows: [Shadow(color: Colors.black, blurRadius: 3)]),
             ),
@@ -743,7 +742,7 @@ class _RocketPanelState extends State<RocketPanel> {
               const SizedBox(height: 14),
               RocketBar(value: pct, colors: t.bar, height: 12),
               const SizedBox(height: 8),
-              Text('${fmtNumber(lv['fuel'])} / ${fmtNumber(lv['target'])}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
+              Text('${fmtCompact(lv['fuel'], decimals: 0)} / ${fmtCompact(lv['target'], trim: true)}', textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900)),
               if (state == 'active' && buffMs > 0) ...[
                 const SizedBox(height: 10),
                 Container(
@@ -775,7 +774,7 @@ class _RocketPanelState extends State<RocketPanel> {
               ],
               if (state == 'active') ...[
                 const SizedBox(height: 8),
-                Text('${tx('Senin katkın')}: ${fmtNumber(r['myFuel'])}', textAlign: TextAlign.center, style: TextStyle(color: t.accent, fontSize: 12.5, fontWeight: FontWeight.w800)),
+                Text('${tx('Senin katkın')}: ${fmtCompact(r['myFuel'])}', textAlign: TextAlign.center, style: TextStyle(color: t.accent, fontSize: 12.5, fontWeight: FontWeight.w800)),
               ],
               const SizedBox(height: 16),
               GestureDetector(

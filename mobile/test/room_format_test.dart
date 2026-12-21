@@ -1,54 +1,65 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tr_live/features/live_rooms/domain/rules/room_format.dart';
+import 'package:tr_live/widgets/common.dart' show fmtCompact, fmtNumber;
 
 void main() {
-  group('sayı kısaltma', () {
-    test('10.000 altı tam yazılır', () {
-      // 2.500 Coin'lik hediyeyi "2,5K" diye göstermek, tam sayıyı görmek isteyen kullanıcıyı
-      // rahatsız ediyordu: kısaltma 10.000'den başlar.
-      expect(shortAmount('0'), '0');
-      expect(shortAmount('999'), '999');
-      expect(shortAmount('9999'), '9.999');
+  group('sayı kısaltma (YoHo tarzı, tek yardımcı)', () {
+    test('1.000 altı tam yazılır', () {
+      expect(fmtCompact('0'), '0');
+      expect(fmtCompact(55), '55');
+      expect(fmtCompact('999'), '999');
     });
 
-    test('binler', () {
-      expect(shortAmount('10000'), '10K');
-      expect(shortAmount('12500'), '12,5K');
-      expect(shortAmount('999999'), '999K');
-    });
-
-    test('milyonlar', () {
-      expect(shortAmount('1000000'), '1M');
-      expect(shortAmount('3400000'), '3,4M');
-      // Amiral hediyemiz: 5.000.000 Coin.
-      expect(shortAmount('5000000'), '5M');
-    });
-
-    test('milyarlar', () {
-      expect(shortAmount('1000000000'), '1B');
-      expect(shortAmount('2500000000'), '2,5B');
+    test('sayaç: her zaman iki ondalık (koltuk, oda toplamı, sıralama)', () {
+      // Ekran görüntülerindeki örnekler.
+      expect(fmtCompact(7024), '7.02K');
+      expect(fmtCompact(1010), '1.01K');
+      expect(fmtCompact(121229), '121.22K');
+      expect(fmtCompact(1000000), '1.00M');
+      expect(fmtCompact('74370000'), '74.37M');
+      expect(fmtCompact('2270000000'), '2.27B');
+      // Sahibin örneği: 11.111.111 → "11.11M".
+      expect(fmtCompact('11111111'), '11.11M');
     });
 
     test('kesir yuvarlanmaz, kırpılır', () {
-      // Yukarı yuvarlamak, kullanıcıya elinde olmayan bakiyeyi göstermek olurdu.
-      expect(shortAmount('1999999'), '1,9M');
-      expect(shortAmount('19999'), '19,9K');
+      // Yukarı yuvarlamak, olmayan değeri göstermek olurdu.
+      expect(fmtCompact('1999999'), '1.99M');
+      expect(fmtCompact('19999'), '19.99K');
     });
 
-    test('üç haneye ulaşınca kesir düşer (dar ekranda taşmasın)', () {
-      expect(shortAmount('120400000'), '120M');
-      expect(shortAmount('100000'), '100K');
+    test('roket yakıtı tam birim, hedef sade: 27K/1M', () {
+      expect('${fmtCompact(27500, decimals: 0)}/${fmtCompact(1000000, trim: true)}', '27K/1M');
+      expect('${fmtCompact(502900, decimals: 0)}/${fmtCompact(4000000, trim: true)}', '502K/4M');
+      // Yuvarlak olmayan hedef bilgi kaybetmez.
+      expect(fmtCompact(1500000, trim: true), '1.5M');
+      expect(fmtCompact(12500, trim: true), '12.5K');
+    });
+
+    test('noktadan sonra hiçbir zaman üç hane yok (Türkçe binlik ayırıcıyla karışmaz)', () {
+      for (final v in [1000, 1234, 99999, 1234567, 987654321, 1500000000]) {
+        expect(RegExp(r'\.\d{3}').hasMatch(fmtCompact(v)), isFalse, reason: fmtCompact(v));
+      }
     });
 
     test('bozuk girdi sıfır sayılır (ekranda hata yerine 0 görünür)', () {
-      expect(shortAmount('abc'), '0');
-      expect(shortAmount(''), '0');
+      expect(fmtCompact('abc'), '0');
+      expect(fmtCompact(''), '0');
+      expect(fmtCompact(null), '0');
+    });
+
+    test('ondalıklı sayı girdisi tam kısmıyla okunur', () {
+      expect(fmtCompact(12345.9), '12.34K');
     });
 
     test('çok büyük sayı taşmadan çalışır (BigInt)', () {
       // int ile yazılsaydı bu değer taşar ve eksi bir sayı görünürdü.
-      expect(shortAmount('9223372036854775808'), '9223372036B');
+      expect(fmtCompact('9223372036854775808'), '9223372.03T');
+    });
+
+    test('bakiye ve fiyat tam kalır', () {
+      expect(fmtNumber('1500000'), '1.500.000');
     });
   });
 

@@ -182,6 +182,8 @@ test('sağlık ve kayıt/giriş', { skip, timeout: 60000 }, async () => {
   await sql(`UPDATE users SET public_id = '9990001' WHERE id = $1`, [U.d.id]);
   // Migration 128: mali işlem koruması. Canlıda finance_owners.sh OWNER_USER_IDS'ten eşitler; testte doğrudan eklenir.
   await sql(`INSERT INTO finance_owners(user_id) VALUES ($1) ON CONFLICT DO NOTHING`, [U.d.id]);
+  // Migration 164'ün tek seferlik Plan B geçişi bu testte çalışmasın: maaş tablosu adımları kendi tablolarını kurar.
+  await sql(`UPDATE finance_rollouts SET applied_at = NOW(), result = '{"skipped":"e2e"}' WHERE applied_at IS NULL`);
   // Paket 1: 2FA'sız yönetici oturumu ayrıcalıklı işlem yapamaz.
   const noMfa = await api('GET', '/api/admin/app-config', { token: U.d.token });
   status(noMfa, 403, '2FA olmadan yönetici paneli kapalı');
@@ -2938,7 +2940,9 @@ test('bayilik v2: otomatik ödeme (havale teyidi, PayTR bildirimi, USDT zinciri)
   // Teşvik: paket bonusu 10.000, kademe (bu ay ≥ 2.000 TL → %3), bayi kampanyası %5.
   const shop0 = await api('GET', '/api/admin/dealer-shop', { token: U.d.token });
   const p480 = shop0.body.packages.find((p) => p.code === 'Y_480K');
-  ok(await api('PUT', '/api/admin/dealer-shop/packages/Y_480K', { token: U.d.token, body: { ...p480, bonusCoins: '10000' } }));
+  // Migration 164 bayi fiyatını web −%8'e çeker (2.700 TL); aşağıdaki gelir-gider hesabı 2.500 TL üzerinden kurulu.
+  assert.equal(Number(p480.priceTry), 2700, 'bayi fiyatı web fiyatının %8 altı');
+  ok(await api('PUT', '/api/admin/dealer-shop/packages/Y_480K', { token: U.d.token, body: { ...p480, priceTry: 2500, bonusCoins: '10000' } }));
   status(await api('PUT', '/api/admin/dealer-shop/packages/Y_480K', { token: U.d.token, body: { ...p480, bonusCoins: '300000' } }), 400, 'bonus paketin yarısını geçemez');
   ok(await api('PUT', '/api/admin/payments/tiers', { token: U.d.token, body: { tiers: [{ name: 'Taban', minTry: '0', bonusBps: 0 }, { name: 'Test', minTry: '2000', bonusBps: 300 }] } }));
   status(await api('PUT', '/api/admin/payments/tiers', { token: U.d.token, body: { tiers: [{ name: 'A', minTry: '0', bonusBps: 500 }, { name: 'B', minTry: '10', bonusBps: 100 }] } }), 400, 'üst kademe düşük olamaz');
