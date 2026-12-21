@@ -151,13 +151,15 @@ describe('Finans altyapısı (PostgreSQL)', { skip, timeout: 180000 }, () => {
     await assert.rejects(db.query(`UPDATE payment_orders SET provider_fee_minor = 99 WHERE order_no = $1`, [no]), /bir kez yazılır/);
     // TR ve AZ kullanıcı aynı paketle aynı Coin'i alır.
     assert.equal(await coinsOf(azUser), 7000n);
-    // Kur zorunluluğu: anahtar açık + kur bayat → sipariş anlık görüntüsü reddedilir.
+    // Kur zorunluluğu: anahtar açık + kur bayat → sipariş anlık görüntüsü reddedilir. Sabit 52 TL kuru (migration 164,
+    // 22.06.2027'ye kadar) süresince kur bayatlamaz; bayatlık bu sürenin sonrasında denenir.
+    const STALE_AT = Date.parse('2028-01-01T00:00:00Z');
     await setSw('fx_required_for_orders', true);
     try {
-      await rejects(snap.orderSnapshot({ userId: trUser, priceMinor: 4299n, now: Date.now() + 500 * 3600e3 }), /fx_unavailable/);
+      await rejects(snap.orderSnapshot({ userId: trUser, priceMinor: 4299n, now: STALE_AT }), /fx_unavailable/);
       assert.ok((await snap.orderSnapshot({ userId: trUser, priceMinor: 4299n })).usd_ref_cents, 'geçerli kurla açılır');
       // Ödenmiş Play satın alması kur yok diye reddedilmez (enforce:false), USD ref boş kalır.
-      const p = await snap.orderSnapshot({ userId: trUser, priceMinor: 4299n, enforce: false, now: Date.now() + 500 * 3600e3 });
+      const p = await snap.orderSnapshot({ userId: trUser, priceMinor: 4299n, enforce: false, now: STALE_AT });
       assert.equal(p.usd_ref_cents, null);
     } finally { await setSw('fx_required_for_orders', false); }
   });
