@@ -17,6 +17,7 @@ import { addFamilyContrib } from '../families/family.service.js';
 import { orderSnapshot } from '../finance/snapshot.service.js';
 import { offsetCoinDebt, recordPlayRefund } from '../finance/disputes.service.js';
 import { judgePurchase, parseServiceAccount, serviceJwt } from './play_billing.rules.js';
+import { assertFinanceOpen } from '../finance/finance_lock.service.js';
 
 const API = 'https://androidpublisher.googleapis.com/androidpublisher/v3/applications';
 export const playPackage = () => process.env.GOOGLE_PLAY_PACKAGE || 'com.trlive.tr_live';
@@ -94,6 +95,9 @@ export async function verifyAndCredit(userId, productId, token) {
     const bal = (await query(`SELECT coins FROM users WHERE id = $1`, [userId])).rows[0];
     return { already: true, coins: '0', balance: String(bal?.coins ?? '0') };
   }
+  // Finans kilidi: yeni satın alma onaylanmaz ve Coin yazılmaz. Google, onaylanmayan (acknowledge edilmeyen) satın
+  // almayı 3 gün içinde kendiliğinden iade eder; kullanıcıdan para alınmış olarak kalmaz.
+  await assertFinanceOpen('purchase');
   const g = await gapi(tokenPath(productId, token));
   if (g.status === 404 || g.status === 400) throw fail('Satın alma Google\'da bulunamadı.', 400);
   if (!g.ok) {

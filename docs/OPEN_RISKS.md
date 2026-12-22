@@ -88,3 +88,14 @@ SELECT status, count(*) AS satir, sum(diamond_amount) AS elmas, min(created_at) 
 |---|---|---|
 | 2026-12-19 | G5: %10 iade rezervi, 120 gün bekletme | **İPTAL** (aynı gün, yerine "sabit rezerv yok, sağlayıcı rezervi izlenir" kararı) |
 | 2026-12-19 | G2: bağımsız AZN paket fiyatları | İlk aşamadan çıkarıldı (tek merkezli ekonomi kararı); gelecek seçenek |
+
+## Beta finans kilidi (v2.189.0) — açık riskler
+
+| # | Risk | Durum |
+|---|---|---|
+| BL-1 | Beta sırasında oluşan Coin'ler (test hediyesi, ay sonu 5:1 Elmas→Coin) kilit açıldıktan sonra harcanabilir. Maaş/prim tutarı `finance_live_since` ile korunuyor, Coin bakiyesi korunmuyor. | AÇIK — açılış öncesi owner kararı gerekir (sıfırlama YAPILMADI, kural gereği) |
+| BL-2 | Ödeme sağlayıcısına canlı bağlantı hazırlık kontrolünde denenmez; yalnız yapılandırma var/yok bakılır. | AÇIK — açılıştan sonra küçük gerçek ödemeyle doğrulanmalı |
+| BL-3 | Kilitteyken para alınıp bekletilen siparişler kendiliğinden yüklenmez (PayTR "OK" aldıktan sonra tekrar denemez). | TASARIM — owner panelden onaylar veya iptal eder; testle doğrulandı |
+| BL-4 | Zamanlanmış bayi teslimleri (`deliverScheduled`) kilitte durmaz: önceden ödenmiş Coin teslimidir, yeni para hareketi değildir. | BİLİNÇLİ — önizlemede sayısı gösterilir |
+| BL-5 | Uygulamada ayrı "beta" bandı yok; kullanıcı ilgili işlemde sunucunun 423 mesajını görür. | KABUL — tasarım değiştirilmedi |
+| BL-6 | Gerçek cihaz ve üretim sunucusunda deneme yapılmadı. | BEKLİYOR |

@@ -6,6 +6,7 @@ import { salaryStatus } from '../wallet/instant_salary.service.js';
 import { BROADCASTER_CONTRACT_SQL, agencyContractSql } from '../contracts/contracts.rules.js';
 import { PAYOUT_HELD_SQL } from '../finance/disputes.service.js';
 import { SALARY_PAYABLE_SQL, STATEMENT_TABLES, agencyStatementJson, announceUserChange, normalizePhone, assistantStatementJson, closePeriod, creditPeriod, creditStatement, fail, hostStatementJson, isWalletPeriod, loadConfig, notifyUser, oneOf, parsePeriodKey, periodKey, previousPeriod, query, referralStatementJson, requireSuperAdmin, text, tx, uuid } from './admin.shared.js';
+import { assertFinanceOpen, statementOp } from '../finance/finance_lock.service.js';
 
 export const router = Router();
 
@@ -161,6 +162,7 @@ router.post('/statements/:kind/:id/pay', requireSuperAdmin, async (req, res) => 
   const id = uuid(req.params.id, 'Özet');
   const note = text(req.body?.note, 'Not', { max: 200 });
   const t = STATEMENT_TABLES[kind];
+  await assertFinanceOpen(statementOp(kind)); // beta / acil kilit: hakediş "ödendi" yapılamaz (cüzdanlı ya da cüzdansız)
   await tx(async (c) => {
     const row = (await c.query(`SELECT * FROM ${t.table} WHERE id = $1 FOR UPDATE`, [id])).rows[0];
     if (!row) throw fail('Özet bulunamadı.', 404);
@@ -201,6 +203,7 @@ router.post('/payouts/:id/pay-all', requireSuperAdmin, async (req, res) => {
   const kind = oneOf(req.body?.kind, Object.keys(STATEMENT_TABLES), 'Tür');
   const note = text(req.body?.note, 'Not', { max: 200 });
   const t = STATEMENT_TABLES[kind];
+  await assertFinanceOpen(statementOp(kind)); // beta / acil kilit: toplu "ödendi" yapılamaz
   const out = await tx(async (c) => {
     // Cüzdan döneminde tutarlar önce cüzdanlara yatırılır (telefonu doğrulanmamış yayıncılar atlanır,
     // özetleri 'pending' kalır ve sonraki çalışmada ödenir); kalan sıfır tutarlı özetler aşağıda kapanır.

@@ -35,6 +35,7 @@ import { fail } from '../../shared/errors/http.js';
 import { creditPeriod } from './usd_wallet.service.js';
 import { loadPayConfig } from '../payroll/agency_metrics.service.js';
 import { log } from '../../infrastructure/observability/log.js';
+import { financeOpen } from '../finance/finance_lock.service.js';
 
 /** Ayın kaçıncı günündeyiz (yerel değil, UTC — sunucu saat dilimi değişse de aynı davransın). */
 const dayOfMonth = (now) => now.getUTCDate();
@@ -115,6 +116,8 @@ export async function runAutoTransfer({ now = new Date() } = {}) {
   const cfg = await loadPayConfig();
   const gate = shouldRun({ settings: cfg.settings, now });
   if (!gate.run) return { skipped: true, reason: gate.reason };
+  // Finans kilidi (beta / acil): otomatik maaş aktarımı çalışmaz; elle başlatma da creditPeriod'da durur.
+  if (!(await financeOpen('payroll'))) return { skipped: true, reason: 'finans kilidi' };
 
   const { query } = await import('../../infrastructure/database/database.js');
   const due = (await query(

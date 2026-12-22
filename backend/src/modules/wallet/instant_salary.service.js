@@ -15,6 +15,7 @@ import { periodBounds } from '../payroll/settlement.service.js';
 import { loadPayConfig, estimateHosts } from '../payroll/agency_metrics.service.js';
 import { creditUsd, SALARY_PAYABLE_SQL } from './usd_wallet.service.js';
 import { advanceDue } from './instant_salary.rules.js';
+import { financeOpen, earningsStart } from '../finance/finance_lock.service.js';
 
 async function payAdvance(userId, b, { targetCents, consumeTotal, entitledCents }) {
   return tx(async (c) => {
@@ -58,6 +59,8 @@ export async function runInstantSalary({ now = new Date(), full = false } = {}) 
   const s = cfg.settings;
   if (s.instantSalaryEnabled !== true) return { skipped: 'kapalı' };
   if (s.salaryWeightedEnabled === true) return { skipped: 'ağırlıklı maaş açık' };
+  // Finans kilidi (beta / acil): ay içi avans (Fasulye) yazılmaz.
+  if (!(await financeOpen('payroll'))) return { skipped: 'finans kilidi' };
   const b = periodBounds(s.cycle, now);
   const hosts = (await query(
     `SELECT b.user_id, b.agency_id, b.approved_at, b.pay_method_pref, b.contract_tier
@@ -67,7 +70,8 @@ export async function runInstantSalary({ now = new Date(), full = false } = {}) 
      ORDER BY b.user_id`, [full],
   )).rows;
   if (!hosts.length) return { hosts: 0, paid: 0, cents: '0' };
-  const est = await estimateHosts(hosts, cfg, b, query);
+  // Beta bittiyse beta dönemindeki kazanç avansa sayılmaz (dönem başı → beta bitişi).
+  const est = await estimateHosts(hosts, cfg, { ...b, start: await earningsStart(b.start) }, query);
   let paid = 0; let cents = 0n;
   for (const h of hosts) {
     const x = est.get(h.user_id);

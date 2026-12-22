@@ -2,6 +2,7 @@ import { fail } from '../../shared/errors/http.js';
 
 // Toptan paket kataloğu ödeme katmanında (payments/dealer_packages.js; v2.178 döngü ayrımı). Aynı adlarla dışa verilir.
 import { DEALER_TOPUP_PACKAGES, loadPackages } from '../payments/dealer_packages.js';
+import { assertFinanceOpen } from '../finance/finance_lock.service.js';
 export { DEALER_TOPUP_PACKAGES, loadPackages };
 
 // İndirim yüzdesi yalnızca gösterim içindir (listeye göre avantaj).
@@ -61,6 +62,7 @@ export function fillPayUrl(tpl, v) {
 }
 
 export async function createTopupRequest(c, { dealerUserId, dealerId, packageCode, referenceNote, methodId = null, refCode = null }) {
+  await assertFinanceOpen('purchase', (t, p) => c.query(t, p));
   const pkgs = await loadPackages((t, p) => c.query(t, p));
   const pkg = pkgs.find((p) => p.code === packageCode);
   if (!pkg) throw fail('Geçersiz paket.');
@@ -78,6 +80,7 @@ export async function createTopupRequest(c, { dealerUserId, dealerId, packageCod
  * Atomiktir (çağıran tx içinde olmalı).
  */
 export async function approveTopupRequest(c, { requestId, adminId, reviewNote }) {
+  await assertFinanceOpen('purchase', (t, p) => c.query(t, p)); // onay bayi stoğu yaratır (gerçek para karşılığı)
   const req = (await c.query(`SELECT * FROM dealer_topup_requests WHERE id = $1 FOR UPDATE`, [requestId])).rows[0];
   if (!req) throw fail('Talep bulunamadı.', 404);
   assertReviewable(req.status);

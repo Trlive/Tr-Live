@@ -10,6 +10,7 @@ import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { rateHistory, manualRate, decideRate, currentRate, rateJson } from '../finance/fx.service.js';
 import { getSwitches, setSwitch, SWITCH_DEFAULTS } from '../finance/finance_switches.service.js';
 import { finCryptoStatus } from '../finance/fin_crypto.js';
+import { lockPreview, engageLock, openLock } from './finance_lock_admin.service.js';
 import { approveKyc, revokeKyc, kycProfileOf, decidePayoutAccount, revokePayoutAccount, listPayoutAccounts } from '../finance/kyc.service.js';
 import {
   openDispute, decideDispute, listDisputes, listDebts, waiveDebt, addRestriction, liftRestriction, listRestrictions,
@@ -64,7 +65,25 @@ router.post('/fin/fx/:id/reject', requireOwner, async (req, res) => {
 router.put('/fin/switches/:key', requireOwner, async (req, res) => {
   const key = text(req.params.key, 'Anahtar', { max: 40, required: true });
   if (!Object.hasOwn(SWITCH_DEFAULTS, key)) throw fail('Bilinmeyen anahtar.', 404);
-  res.json({ switches: await setSwitch(req.user.id, key, req.body?.value) });
+  // İşlem anahtarlarında (fin_*) gerekçe zorunlu: denetim kaydında kim, ne zaman, önce/sonra ve neden.
+  const reason = text(req.body?.reason, 'Gerekçe', { min: key.startsWith('fin_') ? 3 : 0, max: 300, required: key.startsWith('fin_') });
+  res.json({ switches: await setSwitch(req.user.id, key, req.body?.value, { reason: reason || null }) });
+});
+
+// ---------------- Beta finansal kilidi (v2.189.0) ----------------
+// Tamamı owner + 2FA'lı oturum. Kilitleme anında; açılış önizleme kodu + engelleyici kontrol yoksa.
+router.get('/fin/lock', requireOwner, async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json(await lockPreview());
+});
+router.post('/fin/lock/engage', requireOwner, async (req, res) => {
+  const reason = text(req.body?.reason, 'Gerekçe', { min: 3, max: 300, required: true });
+  res.json({ state: await engageLock(req.user.id, { reason, beta: req.body?.beta === true }) });
+});
+router.post('/fin/lock/open', requireOwner, async (req, res) => {
+  const reason = text(req.body?.reason, 'Gerekçe', { min: 3, max: 300, required: true });
+  const confirmToken = text(req.body?.confirmToken, 'Onay kodu', { max: 64, required: true });
+  res.json({ state: await openLock(req.user.id, { reason, confirmToken, endBeta: req.body?.endBeta === true }) });
 });
 
 // ---------------- Kimlik doğrulama (G7) ----------------

@@ -2,10 +2,12 @@ import { fail } from '../../shared/errors/http.js';
 import { addFamilyContrib } from '../families/family.service.js';
 import { costOut, toScaled4, fromScaled4 } from '../payments/payments.rules.js';
 import { offsetCoinDebt } from '../finance/disputes.service.js';
+import { assertFinanceOpen } from '../finance/finance_lock.service.js';
 
 // Bayi bakiyesinden kullanıcıya Coin satışı. Çağıran, bir transaction (client "c") içinde olmalıdır.
 // priceTry: bayinin müşteriden aldığı bedel (isteğe bağlı; gelir-gider raporu için). Stok maliyeti ağırlıklı ortalamayla düşer.
 export async function dealerSell(c, { dealerId, userId, coins, actorId, description, delayMinutes = 0, priceTry = null }) {
+  await assertFinanceOpen('coin_sale', (t, p) => c.query(t, p));
   const dealer = (await c.query(`SELECT * FROM dealer_accounts WHERE id = $1 AND is_active = TRUE FOR UPDATE`, [dealerId])).rows[0];
   if (!dealer) throw fail('Bayi bulunamadı.', 404);
   const user = (await c.query(`SELECT coins FROM users WHERE id = $1 AND account_status = 'active' FOR UPDATE`, [userId])).rows[0];
@@ -123,6 +125,7 @@ export async function cancelScheduled(c, { dealerId, transactionId, actorId }) {
  */
 // priceTry: ana bayinin alt bayiden aldığı bedel (isteğe bağlı). Verilmezse alt bayiye ana bayinin maliyetiyle geçer.
 export async function transferToSub(c, { parentId, subId, coins, actorId, description, priceTry = null }) {
+  await assertFinanceOpen('coin_sale', (t, p) => c.query(t, p));
   if (parentId === subId) throw fail('Bayi kendine aktarım yapamaz.');
   if (!(coins > 0n)) throw fail('Aktarılacak Coin 0 olamaz.');
 

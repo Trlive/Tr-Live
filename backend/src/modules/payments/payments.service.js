@@ -20,6 +20,7 @@ import {
 import { availableProviders, paytrCheckout, usdtAddress, fetchUsdtIncoming } from './providers.js';
 import { orderSnapshot } from '../finance/snapshot.service.js';
 import { offsetCoinDebt, offsetDealerDebt, assertNotRestricted } from '../finance/disputes.service.js';
+import { assertFinanceOpen, financeOpen } from '../finance/finance_lock.service.js';
 
 const BANK_TTL_MIN = 48 * 60;
 
@@ -128,6 +129,7 @@ function payInstructions(o) {
  * Dönüş: orderView. Sağlayıcıya ulaşılamazsa sipariş 'failed' olur ve hata döner (Coin yazılmaz).
  */
 export async function createOrder({ kind, provider, packageCode, dealer = null, targetUserId, buyerUserId = null, email = null, ip = '' }) {
+  await assertFinanceOpen('purchase'); // beta / acil kilit: yeni gerçek para ödeme emri açılmaz
   const cfg = await getConfig();
   if (!availableProviders(cfg).some((p) => p.id === provider)) throw fail('Bu ödeme yöntemi şu an kullanılamıyor.', 409);
   let coins; let priceKurus; let bonus; let detail; let title;
@@ -228,6 +230,15 @@ export async function fulfillOrder(c, { orderNo, provider, providerRef, amountMi
     throw withEvent(fail('Ödenen tutar sipariş tutarıyla aynı değil.', 409),
       { orderId: o.id, provider: o.provider, kind: 'amount_mismatch', data: { expected: String(o.amount_minor), got: String(amountMinor), providerRef } });
   }
+  // Finans kilidi: ödemesi doğrulanmış bildirim Coin/stok YAZMAZ. Sipariş "kilitte bekleyen ödeme" olarak bir kez
+  // işaretlenir (tekrar gelen bildirim ikinci kayıt açmaz), açılışta owner siparişi onaylayarak yazar ya da iade eder.
+  // Yönetimin elle onayı kilitliyken reddedilir.
+  if (!(await financeOpen('purchase', (t, p) => c.query(t, p)))) {
+    if (adminId) await assertFinanceOpen('purchase', (t, p) => c.query(t, p));
+    const seen = (await c.query(`SELECT 1 FROM payment_events WHERE order_id = $1 AND kind = 'held_finance_lock' LIMIT 1`, [o.id])).rowCount;
+    if (!seen) await event(c.query.bind(c), o.id, o.provider, 'held_finance_lock', false, { providerRef, source, amountMinor: amountMinor === null ? null : String(amountMinor) });
+    return { already: false, held: true, heldNew: !seen, order: o };
+  }
   const total = BigInt(o.coins) + BigInt(o.bonus_coins);
   const paid = (await c.query(
     `UPDATE payment_orders SET status = 'paid', paid_at = NOW(), provider_ref = $2, decided_by = $3 WHERE id = $1 RETURNING *`,
@@ -317,6 +328,7 @@ export async function settle(args) {
     throw e;
   }
   announceCredit(out);
+  if (out.held) { if (out.heldNew) log.warn('payment_held_finance_lock', { orderNo: args.orderNo, provider: args.provider, source: args.source ?? 'provider' }); return out; }
   if (!out.already) log.warn('payment_order_paid', { orderNo: args.orderNo, provider: args.provider, source: args.source ?? 'provider' });
   return out;
 }

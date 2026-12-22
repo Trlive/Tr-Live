@@ -61,6 +61,8 @@ function fakeDb(dealers) {
       return { rows: [] };
     }
     if (s.includes('INSERT INTO financial_audit_logs')) { audit.push(params); return { rows: [] }; }
+    // Finans kilidi anahtarları (v2.189): boş tablo = varsayılanlar (kilit kapalı) — aktarım mantığı test ediliyor.
+    if (s.startsWith('SELECT key, value, updated_by, updated_at FROM finance_switches')) return { rows: [] };
 
     // Tanımadığı sorguyu SESSİZCE yutmaz: testin sonunda bu liste boş olmalı.
     unknown.push(s.slice(0, 70));

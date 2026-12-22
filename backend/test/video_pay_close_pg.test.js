@@ -34,6 +34,9 @@ describe('Dönem kapanışı: görüntülü maaş ve ay sonu elmas kuralı (Post
       env: { ...process.env, DATABASE_URL: url, MIGRATION_DATABASE_URL: '', MIGRATION_SET_ROLE: '' }, encoding: 'utf8',
     });
     assert.equal(mig.status, 0, `migration başarısız: ${mig.stderr}`);
+    // Migration 165 beta finans kilidini AÇIK kurar; bu dosya kilit kapalıyken iş mantığını sınar (kilit: finance_lock_pg).
+    { const c = new pg.Client({ connectionString: url }); await c.connect();
+      await c.query(`UPDATE finance_switches SET value = 'false' WHERE key IN ('financial_lock','beta_test_mode')`); await c.end(); }
     // Uygulama modülleri yeni veritabanına bağlansın diye adres içe aktarmadan ÖNCE değişir (her test dosyası ayrı süreçtir).
     process.env.DATABASE_URL = url;
     process.env.JWT_SECRET ||= 'video-pay-close-pg-test-secret-0123456789';
