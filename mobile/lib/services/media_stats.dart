@@ -671,6 +671,7 @@ class MediaSession {
   final DateTime start;
   int samples = 0, fair = 0, poor = 0, reconnects = 0, resumes = 0;
   double worstUpLoss = 0, worstDownLoss = 0, worstConceal = 0;
+  int concealBad = 0; // ses kesilmesi %3 ve üstü olan ölçüm sayısı
   final List<double> _rtt = [];
   int _rttNext = 0;
 
@@ -687,6 +688,7 @@ class MediaSession {
     worstUpLoss = math.max(worstUpLoss, math.max(s.audioUpLossPct ?? 0, s.videoUpLossPct ?? 0));
     worstDownLoss = math.max(worstDownLoss, s.downLossPct ?? 0);
     worstConceal = math.max(worstConceal, s.audioDownConcealPct ?? 0);
+    if ((s.audioDownConcealPct ?? 0) >= 3) concealBad++;
     final r = s.audioUpRttMs;
     if (r != null) {
       if (_rtt.length < maxRtt) {
@@ -707,15 +709,16 @@ class MediaSession {
   double? get rttP50 => _q(0.5);
   double? get rttP95 => _q(0.95);
 
-  /// Kayda değer sorun oldu mu: en az ~6 sn zayıf ölçüm, tam yeniden bağlanma ya da %3+ ses kesilmesi.
-  bool get troubled => poor >= 3 || reconnects > 0 || worstConceal >= 3;
+  /// Kayda değer sorun oldu mu: en az ~6 sn zayıf ölçüm, tam yeniden bağlanma ya da en az 3 ölçümde %3+ ses
+  /// kesilmesi. Tek ölçümlük sıçrama (odaya giriş, birinin mikrofonu kapatması) sorun sayılmaz.
+  bool get troubled => poor >= 3 || reconnects > 0 || concealBad >= 3;
 
   String get summary {
     String p(double v) => v.toStringAsFixed(1);
     final dur = DateTime.now().difference(start).inSeconds;
     final p50 = rttP50, p95 = rttP95;
     return 'süre ${dur}s · ölçüm $samples (orta $fair, zayıf $poor) · yeniden bağlanma $reconnects (yumuşak $resumes)'
-        ' · kayıp yük %${p(worstUpLoss)} indir %${p(worstDownLoss)} · ses kesilmesi %${p(worstConceal)}'
+        ' · kayıp yük %${p(worstUpLoss)} indir %${p(worstDownLoss)} · ses kesilmesi en kötü %${p(worstConceal)} ($concealBad ölçüm)'
         ' · RTT p50 ${p50?.round() ?? '—'} ms p95 ${p95?.round() ?? '—'} ms';
   }
 }
