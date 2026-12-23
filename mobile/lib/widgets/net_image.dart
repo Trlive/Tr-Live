@@ -32,6 +32,22 @@ class ImageDiskCache {
     return '${h}_${safe.length > 60 ? safe.substring(safe.length - 60) : safe}';
   }
 
+  /// Ağ takılırsa ([TimeoutException]) ya da bağlantı koparsa isteği bir kez daha dener (ör. Wi-Fi'dan mobile geçişte ölü
+  /// bağlantı). Sunucunun verdiği yanıtlar (404 vb.) yeniden denenmez; ikinci deneme de olmazsa hata çağırana gider.
+  @visibleForTesting
+  static Future<T> retryOnce<T>(Future<T> Function() request, {Duration wait = const Duration(seconds: 1)}) async {
+    try {
+      return await request();
+    } on TimeoutException {
+      await Future<void>.delayed(wait);
+    } on http.ClientException {
+      await Future<void>.delayed(wait);
+    } on SocketException {
+      await Future<void>.delayed(wait);
+    }
+    return request();
+  }
+
   /// Görsel baytları: telefonda varsa oradan, yoksa indirip kaydederek.
   static Future<Uint8List> load(String url) {
     return _inflight.putIfAbsent(url, () async {
@@ -51,7 +67,7 @@ class ImageDiskCache {
           } catch (_) {/* yok: indirilecek */}
         }
         final uri = Uri.parse(url);
-        var r = await _client.get(uri, headers: await Api.freshMediaHeaders(url)).timeout(const Duration(seconds: 45));
+        var r = await retryOnce(() async => _client.get(uri, headers: await Api.freshMediaHeaders(url)).timeout(const Duration(seconds: 45)));
         if (r.statusCode == 401 && Api.isOwnMedia(url) && await Api.refreshSession()) {
           r = await _client.get(uri, headers: Api.mediaHeaders(url)).timeout(const Duration(seconds: 45));
         }
