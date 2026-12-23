@@ -479,6 +479,8 @@ export default function PanelShell({ panel, children }: PanelShellProps) {
               <p className="mb-4 rounded-xl border border-[#30291e] px-4 py-2 text-xs text-gray-500">
                 Coin üretme / düşme, Fasulye düzeltme, bayi stoğu yükleme ve stok talebi onayı, havale onayı, Coin paketleri, maaş tablosu ve
                 ekonomi ayarları yalnızca işletme sahibine aittir; bu işlemler sunucu tarafından reddedilir.
+                Şu an <b className="text-gray-300">{who}</b> hesabıyla girdiniz ve bu hesap owner olarak tanımlı değil. Sahibi sizseniz sunucu
+                panelindeki owner alanına bu hesabın profilinde görünen ID&apos;yi yazıp kaydedin; 1-2 dakika sonra bu sayfayı yenileyin.
               </p>
             )}
             {children}

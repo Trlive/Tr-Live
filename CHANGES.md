@@ -2,6 +2,7 @@
 
 - **Roket:** durum isteği ağ yüzünden başarısız olursa 4 / 12 / 30 sn sonra yeniden denenir; önceden bir daha denenmiyor, roket görünmeyebiliyordu.
 - **Görseller:** fotoğraf indirirken bağlantı takılır ya da koparsa bir kez yeniden denenir; önceden tek denemede vazgeçiliyor, görsel boş kalabiliyordu ("Future not completed" kaydı).
+- **Owner tanıma:** sunucu panelinde owner alanına yazılan rakamlı ID artık kaydederken hesabın kalıcı kimliğine çevrilir; önceden hesap yönetici yapılınca ID'si değişiyor ve owner tanınmıyordu. Eşleşmeyen ID'de uyarı verilir; yönetim paneli hangi hesapla girildiğini gösterir.
 - **Hata kaydı:** olağan durumlar artık hata olarak yazılmaz: uygulamayı kaydırarak kapatma, arka planda sistemin kapatması, odaya girişte kendiliğinden giderilen olay farkı, tek ölçümlük ses kesilmesi. Odadayken kapanma, çökme, ANR ve sürekli ses kesilmesi yazılmaya devam eder.
 
 ## 2.189.0 — Google Play beta finans kilidi (21.12.2026)

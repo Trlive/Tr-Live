@@ -411,20 +411,29 @@ async function runDrill(privatePem) {
 // ---- Owner kimliği ----
 // Uygulama sunucusu owner'ı yalnızca hesap kimliği (UUID) ya da rakamlı uygulama ID'si ile tanır. İlk yönetici hesabının
 // uygulama ID'si "admin" olur (migration 015); bu alana "admin" gibi bir ID yazılırsa kayıt anında o hesabın kimliğine
-// (UUID) çevrilir. Böylece sonradan ID veya kullanıcı adı değişse de owner başka hesaba geçmez. Bulunamayan değer kaydedilmez.
+// (UUID) çevrilir. Rakamlı ID de hesap varsa kimliğe çevrilir: hesap sonradan yönetici yapılınca uygulama ID'si değişir
+// (migration 015) ve rakamla saklanan owner kaydı boşa düşerdi. Hesap henüz yoksa rakam olduğu gibi saklanır. Böylece sonradan ID veya kullanıcı adı değişse de owner başka hesaba geçmez. Bulunamayan değer kaydedilmez.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function resolveOwnerIds(raw) {
   const parts = String(raw).replace(/[\r\n]/g, '').split(',').map((x) => x.trim()).filter(Boolean);
-  const out = [];
+  const out = [], missing = [];
   for (const x of parts) {
-    if (UUID_RE.test(x) || /^\d{3,20}$/.test(x)) { out.push(x.toLowerCase()); continue; }
+    if (UUID_RE.test(x)) { out.push(x.toLowerCase()); continue; }
+    if (/^\d{3,20}$/.test(x)) {
+      // Kullanıcı adından türemiş rakamlı ID owner sayılmaz (privilege.js ile aynı kural).
+      const n = await psql(DB, `SELECT id FROM users WHERE public_id = '${x}' AND public_id IS DISTINCT FROM username`);
+      const hit = (n.out || '').split('\n').filter(Boolean);
+      if (!n.error && hit.length === 1) out.push(hit[0].trim().toLowerCase());
+      else { out.push(x); missing.push(x); }
+      continue;
+    }
     if (!/^[A-Za-z0-9_.-]{2,40}$/.test(x)) return { error: `Owner alanındaki "${x}" geçerli bir uygulama ID'si değil.` };
     const r = await psql(DB, `SELECT id FROM users WHERE public_id = '${x}'`);
     const rows = (r.out || '').split('\n').filter(Boolean);
     if (r.error || rows.length !== 1) return { error: `Owner: uygulama ID'si "${x}" olan hesap bulunamadı. Profilinizde görünen ID'yi yazın.` };
     out.push(rows[0].trim().toLowerCase());
   }
-  return { value: [...new Set(out)].join(',') };
+  return { value: [...new Set(out)].join(','), missing };
 }
 async function ownerStatus(env) {
   const ids = String(env.OWNER_USER_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -558,7 +567,8 @@ async function handle(req, res) {
     const dom = String(f.get('DOMAIN') ?? '').trim().toLowerCase();
     if (/^[a-z0-9.-]{4,120}$/.test(dom) && dom !== DOMAIN()) fs.writeFileSync(`${ENV_DIR}/domain`, `${dom}\n`);
     touch('apply');
-    return back('Kaydedildi. Sunucu 1-2 dakika içinde yeni ayarlarla açılır.');
+    const warn = owner.missing.length ? ` DİKKAT: owner alanındaki ${owner.missing.join(', ')} ID'siyle eşleşen hesap yok; profilinizde şu an görünen ID'yi yazın.` : '';
+    return back(`Kaydedildi. Sunucu 1-2 dakika içinde yeni ayarlarla açılır.${warn}`);
   }
   if (url.pathname === '/panel/gates') {
     if (String(f.get('confirm') ?? '').trim().toLocaleUpperCase('tr-TR') !== 'YENILE' && String(f.get('confirm') ?? '').trim().toLocaleUpperCase('tr-TR') !== 'YENİLE') {
