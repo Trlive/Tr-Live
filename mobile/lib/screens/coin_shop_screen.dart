@@ -22,6 +22,7 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
   void initState() {
     super.initState();
     PlayBilling.instance.start();
+    PlayBilling.instance.resume();
     PlayBilling.instance.event.addListener(_onEvent);
     _load();
   }
@@ -44,10 +45,9 @@ class _CoinShopScreenState extends State<CoinShopScreen> {
 
   void _onEvent() {
     final e = PlayBilling.instance.event.value;
-    if (!mounted) return;
+    if (!mounted || e == null) return; // null: yeni satın alma başlıyor, düğmeler kapalı kalır
     setState(() => _buying = false);
-    if (e == null) return;
-    toast(context, e.message, error: e.kind == 'error');
+    if (e.message.isNotEmpty) toast(context, e.message, error: e.kind == 'error');
     if (e.kind == 'ok') Session.refresh().catchError((_) {});
   }
 

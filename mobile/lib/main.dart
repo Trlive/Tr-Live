@@ -101,7 +101,9 @@ Future<void> _boot() async {
   // Özellik bayrakları (hibrit katmanın geri alma düğmesi) uygulama öne geldiğinde de tazelenir; en çok dakikada bir.
   Flags.onConfig = (c) => unawaited(BrandIntro.remember(c));
   AppVisibility.foreground.addListener(() {
-    if (AppVisibility.isForeground) unawaited(Flags.refreshIfStale());
+    if (!AppVisibility.isForeground) return;
+    unawaited(Flags.refreshIfStale());
+    unawaited(PlayBilling.instance.resume()); // yarım kalan Google Play satın alması varsa Coin'i yüklensin
   });
   try {
     BackgroundService.instance.init();
