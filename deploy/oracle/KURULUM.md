@@ -65,7 +65,7 @@ Yedek yalnızca sunucuda durursa sunucu kaybolunca (disk arızası, hesap kapanm
 
 - **Yerel yedek:** her gece `/opt/trlive/backups` altına, son 7 gün. Yedek alınamazsa ya da dosya bozuk/şüpheli küçükse hata verilir ve eski yedekler SİLİNMEZ.
 - **Uzak kopya (isteğe bağlı):** S3 uyumlu bir depolama (Backblaze B2: ilk 10 GB ücretsiz, Cloudflare R2, Oracle Object Storage, AWS S3). Özel (herkese açık olmayan) bir kova açın;
-  yalnızca o kovaya yazma ve silme yetkisi olan bir anahtar üretin. Panelde (`/panel`) **tek alanı** doldurup Kaydet'e basın, boşlukla ayırarak:
+  yalnızca o kovaya yazma ve silme yetkisi olan bir anahtar üretin. Panelde (`/panel` → **Ayarlar → Uzak yedek**) **tek alanı** doldurup Kaydet'e basın, boşlukla ayırarak:
   `uç-nokta kova anahtar-kimliği gizli-anahtar [bölge]`
   Örnek: `https://s3.us-west-004.backblazeb2.com kovam 004abc... K004xyz... us-west-004`
   Kaydet'e basınca sunucu gerekli aracı (rclone) kendisi kurar. Uzak kopya ertesi gece yerel yedekle birlikte alınır ve orada 30 gün saklanır.
@@ -105,7 +105,7 @@ Avatar, hediye animasyonu, müzik gibi dosyalar önce veritabanına yazılır, a
 ## 9. Web panel giriş bağlantıları (yönetim / ajans / bayi)
 
 Her panelin kurulumda üretilen kendine özel, tahmin edilemez bir giriş bağlantısı vardır (`https://ALAN/<gizli kod>`).
-Bağlantılar **sunucu panelinde** (`https://ALAN/panel`, şifreli) "Panel giriş bağlantıları" bölümündedir.
+Bağlantılar **sunucu panelinde** (`https://ALAN/panel`, şifreli) **Genel** sekmesi → "Panel giriş bağlantıları" bölümündedir.
 
 - **Yönetim paneli:** yalnızca siz. Yardımcı adminlere tek tek siz iletin.
 - **Ajans paneli:** ajans sahipleri ve asistanları (yönetim panelinde Ajanslar sayfasında da kopyalanır).

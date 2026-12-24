@@ -1,3 +1,11 @@
+## Sunucu paneli yenilendi (24.12.2026, uygulama sürümü değişmedi)
+
+- **Sekmeler:** Genel, Ayarlar, Yedek, Sahip, Araçlar. Kayıtlar ve seyrek kullanılan işlemler kapalı başlık altında; veritabanı aktarma "Tehlikeli" olarak ayrıldı.
+- **Yapılacaklar listesi:** eksikler sunucunun kayıtlı durumundan hesaplanır (yedek şifreleme, prova, uzak yedek, disk, yanlış ayar…).
+- **Yanlış değer kaydedilmez:** Client ID, gizli anahtar, App ID, cüzdan gibi alanların biçimi denetlenir. Önceden kaydedilmiş hatalı değer ekrana basılmaz, kaydedince silinir.
+- **Ayarlar grup grup kaydedilir;** diğer gruplara dokunulmaz. Kayıtlı gizli değer silinebilir. Hata mesajı kırmızı, başarı yeşil.
+- Panel giriş bağlantıları gizli gelir (Göster / Kopyala). Disk, bellek, işlemci ve en büyük tablolar görünür.
+
 ## 2.190.0 — Uygulama kapalıyken telefon bildirimi (24.12.2026)
 
 - **Kapalı uygulamaya bildirim (Firebase Cloud Messaging):** arkadaş oda açınca, özel mesaj, yeni takipçi, arkadaşlık isteği ve diğer kişisel bildirimler ile "herkese bildirim" uygulama kapalıyken de telefona düşer. Dokununca ilgili oda / sohbet / profil açılır.
