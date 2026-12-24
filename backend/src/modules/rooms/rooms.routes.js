@@ -520,12 +520,15 @@ router.patch('/:roomId', requireAuth, userLimit('room_settings', 20, 60e3), asyn
   await syncProfile(r);
   // Koltuk sayısı azaldıysa taşan koltuklardakiler dinleyiciye iner (mikrofonları kapanır).
   if (newSeats !== null && newSeats < before.seat_count) {
-    const gone = (await query(
-      `UPDATE room_members SET seat_index = NULL, microphone = FALSE WHERE room_id = $1 AND seat_index >= $2 RETURNING user_id`,
-      [roomId, newSeats],
-    )).rows;
+    const gone = await tx(async (c) => {
+      const rows = (await c.query(
+        `UPDATE room_members SET seat_index = NULL, microphone = FALSE WHERE room_id = $1 AND seat_index >= $2 RETURNING user_id`,
+        [roomId, newSeats],
+      )).rows;
+      for (const g of rows) await closeMicSessions(g.user_id, roomId, (t, p) => c.query(t, p));
+      return rows;
+    });
     for (const g of gone) {
-      await closeMicSessions(g.user_id, roomId);
       await setCanPublish(roomId, g.user_id, false);
       hub.broadcastRoom(roomId, { type: 'room_seat_changed', roomId, userId: g.user_id, seatIndex: null, microphone: false });
       if (await isGhost(g.user_id)) hub.broadcastRoom(roomId, { type: 'room_member_left', roomId, userId: g.user_id, ghost: true });

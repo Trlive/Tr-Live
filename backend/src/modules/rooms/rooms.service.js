@@ -3,7 +3,7 @@ import { hub } from '../../infrastructure/websocket/realtime.js';
 import { removeParticipant, deleteRoom } from '../../infrastructure/livekit/livekit.js';
 import { clearRoomMusic, broadcastMusic } from '../music/music.service.js';
 import { broadcastQueue, notifyNext } from './micqueue.service.js';
-import { closeMicSessions, closeRoomMicSessions } from './mic.service.js';
+import { closeMicSessions, closeRoomMicSessions, closeStaleMicSessions } from './mic.service.js';
 import { endPkForRoom } from './pk.service.js';
 import { cancelRoomGame, forfeitUserInRoom } from '../games/games.service.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
@@ -34,11 +34,14 @@ export async function closeRoom(roomId) {
 // Kullanıcıyı odadan çıkarır. Oda sahibi çıkarsa (içeride yönetici yoksa) oda kapanır.
 // moved: kişi başka bir odaya girdiği / kendi odasını açtığı için çıkarıldı; eski odadaki ekranı "room_moved" ile kapanır.
 export async function leaveRoom(userId, roomId, { moved = false } = {}) {
-  const r = await query(
-    `DELETE FROM room_members WHERE room_id = $1 AND user_id = $2 RETURNING role, microphone, is_ghost(user_id) AS ghost`, [roomId, userId],
-  );
+  const r = await tx(async (c) => {
+    const d = await c.query(
+      `DELETE FROM room_members WHERE room_id = $1 AND user_id = $2 RETURNING role, microphone, is_ghost(user_id) AS ghost`, [roomId, userId],
+    );
+    if (d.rowCount) await closeMicSessions(userId, roomId, (t, p) => c.query(t, p));
+    return d;
+  });
   if (!r.rowCount) return false;
-  await closeMicSessions(userId, roomId);
   const queued = await query(`DELETE FROM room_mic_queue WHERE room_id = $1 AND user_id = $2`, [roomId, userId]);
   // Sahip odadan çıktı (oda yönetici sayesinde açık kalsa da): yayın süresi sayımı durur; dönünce yeniden başlar.
   if (r.rows[0].role === 'owner') {
@@ -154,6 +157,7 @@ export function startRoomSweeper() {
       for (const o of orphans.rows) {
         try { await closeRoom(o.id); } catch (e) { console.error('Oda temizleyici (oda):', e.message); }
       }
+      await closeStaleMicSessions();
     } catch (error) {
       console.error('Oda temizleyici hatası:', error.message);
     }

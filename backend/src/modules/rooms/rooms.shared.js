@@ -19,7 +19,7 @@ import { skinUntil } from './mic_skins.service.js';
 import { refreshGhost } from './ghost.service.js';
 import { loadPublicRow, loadPublicRows, activeEntranceEffect } from '../users/users.service.js';
 import { leaveRoom, leaveOtherRooms, leaveStaleRooms, closeRoom, noteKick, recentlyKicked, SUPPORTED_SEATS } from './rooms.service.js';
-import { openMicSession, closeMicSessions } from './mic.service.js';
+import { openMicSession, closeMicSessions, unseat } from './mic.service.js';
 import { scoreboardOf, activeSession, startSession, endSession, sessionHistory, sessionView, SCOREBOARD_DURATIONS } from './scoreboard.service.js';
 import { queueOf, broadcastQueue, removeFromQueue, notifyNext, grantMicInvite, hasMicInvite, consumeMicInvite, isQueued } from './micqueue.service.js';
 import { cleanPublic } from '../../middleware/security/safe_text.js';
@@ -182,8 +182,7 @@ export const ACTIVE_ROOM_BY_HOST = `
 export const MIC_EMOJI_COUNT = 24;
 
 export async function releaseSeat(roomId, userId) {
-  await query(`UPDATE room_members SET seat_index = NULL, microphone = FALSE WHERE room_id = $1 AND user_id = $2`, [roomId, userId]);
-  await closeMicSessions(userId, roomId);
+  await unseat(userId, roomId);
   await setCanPublish(roomId, userId, false);
   hub.broadcastRoom(roomId, { type: 'room_seat_changed', roomId, userId, seatIndex: null, microphone: false });
   // Hayalet (SWIP) kullanıcı mikrofondan inince yeniden görünmez olur: diğerlerinin dinleyici listesinden düşer.
