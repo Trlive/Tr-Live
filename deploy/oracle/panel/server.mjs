@@ -1,8 +1,9 @@
 // TR Live sunucu paneli (https://ALAN-ADI/panel). Telefondan tarayıcıyla açılır; şifre kurulumda verilen PANEL_PASSWORD.
-// Yapabildikleri: durum, ayarlar (Google/Facebook anahtarları vb.), eski veritabanını aktarma, şimdi güncelle.
+// Sekmeler: Genel (durum, yapılacaklar, güncelleme), Ayarlar, Yedek, Sahip (özel Coin), Araçlar (testler, mutabakat, yetkiler, aktarma).
 // Ek paket gerektirmez (Node + PostgreSQL araçları).
 import http from 'node:http';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { execFile, spawn } from 'node:child_process';
@@ -16,31 +17,74 @@ const DB = process.env.DATABASE_URL;
 const DOMAIN = () => readText(`${ENV_DIR}/domain`).trim() || process.env.DOMAIN || '';
 const SSLIP = () => readText(`${ENV_DIR}/sslip`).trim();
 
-// Panelden değiştirilebilen ayarlar (sunucuya ortam değişkeni olarak geçer).
-const KEYS = [
-  ['GOOGLE_CLIENT_ID', 'Google Client ID', false],
-  ['GOOGLE_CLIENT_SECRET', 'Google Client secret', true],
-  ['FACEBOOK_APP_ID', 'Facebook App ID', false],
-  ['FACEBOOK_APP_SECRET', 'Facebook App Secret', true],
-  ['ADMIN_USERNAMES', 'Yönetici kullanıcı adları (virgülle)', false],
-  ['OWNER_USER_IDS', 'İşletme sahibi (owner) hesabının uygulamadaki ID numarası. Yalnızca bu hesap Coin üretir; hesapta iki adımlı doğrulama açık olmalı', false],
-  ['STAFF_MFA_REQUIRED', 'Yönetici / yardımcı admin için iki adımlı doğrulama zorunlu (1 = evet, 0 = yalnızca acil durumda geçici kapatma). Owner için her zaman zorunlu', false],
-  ['GLOBAL_GIFT_MIN_COINS', 'Global hediye şeridi alt sınırı (Coin)', false],
-  ['BANNED_WORDS', 'Yasaklı kelimeler (virgülle)', false],
-  ['FIREWALL_ALLOW_IPS', 'Asla engellenmeyecek IP adresleri (virgülle)', false],
-  ['PAY_DOMAIN', 'Ayrı Coin yükleme sitesi alan adı (isteğe bağlı, ör. odeme.alanadi.com — DNS bu sunucuyu göstermeli)', false],
-  ['PAYTR_MERCHANT_ID', 'PayTR mağaza no', false],
-  ['PAYTR_MERCHANT_KEY', 'PayTR Merchant Key', true],
-  ['PAYTR_MERCHANT_SALT', 'PayTR Merchant Salt', true],
-  ['PAYTR_TEST_MODE', 'PayTR test modu (1 = test, 0 = canlı)', false],
-  ['USDT_TRC20_ADDRESS', 'USDT (TRC20) tahsilat cüzdanı adresi (T...)', false],
-  ['TRONGRID_API_KEY', 'TronGrid API anahtarı (isteğe bağlı)', true],
-  ['GOOGLE_PLAY_PACKAGE', 'Google Play uygulama kimliği (boşsa com.trlive.tr_live)', false],
-  ['GOOGLE_PLAY_SERVICE_ACCOUNT', 'Google Play servis hesabı anahtarı (JSON dosyasının içeriği; uygulama içi Coin satışı için)', true],
-  ['FIREBASE_GOOGLE_SERVICES', 'Telefon bildirimi 1/2: google-services.json dosyası (Firebase)', true, 'json'],
-  ['FIREBASE_SERVICE_ACCOUNT', 'Telefon bildirimi 2/2: Firebase hizmet hesabı anahtarı (…firebase-adminsdk….json dosyası)', true, 'json'],
-  ['BACKUP_REMOTE', 'Uzak yedek (isteğe bağlı): uç-nokta kova anahtar-kimliği gizli-anahtar [bölge] — boşlukla ayırın (KURULUM.md 7)', true],
+// Panelden değiştirilebilen ayarlar (sunucuya ortam değişkeni olarak geçer). Her grup ayrı form olarak kaydedilir.
+// Alan: [anahtar, etiket, gizli mi, tür ('' | 'json' | 'bool'), kısa açıklama]
+const GROUPS = [
+  { id: 'giris', title: 'Google ve Facebook ile giriş', note: 'Boş bırakılan yöntem uygulamada görünmez.', keys: [
+    ['GOOGLE_CLIENT_ID', 'Google Client ID', false, '', 'Google Cloud → Clients → "Web uygulaması" satırı. Android satırındaki kimlik çalışmaz.'],
+    ['GOOGLE_CLIENT_SECRET', 'Google Client secret', true, '', 'GOCSPX- ile başlar.'],
+    ['FACEBOOK_APP_ID', 'Facebook App ID', false, '', 'Yalnızca rakam (Meta for Developers → uygulama kimliği).'],
+    ['FACEBOOK_APP_SECRET', 'Facebook App Secret', true, '', '32 karakter.'],
+  ] },
+  { id: 'bildirim', title: 'Telefon bildirimi (Firebase)', note: 'İki dosya da aynı Firebase projesinden olmalı.', keys: [
+    ['FIREBASE_GOOGLE_SERVICES', '1. dosya: google-services.json', true, 'json', ''],
+    ['FIREBASE_SERVICE_ACCOUNT', '2. dosya: hizmet hesabı anahtarı (…firebase-adminsdk….json)', true, 'json', 'Bu dosyayı kimseyle paylaşmayın.'],
+  ] },
+  { id: 'yetki', title: 'Sahip ve yöneticiler', note: '', keys: [
+    ['OWNER_USER_IDS', 'İşletme sahibi (owner) hesabının ID numarası', false, '', 'Yalnızca bu hesap Coin üretir. Kaydedince kalıcı hesap kimliğine çevrilir.'],
+    ['ADMIN_USERNAMES', 'Yönetici kullanıcı adları (virgülle)', false, '', ''],
+    ['STAFF_MFA_REQUIRED', 'Yöneticilere iki adımlı doğrulama', false, 'bool', 'Owner için her zaman zorunludur.', 'Zorunlu (önerilen)', 'Kapalı (yalnızca acil durumda)'],
+  ] },
+  { id: 'magaza', title: 'Google Play ile Coin satışı', note: 'Coin satışı açılana kadar boş kalabilir.', keys: [
+    ['GOOGLE_PLAY_SERVICE_ACCOUNT', 'Google Play servis hesabı anahtarı (JSON dosyası)', true, 'json', ''],
+    ['GOOGLE_PLAY_PACKAGE', 'Uygulama kimliği', false, '', 'Boşsa com.trlive.tr_live kullanılır.'],
+  ] },
+  { id: 'odeme', title: 'PayTR ve USDT', note: 'Şirket ve sözleşme hazır olana kadar boş bırakın.', keys: [
+    ['PAYTR_MERCHANT_ID', 'PayTR mağaza no', false, '', ''],
+    ['PAYTR_MERCHANT_KEY', 'PayTR Merchant Key', true, '', ''],
+    ['PAYTR_MERCHANT_SALT', 'PayTR Merchant Salt', true, '', ''],
+    ['PAYTR_TEST_MODE', 'PayTR çalışma biçimi (1 = test, 0 = canlı)', false, '', ''],
+    ['USDT_TRC20_ADDRESS', 'USDT (TRC20) tahsilat cüzdanı adresi', false, '', 'T ile başlar.'],
+    ['TRONGRID_API_KEY', 'TronGrid API anahtarı (isteğe bağlı)', true, '', ''],
+    ['PAY_DOMAIN', 'Ayrı Coin yükleme sitesi alan adı (isteğe bağlı)', false, '', 'Örnek: odeme.alanadi.com. DNS bu sunucuyu göstermeli.'],
+  ] },
+  { id: 'icerik', title: 'İçerik ve güvenlik', note: '', keys: [
+    ['BANNED_WORDS', 'Yasaklı kelimeler (virgülle)', false, '', ''],
+    ['GLOBAL_GIFT_MIN_COINS', 'Global hediye şeridi alt sınırı (Coin)', false, '', ''],
+    ['FIREWALL_ALLOW_IPS', 'Asla engellenmeyecek IP adresleri (virgülle)', false, '', ''],
+  ] },
+  { id: 'uzakyedek', title: 'Uzak yedek', note: 'Sunucu tamamen kaybolursa veriler buradan geri gelir.', keys: [
+    ['BACKUP_REMOTE', 'uç-nokta kova anahtar-kimliği gizli-anahtar [bölge]', true, '', 'Boşlukla ayırın. Ayrıntı: KURULUM.md 7. bölüm.'],
+  ] },
 ];
+const KEYS = GROUPS.flatMap((g) => g.keys);
+
+// Yanlış kutuya yapıştırılan değer kaydedilmez (canlıda Google gizli anahtarı Facebook App ID alanına yazılmıştı).
+// Dönüş: '' = uygun, dolu = sebep. Değer hiçbir zaman mesajda gösterilmez (gizli olabilir).
+function checkValue(k, v) {
+  if (!v) return '';
+  if (/^GOCSPX-/.test(v) && k !== 'GOOGLE_CLIENT_SECRET') return 'buraya Google gizli anahtarı (GOCSPX-…) yazılmış; onun yeri "Google Client secret"';
+  const re = {
+    GOOGLE_CLIENT_ID: [/^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/, 'rakamla başlayıp .apps.googleusercontent.com ile bitmeli'],
+    GOOGLE_CLIENT_SECRET: [/^(?!.*\.apps\.googleusercontent\.com)\S{16,100}$/, 'bu bir gizli anahtar değil (GOCSPX- ile başlayan değeri yazın)'],
+    FACEBOOK_APP_ID: [/^\d{5,20}$/, 'yalnızca rakam olmalı'],
+    FACEBOOK_APP_SECRET: [/^[a-f0-9]{32}$/i, '32 karakterlik App Secret olmalı'],
+    PAYTR_MERCHANT_ID: [/^\d{3,12}$/, 'yalnızca rakam olmalı'],
+    PAYTR_TEST_MODE: [/^[01]$/, '1 ya da 0 olmalı'],
+    STAFF_MFA_REQUIRED: [/^[01]$/, '1 ya da 0 olmalı'],
+    USDT_TRC20_ADDRESS: [/^T[1-9A-HJ-NP-Za-km-z]{33}$/, 'T ile başlayan 34 karakterlik TRC20 adresi olmalı'],
+    GLOBAL_GIFT_MIN_COINS: [/^\d{1,12}$/, 'yalnızca rakam olmalı'],
+    PAY_DOMAIN: [/^[a-z0-9-]+(\.[a-z0-9-]+)+$/i, 'yalnızca alan adı olmalı (https:// yazmadan)'],
+    GOOGLE_PLAY_PACKAGE: [/^[A-Za-z]\w*(\.[A-Za-z]\w*)+$/, 'com.trlive.tr_live biçiminde olmalı'],
+  }[k];
+  if (re && !re[0].test(v)) return re[1];
+  if (k === 'GOOGLE_PLAY_SERVICE_ACCOUNT') {
+    // Sunucu bu anahtarı JSON ya da base64 olarak kabul eder.
+    for (const t of [v, Buffer.from(v, 'base64').toString()]) { try { const j = JSON.parse(t); if (j.private_key && j.client_email) return ''; } catch { /* diğer biçim */ } }
+    return 'servis hesabı anahtar dosyası değil';
+  }
+  return '';
+}
 
 // Firebase'in iki dosyası karıştırılırsa ya da farklı projedense kaydedilmeden söylenir (boş alan = kayıtlı değer kalır).
 function checkFirebase(f, env) {
@@ -173,7 +217,7 @@ async function ownerGrantsSection() {
       COALESCE(SUM(coin_amount) FILTER (WHERE created_at >= now() - interval '${RETENTION_DAYS} days'),0) AS lock_sum,
       COUNT(*)              FILTER (WHERE created_at >= now() - interval '${RETENTION_DAYS} days') AS lock_n
     FROM wallet_transactions WHERE transaction_type = 'owner_adjust'`);
-  if (sumq.error) return `<section><h2>Sahip özel Coin işlemleri</h2><p class="err">Okunamadı: ${esc(sumq.error.split('\n')[0])}</p></section>`;
+  if (sumq.error) return `<section id="ozelcoin"><h2>Sahip özel Coin işlemleri</h2><p class="err">Okunamadı: ${esc(sumq.error.split('\n')[0])}</p></section>`;
   const [eligSum, eligN, lockSum, lockN] = sumq.out.split('|');
   const rowsq = await psql(DB, `SELECT to_char(w.created_at AT TIME ZONE 'Europe/Istanbul','YYYY-MM-DD HH24:MI'),
       COALESCE(u.public_id, left(u.username,16), '-'), w.coin_amount,
@@ -184,12 +228,12 @@ async function ownerGrantsSection() {
   const tbl = rows.length ? `<table><tr><th>Tarih</th><th>Kullanıcı</th><th>Coin</th><th>Durum</th></tr>${rows.map((r) =>
     `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td><td>${esc(r[2])}</td><td>${r[3] === 't' ? '7 gün doldu — silinebilir' : 'kilitli (7 gün dolmadı)'}</td></tr>`).join('')}</table>`
     : '<p>Kayıt yok.</p>';
-  return `<section><h2>Sahip özel Coin işlemleri (yalnızca burada görünür)</h2>
+  return `<section><h2>Özel Coin yükleme (yalnızca burada görünür)</h2>
 <p>Bu kayıtlar hiçbir yönetim ekranında, kullanıcı/bayi geçmişinde, raporda ya da dışa aktarımda görünmez. Yalnızca siz,
 burada görürsünüz. <b>7 günden eskiler</b> onayınızla silinebilir; 7 günü dolmayanlar silinemez. Silme; kullanıcı bakiyesini,
 hediye/Diamond/maaş/çekim kayıtlarını ve mutabakatı BOZMAZ (mutabakat tabanı aynı anda düzeltilir). Bayi ödülleri bu bölümün
 dışındadır, etkilenmez.</p>
-<form method="post" action="/panel/owner-grant-mint" style="margin:10px 0;padding:10px;border:1px solid #30291e;border-radius:10px">
+<form method="post" action="/panel/owner-grant-mint" class="box">
 <b>Kullanıcıya özel Coin yükle / düş</b> (yalnızca buradan yapılır; uygulamadan yapılamaz)
 <label>Kullanıcı ID ya da kullanıcı adı<input name="target" autocomplete="off" required></label>
 <label>Miktar (düşmek için başına - koyun, ör. -5000)<input name="amount" autocomplete="off" required></label>
@@ -205,13 +249,13 @@ dışındadır, etkilenmez.</p>
 
 function reconSection() {
   const b = JSON.parse(readText(`${STATE}/recon-baseline.json`) || 'null');
-  return `<section><h2>Mutabakat kanıtı (salt okunur)</h2>
+  return `<section><details ${reconBusy ? 'open' : ''}><summary class="h">Mutabakat kanıtı (salt okunur)</summary>
 <p>Canlı kurulumdan <b>önce</b> "Taban al", her adımdan sonra "Karşılaştır". Kesim anından önceki tüm finansal kayıtların sayısı ve
 tutarları aynı kalmalı. Hiçbir veri değiştirilmez. Büyük veritabanında birkaç dakika sürebilir.</p>
 <p>Taban: ${b ? `<code>${esc(b.takenAt)}</code>` : 'yok'}</p>
 <form method="post" action="/panel/recon"><input type="hidden" name="mode" value="base"><button ${reconBusy ? 'disabled' : ''}>Taban al</button></form>
 <form method="post" action="/panel/recon"><input type="hidden" name="mode" value="compare"><button ${reconBusy || !b ? 'disabled' : ''}>Karşılaştır</button></form>
-<pre>${esc(readText(`${STATE}/recon.log`).split('\n').slice(-30).join('\n')) || 'Henüz yapılmadı.'}</pre></section>`;
+<pre>${esc(readText(`${STATE}/recon.log`).split('\n').slice(-30).join('\n')) || 'Henüz yapılmadı.'}</pre></details></section>`;
 }
 
 // ---- Giriş (HTTP Basic) + kaba kuvvet koruması ----
@@ -261,15 +305,15 @@ function gatesSection(d) {
   if (!ok(g.GATE_ADMIN) || !ok(g.GATE_AGENCY) || !ok(g.GATE_DEALER)) {
     return '<section><h2>Panel giriş bağlantıları</h2><p>Henüz üretilmedi. "Şimdi güncelle"ye basın; birkaç dakika içinde burada görünür.</p></section>';
   }
-  const row = (t, v, note) => `<label>${esc(t)}<input readonly value="https://${esc(d)}/${esc(v)}" onclick="this.select()"></label><p style="margin:2px 0 8px;color:#9ca3af;font-size:12px">${esc(note)}</p>`;
-  return `<section><h2>Panel giriş bağlantıları</h2>
-<p>Her panelin kendi gizli bağlantısı var. Bağlantıyla açmayan kişi panel sayfası yerine "bulunamadı" görür. Bağlantı bir kez açıldıktan sonra o tarayıcı hatırlar (1 yıl).</p>
+  const row = (t, v, note) => `<div class="box"><b>${esc(t)}</b><br><small>${esc(note)}</small><input class="sec" readonly aria-label="${esc(t)}" value="https://${esc(d)}/${esc(v)}"><button type="button" class="sm" data-copy>Kopyala</button><button type="button" class="sm" data-show>Göster</button></div>`;
+  return `<section><details><summary class="h">Panel giriş bağlantıları</summary>
+<p class="mute">Bu bağlantılar gizlidir. Bir kez açılan tarayıcı 1 yıl hatırlar.</p>
 ${row('Yönetim paneli (yalnızca siz)', g.GATE_ADMIN, 'Kimseyle paylaşmayın. Yardımcı adminlere ayrı ayrı siz iletin.')}
 ${row('Ajans paneli', g.GATE_AGENCY, 'Ajans sahiplerine ve asistanlarına verin.')}
 ${row('Bayi paneli', g.GATE_DEALER, 'Bayilere verin. Yönetim panelinde Bayiler sayfasında da kopyalanabilir.')}
-<form method="post" action="/panel/gates"><label>Bağlantılar sızdıysa: onay için YENILE yazın<input name="confirm" autocomplete="off"></label>
+<details><summary>Bağlantılar sızdıysa yenile</summary><form method="post" action="/panel/gates"><label>Onay için YENILE yazın<input name="confirm" autocomplete="off"></label>
 <button class="red">Tüm bağlantıları yenile</button></form>
-<p style="color:#9ca3af;font-size:12px">Yenileyince herkes yeni bağlantıyla bir kez açmalı. Oturumlar ve şifreler değişmez.</p></section>`;
+<p class="mute">Herkes yeni bağlantıyla bir kez açmalı. Oturumlar ve şifreler değişmez.</p></details></details></section>`;
 }
 
 
@@ -299,7 +343,7 @@ const drillLog = (line) => fs.appendFileSync(`${STATE}/drill.log`, `[${new Date(
 
 function rolesSection() {
   const on = dbRolesOn();
-  return `<section><h2>Veritabanı yetkileri (rol ayrımı)</h2>
+  return `<section id="roller"><details ${dbRolesRunning() || !on ? 'open' : ''}><summary class="h">Veritabanı yetkileri <em class="tag ${on ? 'good' : 'bad'}">${on ? 'ayrılmış' : 'ayrılmamış'}</em></summary>
 <p>Durum: ${on ? '✅ uygulama süper olmayan <code>trlive_app</code> hesabıyla çalışıyor' : '⚠️ uygulama veritabanına tam yetkili (süper) hesapla bağlanıyor'}</p>
 <p>İşlem sırası: önce yedek alınır → roller oluşturulur → uygulamanın tablo oluşturamadığı ve mali kayıtları değiştiremediği sınanır →
 uygulama yeni hesapla açılır → sağlık kontrolü. Sorun çıkarsa kendiliğinden eski bağlantıya döner. Veriye dokunulmaz. Uygulama 1-2 dakika kesilir: kullanıcı azken yapın.</p>
@@ -309,7 +353,7 @@ uygulama yeni hesapla açılır → sağlık kontrolü. Sorun çıkarsa kendili�
 ${on ? `<form method="post" action="/panel/dbroles"><input type="hidden" name="mode" value="rollback">
 <label>Geri dönmek için GERI AL yazın (uygulama eski bağlantıya döner; veri değişmez)<input name="confirm" autocomplete="off"></label>
 <button class="red" ${dbRolesRunning() ? 'disabled' : ''}>Eski bağlantıya dön</button></form>` : ''}
-<pre>${esc(readText(`${STATE}/dbroles.log`).split('\n').slice(-30).join('\n')) || 'Henüz yapılmadı.'}</pre></section>`;
+<pre>${esc(readText(`${STATE}/dbroles.log`).split('\n').slice(-30).join('\n')) || 'Henüz yapılmadı.'}</pre></details></section>`;
 }
 
 function backupSection() {
@@ -330,11 +374,11 @@ function backupSection() {
 <form method="post" action="/panel/backupkey-reset"><label>Onay için DEGISTIR yazın<input name="confirm" autocomplete="off"></label><button class="red">Anahtarı kaldır</button></form></details>`
     : `<p>⚠️ Yedekler <b>şifresiz</b>. Aşağıdaki düğme anahtarı <b>bu tarayıcıda</b> üretir: özel anahtar yalnızca telefonunuza / bilgisayarınıza
 iner, sunucuya <b>yalnızca açık anahtar</b> gönderilir. Özel anahtar olmadan yedekler <b>hiçbir şekilde açılamaz</b>.</p>
-<ol style="color:#9ca3af;font-size:13px"><li>"Anahtar üret ve indir"e basın; dosya iner.</li><li>Dosyanın <b>ikinci bir kopyasını</b> çevrimdışı ve ayrı bir yerde saklayın (USB bellek, kasada çıktı).</li>
+<ol class="mute"><li>"Anahtar üret ve indir"e basın; dosya iner.</li><li>Dosyanın <b>ikinci bir kopyasını</b> çevrimdışı ve ayrı bir yerde saklayın (USB bellek, kasada çıktı).</li>
 <li>Dosyayı kimseyle paylaşmayın, e-postayla / sohbetle göndermeyin, buluta yüklemeyin.</li><li>Kutuyu işaretleyip "Açık anahtarı kaydet"e basın.</li></ol>
 <button type="button" id="kgen">Anahtar üret ve indir</button>
 <form method="post" action="/panel/backupkey" id="kform" style="display:none"><input type="hidden" name="pub" id="kpub">
-<label><input type="checkbox" id="kok" style="width:auto;display:inline"> Özel anahtarı indirdim ve ikinci kopyasını ayrı bir yerde sakladım</label>
+<label><input type="checkbox" id="kok"> Özel anahtarı indirdim ve ikinci kopyasını ayrı bir yerde sakladım</label>
 <button id="ksave" disabled>Açık anahtarı kaydet</button></form>
 <script>
 document.getElementById('kgen').onclick = async () => {
@@ -470,81 +514,177 @@ async function ownerStatus(env) {
 }
 
 // ---- Sayfa ----
-async function page(msg = '') {
-  const env = readEnv(`${ENV_DIR}/extra.env`);
-  let health = 'kontrol edilemedi';
-  try {
-    const r = await fetch('http://backend:3000/health', { signal: AbortSignal.timeout(4000) });
-    health = r.ok ? '✅ çalışıyor' : `⚠️ yanıt ${r.status}`;
-  } catch { health = '❌ yanıt yok (yeni başlıyorsa 1-2 dk bekleyin)'; }
-  const users = await psql(DB, 'SELECT COUNT(*) FROM users');
-  const size = await psql(DB, 'SELECT pg_size_pretty(pg_database_size(current_database()))');
-  const d = DOMAIN();
-  const fields = KEYS.map(([k, label, secret, kind]) => {
+const TABS = [['genel', 'Genel'], ['ayarlar', 'Ayarlar'], ['yedek', 'Yedek'], ['sahip', 'Sahip'], ['araclar', 'Araçlar']];
+const running = () => backingUp() || drilling || reconBusy || importing() || loadtesting() || dbRolesRunning();
+const tail = (f, n) => esc(readText(`${STATE}/${f}`).trimEnd().split('\n').slice(-n).join('\n'));
+const logBox = (title, f, n, empty) => `<details><summary>${esc(title)}</summary><pre>${tail(f, n) || esc(empty)}</pre></details>`;
+const gb = (n) => `${(n / 1024 ** 3).toFixed(1)} GB`;
+
+/** Sunucunun disk / bellek / işlemci durumu (kapsayıcı ana makinenin değerlerini görür). */
+function machine() {
+  const out = [];
+  const bar = (label, used, text) => out.push(`<div class="meter"><span>${label}</span><b>${text}</b><i><u class="${used >= 0.9 ? 'bad' : used >= 0.75 ? 'warn' : ''}" style="width:${Math.min(100, Math.round(used * 100))}%"></u></i></div>`);
+  let disk = 0;
+  try { const s = fs.statfsSync(STATE); const total = s.blocks * s.bsize, free = s.bavail * s.bsize; disk = 1 - free / total; bar('Disk', disk, `${gb(total - free)} / ${gb(total)}`); } catch { /* okunamadı */ }
+  const m = Object.fromEntries(readText('/proc/meminfo').split('\n').map((l) => l.split(/:\s+/)).filter((x) => x[1]).map(([k, v]) => [k, Number.parseInt(v, 10) * 1024]));
+  if (m.MemTotal) bar('Bellek', 1 - m.MemAvailable / m.MemTotal, `${gb(m.MemTotal - m.MemAvailable)} / ${gb(m.MemTotal)}`);
+  const cpus = os.cpus().length || 1, load = os.loadavg()[1];
+  bar('İşlemci (5 dk)', load / cpus, `%${Math.round(100 * load / cpus)}`);
+  return { html: out.join(''), disk };
+}
+
+/** Yapılacaklar: kayıtlı duruma bakarak hesaplanır. level: 0 = önemli, 1 = önerilir, 2 = isteğe bağlı. */
+function todos({ env, owner, disk, domain }) {
+  const t = [];
+  const add = (level, ok, title, text, href) => t.push({ level, ok, title, text, href });
+  const s = '/panel?s=';
+  const encrypted = !!pubKey();
+  const lastLine = readText(`${STATE}/update.log`).trim().split('\n').pop() ?? '';
+  add(0, owner.startsWith('✅'), 'Owner hesabı ve iki adımlı doğrulama', owner.replace(/^\S+\s/, ''), `${s}ayarlar#yetki`);
+  add(0, encrypted, 'Yedek şifreleme', 'Yedekler şifresiz alınıyor. Anahtar üretip iki ayrı yerde saklayın.', `${s}yedek`);
+  add(0, encrypted && !!readText(`${STATE}/backup_drill_ok`).trim(), 'Geri yükleme provası', 'Yedeğin gerçekten açıldığı henüz denenmedi. Önce şifreleme, sonra yedek, sonra prova.', `${s}yedek`);
+  add(0, !!env.BACKUP_REMOTE, 'Sunucu dışında yedek', 'Yedekler yalnızca bu sunucuda. Sunucu kaybolursa hepsi gider.', `${s}ayarlar#uzakyedek`);
+  if (disk >= 0.8) add(0, false, 'Disk doluyor', 'Disk dolarsa yedek ve güncelleme yapılamaz.', `${s}araclar`);
+  if (/HATA|KRİTİK/.test(lastLine) || readText(`${STATE}/bad-commit`).trim()) add(0, false, 'Son güncelleme kurulamadı', 'Eski sürüm çalışıyor olabilir. Güncelleme kaydının ekran görüntüsünü gönderin.', `${s}genel#guncelle`);
+  for (const [k, label] of KEYS) { const why = checkValue(k, env[k]); if (why) add(0, false, `Yanlış değer: ${label}`, `${why}. Ayarlar'da düzeltip kaydedin.`, `${s}ayarlar#${GROUPS.find((g) => g.keys.some((x) => x[0] === k)).id}`); }
+  add(0, dbRolesOn(), 'Veritabanı yetki ayrımı', 'Uygulama veritabanına tam yetkiyle bağlanıyor.', `${s}araclar#roller`);
+  add(1, !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), 'Google ile giriş', 'İki alanı da doldurun.', `${s}ayarlar#giris`);
+  add(1, !!(env.FIREBASE_GOOGLE_SERVICES && env.FIREBASE_SERVICE_ACCOUNT), 'Telefon bildirimi', 'İki Firebase dosyasını yükleyin.', `${s}ayarlar#bildirim`);
+  add(1, !/\.sslip\.io$/.test(domain), 'Kendi alan adınız', 'Uygulama şu an sunucunun IP adresine bağlı. IP değişirse kurulu uygulamalar bağlanamaz. Alan adı alınca uygulama da yeni adresle derlenmeli.', '');
+  add(2, !!(env.FACEBOOK_APP_ID && env.FACEBOOK_APP_SECRET && !checkValue('FACEBOOK_APP_ID', env.FACEBOOK_APP_ID)), 'Facebook ile giriş', 'İsterseniz ekleyin.', `${s}ayarlar#giris`);
+  add(2, !!env.GOOGLE_PLAY_SERVICE_ACCOUNT, 'Google Play ile Coin satışı', 'Satış açılmadan önce gerekir; test döneminde boş kalabilir.', `${s}ayarlar#magaza`);
+  return t;
+}
+function todoSection(list) {
+  const open = list.filter((x) => !x.ok).sort((a, b) => a.level - b.level), done = list.filter((x) => x.ok);
+  const tag = [['bad', 'Önemli'], ['warn', 'Önerilir'], ['', 'İsteğe bağlı']];
+  const li = (x) => { const inner = `<em class="tag ${tag[x.level][0]}">${tag[x.level][1]}</em><b>${esc(x.title)}</b><small>${esc(x.text)}</small>`; return x.href ? `<a class="todo" href="${x.href}">${inner}</a>` : `<div class="todo">${inner}</div>`; };
+  return `<section><h2>Yapılacaklar <span class="count">${open.length}</span></h2>${open.map(li).join('') || '<p class="good">Eksik yok.</p>'}
+${done.length ? `<details><summary>Tamamlananlar (${done.length})</summary>${done.map((x) => `<p class="done">✓ ${esc(x.title)}</p>`).join('')}</details>` : ''}</section>`;
+}
+
+function settingsTab(env, domain) {
+  const field = ([k, label, secret, kind, hint, onText, offText]) => {
     const v = env[k] || '';
-    return `<label>${esc(label)}<input name="${k}" ${secret ? 'type="password" placeholder="' + (v ? 'kayıtlı (değiştirmek için yazın)' : 'boş') + '"' : `value="${esc(v)}"`} autocomplete="off">${kind === 'json' ? '<input type="file" accept=".json,application/json" onchange="const i=this.previousElementSibling;this.files[0]&&this.files[0].text().then((t)=>{i.value=t})">' : ''}</label>`;
-  }).join('');
-  const tail = (f, n) => esc(readText(`${STATE}/${f}`).split('\n').slice(-n).join('\n'));
-  return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>TR Live Sunucu</title><style>
-body{margin:0;background:#0b1220;color:#e5e7eb;font-family:system-ui,sans-serif;font-size:15px}
-main{max-width:640px;margin:0 auto;padding:16px}h1{font-size:22px}h2{font-size:17px;margin:0 0 10px}
-section{background:#111a2e;border:1px solid #1f2a44;border-radius:14px;padding:14px;margin:14px 0}
-label{display:block;margin:10px 0 4px;color:#9ca3af;font-size:13px}select{display:block;width:100%;margin-top:4px;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:#fff;font-size:15px}input{display:block;width:100%;box-sizing:border-box;margin-top:4px;padding:11px;border-radius:10px;border:1px solid #334155;background:#0b1220;color:#fff;font-size:15px}
-button{margin-top:12px;width:100%;padding:13px;border:0;border-radius:12px;background:#22d3ee;color:#06202a;font-weight:800;font-size:15px}
-button.red{background:#f43f5e;color:#fff}pre{white-space:pre-wrap;background:#0b1220;padding:10px;border-radius:10px;font-size:12px;max-height:260px;overflow:auto}
-.ok{background:#14532d;padding:10px;border-radius:10px}.err{color:#fca5a5}.alarm{background:#7f1d1d;color:#fff;padding:12px;border-radius:10px;font-weight:600}table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px}th,td{border:1px solid #30291e;padding:4px 8px;text-align:left}code{background:#0b1220;padding:2px 6px;border-radius:6px;word-break:break-all}
-</style></head><body><main>
-<h1>TR Live Sunucu</h1>${backupAlarm()}${msg ? `<p class="ok">${esc(msg)}</p>` : ''}
-<section><h2>Durum</h2>
-<p>Uygulama sunucusu: ${health}<br>${esc(await ownerStatus(env))}<br>Kullanıcı sayısı: ${esc(users.out ?? users.error)}<br>Veritabanı boyutu: ${esc(size.out ?? '-')}</p>
-<p>Uygulama adresi (APK için): <code>https://${esc(d)}</code><br>LiveKit: <code>wss://lk.${esc(d)}</code></p>
-<form method="post" action="/panel/update"><button>Şimdi güncelle (GitHub'daki son sürüm)</button></form>
-<pre>${tail('update.log', 8) || 'Henüz güncelleme kaydı yok.'}</pre></section>
+    const wrong = checkValue(k, v);
+    // Yanlış kutuya yazılmış değer ekrana basılmaz (gizli anahtar olabilir); kutu boş gelir, kaydedince silinir.
+    const warn = wrong ? `<span class="err">Kayıtlı değer yanlış: ${esc(wrong)}. Doğrusunu yazın ya da boş bırakıp kaydedin.</span>` : '';
+    const help = hint ? `<small>${esc(hint)}</small>` : '';
+    if (kind === 'bool') return `<label>${esc(label)}<select name="${k}"><option value="1">${esc(onText)}</option><option value="0" ${v === '0' ? 'selected' : ''}>${esc(offText)}</option></select>${help}</label>`;
+    const state = secret ? `<em class="tag ${v && !wrong ? 'good' : ''}">${v && !wrong ? 'kayıtlı' : 'boş'}</em>` : '';
+    // Gizli alan type="password" değil: tarayıcı kayıtlı şifreyi / kullanıcı adını kendiliğinden kutulara doldurmasın.
+    const input = `<input name="${k}" ${secret ? `class="sec" placeholder="${v ? 'değiştirmek için yazın' : ''}"` : `value="${wrong ? '' : esc(v)}"`} autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">`;
+    const file = kind === 'json' ? '<input type="file" accept=".json,application/json" onchange="const i=this.previousElementSibling;this.files[0]&&this.files[0].text().then((t)=>{i.value=t})">' : '';
+    const clear = secret && v ? `<span class="chk"><input type="checkbox" name="sil_${k}" value="1"> Kayıtlı değeri sil</span>` : '';
+    return `<label>${esc(label)} ${state}${input}${file}${help}${warn}</label>${clear ? `<label>${clear}</label>` : ''}`;
+  };
+  return GROUPS.map((g) => {
+    const full = g.keys.filter(([k]) => env[k]).length, bad = g.keys.some(([k]) => checkValue(k, env[k]));
+    return `<section id="${g.id}"><details ${bad ? 'open' : ''}><summary class="h">${esc(g.title)} <em class="tag ${bad ? 'bad' : full ? 'good' : ''}">${bad ? 'hatalı değer' : full ? `${full} alan dolu` : 'boş'}</em></summary>
+${g.note ? `<p class="mute">${esc(g.note)}</p>` : ''}<form method="post" action="/panel/env"><input type="hidden" name="grup" value="${g.id}">${g.keys.map(field).join('')}<button>Kaydet ve uygula</button></form></details></section>`;
+  }).join('') + `<section id="alanadi"><details><summary class="h">Sunucu alan adı</summary>
+<p class="warnbox">Önce alan adının ve başına <b>lk.</b> eklenmiş halinin DNS kaydı bu sunucuyu göstermeli. Google girişindeki dönüş adresi de yeni alan adıyla güncellenmeli. Eski adres çalışmaya devam eder.</p>
+<form method="post" action="/panel/env"><input type="hidden" name="grup" value="alanadi"><label>Alan adı<input name="DOMAIN" value="${esc(domain)}" autocomplete="off"></label><button class="red">Alan adını değiştir</button></form></details></section>
+<p class="mute">Kaydedince uygulama 1-2 dakika kapanıp açılır.</p>`;
+}
 
-${gatesSection(d)}
-
-${rolesSection()}
-
-${backupSection()}
-
-${drillSection()}
-
-${reconSection()}
-
-${await ownerGrantsSection()}
-
-<section><h2>Ayarlar</h2><form method="post" action="/panel/env">${fields}
-<label>Alan adı (değiştirmeyin; kendi alan adınızı aldıysanız yazın)<input name="DOMAIN" value="${esc(d)}"></label>
-<button>Kaydet ve uygula</button></form></section>
-
-<section><h2>Eski veritabanını aktar</h2>
-<p>Render/Aiven'deki tüm veriler (kullanıcılar, odalar, bakiyeler, fotoğraflar) bu sunucuya kopyalanır (odaya yüklenen müzik dosyaları hariç). Aktarma sırasında uygulama birkaç dakika kapalı olur. <b>Bu sunucudaki mevcut veriler silinir.</b> Eski veritabanı değişmez.</p>
-<form method="post" action="/panel/import">
-<label>Eski veritabanı adresi (Render/Aiven'deki DATABASE_URL — dışarıdan erişilebilen "External" adres)<input name="old" type="password" autocomplete="off" placeholder="postgres://..."></label>
-<label>Onay için AKTAR yazın<input name="confirm" autocomplete="off"></label>
-<button class="red" ${importing() ? 'disabled' : ''}>${importing() ? 'Aktarılıyor…' : 'Verileri aktar'}</button></form>
-<pre>${tail('import.log', 40) || 'Henüz aktarma yapılmadı.'}</pre></section>
-
-<section><h2>Ses/görüntü yük testi (bir oda kaç kişiyi kaldırır)</h2>
-<p>Sahte konuşmacı ve dinleyicilerle tek bir odayı kademe kademe doldurur (25, 50, 100, 200 … dinleyici). LiveKit zorlanınca
-(işlemci %85, hata ya da ses kaybı) durur ve sonucu yazar. Test süresince <b>gerçek odalarda ses takılabilir</b>: kullanıcı yokken
-çalıştırın. Sahte dinleyiciler de bu sunucuda çalıştığı için gerçek kapasite sonuçtan yüksektir. 1000 dinleyiciye kadar
-yaklaşık 15-20 dakika sürer; bu sayfayı arada yenileyin.</p>
+async function toolsTab() {
+  const big = await psql(DB, `SELECT c.relname, pg_size_pretty(pg_total_relation_size(c.oid)) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    WHERE c.relkind = 'r' AND n.nspname = 'public' ORDER BY pg_total_relation_size(c.oid) DESC LIMIT 8`);
+  const rows = (big.out || '').split('\n').filter(Boolean).map((l) => l.split('|'));
+  return `<section><h2>Ses sunucusu</h2><p class="mute">5 dakikada bir kendiliğinden yenilenir.</p>
+${(() => { const d = readText(`${STATE}/diag.txt`); const bad = d.split('\n').filter((l) => l.startsWith('❌')); return !d ? '<p>Henüz test yapılmadı.</p>' : bad.length ? bad.map((l) => `<p class="err">${esc(l)}</p>`).join('') : '<p class="good">Bütün kontroller geçti.</p>'; })()}
+${logBox('Ayrıntı', 'diag.txt', 80, '-')}</section>
+<section><h2>Veritabanında en çok yer kaplayanlar</h2>${rows.length ? `<table>${rows.map((r) => `<tr><td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</table>` : '<p>Okunamadı.</p>'}</section>
+<section><details ${loadtesting() ? 'open' : ''}><summary class="h">Yük testi (bir oda kaç kişiyi kaldırır)</summary>
+<p>Sahte konuşmacı ve dinleyicilerle tek bir odayı kademe kademe doldurur. Sunucu zorlanınca durur ve sonucu yazar.
+Test sırasında <b>gerçek odalarda ses takılabilir</b>: kullanıcı yokken çalıştırın. 1000 dinleyiciye kadar 15-20 dakika sürer.</p>
 <form method="post" action="/panel/loadtest">
 <label>Oda türü<select name="mode"><option value="audio">Sesli oda</option><option value="video">Görüntülü oda</option></select></label>
 <label>Konuşmacı sayısı (koltuk, 1-20)<input name="pubs" value="10" inputmode="numeric"></label>
 <label>En çok dinleyici (10-5000)<input name="max" value="1000" inputmode="numeric"></label>
 <button ${loadtesting() ? 'disabled' : ''}>${loadtesting() ? 'Test sürüyor…' : 'Yük testini başlat'}</button></form>
-<pre>${tail('loadtest.log', 40) || 'Henüz yük testi yapılmadı.'}</pre>
-<details><summary>Ölçüm aracının ham çıktısı (son kademeler)</summary><pre>${tail('loadtest.raw', 60) || '-'}</pre></details></section>
+<pre>${tail('loadtest.log', 40) || 'Henüz yük testi yapılmadı.'}</pre>${logBox('Ham çıktı', 'loadtest.raw', 60, '-')}</details></section>
+${reconSection()}
+${rolesSection()}
+<section>${logBox('Kurulum kaydı', 'install.log', 40, '-')}</section>
+<section class="danger"><details ${importing() ? 'open' : ''}><summary class="h">Tehlikeli: eski veritabanını aktar</summary>
+<p class="warnbox"><b>Bu sunucudaki bütün kullanıcılar, bakiyeler ve odalar silinir</b>, yerine eski (Render/Aiven) veriler gelir. İlk kurulumda bir kez yapılır; uygulama çalışırken kullanmayın.</p>
+<form method="post" action="/panel/import">
+<label>Eski veritabanı adresi<input name="old" class="sec" autocomplete="off" placeholder="postgres://..."></label>
+<label>Onay için AKTAR yazın<input name="confirm" autocomplete="off"></label>
+<button class="red" ${importing() ? 'disabled' : ''}>${importing() ? 'Aktarılıyor…' : 'Verileri sil ve aktar'}</button></form>
+${logBox('Aktarma kaydı', 'import.log', 40, 'Henüz aktarma yapılmadı.')}</details></section>`;
+}
 
-<section><h2>Ses sunucusu testi</h2>
-<p>5 dakikada bir kendiliğinden yenilenir. ❌ olan satır varsa ekran görüntüsünü gönderin.</p>
-<pre>${tail('diag.txt', 80) || 'Henüz test yapılmadı (en geç 5 dakika içinde görünür).'}</pre></section>
+async function overviewTab(env, d) {
+  let up = false, health = 'yanıt vermiyor (yeni başlıyorsa 1-2 dakika bekleyin)';
+  try {
+    const r = await fetch('http://backend:3000/health', { signal: AbortSignal.timeout(4000) });
+    up = r.ok; health = r.ok ? 'çalışıyor' : `hata veriyor (${r.status})`;
+  } catch { /* yanıt yok */ }
+  const [users, size, owner] = await Promise.all([psql(DB, 'SELECT COUNT(*) FROM users'), psql(DB, 'SELECT pg_size_pretty(pg_database_size(current_database()))'), ownerStatus(env)]);
+  const m = machine();
+  const ver = readText(`${STATE}/applied`).trim().slice(0, 7) || '-';
+  const backup = readText(`${STATE}/backup.status`).trim().slice(0, 16) || 'yok';
+  const tile = (a, b) => `<div class="tile"><span>${a}</span><b>${esc(b)}</b></div>`;
+  return `<section><div class="state ${up ? 'good' : 'bad'}"><i></i>Uygulama sunucusu ${esc(health)}</div>
+<div class="tiles">${tile('Kullanıcı', users.out ?? '?')}${tile('Veritabanı', size.out ?? '?')}${tile('Kurulu sürüm', ver)}${tile('Son yedek (UTC)', backup)}</div>${m.html}</section>
+${todoSection(todos({ env, owner, disk: m.disk, domain: d }))}
+<section id="guncelle"><h2>Güncelleme</h2><p class="mute">Yeni sürüm 5 dakika içinde kendiliğinden de kurulur. Önce yedek alınır; sorun çıkarsa eski sürüme dönülür.</p>
+<form method="post" action="/panel/update"><button>Şimdi güncelle</button></form>${logBox('Güncelleme kaydı', 'update.log', 12, 'Henüz güncelleme kaydı yok.')}</section>
+${gatesSection(d)}
+<section><details><summary class="h">Sunucu adresleri</summary><p>Uygulama: <code>https://${esc(d)}</code></p><p>Ses / görüntü: <code>wss://lk.${esc(d)}</code></p></details></section>`;
+}
 
-<section><h2>Kurulum kaydı (son satırlar)</h2><pre>${tail('install.log', 25) || '-'}</pre></section>
-</main></body></html>`;
+const CSS = `:root{--bg:#0b1220;--card:#121b2e;--line:#22304d;--text:#e8edf5;--mute:#9aa8bf;--acc:#22d3ee}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:2;background:var(--bg);border-bottom:1px solid var(--line)}header>div,main{max-width:680px;margin:0 auto;padding:0 14px}
+h1{font-size:18px;margin:0;padding:12px 0 6px}nav{display:flex;overflow-x:auto;scrollbar-width:none}
+nav a{flex:1 0 auto;text-align:center;padding:10px 9px;color:var(--mute);text-decoration:none;font-weight:600;font-size:14px;border-bottom:3px solid transparent}nav a.on{color:var(--text);border-color:var(--acc)}
+section{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px;margin:12px 0;scroll-margin-top:100px}section.danger{border-color:#7f1d1d}
+h2{font-size:16px;margin:0 0 8px}p{margin:8px 0}.mute,small{color:var(--mute);font-size:13px}label small,label .err{display:block;margin-top:4px}
+label{display:block;margin:14px 0 4px;font-size:14px}input,select{display:block;width:100%;margin-top:5px;padding:11px;border-radius:10px;border:1px solid #38496b;background:var(--bg);color:#fff;font-size:15px}
+input[type=checkbox]{display:inline-block;width:18px;height:18px;margin:0 6px 0 0;padding:0;vertical-align:-4px}.chk{color:var(--mute);font-size:13px}.sec{-webkit-text-security:disc}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+button{margin-top:12px;width:100%;padding:12px;border:0;border-radius:10px;background:var(--acc);color:#06202a;font-weight:700;font-size:15px;cursor:pointer}button.red{background:#e11d48;color:#fff}button:disabled{opacity:.45}
+button.sm{width:auto;margin:6px 6px 0 0;padding:8px 14px;background:#22304d;color:var(--text);font-size:13px}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:var(--bg);padding:10px;border-radius:10px;font-size:12px;max-height:280px;overflow:auto}code{background:var(--bg);padding:2px 6px;border-radius:6px;word-break:break-all}
+details{margin-top:8px}section>details:first-child{margin:0}summary .tag{margin-left:4px}summary{cursor:pointer;color:var(--mute);font-size:14px;padding:4px 0}summary.h{color:var(--text);font-size:16px;font-weight:700}
+.msg{padding:12px;border-radius:10px;margin:12px 0;font-weight:600;background:#14432a}.msg.no,.alarm{background:#7f1d1d;color:#fff;padding:12px;border-radius:10px;font-weight:600}
+.warnbox{background:#3b2a0b;border-radius:10px;padding:10px}.box{margin:10px 0;padding:12px;border:1px solid var(--line);border-radius:10px}
+.err{color:#fca5a5}.good{color:#86efac}.tag{font-style:normal;font-size:12px;font-weight:600;padding:2px 8px;border-radius:99px;background:#22304d;color:var(--mute);white-space:nowrap}.tag.good{background:#14432a;color:#86efac}.tag.bad{background:#5f1620;color:#fecdd3}.tag.warn{background:#4a3408;color:#fde68a}
+.count{color:var(--mute)}.todo{display:block;color:inherit;text-decoration:none;padding:11px 0;border-top:1px solid var(--line)}.todo b,.todo small{display:block}.todo .tag{float:right;margin-left:8px}.done{color:var(--mute);margin:4px 0}
+.state{font-weight:700;font-size:16px}.state i{display:inline-block;width:10px;height:10px;border-radius:50%;background:currentColor;margin-right:8px}.state.bad{color:#fca5a5}
+.tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px 0}.tile{background:var(--bg);border-radius:10px;padding:10px}.tile span{display:block;color:var(--mute);font-size:12px}
+.meter{display:flex;flex-wrap:wrap;justify-content:space-between;font-size:13px;margin-top:10px}.meter span{color:var(--mute)}.meter i{flex:0 0 100%;height:6px;background:var(--bg);border-radius:9px;margin-top:4px;overflow:hidden}.meter u{display:block;height:100%;background:var(--acc)}.meter u.warn{background:#fbbf24}.meter u.bad{background:#f43f5e}
+table{border-collapse:collapse;width:100%;font-size:13px;margin-top:8px}th,td{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left}`;
+
+async function page(tab = 'genel', msg = '', ok = true) {
+  const cur = TABS.some(([id]) => id === tab) ? tab : 'genel';
+  const env = readEnv(`${ENV_DIR}/extra.env`);
+  const d = DOMAIN();
+  const content = cur === 'ayarlar' ? settingsTab(env, d)
+    : cur === 'yedek' ? `${backupSection()}${drillSection()}`
+    : cur === 'sahip' ? await ownerGrantsSection()
+    : cur === 'araclar' ? await toolsTab()
+    : await overviewTab(env, d);
+  // Süren iş varken sayfa kendini yeniler (doldurulan form silinmesin diye ayarlar ve sahip sekmesinde değil).
+  const refresh = running() && !['ayarlar', 'sahip'].includes(cur) ? `<meta http-equiv="refresh" content="20;url=/panel?s=${cur}">` : '';
+  return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${refresh}
+<title>TR Live Sunucu</title><style>${CSS}</style></head><body>
+<header><div><h1>TR Live Sunucu</h1><nav>${TABS.map(([id, t]) => `<a href="/panel?s=${id}" ${id === cur ? 'class="on" aria-current="page"' : ''}>${t}</a>`).join('')}</nav></div></header>
+<main>${msg ? `<p class="msg ${ok ? '' : 'no'}" role="status">${esc(msg)}</p>` : ''}${cur === 'yedek' ? '' : backupAlarm()}${content}</main>
+<script>
+const openHash = () => { const e = location.hash && document.getElementById(location.hash.slice(1)); if (e) { const x = e.querySelector('details'); if (x) x.open = true; e.scrollIntoView(); } };
+openHash(); addEventListener('hashchange', openHash);
+document.addEventListener('click', (ev) => {
+  const b = ev.target.closest('[data-copy],[data-show]'); if (!b) return;
+  const i = b.parentElement.querySelector('input');
+  if ('show' in b.dataset) { i.classList.toggle('sec'); b.textContent = i.classList.contains('sec') ? 'Göster' : 'Gizle'; } else navigator.clipboard.writeText(i.value).then(() => { b.textContent = 'Kopyalandı'; });
+});
+document.addEventListener('submit', (ev) => { if (!ev.defaultPrevented) setTimeout(() => { for (const b of ev.target.querySelectorAll('button')) b.disabled = true; }, 0); });
+</script></body></html>`;
 }
 
 const server = http.createServer((req, res) => {
@@ -555,40 +695,60 @@ const server = http.createServer((req, res) => {
 });
 
 async function handle(req, res) {
-  const send = (code, html, headers = {}) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', ...headers }); res.end(html); };
+  const send = (code, html, headers = {}) => { res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'X-Frame-Options': 'DENY', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', ...headers }); res.end(html); };
   if (!authorized(req)) return send(401, 'Şifre gerekli.', { 'WWW-Authenticate': 'Basic realm="TR Live Panel", charset="UTF-8"' });
   const url = new URL(req.url, 'http://x');
-  if (req.method === 'GET' && (url.pathname === '/panel' || url.pathname === '/panel/')) return send(200, await page(url.searchParams.get('m') || ''));
+  if (req.method === 'GET' && (url.pathname === '/panel' || url.pathname === '/panel/')) return send(200, await page(url.searchParams.get('s') || 'genel', url.searchParams.get('m') || '', url.searchParams.get('ok') !== '0'));
   if (req.method !== 'POST') return send(404, 'Bulunamadı');
   // Başka siteden form gönderimini engelle.
   const origin = String(req.headers.origin || '');
   if (origin && origin !== `https://${DOMAIN()}` && origin !== `https://${SSLIP()}`) return send(403, 'Geçersiz istek.');
   const f = await body(req);
-  const back = (m) => send(303, '', { Location: `/panel?m=${encodeURIComponent(m)}` });
+  // back = işlem yapılmadı (kırmızı), done = yapıldı (yeşil). İkisi de işlemin sekmesine döner.
+  const tab = { '/panel/env': 'ayarlar', '/panel/backupkey': 'yedek', '/panel/backupkey-reset': 'yedek', '/panel/backupnow': 'yedek', '/panel/drill': 'yedek',
+    '/panel/owner-grant-mint': 'sahip', '/panel/owner-grants-purge': 'sahip', '/panel/recon': 'araclar', '/panel/loadtest': 'araclar', '/panel/import': 'araclar', '/panel/dbroles': 'araclar' }[url.pathname] || 'genel';
+  const go = (m, ok) => send(303, '', { Location: `/panel?s=${tab}&ok=${ok}&m=${encodeURIComponent(m)}` });
+  const back = (m) => go(m, 0);
+  const done = (m) => go(m, 1);
 
   if (url.pathname === '/panel/update') {
     touch('update');
-    return back('Güncelleme başlatıldı. 2-3 dakika içinde tamamlanır.');
+    return done('Güncelleme başlatıldı. 2-3 dakika içinde tamamlanır.');
   }
   if (url.pathname === '/panel/env') {
     const env = readEnv(`${ENV_DIR}/extra.env`);
-    const owner = await resolveOwnerIds(String(f.get('OWNER_USER_IDS') ?? ''));
-    if (owner.error) return back(owner.error);
-    f.set('OWNER_USER_IDS', owner.value);
+    // Yalnızca formda gelen alanlar değişir: her ayar grubu ayrı kaydedilir, diğer gruplar olduğu gibi kalır.
+    let owner = { missing: [] };
+    if (f.has('OWNER_USER_IDS')) {
+      owner = await resolveOwnerIds(String(f.get('OWNER_USER_IDS')));
+      if (owner.error) return back(owner.error);
+      f.set('OWNER_USER_IDS', owner.value);
+    }
+    // Client ID'nin başına yanlışlıkla https:// yazılıyor (canlıda oldu).
+    for (const k of ['GOOGLE_CLIENT_ID', 'PAY_DOMAIN']) if (f.has(k)) f.set(k, String(f.get(k)).trim().replace(/^https?:\/\//i, '').replace(/\/+$/, ''));
     const fbError = checkFirebase(f, env);
     if (fbError) return back(fbError);
-    for (const [k, , secret] of KEYS) {
-      const v = String(f.get(k) ?? '').replace(/[\r\n]/g, '').trim();
-      if (secret && !v) continue; // gizli alan boş bırakıldıysa eski değer kalır
-      if (v) env[k] = v; else delete env[k];
+    const next = { ...env };
+    for (const [k, label, secret] of KEYS) {
+      if (!f.has(k)) continue;
+      const v = String(f.get(k)).replace(/[\r\n]/g, '').trim();
+      const why = checkValue(k, v);
+      if (why) return back(`Kaydedilmedi. ${label}: ${why}.`);
+      // Gizli alan boş bırakıldıysa eski değer kalır (silinmesi istenmediyse ve eski değer hatalı değilse).
+      if (secret && !v && f.get(`sil_${k}`) !== '1' && !checkValue(k, env[k])) continue;
+      if (v) next[k] = v; else delete next[k];
+    }
+    if (f.has('DOMAIN')) {
+      const dom = String(f.get('DOMAIN')).trim().toLowerCase();
+      if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(dom) || dom.length > 120) return back('Kaydedilmedi: alan adı geçersiz.');
+      if (dom === DOMAIN()) return back('Alan adı zaten bu; değişiklik yapılmadı.');
+      fs.writeFileSync(`${ENV_DIR}/domain`, `${dom}\n`);
     }
     // Tek tırnak içinde: docker compose $ ve # işaretlerini yorumlamasın.
-    fs.writeFileSync(`${ENV_DIR}/extra.env`, Object.entries(env).map(([k, v]) => `${k}='${String(v).replace(/'/g, '')}'`).join('\n') + '\n', { mode: 0o600 });
-    const dom = String(f.get('DOMAIN') ?? '').trim().toLowerCase();
-    if (/^[a-z0-9.-]{4,120}$/.test(dom) && dom !== DOMAIN()) fs.writeFileSync(`${ENV_DIR}/domain`, `${dom}\n`);
+    fs.writeFileSync(`${ENV_DIR}/extra.env`, Object.entries(next).map(([k, v]) => `${k}='${String(v).replace(/'/g, '')}'`).join('\n') + '\n', { mode: 0o600 });
     touch('apply');
     const warn = owner.missing.length ? ` DİKKAT: owner alanındaki ${owner.missing.join(', ')} ID'siyle eşleşen hesap yok; profilinizde şu an görünen ID'yi yazın.` : '';
-    return back(`Kaydedildi. Sunucu 1-2 dakika içinde yeni ayarlarla açılır.${warn}`);
+    return done(`Kaydedildi. Sunucu 1-2 dakika içinde yeni ayarlarla açılır.${warn}`);
   }
   if (url.pathname === '/panel/gates') {
     if (String(f.get('confirm') ?? '').trim().toLocaleUpperCase('tr-TR') !== 'YENILE' && String(f.get('confirm') ?? '').trim().toLocaleUpperCase('tr-TR') !== 'YENİLE') {
@@ -596,7 +756,7 @@ async function handle(req, res) {
     }
     try { fs.unlinkSync(`${ENV_DIR}/gates.env`); } catch { /* zaten yok */ }
     touch('apply');
-    return back('Yeni bağlantılar üretiliyor. 1-2 dakika sonra bu sayfayı yenileyin.');
+    return done('Yeni bağlantılar üretiliyor. 1-2 dakika sonra bu sayfayı yenileyin.');
   }
   if (url.pathname === '/panel/loadtest') {
     if (loadtesting()) return back('Yük testi zaten sürüyor.');
@@ -605,7 +765,7 @@ async function handle(req, res) {
     const max = Math.min(5000, Math.max(10, Number.parseInt(String(f.get('max') ?? '1000'), 10) || 1000));
     fs.writeFileSync(`${STATE}/loadtest.log`, `[${new Date().toLocaleTimeString('tr-TR')}] İstek alındı, birkaç saniye içinde başlar…\n`);
     fs.writeFileSync(`${STATE}/loadtest-request`, `${mode} ${pubs} ${max}\n`);
-    return back('Yük testi başladı. Birkaç dakika sonra sayfayı yenileyin.');
+    return done('Yük testi başladı. Birkaç dakika sonra sayfayı yenileyin.');
   }
   if (url.pathname === '/panel/import') {
     const old = String(f.get('old') ?? '').trim();
@@ -616,7 +776,7 @@ async function handle(req, res) {
     if (t.error) return back(`Eski veritabanına bağlanılamadı: ${t.error.slice(0, 200)}`);
     fs.writeFileSync(`${STATE}/import.log`, `[${new Date().toLocaleTimeString('tr-TR')}] İstek alındı (${t.out} kullanıcı), başlıyor…\n`);
     fs.writeFileSync(`${STATE}/import-request`, old, { mode: 0o600 });
-    return back(`Aktarma başladı (${t.out} kullanıcı). Birkaç dakika sonra sayfayı yenileyin.`);
+    return done(`Aktarma başladı (${t.out} kullanıcı). Birkaç dakika sonra sayfayı yenileyin.`);
   }
   if (url.pathname === '/panel/dbroles') {
     const mode = f.get('mode') === 'rollback' ? 'rollback' : 'apply';
@@ -626,7 +786,7 @@ async function handle(req, res) {
     if (dbRolesRunning()) return back('İşlem zaten sürüyor.');
     fs.writeFileSync(`${STATE}/dbroles.log`, `[${new Date().toLocaleTimeString('tr-TR')}] İstek alındı, başlıyor…\n`);
     fs.writeFileSync(`${STATE}/dbroles-request`, `${mode}\n`);
-    return back('Başladı. 2-5 dakika sonra bu sayfayı yenileyin.');
+    return done('Başladı. 2-5 dakika sonra bu sayfayı yenileyin.');
   }
   if (url.pathname === '/panel/backupkey') {
     if (pubKey()) return back('Anahtar zaten kayıtlı.');
@@ -638,14 +798,14 @@ async function handle(req, res) {
     // Şifreleme bundan sonra zorunlu: anahtar kaldırılsa bile yedek şifresiz alınmaz (backup.sh hata verir).
     fs.writeFileSync(`${ENV_DIR}/backup_encryption`, `required ${new Date().toISOString()}\n`, { mode: 0o644 });
     try { fs.unlinkSync(`${STATE}/backup_drill_ok`); } catch { /* yok */ }
-    return back(`Kaydedildi. Bu geceden itibaren yedekler şifreli. Parmak izi: ${fingerprint(pem)}`);
+    return done(`Kaydedildi. Bu geceden itibaren yedekler şifreli. Parmak izi: ${fingerprint(pem)}`);
   }
   if (url.pathname === '/panel/backupkey-reset') {
     const got = String(f.get('confirm') ?? '').trim().toLocaleUpperCase('tr-TR').replace(/İ/g, 'I').replace(/Ş/g, 'S').replace(/Ğ/g, 'G');
     if (got !== 'DEGISTIR') return back('Onay için DEGISTIR yazmalısınız.');
     try { fs.renameSync(`${ENV_DIR}/backup_pub.pem`, `${ENV_DIR}/backup_pub.pem.old-${Date.now()}`); } catch { /* yok */ }
     try { fs.unlinkSync(`${STATE}/backup_drill_ok`); } catch { /* yok */ }
-    return back('Anahtar kaldırıldı. Yeni anahtar üretilene kadar YEDEK ALINMAZ (şifresiz yedek alınmaz). Hemen yeni anahtar üretin.');
+    return done('Anahtar kaldırıldı. Yeni anahtar üretilene kadar YEDEK ALINMAZ (şifresiz yedek alınmaz). Hemen yeni anahtar üretin.');
   }
   if (url.pathname === '/panel/owner-grant-mint') {
     const target = String(f.get('target') ?? '').trim();
@@ -670,7 +830,7 @@ async function handle(req, res) {
     if (out === 'NO_USER') return back('Kullanıcı bulunamadı: ' + target);
     if (out === 'NEG') return back('Bakiye negatife düşemez; işlem yapılmadı.');
     fs.appendFileSync(`${STATE}/owner-grants.log`, `[${new Date().toLocaleString('tr-TR')}] Yükleme: ${target} ${amount} Coin (${out}). Kimse görmez; 7 gün sonra silinebilir.\n`);
-    return back(`Tamam: ${target} → ${amount} Coin (${out}).`);
+    return done(`Tamam: ${target} → ${amount} Coin (${out}).`);
   }
   if (url.pathname === '/panel/owner-grants-purge') {
     if (String(f.get('confirm') ?? '').trim().toLocaleUpperCase('tr-TR').replace(/İ/g, 'I') !== 'SIL') return back('Onay için SIL yazmalısınız.');
@@ -694,25 +854,25 @@ async function handle(req, res) {
     if (r.error) { line(`HATA: ${r.error.split('\n')[0]}`); return back('Silme yapılamadı: ' + r.error.split('\n')[0]); }
     const [n, total, rb] = r.out.split('|');
     line(`Silindi: ${n} işlem, ${total} Coin · mutabakat tabanı düzeltilen kullanıcı: ${rb}. Bakiyeler/hediye/Diamond/maaş/çekim değişmedi.`);
-    return back(`${n} işlem silindi (${total} Coin). 7 günü dolmayanlar korundu.`);
+    return done(`${n} işlem silindi (${total} Coin). 7 günü dolmayanlar korundu.`);
   }
   if (url.pathname === '/panel/recon') {
     if (reconBusy) return back('Mutabakat zaten sürüyor.');
     const mode = f.get('mode') === 'compare' ? 'compare' : 'base';
     runRecon(mode).catch(() => {});
-    return back(mode === 'base' ? 'Taban alınıyor. Birkaç dakika sonra sayfayı yenileyin.' : 'Karşılaştırma başladı. Birkaç dakika sonra sayfayı yenileyin.');
+    return done(mode === 'base' ? 'Taban alınıyor. Birkaç dakika sonra sayfayı yenileyin.' : 'Karşılaştırma başladı. Birkaç dakika sonra sayfayı yenileyin.');
   }
   if (url.pathname === '/panel/backupnow') {
     if (backingUp()) return back('Yedek zaten alınıyor.');
     fs.writeFileSync(`${STATE}/backup-request`, new Date().toISOString());
-    return back('Yedek başladı. Birkaç dakika sonra sayfayı yenileyin.');
+    return done('Yedek başladı. Birkaç dakika sonra sayfayı yenileyin.');
   }
   if (url.pathname === '/panel/drill') {
     if (drilling) return back('Prova zaten sürüyor.');
     const key = String(f.get('key') ?? '');
     if (!/-----BEGIN (RSA )?PRIVATE KEY-----/.test(key)) return back('Özel anahtar dosyası seçilmedi ya da geçersiz.');
     runDrill(key).catch(() => {});
-    return back('Prova başladı. Birkaç dakika sonra sayfayı yenileyin.');
+    return done('Prova başladı. Birkaç dakika sonra sayfayı yenileyin.');
   }
   return send(404, 'Bulunamadı');
 }

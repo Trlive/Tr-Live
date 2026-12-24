@@ -40,7 +40,7 @@ Sıra önemli: **1. adım en uzun süren iştir (haftalar), hemen başlayın.** 
    - Google Cloud Console → IAM → Hizmet hesapları → yeni hesap → **Anahtarlar → JSON anahtar oluştur** (dosya iner).
    - Play Console → Kullanıcılar ve izinler → hizmet hesabının e-postasını davet edin; izinler: **"Finansal verileri
      görüntüleme"** ve **"Siparişleri ve abonelikleri yönetme"**.
-   - Sunucu paneli (`/panel`) → Ayarlar → **Google Play servis hesabı anahtarı**: JSON dosyasının içeriğini yapıştırın
+   - Sunucu paneli (`/panel`) → Ayarlar → **Google Play ile Coin satışı**: JSON dosyasını seçin
      → Kaydet ve uygula. (İzinlerin Google tarafında etkinleşmesi birkaç saat sürebilir.)
 4. İade: kullanıcı Google'dan iade alırsa sunucu saatte bir iadeleri okur ve o satın almanın Coin'ini bakiyeden geri
    alır (Mali kayıtlarda "Google Play iadesi").
