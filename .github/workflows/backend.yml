@@ -107,6 +107,11 @@ jobs:
       - run: node --test --test-force-exit test/finance_lock_pg.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
+      # Para güvenliği (denetim 2026-12), her dosya kendi geçici veritabanında: kayıttan sonraki hata ikinci kez ödetmez
+      # (idempotency), tutarı yatırılmayan hakediş "ödendi" olmaz (toplu ödeme).
+      - run: node --test --test-force-exit test/idempotency_commit_pg.test.js test/payouts_pg.test.js
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
       # Migration 134-137 provası (veri dolu e2e veritabanında): geri al → uygula → geri al → yeniden uygula; para ve
       # kimlik tabloları bayt bayt aynı kalmalı, geri alma birebir dönmeli (tools/migration_rehearsal.mjs).
       - run: node tools/migration_rehearsal.mjs

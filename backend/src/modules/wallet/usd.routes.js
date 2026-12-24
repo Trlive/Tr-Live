@@ -3,6 +3,7 @@ import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { fail, uuid, text } from '../../shared/errors/http.js';
 import { userLimit } from '../../middleware/security/firewall.js';
+import { log } from '../../infrastructure/observability/log.js';
 import { idempotent } from '../../middleware/validation/idempotency.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import {
@@ -13,6 +14,13 @@ import {
 // Dolar cüzdanı (yayıncı / ajans sahibi): bakiye, admin'e gönderim (çekim talebi) ve Coin bayisine gönderim.
 export const router = Router();
 router.use(requireAuth);
+
+// Para hareketi KAYDEDİLDİKTEN sonra okunan güncel cüzdan. Okunamazsa işlem yine başarılıdır: yanıt cüzdansız döner,
+// ekran bakiyeyi kendisi yeniler. (Burada hata vermek kullanıcıya "olmadı" dedirtip aynı işlemi tekrarlatırdı.)
+const walletAfter = (userId) => walletOf(userId).catch((error) => {
+  log.warn('wallet_after_failed', { userId, error });
+  return null;
+});
 
 router.get('/me', async (req, res) => { res.json(await walletOf(req.user.id)); });
 router.get('/dealers', async (req, res) => { res.json({ dealers: await transferDealers(req.user.id) }); });
@@ -27,16 +35,16 @@ router.post('/withdrawals', userLimit('usd_withdraw', 20, 3600e3), idempotent('u
   // text() 'min > 0' iken boş değeri "gerekli" sayar; alan isteğe bağlı olduğu için alt sınır ayrıca denetlenir.
   const holderName = text(req.body?.holderName, 'Alıcı adı', { max: 120 });
   if (holderName && holderName.length < 3) throw fail('Alıcı adı en az 3 karakter olmalı.');
-  res.status(201).json({ withdrawal: await requestWithdrawal(req.user.id, { cents, method, account, holderName }), wallet: await walletOf(req.user.id) });
+  res.status(201).json({ withdrawal: await requestWithdrawal(req.user.id, { cents, method, account, holderName }), wallet: await walletAfter(req.user.id) });
 });
 router.post('/withdrawals/:id/cancel', userLimit('usd_cancel', 20, 3600e3), async (req, res) => {
-  res.json({ withdrawal: await cancelWithdrawal(req.user.id, uuid(req.params.id, 'Talep')), wallet: await walletOf(req.user.id) });
+  res.json({ withdrawal: await cancelWithdrawal(req.user.id, uuid(req.params.id, 'Talep')), wallet: await walletAfter(req.user.id) });
 });
 
 // Bayiye gönderim: { dealerId, amountCents }. Anında işlenir ve geri alınamaz.
 router.post('/dealer-transfers', userLimit('usd_dealer', 20, 3600e3), idempotent('usd_dealer'), async (req, res) => {
   const out = await transferToDealer(req.user.id, { dealerId: uuid(req.body?.dealerId, 'Bayi'), cents: centsOf(req.body?.amountCents) });
-  res.status(201).json({ transfer: out, wallet: await walletOf(req.user.id) });
+  res.status(201).json({ transfer: out, wallet: await walletAfter(req.user.id) });
 });
 
 // Fasulyeyi Coin'e çevirme: { amountCents, targetUserId? }. targetUserId yoksa Coin kendine, varsa o kullanıcıya yüklenir.
@@ -49,7 +57,7 @@ router.post('/coin-exchanges', userLimit('usd_exchange', 30, 3600e3), idempotent
     notifyUser(out.target.id, 'coin_received', 'Coin geldi', `${out.sender.displayName || `@${out.sender.username}`} sana ${out.coins} Coin gönderdi.`, { coins: out.coins });
   }
   const { sender: _s, ...exchange } = out;
-  res.status(201).json({ exchange, beans: beansText(out.amountCents), wallet: await walletOf(req.user.id) });
+  res.status(201).json({ exchange, beans: beansText(out.amountCents), wallet: await walletAfter(req.user.id) });
 });
 
 // ---------------- Yönetim (yalnızca tam yetkili admin) ----------------

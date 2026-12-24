@@ -199,6 +199,7 @@
 "Bu hesap üzerinde işlem yetkiniz yok.": "You are not authorised to act on this account.",
 "Bu isteği yanıtlama yetkiniz yok.": "You are not authorised to respond to this request.",
 "Bu işlem bu oyun için geçerli değil.": "This action is not valid for this game.",
+"İşleminiz kaydedildi ancak ayrıntısı alınamadı. Yeniden denemeyin; bakiyenizi kontrol edin.": "Your transaction was recorded, but its details could not be loaded. Do not try again; check your balance.",
 "Bu işlem hâlâ sürüyor veya sonucu alınamadı. Tekrar denemeden önce bakiyenizi kontrol edin.": "This action is still in progress or its result could not be retrieved. Check your balance before trying again.",
 "Bu işlem için yetkiniz yok.": "You are not authorised for this action.",
 "Bu işlem yalnızca yöneticiye aittir.": "This action is for administrators only.",

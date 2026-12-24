@@ -276,6 +276,8 @@ class _GiftSheetState extends State<_GiftSheet> with SingleTickerProviderStateMi
     } catch (e) {
       // Anahtar yalnızca başarıda bırakılır. Sunucu hatalı isteğin anahtarını zaten siler; "işlem sürüyor" (409)
       // veya ağ hatasında aynı anahtarla tekrar denenmeli ki ilk istek işlendiyse ikinci kez ödenmesin.
+      // Hediye gitti ama ayrıntısı alınamadıysa sonuç kesindir: sonraki dokunuş yeni işlemdir.
+      if (e is ApiException && e.code == 'idempotency_committed') _pendingKey = null;
       if (mounted) toast(context, errorText(e), error: true);
     }
     if (!mounted) return;

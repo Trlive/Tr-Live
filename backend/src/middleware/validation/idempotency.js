@@ -1,7 +1,12 @@
 import { query } from '../../infrastructure/database/database.js';
+import { trackMoney } from '../../infrastructure/database/money_commit.js';
+import { log } from '../../infrastructure/observability/log.js';
 import { fail } from '../../shared/errors/http.js';
 
 const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
+const RUNNING = 'Bu işlem hâlâ sürüyor veya sonucu alınamadı. Tekrar denemeden önce bakiyenizi kontrol edin.';
+const COMMITTED = 'İşleminiz kaydedildi ancak ayrıntısı alınamadı. Yeniden denemeyin; bakiyenizi kontrol edin.';
+const failCode = (message, status, appCode) => Object.assign(fail(message, status), { appCode });
 
 /**
  * Para işlemleri için tekrar koruması. İstemci "Idempotency-Key" başlığı gönderirse:
@@ -9,6 +14,9 @@ const KEY_RE = /^[A-Za-z0-9_-]{16,64}$/;
  *  - Aynı anahtar tekrar gelirse işlem YAPILMAZ, saklanan yanıt döner (Idempotent-Replay: true).
  *  - İlk istek hâlâ sürüyorsa 409.
  *  - İşlem hata verirse anahtar silinir; aynı anahtarla tekrar denenebilir.
+ *  - Hata para hareketi KAYDEDİLDİKTEN sonra geldiyse anahtar SİLİNMEZ (silinirse tekrar deneme ikinci kez ödetir) ve
+ *    "Sunucu hatası" yerine işlemin kaydedildiği söylenir (kod: idempotency_committed).
+ * Yanıtlardaki `code` alanı uygulamanın dilinden bağımsızdır; mesaj metni çevrilir, kod değişmez.
  * Başlık yoksa davranış eskisi gibidir (eski uygulama sürümleri).
  * requireAuth'tan SONRA kullanılır.
  */
@@ -24,24 +32,44 @@ export function idempotent(endpoint) {
     );
     if (!ins.rowCount) {
       const row = (await query(`SELECT endpoint, status_code, response FROM idempotency_keys WHERE user_id = $1 AND key = $2`, [userId, key])).rows[0];
-      if (!row) throw fail('İşlem şu an tamamlanıyor. Lütfen tekrar deneyin.', 409);
+      if (!row) throw failCode('İşlem şu an tamamlanıyor. Lütfen tekrar deneyin.', 409, 'idempotency_running');
       if (row.endpoint !== endpoint) throw fail('İşlem anahtarı başka bir işlemde kullanılmış.', 422);
-      if (row.status_code == null) throw fail('Bu işlem hâlâ sürüyor veya sonucu alınamadı. Tekrar denemeden önce bakiyenizi kontrol edin.', 409);
+      if (row.status_code == null) throw failCode(RUNNING, 409, 'idempotency_running');
       res.set('Idempotent-Replay', 'true');
       return res.status(row.status_code).json(row.response);
     }
     // Yanıt gönderilmeden önce saklanır: hemen ardından gelen tekrar isteği "sürüyor" yerine aynı sonucu alsın.
     const send = res.json.bind(res);
-    res.json = (body) => {
-      const code = res.statusCode;
-      const ok = code >= 200 && code < 300;
-      const store = ok
-        ? query(`UPDATE idempotency_keys SET status_code = $3, response = $4 WHERE user_id = $1 AND key = $2`, [userId, key, code, JSON.stringify(body ?? null)])
-        : query(`DELETE FROM idempotency_keys WHERE user_id = $1 AND key = $2`, [userId, key]);
-      store.catch((e) => console.error('İşlem anahtarı kaydedilemedi:', e.message)).finally(() => send(body));
-      return res;
-    };
-    next();
+    return trackMoney((mark) => {
+      let answered = false;
+      res.json = (body) => {
+        // Yalnızca ilk yanıt geçerlidir: yanıttan sonra oluşan bir hata, verilmiş (saklanan) sonucu bozamaz.
+        if (answered) return res;
+        answered = true;
+        let code = res.statusCode;
+        const ok = code >= 200 && code < 300;
+        let store;
+        if (ok || mark.state === 'committed') {
+          if (!ok) {
+            log.error('money_committed_then_failed', { endpoint, userId, status: code });
+            code = 409;
+            body = { message: COMMITTED, code: 'idempotency_committed' };
+          }
+          store = query(`UPDATE idempotency_keys SET status_code = $3, response = $4 WHERE user_id = $1 AND key = $2`, [userId, key, code, JSON.stringify(body ?? null)]);
+        } else if (mark.state === 'unknown') {
+          // COMMIT gönderildi, yanıtı gelmedi: işlem kaydedilmiş olabilir. Anahtar durur, sonuç uydurulmaz.
+          log.error('money_commit_unknown', { endpoint, userId, status: code });
+          code = 409;
+          body = { message: RUNNING, code: 'idempotency_unknown' };
+          store = Promise.resolve();
+        } else {
+          store = query(`DELETE FROM idempotency_keys WHERE user_id = $1 AND key = $2`, [userId, key]);
+        }
+        store.catch((e) => console.error('İşlem anahtarı kaydedilemedi:', e.message)).finally(() => { res.status(code); send(body); });
+        return res;
+      };
+      next();
+    });
   };
 }
 

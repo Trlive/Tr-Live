@@ -146,6 +146,7 @@
 "Bu hesap üzerinde işlem yetkiniz yok.": "No tienes permiso para actuar sobre esta cuenta.",
 "Bu isteği yanıtlama yetkiniz yok.": "No tienes permiso para responder a esta solicitud.",
 "Bu işlem bu oyun için geçerli değil.": "Esta acción no es válida para este juego.",
+"İşleminiz kaydedildi ancak ayrıntısı alınamadı. Yeniden denemeyin; bakiyenizi kontrol edin.": "Tu operación quedó registrada, pero no se pudieron cargar los detalles. No lo intentes de nuevo; revisa tu saldo.",
 "Bu işlem hâlâ sürüyor veya sonucu alınamadı. Tekrar denemeden önce bakiyenizi kontrol edin.": "Esta acción sigue en curso o no se pudo obtener su resultado. Revisa tu saldo antes de reintentar.",
 "Bu işlem için yetkiniz yok.": "No tienes permiso para esta acción.",
 "Bu işlem yalnızca yöneticiye aittir.": "Esta acción es solo para administradores.",

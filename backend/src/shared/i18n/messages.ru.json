@@ -146,6 +146,7 @@
 "Bu hesap üzerinde işlem yetkiniz yok.": "У вас нет прав действовать от имени этого аккаунта.",
 "Bu isteği yanıtlama yetkiniz yok.": "У вас нет прав отвечать на этот запрос.",
 "Bu işlem bu oyun için geçerli değil.": "Это действие недопустимо для этой игры.",
+"İşleminiz kaydedildi ancak ayrıntısı alınamadı. Yeniden denemeyin; bakiyenizi kontrol edin.": "Операция сохранена, но её данные не удалось загрузить. Не повторяйте попытку; проверьте баланс.",
 "Bu işlem hâlâ sürüyor veya sonucu alınamadı. Tekrar denemeden önce bakiyenizi kontrol edin.": "Это действие ещё выполняется или его результат не удалось получить. Проверьте баланс перед повтором.",
 "Bu işlem için yetkiniz yok.": "У вас нет прав на это действие.",
 "Bu işlem yalnızca yöneticiye aittir.": "Это действие только для администраторов.",

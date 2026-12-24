@@ -265,16 +265,50 @@ class Api {
     return List.generate(32, (_) => chars[rnd.nextInt(chars.length)]).join();
   }
 
+  /// Sonucu öğrenilemeyen para istekleri (yanıt hiç gelmedi ya da sunucu o sırada yeniden başlıyordu). Kullanıcı aynı
+  /// işleme tekrar dokununca YENİ değil AYNI anahtar gider: ilk istek sunucuda işlenmişse ikinci kez ödenmez, kayıtlı
+  /// sonucu döner; işlenmemişse şimdi bir kez işlenir.
+  static final Map<String, ({String key, DateTime at})> _unsettled = {};
+  static const _unsettledFor = Duration(minutes: 10);
+
+  /// İlk istek sunucuda hâlâ sürüyor. Kod, mesajın dilinden bağımsızdır; eski sunucu kod göndermez, metne bakılır.
+  static bool _stillRunning(ApiException e) =>
+      e.statusCode == 409 && (e.code == 'idempotency_running' || (e.code == null && e.message.contains('sürüyor')));
+
+  /// Sunucu kesin sonuç bildirdi mi? Değilse (ağ hatası, 5xx, "sürüyor", sonucu bilinmeyen kayıt) işlem yapılmış olabilir.
+  static bool _isFinal(ApiException e) {
+    final s = e.statusCode;
+    return s != null && s < 500 && !_stillRunning(e) && e.code != 'idempotency_unknown';
+  }
+
   /// Para harcayan istek (hediye, satın alma, bozdurma ...). Sunucu aynı anahtarla gelen isteği bir kez işler;
   /// bu yüzden ağ hatası / zaman aşımında aynı anahtarla bir kez kendiliğinden tekrar denenir — iki kez ödenmez.
-  /// [key] verilirse o kullanılır (ör. ağ hatasından sonra kullanıcı aynı işlemi tekrar denediğinde).
+  /// [key] verilirse o kullanılır (anahtarı kendi saklayan ekranlar: hediye, Fasulye); verilmezse sonucu belirsiz kalan
+  /// son aynı isteğin anahtarı ([_unsettled]), o da yoksa yeni anahtar.
   static Future<Map<String, dynamic>> postOnce(String path, Map<String, dynamic> body, {String? key}) async {
-    final k = key ?? newIdempotencyKey();
+    final sig = '$path ${jsonEncode(body)}';
+    final now = DateTime.now();
+    _unsettled.removeWhere((_, v) => now.difference(v.at) > _unsettledFor);
+    final k = key ?? _unsettled[sig]?.key ?? newIdempotencyKey();
+    if (key == null) _unsettled[sig] = (key: k, at: now);
+    try {
+      final r = await _postOnce(path, body, k);
+      _unsettled.remove(sig);
+      return r;
+    } on ApiException catch (e) {
+      if (_isFinal(e)) _unsettled.remove(sig);
+      rethrow;
+    }
+  }
+
+  static Future<Map<String, dynamic>> _postOnce(String path, Map<String, dynamic> body, String k) async {
     Future<http.Response> req() => client.post(_uri(path), headers: {..._headers(), 'Idempotency-Key': k}, body: jsonEncode(body));
     try {
       return await _send(req, mutating: true);
     } on ApiException catch (e) {
-      if (e.statusCode != null) rethrow; // sunucu yanıt verdi: sonuç kesin
+      // Sunucu yanıt verdi: sonuç kesin. 502 / 503 / 504 uygulama sunucusunun yanıtı sayılmaz (yeniden başlıyor ya da
+      // yetişemedi; istek işlenmiş olabilir): ağ hatası gibi aynı anahtarla bir kez daha sorulur.
+      if (e.statusCode != null && !const {502, 503, 504}.contains(e.statusCode)) rethrow;
     }
     // Yanıt gelmedi (yavaş bağlantı): aynı anahtarla tekrar sorulur. İlk istek sunucuda hâlâ sürüyorsa (409)
     // birkaç kez beklenip sonucu alınır; böylece işlem yapıldığı halde hata gösterilmez.
@@ -283,8 +317,7 @@ class Api {
       try {
         return await _send(req, mutating: true);
       } on ApiException catch (e) {
-        final running = e.statusCode == 409 && e.message.contains('sürüyor');
-        if (!running || i >= 5) rethrow;
+        if (!_stillRunning(e) || i >= 5) rethrow;
       }
     }
   }

@@ -49,12 +49,16 @@ async function noteSaid(b, viewerId, c = { query }) {
   return r.rows.some((x) => norm(x.body) === want);
 }
 
+const bagView = (b, sender) => ({
+  id: b.id, roomId: b.room_id, kind: b.kind, tier: b.tier, totalCoins: String(b.total_coins), slots: b.slots, claimed: b.claimed_count,
+  status: b.status, note: b.kind === 'super' ? b.note : null, expiresAt: b.expires_at, opensAt: b.opens_at ?? b.created_at, sender: roomUser(sender, null),
+});
+
 async function bagJson(b, viewerId, c = { query }) {
   const sender = await loadPublicRow(b.sender_id);
   const mine = (await c.query(`SELECT amount FROM lucky_bag_claims WHERE bag_id = $1 AND user_id = $2`, [b.id, viewerId])).rows[0];
   return {
-    id: b.id, roomId: b.room_id, kind: b.kind, tier: b.tier, totalCoins: String(b.total_coins), slots: b.slots, claimed: b.claimed_count,
-    status: b.status, note: b.kind === 'super' ? b.note : null, expiresAt: b.expires_at, opensAt: b.opens_at ?? b.created_at, sender: roomUser(sender, null),
+    ...bagView(b, sender),
     mine: mine ? String(mine.amount) : null,
     noteSaid: await noteSaid(b, viewerId, c),
     claims: mine ? await bagClaims(b.id, c) : [],
@@ -96,6 +100,8 @@ router.post('/rooms/:roomId/lucky-bags', userLimit('lucky_send', 6, 10 * 60e3), 
     await screenText(req.user, note, 'bag_note');
   }
   const userId = req.user.id;
+  // Gönderenin görünümü Coin düşmeden ÖNCE okunur: kayıttan sonra hiçbir sorgu kalmaz, çanta her durumda odaya duyurulur.
+  const sender = await loadPublicRow(userId);
   const out = await tx(async (c) => {
     const room = (await c.query(`SELECT id, name, is_hidden FROM rooms WHERE id = $1 AND is_active = TRUE`, [roomId])).rows[0];
     if (!room) throw fail('Oda bulunamadı.', 404);
@@ -115,7 +121,7 @@ router.post('/rooms/:roomId/lucky-bags', userLimit('lucky_send', 6, 10 * 60e3), 
     );
     return { bag, roomName: room.name, hidden: room.is_hidden === true };
   });
-  const json = await bagJson(out.bag, userId);
+  const json = { ...bagView(out.bag, sender), mine: null, noteSaid: false, claims: [] }; // yeni çanta: henüz kimse almadı
   hub.broadcastRoom(roomId, { type: 'lucky_bag_new', roomId, bag: { ...json, mine: null } });
   if (out.bag.kind === 'super' && !out.hidden) {
     hub.broadcastGlobal({ type: 'lucky_bag_global', roomId, roomName: out.roomName, sender: json.sender, totalCoins: json.totalCoins, slots: json.slots, bagId: json.id });

@@ -146,6 +146,7 @@
 "Bu hesap üzerinde işlem yetkiniz yok.": "आपको इस खाते पर कार्रवाई की अनुमति नहीं है।",
 "Bu isteği yanıtlama yetkiniz yok.": "आपको इस अनुरोध का जवाब देने की अनुमति नहीं है।",
 "Bu işlem bu oyun için geçerli değil.": "यह कार्रवाई इस गेम के लिए मान्य नहीं है।",
+"İşleminiz kaydedildi ancak ayrıntısı alınamadı. Yeniden denemeyin; bakiyenizi kontrol edin.": "आपका लेन-देन दर्ज हो गया है, लेकिन विवरण लोड नहीं हो सका। दोबारा कोशिश न करें; अपना बैलेंस जाँचें।",
 "Bu işlem hâlâ sürüyor veya sonucu alınamadı. Tekrar denemeden önce bakiyenizi kontrol edin.": "यह कार्रवाई अभी चल रही है या इसका नतीजा नहीं मिला। फिर कोशिश से पहले अपना बैलेंस जाँचें।",
 "Bu işlem için yetkiniz yok.": "आपको इस कार्रवाई की अनुमति नहीं है।",
 "Bu işlem yalnızca yöneticiye aittir.": "यह कार्रवाई केवल एडमिनिस्ट्रेटर के लिए है।",
