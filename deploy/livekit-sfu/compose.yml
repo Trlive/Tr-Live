@@ -6,6 +6,7 @@ services:
     restart: unless-stopped
     command: --config /etc/livekit.yaml
     network_mode: host
+    cpu_shares: 16384   # makine meşgulken işlemci önce sese verilir (ana kurulumla aynı)
     volumes:
       - ./livekit.yaml:/etc/livekit.yaml:ro
       - caddy_data:/caddy-data:ro   # TURN/TLS sertifikası (Caddy alır)

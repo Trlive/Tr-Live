@@ -15,6 +15,7 @@ import { prepareMp4 } from '../media/media_tools.service.js';
 import * as budget from '../media/media_budget.service.js';
 import { applyPackZip, packStatus } from '../assets/asset_packs.service.js';
 import { SERVER_VERSION } from '../system/system.routes.js';
+import { LINK_SQL } from '../system/client_errors.rules.js';
 import { validateAgencyConfig } from '../agencies/agency.constants.js';
 import {
   loadConfig, configJson, closePeriod, hostStatementJson, agencyStatementJson, assistantStatementJson, referralStatementJson,
@@ -341,7 +342,7 @@ export const DASH_SQL = `
     (SELECT COUNT(*)::int FROM moderation_strikes s, d WHERE s.created_at >= d.start AND s.kind <> 'auto_mute') AS strikes,
     (SELECT COUNT(*)::int FROM moderation_strikes s, d WHERE s.created_at >= d.start AND s.kind = 'auto_mute') AS auto_mutes,
     (SELECT COUNT(*)::int FROM reports WHERE status = 'open') AS open_reports,
-    (SELECT COUNT(*)::int FROM client_errors WHERE created_at > NOW() - INTERVAL '24 hours') AS errors_24h,
+    (SELECT COUNT(*)::int FROM client_errors WHERE created_at > NOW() - INTERVAL '24 hours' AND NOT (${LINK_SQL})) AS errors_24h,
     (SELECT COUNT(*)::int FROM rooms WHERE is_active) AS active_rooms,
     (SELECT COUNT(*)::int FROM rooms WHERE is_active AND room_type = 'video') AS video_rooms,
     (SELECT COUNT(*)::int FROM room_members) AS room_members,

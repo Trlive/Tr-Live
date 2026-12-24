@@ -3,6 +3,7 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth, requireStaff } from '../../middleware/authentication/auth.js';
 import { fail, positiveInt } from '../../shared/errors/http.js';
 import { forgetMedia } from '../media/images.service.js';
+import { detachUploads } from '../media/media_refs.service.js';
 import { auditStaff } from '../users/staff_audit.service.js';
 import { STRIKE_LIMIT, scannerStatus } from '../media/image_moderation.service.js';
 
@@ -71,20 +72,7 @@ router.post('/:id/remove', async (req, res) => {
   const row = await tx(async (c) => {
     const m = await pendingRow(c, id);
     await c.query(`UPDATE image_moderation SET verdict = 'removed', reviewed_by = $2, reviewed_at = NOW() WHERE id = $1`, [id, req.user.id]);
-    if (m.url) {
-      // Görsel kullanıldığı yerlerden kalkar (profil/kapak, oda kapağı, aile logosu); dosya silinir.
-      await c.query(
-        `UPDATE users SET avatar_url = CASE WHEN avatar_url = $1 THEN (CASE WHEN avatar_animated THEN static_avatar_url END) ELSE avatar_url END,
-                avatar_animated = CASE WHEN avatar_url = $1 THEN FALSE ELSE avatar_animated END,
-                static_avatar_url = CASE WHEN avatar_url = $1 THEN NULL ELSE static_avatar_url END,
-                cover_url = CASE WHEN cover_url = $1 THEN NULL ELSE cover_url END,
-                updated_at = NOW()
-          WHERE avatar_url = $1 OR cover_url = $1`,
-        [m.url],
-      );
-      await c.query(`UPDATE rooms SET cover_url = NULL WHERE cover_url = $1`, [m.url]);
-      await c.query(`UPDATE families SET logo_url = NULL WHERE logo_url = $1`, [m.url]);
-    }
+    if (m.url) await detachUploads(c, [m.url]);
     if (m.media_id) await c.query(`DELETE FROM media_files WHERE id = $1 AND meta->>'mod' = 'pending'`, [m.media_id]);
     if (m.user_id) {
       await c.query(`INSERT INTO moderation_strikes(user_id, kind, context, sample) VALUES($1,'image','moderator',$2)`, [m.user_id, m.purpose]);

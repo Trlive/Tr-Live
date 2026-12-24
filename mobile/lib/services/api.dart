@@ -303,6 +303,35 @@ class Api {
       _send(() => client.put(_uri(path), headers: _headers(contentType), body: bytes), timeout: const Duration(minutes: 2), mutating: true);
 
   /// Ham dosya gönderimi (POST) — büyük dosyalar için uzun zaman aşımı.
-  static Future<Map<String, dynamic>> postBytes(String path, Uint8List bytes, String contentType, {Map<String, String>? query}) =>
-      _send(() => client.post(_uri(path, query), headers: _headers(contentType), body: bytes), timeout: const Duration(minutes: 6), mutating: true);
+  /// [bytesPerSec] verilirse gövde o hızla yollanır; her parçada yeniden sorulur, null dönerse kalanı tam hızla gider.
+  static Future<Map<String, dynamic>> postBytes(String path, Uint8List bytes, String contentType,
+          {Map<String, String>? query, int? Function()? bytesPerSec}) =>
+      _send(
+          () => bytesPerSec == null
+              ? client.post(_uri(path, query), headers: _headers(contentType), body: bytes)
+              : _postPaced(_uri(path, query), _headers(contentType), bytes, bytesPerSec),
+          timeout: const Duration(minutes: 6),
+          mutating: true);
+
+  static Future<http.Response> _postPaced(Uri uri, Map<String, String> headers, Uint8List bytes, int? Function() rate) async {
+    final rq = http.StreamedRequest('POST', uri)
+      ..headers.addAll(headers)
+      ..contentLength = bytes.length;
+    var open = true;
+    unawaited(() async {
+      const step = 16 * 1024;
+      for (var i = 0; i < bytes.length && open; i += step) {
+        final end = min(i + step, bytes.length);
+        rq.sink.add(Uint8List.sublistView(bytes, i, end));
+        final r = rate();
+        if (r != null) await Future<void>.delayed(Duration(microseconds: (end - i) * 1000000 ~/ r));
+      }
+      unawaited(rq.sink.close());
+    }());
+    try {
+      return await http.Response.fromStream(await client.send(rq));
+    } finally {
+      open = false; // yanıt geldi ya da bağlantı koptu: gövde yollanmaya devam etmesin
+    }
+  }
 }

@@ -46,6 +46,7 @@ import '../services/room_playlist.dart';
 import '../services/headset_audio.dart';
 import '../services/denoiser.dart';
 import '../services/spatial_audio.dart';
+import '../services/media_cache.dart';
 import '../services/media_stats.dart';
 import '../services/audio_profile.dart';
 import '../services/room_dock.dart';
@@ -260,7 +261,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     CallGuard.instance.start();
     WidgetsBinding.instance.addObserver(this);
     FxLoad.pressure.addListener(_onMemoryPressure);
-    AssetPrefetch.run(); // varlık listesi (bayrak kapalıysa eski warmGifts yolu)
+    AssetPrefetch.run(); // inmemiş hediye / giriş efekti kaldıysa (ana sayfada başlamış olabilir)
+    _mediaStats.snapshot.addListener(_onMediaHealth);
     _enter();
   }
 
@@ -375,6 +377,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     RoomAudio.leave();
     if (_denoiseStarted) unawaited(Denoiser.roomStopped());
     unawaited(SpatialAudio.unbind()); // 3D ses: WebRTC çıkışı geri verilir, kancalar sökülür
+    MediaCache.hold = false;
     _mediaStats.dispose();
     _liveGuard.stop();
     EffectPrefs.roomMuted.value = false;
@@ -828,6 +831,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   // (Profil > Hata kaydı ve panel) yazılır; ses içeriği yoktur.
   final LiveGuard _liveGuard = LiveGuard(); // görüntülü yayında müstehcenlik denetimi karesi
   final MediaStats _mediaStats = MediaStats(report: (s) => ErrorLog.add('Bağlantı · medya kalitesi', s));
+
+  /// Ses zayıfken odadaki arka plan indirmeleri tamamen bekler.
+  void _onMediaHealth() => MediaCache.hold = _mediaStats.snapshot.value?.health == MediaHealth.poor;
 
   static bool _noiseLoaded = false;
 

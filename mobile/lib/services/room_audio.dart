@@ -92,6 +92,9 @@ class RoomAudio {
   static double get effectVolume => speaking.value ? 0.3 : 0.6;
 
   static int _rooms = 0;
+
+  /// Şu an sesli/görüntülü odada mıyız (küçültülmüş oda dahil). Arka plan indirmeleri odadayken yavaşlar.
+  static bool get inRoom => _rooms > 0;
   static AudioSession? _session;
 
   static Future<AudioSession> _ensure() async => _session ??= await AudioSession.instance;

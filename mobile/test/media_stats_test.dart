@@ -16,6 +16,7 @@ MediaStatsSnapshot snap({
   num? videoUpFps,
   num? downBitrate,
   int remoteTrackCount = 0,
+  DateTime? at,
 }) =>
     MediaStatsSnapshot(
       audioUpLossPct: audioUpLossPct,
@@ -31,7 +32,7 @@ MediaStatsSnapshot snap({
       videoUpFps: videoUpFps,
       downBitrate: downBitrate,
       remoteTrackCount: remoteTrackCount,
-      updatedAt: DateTime(2026),
+      updatedAt: at ?? DateTime(2026),
     );
 
 void main() {
@@ -110,8 +111,9 @@ void main() {
       const cur = RemoteInboundAudio(packetsLost: 30, packetsSent: 1400, fractionLost: 0.5);
       expect(cur.lossPctSince(prev), closeTo(5.0, 1e-9));
       expect(cur.lossPctSince(null), closeTo(50.0, 1e-9));
-      const same = RemoteInboundAudio(packetsLost: 10, packetsSent: 1000, fractionLost: 0.01);
-      expect(same.lossPctSince(prev), closeTo(1.0, 1e-9));
+      const muted = RemoteInboundAudio(packetsLost: 10, packetsSent: 1000, fractionLost: 0.28);
+      expect(muted.lossPctSince(prev), isNull,
+          reason: 'mikrofon kapalı: paket gönderilmiyor, eski RTCP raporu "şu an %28 kayıp" diye gösterilemez');
       const backwards = RemoteInboundAudio(packetsLost: 5, packetsSent: 1200);
       expect(backwards.lossPctSince(prev), 0.0);
       const few = RemoteInboundAudio(packetsLost: 12, packetsSent: 1005); // 5 paketten 2'si
@@ -185,37 +187,120 @@ void main() {
     });
   });
 
+  group('bayat ölçüm', () {
+    test('son geçerli değer en çok 6 sn gösterilir', () {
+      final t = DateTime(2026);
+      expect(MediaStats.freshOr(49, t, t.add(const Duration(seconds: 6))), 49);
+      expect(MediaStats.freshOr(49, t, t.add(const Duration(seconds: 7))), isNull);
+      expect(MediaStats.freshOr(49, null, t), isNull);
+      expect(MediaStats.freshOr(null, t, t), isNull);
+    });
+  });
+
+  group('bağlantı yolu', () {
+    rtc.StatsReport r(String id, String type, Map<String, dynamic> v) => rtc.StatsReport(id, type, 0, v);
+    List<rtc.StatsReport> with_(Map<String, dynamic> local) => [
+          r('p0', 'candidate-pair', {'nominated': false, 'state': 'waiting', 'localCandidateId': 'x'}),
+          r('p1', 'candidate-pair', {'nominated': true, 'state': 'succeeded', 'localCandidateId': 'c1'}),
+          r('c1', 'local-candidate', local),
+        ];
+
+    test('ağ türü ve protokol; TURN ise yolu', () {
+      expect(MediaStats.networkPath(with_({'networkType': 'wifi', 'candidateType': 'srflx', 'protocol': 'udp', 'ip': '10.0.0.4'})), 'wifi udp');
+      expect(MediaStats.networkPath(with_({'networkType': 'cellular', 'candidateType': 'relay', 'protocol': 'udp', 'relayProtocol': 'tls'})),
+          'cellular relay tls');
+      expect(MediaStats.networkPath(with_({'candidateType': 'host', 'protocol': 'tcp'})), 'tcp', reason: 'ağ türü bildirilmezse yalnız protokol');
+    });
+
+    test('transport raporu varsa seçili çift ondan alınır; aday yoksa null', () {
+      expect(
+          MediaStats.networkPath([
+            r('t', 'transport', {'selectedCandidatePairId': 'p2'}),
+            r('p1', 'candidate-pair', {'nominated': true, 'state': 'succeeded', 'localCandidateId': 'c1'}),
+            r('p2', 'candidate-pair', {'nominated': true, 'state': 'succeeded', 'localCandidateId': 'c2'}),
+            r('c1', 'local-candidate', {'networkType': 'wifi', 'protocol': 'udp'}),
+            r('c2', 'local-candidate', {'networkType': 'cellular', 'protocol': 'udp'}),
+          ]),
+          'cellular udp');
+      expect(MediaStats.networkPath([r('o', 'outbound-rtp', {'kind': 'audio'})]), isNull);
+    });
+  });
+
   group('oturum kaydı', () {
-    test('sorunsuz oturum kaydedilmez; 3 zayıf ölçüm ya da yeniden bağlanma kaydedilir', () {
-      final ok = MediaSession();
+    final t0 = DateTime(2026);
+    DateTime at(num sec) => t0.add(Duration(milliseconds: (sec * 1000).round()));
+
+    test('sorunsuz oturum ve tam yeniden bağlanma', () {
+      final ok = MediaSession(start: t0);
       for (var i = 0; i < 50; i++) {
-        ok.add(snap(audioUpRttMs: 80, audioUpLossPct: 0.2));
+        ok.add(snap(audioUpRttMs: 80, audioUpLossPct: 0.2, at: at(i * 2)));
+        ok.addWindow(2, [0.5, 0]);
       }
       expect(ok.troubled, isFalse);
-      final bad = MediaSession();
-      for (var i = 0; i < 3; i++) {
-        bad.add(snap(audioUpLossPct: 12));
-      }
-      expect(bad.troubled, isTrue);
-      expect(bad.summary, contains('zayıf 3'));
-      expect(bad.summary, contains('kayıp yük %12.0'));
-      final rc = MediaSession()..reconnects = 1;
-      expect(rc.troubled, isTrue);
+      expect((MediaSession(start: t0)..reconnects = 1).troubled, isTrue);
     });
-    test('tek ölçümlük ses kesilmesi kaydedilmez, üç ölçüm kaydedilir', () {
-      final s = MediaSession()..add(snap(audioDownConcealPct: 37));
-      for (var i = 0; i < 20; i++) {
-        s.add(snap(audioDownConcealPct: 0.5));
+
+    test('zayıf bağlantı SÜREYLE ölçülür: 8 kişilik odada 2 sn içinde gelen 8 olay 8 kat sayılmaz', () {
+      final short = MediaSession(start: t0);
+      for (var i = 0; i < 16; i++) {
+        short.add(snap(downLossPct: 49, at: at(i * 0.25))); // 4 sn içinde 16 olay
       }
+      short.add(snap(at: at(4)));
+      expect(short.poorSec, closeTo(4, 1e-9));
+      expect(short.troubled, isFalse);
+
+      final long = MediaSession(start: t0);
+      for (var i = 0; i <= 5; i++) {
+        long.add(snap(downLossPct: 12, at: at(i * 2)));
+      }
+      expect(long.poorSec, closeTo(10, 1e-9));
+      expect(long.troubled, isTrue);
+      expect(long.summary, contains('zayıf 10s'));
+      expect(long.summary, contains('en kötü yük %0.0 indir %12.0'));
+    });
+
+    test('duyulan kesinti: bir saniyelik sıçrama kaydedilmez, süren kesinti kaydedilir', () {
+      final s = MediaSession(start: t0)..add(snap(audioDownConcealPct: 47.4, at: at(300)));
+      s.addWindow(2, [47.4, 0]); // 5 dk'da ~1 sn
+      expect(s.cutSec, closeTo(0.948, 1e-9));
       expect(s.troubled, isFalse);
       s
-        ..add(snap(audioDownConcealPct: 4))
-        ..add(snap(audioDownConcealPct: 5));
+        ..addWindow(2, [30, 0])
+        ..addWindow(2, [40, 0]);
       expect(s.troubled, isTrue);
-      expect(s.summary, contains('en kötü %37.0 (3 ölçüm)'));
+      expect(s.summary, contains('duyulan kesinti 2.3s (en kötü %47.4, tek kişi 3, çok kişi 0)'));
+      // Uzun oturumda eşik süreyle büyür: 38 dk'da 2,3 sn sorun sayılmaz.
+      final long = MediaSession(start: t0)..add(snap(at: at(2291)));
+      long.addWindow(2, [47.4, 0]);
+      long.addWindow(2, [70, 0]);
+      expect(long.troubled, isFalse);
     });
+
+    test('kimin ağı: tek kişinin sesi mi, herkesinki mi kesildi', () {
+      final s = MediaSession(start: t0)
+        ..addWindow(2, [40, 0, 0.5])
+        ..addWindow(2, [40, 12, 9])
+        ..addWindow(2, [40]) // tek konuşan: ayırt edilemez
+        ..addWindow(2, []);
+      expect(s.cutOne, 1);
+      expect(s.cutMany, 1);
+    });
+
+    test('kendi sesi: ortalama kayıp paket toplamından; az pakette karar verilmez', () {
+      final s = MediaSession(start: t0)
+        ..lostUp = 20
+        ..sentUp = 200;
+      expect(s.upLossAvg, closeTo(10, 1e-9));
+      expect(s.troubled, isFalse);
+      s
+        ..lostUp = 60
+        ..sentUp = 1000;
+      expect(s.troubled, isTrue);
+      expect(s.summary, contains('ortalama kayıp yük %6.0 indir %0.0'));
+    });
+
     test('RTT yüzdelikleri ve sabit bellek (en çok 450 örnek)', () {
-      final s = MediaSession();
+      final s = MediaSession(start: t0);
       for (var i = 1; i <= 1000; i++) {
         s.add(snap(audioUpRttMs: i % 100 + 1));
       }
@@ -224,9 +309,13 @@ void main() {
       expect(s.rttP95, inInclusiveRange(90, 100));
       expect(s.summary, contains('RTT p50'));
     });
+
     test('özet yalnız sayılardan oluşur (kişisel veri / ses içeriği yok)', () {
-      final s = MediaSession()..add(snap(audioUpLossPct: 9));
+      final s = MediaSession(start: t0)
+        ..path = 'cellular relay tls'
+        ..add(snap(audioUpLossPct: 9, at: at(5)));
       expect(s.summary, matches(RegExp(r'^[0-9a-zçğıöşüA-Z ·()%.,—\-]+$')));
+      expect(s.summary, endsWith('ağ cellular relay tls'));
     });
   });
 }

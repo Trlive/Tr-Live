@@ -2,6 +2,7 @@ import 'dart:async';
 import '../l10n/l10n.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -308,17 +309,32 @@ class LocalMusic {
   final Map<String, Future<String>> _uploading = {};
   static String _key(String roomId, LocalTrack t) => '$roomId|${t.path}|${t.sizeBytes}';
 
+  /// Arka planda (sıradaki şarkı) yüklenenler: hızı sınırlı.
+  final Set<String> _slow = {};
+
+  /// Arka plan yüklemesinin hızı (bayt/sn): 1 Mbit/sn; büyük dosya da en geç 2,5 dakikada biter.
+  @visibleForTesting
+  static int backgroundRate(int size) => math.max(125000, size ~/ 150);
+
   /// Dosyayı odaya yükler (önceden yüklendiyse yeniden göndermez). Sunucudaki şarkı kimliğini döndürür.
-  Future<String> uploadToRoom(String roomId, LocalTrack t) {
+  /// [background]: şarkı şimdi çalınmayacak (sıradaki). Hızı sınırlanır: tam hızla yüklemek telefonun yükleme hattını
+  /// doldurup konuşanın sesini kesiyordu. Kullanıcı o şarkıyı beklemeye başlarsa kalanı tam hızla gider.
+  Future<String> uploadToRoom(String roomId, LocalTrack t, {bool background = false}) {
     final k = _key(roomId, t);
     final c = _uploaded[k];
     if (c != null && DateTime.now().difference(c.at) < const Duration(hours: 10)) return Future.value(c.id);
+    if (!background) {
+      _slow.remove(k);
+    } else if (!_uploading.containsKey(k)) {
+      _slow.add(k);
+    }
     // Aynı şarkı zaten yükleniyorsa (ör. arka planda önceden yükleme) ikinci kez gönderilmez.
-    return _uploading[k] ??= _upload(roomId, t).then((id) {
+    return _uploading[k] ??= _upload(roomId, t, k).then((id) {
       _uploaded[k] = (id: id, at: DateTime.now());
       return id;
     }).whenComplete(() {
       _uploading.remove(k);
+      _slow.remove(k);
     });
   }
 
@@ -331,7 +347,7 @@ class LocalMusic {
   /// Sunucu kaydı silinmişse (süresi doldu) önbellekten düşer; sonraki deneme yeniden yükler.
   void forgetUpload(String roomId, LocalTrack t) => _uploaded.remove(_key(roomId, t));
 
-  Future<String> _upload(String roomId, LocalTrack t) async {
+  Future<String> _upload(String roomId, LocalTrack t, String key) async {
     final file = File(t.path);
     if (!await file.exists()) throw ApiException(tx('Dosya telefonda bulunamadı. Listeden kaldırıp yeniden ekleyin.'));
     final size = await file.length();
@@ -347,7 +363,7 @@ class LocalMusic {
       'title': t.title,
       if (t.artist.isNotEmpty) 'artist': t.artist,
       'durationMs': '${t.durationMs}',
-    });
+    }, bytesPerSec: () => _slow.contains(key) ? backgroundRate(size) : null);
     final id = (up['track'] as Map?)?['id'];
     if (id == null) throw ApiException('Yükleme tamamlanamadı.');
     return id.toString();

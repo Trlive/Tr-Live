@@ -1,5 +1,6 @@
 import 'dart:async';
 import '../data/world_countries.dart';
+import '../hybrid/asset_manager/asset_prefetch.dart';
 import '../hybrid/sdui/resolver/sdui_action.dart';
 import '../hybrid/sdui/renderer/sdui_sections.dart';
 import '../hybrid/sdui/engine/sdui_engine.dart';
@@ -105,6 +106,10 @@ class _HomeScreenState extends State<HomeScreen> {
       if (mounted && !TermsGate.needed(Session.me.value)) {
         BackgroundService.instance.ensurePermissions((msg, action) => confirm(context, msg, action: action));
       }
+    });
+    // Hediye / giriş efektleri Wi-Fi'de odaya girmeden inmeye başlar (odadayken indirme yavaşlar, ses kesilmesin).
+    Future.delayed(const Duration(seconds: 10), () {
+      if (mounted) unawaited(AssetPrefetch.run());
     });
     // CP sistemi: biri seni Arkadaş / CP olarak seçince kısa bildirim (yanıt: Mesajlar → Arkadaşlık isteği ya da profil kartı).
     // Telefon bildirimine dokununca: arkadaş oda açtı → odaya gir; istek / takip → kişinin profili.

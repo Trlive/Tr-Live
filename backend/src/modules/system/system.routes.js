@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import { getConfig, phoneVerifyOn, mailOn } from './app_config.service.js';
 import { flagsFor } from './feature_flags.service.js';
 import { allowlistOf } from './webview_policy.service.js';
+import { isRoutine } from './client_errors.rules.js';
 import { TERMS_VERSION, LEGAL_SITE } from './legal.service.js';
 import { PRIVACY_EN, COMPANY, privacyHtml } from './legal.constants.js';
 import path from 'node:path';
@@ -84,6 +85,7 @@ router.post('/client-errors', ipLimit('client_errors', 30, 3600e3), optionalAuth
     const source = clip(e?.source, 80);
     const message = clip(e?.message, 1000);
     if (!source || !message) continue;
+    if (isRoutine(source, message)) continue; // olağan olay (arka planda kapanma, silinmiş fotoğraf): hata sayılmaz
     // Telefon saati bozuk olabilir: makul aralık dışındaki tarih yok sayılır (veritabanı hatası yerine).
     const ms = typeof e?.at === 'string' ? Date.parse(e.at) : NaN;
     const at = Number.isFinite(ms) && ms > Date.UTC(2020, 0, 1) && ms < Date.now() + 86400e3 ? new Date(ms) : null;

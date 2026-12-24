@@ -156,7 +156,11 @@ before(async () => {
 
 after(async () => {
   if (server) { server.kill('SIGTERM'); await sleep(300); }
-  if (pool) await pool.end();
+  if (pool) {
+    await pool.end();
+    // Bazı testler servisleri doğrudan çağırır; o bağlantılar kapatılmazsa süreç bitmeden 5 dk bekler.
+    await (await import('../src/infrastructure/database/database.js')).closeDb();
+  }
 });
 
 test('sağlık ve kayıt/giriş', { skip, timeout: 60000 }, async () => {
@@ -1802,6 +1806,22 @@ test('yönetim paneli: canlı durum, hata kayıtları, işlem kaydı, zorunlu g�
   const errs = await api('GET', '/api/admin/client-errors', { token: U.d.token });
   ok(errs);
   assert.ok(errs.body.errors.some((e) => e.message === 'Örnek hata' && e.user?.id === U.a.id));
+  // Olağan kapanış kaydedilmez; bağlantı ölçümü ayrı listede durur ve hata sayılarına katılmaz.
+  const count = errs.body.byVersion.find((v) => v.version === '2.36.0');
+  assert.equal(count.erroredUsers, 1);
+  const routine = await api('POST', '/api/client-errors', {
+    token: U.b.token,
+    body: { appVersion: '2.36.0', device: 'Test', errors: [
+      { source: 'Uygulama kapandı', message: 'Diğer · 24.12 14:22\nSwipeUpClean · ön planda=false · pss=325MB' },
+      { source: 'Bağlantı · medya kalitesi', message: 'süre 320s · e2e ölçümü' },
+    ] },
+  });
+  ok(routine);
+  assert.equal(routine.body.saved, 1);
+  const errs2 = (await api('GET', '/api/admin/client-errors', { token: U.d.token })).body;
+  assert.ok(errs2.links.some((e) => e.message === 'süre 320s · e2e ölçümü'));
+  assert.ok(!errs2.errors.some((e) => e.source.startsWith('Bağlantı ·') || e.message.includes('SwipeUpClean')));
+  assert.deepEqual(errs2.byVersion.find((v) => v.version === '2.36.0'), count, 'çöken ve hata gönderen sayısı değişmez');
   const acts = await api('GET', '/api/admin/actions?scope=staff', { token: U.d.token });
   ok(acts);
   assert.ok(acts.body.actions.some((x) => x.action === 'chat_restriction'), 'işlem kaydında sohbet kısıtı');

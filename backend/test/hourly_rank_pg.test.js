@@ -261,6 +261,8 @@ describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
     assert.equal(res.coins, '10000');
 
     // Oda listesi: kapanan saat 2020'de, sabitleme süresi geçmiş → sabitleme yok. Saati "şimdi"ye çekince sabitlenir.
+    // Aynı veritabanında daha önce koşan testler son saati gerçekten kapatmış olabilir (ilk 15 dakikada sabitleme sürer): ayıklanır.
+    await db.query(`DELETE FROM hourly_rank_settlements WHERE hour > $1`, [H8]);
     assert.equal(await pinSvc.hourlyPinnedHost(), null);
     const recent = new Date(Math.floor(Date.now() / 3600e3) * 3600e3 - 3600e3);
     await db.query(`DELETE FROM hourly_rank_settlements WHERE hour = $1`, [recent]);

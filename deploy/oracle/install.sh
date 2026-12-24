@@ -454,6 +454,14 @@ else
   tail -n 5 "$STATE/caddy-validate.log" 2>/dev/null | sed 's/^/    /' || true
   [ -f "$ENVD/Caddyfile.ok" ] && cp "$ENVD/Caddyfile.ok" "$ENVD/Caddyfile"
 fi
+# <udp-buffer>
+# Ses ve görüntünün tamamı tek UDP soketinden geçer. Linux'un varsayılan tamponu (208 KB) sunucu bir an meşgulken dolar,
+# paketler düşer ve herkesin sesi aynı anda kesilir. LiveKit en az 5 MB ister; soket açılırken okunur (LiveKit'ten ÖNCE).
+if [ "$(sysctl -n net.core.rmem_max 2>/dev/null || echo 0)" -lt 5000000 ]; then
+  printf 'net.core.rmem_max=5000000\nnet.core.wmem_max=5000000\n' > "${SYSCTL_CONF:=/etc/sysctl.d/99-trlive-media.conf}" \
+    && sysctl -q -p "$SYSCTL_CONF" || log "UYARI: ses tamponu büyütülemedi (yoğun anda ses kesilebilir)"
+fi
+# </udp-buffer>
 log "Servisler derleniyor ve başlatılıyor (ilk seferde birkaç dakika sürer)"
 $COMPOSE up -d --build --remove-orphans
 if [ "$LK_EXTERNAL" = 1 ]; then

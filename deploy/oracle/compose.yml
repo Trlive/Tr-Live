@@ -74,6 +74,8 @@ services:
     restart: unless-stopped
     command: --config /etc/livekit.yaml
     network_mode: host
+    # Makine meşgulken (güncelleme derlemesi, fotoğraf denetimi, veritabanı) işlemci önce sese verilir.
+    cpu_shares: 16384
     volumes:
       - /opt/trlive/env/livekit.yaml:/etc/livekit.yaml:ro
       # TURN sertifikası (Caddy alır); yalnızca TURN açıkken okunur.

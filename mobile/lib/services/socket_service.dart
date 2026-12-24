@@ -7,6 +7,7 @@ import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'api.dart';
 import 'app_visibility.dart';
+import 'media_cache.dart';
 
 /// Uygulama boyunca tek WebSocket bağlantısı. Kopunca otomatik yeniden bağlanır
 /// ve bağlı olunan odaya yeniden abone olur.
@@ -95,6 +96,7 @@ class SocketService {
         _net = now;
         if (before == null || now == 'none') return; // ilk değer / ağ yok: yeniden deneme zaten sürüyor
         Api.resetConnections();
+        MediaCache.networkChanged();
         if (!_wanted || _suspended) return;
         lastCloseReason = 'network';
         if (_channel != null) _teardown();

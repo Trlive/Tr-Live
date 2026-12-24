@@ -1,4 +1,3 @@
-import 'dart:async';
 import '../../services/api.dart';
 import '../../services/media_cache.dart';
 import 'asset_manifest.dart';
@@ -15,12 +14,12 @@ class AssetPrefetch {
   static int _failed = 0;
   static int _tried = 0;
 
-  /// Uygulama açılışında ve Wi-Fi'ye geçildiğinde çağrılır.
+  /// Uygulama açıldıktan kısa süre sonra ve odaya girilince çağrılır.
   ///
   /// Ölçülü bağlantıda (mobil veri) **hiçbir şey indirilmez**: kullanıcının kotasını önceden
   /// indirmeyle harcamak, en iyi ihtimalle rahatsız edicidir. O dosyalar gerektiğinde iner.
   static Future<void> run({bool force = false}) async {
-    if (_done && !force) return;
+    if (_done && !force && !MediaCache.takeDropped()) return;
 
     if (!await MediaCache.unmetered()) return;
     await AssetManifest.refresh();
@@ -30,24 +29,26 @@ class AssetPrefetch {
       return;
     }
     _done = true;
+    _tried = _failed = 0; // mobil veri yüzünden yarım kalıp yeniden başlarsa sayım baştan
 
     // Önce odada her an gerekebilecekler (giriş efektleri, ucuz hediyeler), sonra gerisi.
     final urgent = AssetManifest.upTo(1);
     final rest = [for (final e in AssetManifest.entries) if (e.priority > 1) e];
-    _pull(urgent, first: true);
-    _pull(rest.take(120).toList(), first: false);
+    _pull(urgent);
+    _pull(rest.take(120).toList());
   }
 
-  static void _pull(List<AssetEntry> list, {required bool first}) {
+  /// Dosyalar [MediaCache] sırasından iner. Eskiden hepsi (120+ dosya) aynı anda isteniyordu: odaya girilen ilk
+  /// dakikada Wi-Fi hattı doluyor, konuşmalar kesiliyordu.
+  static void _pull(List<AssetEntry> list) {
+    final items = <PrefetchItem>[];
     for (final e in list) {
       final url = Api.absoluteUrl(e.url);
       if (url == null || url.isEmpty) continue;
       _tried++;
-      unawaited(MediaCache.get(url, expectedBytes: e.bytes).then(
-        (_) {},
-        onError: (_) => _noteFailure(),
-      ));
+      items.add((url: url, bytes: e.bytes, onFail: _noteFailure));
     }
+    MediaCache.enqueue(items);
   }
 
   /// Yeni liste baştan sona başarısızsa (bozuk yükleme, yanlış CDN adresi) eski sürüme dönülür.

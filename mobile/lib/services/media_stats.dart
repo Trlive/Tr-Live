@@ -53,6 +53,8 @@ class MediaStats {
   RemoteInboundAudio? _remoteIn;
   RemoteInboundAudio? _remoteInBase;
   double? _remoteInLossPct;
+  DateTime? _remoteInLossAt;
+  DateTime? _windowAt; // oturum toplamlarının son ölçüm dönemi
 
   // Bağlantı durumu
   String? _quality;
@@ -100,6 +102,8 @@ class MediaStats {
     _remoteIn = null;
     _remoteInBase = null;
     _remoteInLossPct = null;
+    _remoteInLossAt = null;
+    _windowAt = null;
     _audioUpTick = 0;
     final rl = _roomListener;
     _roomListener = null;
@@ -167,12 +171,14 @@ class MediaStats {
       base: s.packetsSent,
     );
     final ri = _remoteIn;
+    final now = DateTime.now();
     final keepA = keepLossBase(_audioUp?._rawSent, s.packetsSent);
     _audioUp = _UpSample(
       bitrate: e.currentBitrate,
       rttMs: _secToMs(s.roundTripTime) ?? _secToMs(ri?.roundTripTime),
       jitterMs: _secToMs(s.jitter) ?? _secToMs(ri?.jitter),
-      lossPct: loss ?? _remoteInLossPct ?? _audioUp?.lossPct,
+      lossPct: loss ?? freshOr(_remoteInLossPct, _remoteInLossAt, now),
+      lossAt: loss != null ? now : _remoteInLossAt,
       codec: _codec(s.mimeType),
       rawLost: keepA ? _audioUp!._rawLost : s.packetsLost,
       rawSent: keepA ? _audioUp!._rawSent : s.packetsSent,
@@ -213,6 +219,7 @@ class MediaStats {
       rttMs: _secToMs(top?.roundTripTime),
       jitterMs: _secToMs(top?.jitter),
       lossPct: loss ?? _videoUp?.lossPct,
+      lossAt: loss != null ? DateTime.now() : _videoUp?.lossAt,
       codec: _codec(top?.mimeType),
       rawLost: keepV ? _videoUp!._rawLost : lostSum,
       rawSent: keepV ? _videoUp!._rawSent : sentSum,
@@ -244,13 +251,27 @@ class MediaStats {
       durationSec: s.totalSamplesDuration,
     );
     final keepD = keepLossBase(prev?._rawRecvBase, _sum(s.packetsReceived, s.packetsLost));
+    final now = DateTime.now();
+    final expected = _sum(s.packetsReceived, s.packetsLost);
+    var flowing = false;
+    if (prev?._lastBase != null && expected != null && expected >= prev!._lastBase!) {
+      final d = expected - prev._lastBase!;
+      _session.lostDown += (s.packetsLost ?? 0) - (prev._lastLost ?? 0);
+      _session.expectedDown += d;
+      flowing = d >= 30; // 2 sn'de: konuşma ~100 paket, sessizlik (DTX) ~5
+    }
     _downByTrack[track] = _DownSample(
       video: false,
       bitrate: e.currentBitrate,
       lossPct: loss ?? prev?.lossPct,
+      lossAt: loss != null ? now : prev?.lossAt,
       fps: null,
       jitterMs: _secToMs(s.jitter),
       concealPct: conceal ?? prev?.concealPct,
+      concealAt: conceal != null ? now : prev?.concealAt,
+      flowing: flowing,
+      lastLost: s.packetsLost,
+      lastBase: expected,
       rawLost: keepD ? prev!._rawLost : s.packetsLost,
       rawRecvBase: keepD ? prev!._rawRecvBase : _sum(s.packetsReceived, s.packetsLost),
       rawConcealed: s.concealedSamples,
@@ -274,6 +295,7 @@ class MediaStats {
       video: true,
       bitrate: e.currentBitrate,
       lossPct: loss ?? prev?.lossPct,
+      lossAt: loss != null ? DateTime.now() : prev?.lossAt,
       fps: s.framesPerSecond,
       rawLost: keepDV ? prev!._rawLost : s.packetsLost,
       rawRecvBase: keepDV ? prev!._rawRecvBase : _sum(s.packetsReceived, s.packetsLost),
@@ -294,23 +316,35 @@ class MediaStats {
     num? downJitterMax;
     double? concealMax;
     var remoteCount = 0;
+    final now = DateTime.now();
+    final window = _windowAt == null ? 0.0 : now.difference(_windowAt!).inMilliseconds / 1000.0;
+    final heard = <double>[]; // o an konuşan uzak kişilerin ses kesilme yüzdeleri
     for (final d in _downByTrack.values) {
+      final loss = freshOr(d.lossPct, d.lossAt, now), conceal = freshOr(d.concealPct, d.concealAt, now);
+      if (!d.video && conceal != null && now.difference(d.concealAt!) <= const Duration(milliseconds: 2500)) {
+        if (conceal >= 3 || d.flowing) heard.add(conceal);
+      }
       if (d.jitterMs != null && (downJitterMax == null || d.jitterMs! > downJitterMax)) downJitterMax = d.jitterMs;
-      if (d.concealPct != null && (concealMax == null || d.concealPct! > concealMax)) concealMax = d.concealPct;
+      if (conceal != null && (concealMax == null || conceal > concealMax)) concealMax = conceal;
       if (d.bitrate != null) downBitrate = (downBitrate ?? 0) + d.bitrate!;
-      if (d.lossPct != null) downLossMax = (downLossMax == null) ? d.lossPct : (d.lossPct! > downLossMax ? d.lossPct : downLossMax);
+      if (loss != null && (downLossMax == null || loss > downLossMax)) downLossMax = loss;
       if (d.video && d.fps != null) videoDownFps = d.fps;
       remoteCount++;
+    }
+    // Her iz ~2 sn'de bir olay üretir; toplamlar kişi sayısından bağımsız olsun diye dönem başına bir kez eklenir.
+    if (_windowAt == null || window >= 1.9) {
+      _windowAt = now;
+      if (window > 0) _session.addWindow(math.min(window, 4), heard);
     }
 
     final snap = MediaStatsSnapshot(
       audioUpBitrate: a?.bitrate,
       audioUpRttMs: a?.rttMs,
       audioUpJitterMs: a?.jitterMs,
-      audioUpLossPct: a?.lossPct,
+      audioUpLossPct: freshOr(a?.lossPct, a?.lossAt, now),
       audioUpCodec: a?.codec,
       videoUpBitrate: v?.bitrate,
-      videoUpLossPct: v?.lossPct,
+      videoUpLossPct: freshOr(v?.lossPct, v?.lossAt, now),
       videoUpFps: v?.fps,
       videoUpWidth: v?.width,
       videoUpHeight: v?.height,
@@ -325,7 +359,7 @@ class MediaStats {
       connectionQuality: _quality,
       reconnecting: _reconnecting,
       reconnects: _session.reconnects,
-      updatedAt: DateTime.now(),
+      updatedAt: now,
     );
     snapshot.value = snap;
     _session.add(snap);
@@ -359,10 +393,19 @@ class MediaStats {
     try {
       final reports = await sender.getStats();
       if (_disposed || !_trackListeners.containsKey(track)) return;
+      _session.path = networkPath(reports) ?? _session.path;
       final cur = RemoteInboundAudio.parse(reports);
       if (cur == null) return;
+      final last = _remoteIn;
+      if ((cur.packetsSent ?? 0) >= (last?.packetsSent ?? 0)) {
+        _session.lostUp += (cur.packetsLost ?? 0) - (last?.packetsLost ?? 0);
+        _session.sentUp += (cur.packetsSent ?? 0) - (last?.packetsSent ?? 0);
+      }
       final pct = cur.lossPctSince(_remoteInBase);
-      _remoteInLossPct = pct ?? _remoteInLossPct;
+      if (pct != null) {
+        _remoteInLossPct = pct;
+        _remoteInLossAt = DateTime.now();
+      }
       // Kayıp tabanı: az paketli pencerede korunur (pencere uzar); sayaç geri gittiyse yeni taban. RTT/titreme için
       // son ölçüm (_remoteIn) her zaman güncellenir.
       if (pct != null || _remoteInBase == null || !keepLossBase(_remoteInBase!.packetsSent, cur.packetsSent)) _remoteInBase = cur;
@@ -397,6 +440,35 @@ class MediaStats {
   @visibleForTesting
   static bool keepLossBase(num? prevBase, num? base) =>
       prevBase != null && base != null && base >= prevBase && base - prevBase < minLossPackets;
+
+  /// Son geçerli ölçüm en çok bu kadar gösterilir. Eskiden süresizdi: bir saniyelik kayıptan sonra o kişi susarsa
+  /// (pencere dolmaz) ekranda ve oturum kaydında dakikalarca "%49 kayıp" kalıyordu.
+  static const staleAfter = Duration(seconds: 6);
+
+  @visibleForTesting
+  static double? freshOr(double? value, DateTime? at, DateTime now) =>
+      value != null && at != null && now.difference(at) <= staleAfter ? value : null;
+
+  /// Bağlantının geçtiği yol (ör. "wifi udp", "cellular relay tls"): sorunun ağa mı yola mı bağlı olduğu görülsün.
+  /// Adres / IP okunmaz.
+  @visibleForTesting
+  static String? networkPath(List<rtc.StatsReport> reports) {
+    final byId = {for (final r in reports) r.id: r};
+    Object? pairId;
+    for (final r in reports) {
+      if (r.type == 'transport') pairId ??= r.values['selectedCandidatePairId'];
+    }
+    var pair = byId[pairId];
+    for (final r in reports) {
+      if (r.type == 'candidate-pair' && '${r.values['nominated']}' == 'true' && r.values['state'] == 'succeeded') pair ??= r;
+    }
+    final c = byId[pair?.values['localCandidateId']]?.values;
+    if (c == null) return null;
+    final relay = c['candidateType'] == 'relay';
+    final parts = [c['networkType'], if (relay) 'relay', (relay ? c['relayProtocol'] : null) ?? c['protocol']];
+    final text = [for (final p in parts) if (p is String && RegExp(r'^[a-z0-9-]{2,12}$').hasMatch(p)) p].join(' ');
+    return text.isEmpty ? null : text;
+  }
 
   /// Kümülatif kayıp/temel sayaç farkından pencere kaybı yüzdesi. İlk ölçümde (önceki yok) ya da pencerede
   /// [minLossPackets]'ten az paket varken null döner (çağıran son geçerli değeri korur).
@@ -457,6 +529,7 @@ class _UpSample {
     this.rttMs,
     this.jitterMs,
     this.lossPct,
+    this.lossAt,
     this.codec,
     this.fps,
     this.width,
@@ -470,6 +543,7 @@ class _UpSample {
   final num? rttMs;
   final num? jitterMs;
   final double? lossPct;
+  final DateTime? lossAt;
   final String? codec;
   final num? fps;
   final int? width;
@@ -484,15 +558,22 @@ class _DownSample {
     required this.video,
     this.bitrate,
     this.lossPct,
+    this.lossAt,
     this.fps,
     this.jitterMs,
     this.concealPct,
+    this.concealAt,
+    this.flowing = false,
+    num? lastLost,
+    num? lastBase,
     num? rawLost,
     num? rawRecvBase,
     num? rawConcealed,
     num? rawSilentConcealed,
     num? rawDuration,
-  })  : _rawLost = rawLost,
+  })  : _lastLost = lastLost,
+        _lastBase = lastBase,
+        _rawLost = rawLost,
         _rawRecvBase = rawRecvBase,
         _rawConcealed = rawConcealed,
         _rawSilentConcealed = rawSilentConcealed,
@@ -500,9 +581,16 @@ class _DownSample {
   final bool video;
   final num? bitrate;
   final double? lossPct;
+  final DateTime? lossAt;
   final num? fps;
   final num? jitterMs;
   final double? concealPct;
+  final DateTime? concealAt;
+
+  /// Son dönemde bu kişiden konuşma paketleri geliyor muydu (susuyorsa kesinti hesabına katılmaz).
+  final bool flowing;
+  final num? _lastLost;
+  final num? _lastBase;
   final num? _rawLost;
   final num? _rawRecvBase;
   final num? _rawConcealed;
@@ -548,7 +636,8 @@ class RemoteInboundAudio {
     );
   }
 
-  /// Önceki ölçümden bu yana kayıp yüzdesi (kümülatif sayaç farkı); fark yoksa son RTCP oranı.
+  /// Önceki ölçümden bu yana kayıp yüzdesi (kümülatif sayaç farkı); ilk ölçümde son RTCP oranı. Bu arada hiç paket
+  /// gönderilmediyse (mikrofon kapalı) null: eski RTCP raporu şimdiki kayıp değildir.
   double? lossPctSince(RemoteInboundAudio? prev) {
     final l = packetsLost, s = packetsSent, pl = prev?.packetsLost, ps = prev?.packetsSent;
     if (l != null && s != null && pl != null && ps != null && s > ps) {
@@ -557,6 +646,7 @@ class RemoteInboundAudio {
       if (pct.isNaN || pct < 0) return 0.0;
       return math.min(100.0, pct.toDouble());
     }
+    if (s != null && ps != null && s == ps) return null;
     final f = fractionLost;
     return f == null ? null : math.min(100.0, math.max(0.0, f * 100.0)).toDouble();
   }
@@ -669,26 +759,39 @@ class MediaSession {
   static const maxRtt = 450; // son ~15 dk (2 sn'de bir); dolunca en eski örneğin yerine yazılır (sabit bellek)
 
   final DateTime start;
-  int samples = 0, fair = 0, poor = 0, reconnects = 0, resumes = 0;
+  int samples = 0, reconnects = 0, resumes = 0;
   double worstUpLoss = 0, worstDownLoss = 0, worstConceal = 0;
-  int concealBad = 0; // ses kesilmesi %3 ve üstü olan ölçüm sayısı
+
+  /// Ölçümün zayıf olduğu toplam süre (sn). Ölçüm sayısı değil süre: 8 kişilik odada olay sayısı 8 kat fazladır.
+  double poorSec = 0;
+
+  /// Kulağa gelen toplam kesinti (sn): her dönemde sesi en çok kesilen kişiye göre.
+  double cutSec = 0;
+
+  /// En az iki kişi konuşurken kesinti yaşanan dönemler: yalnız BİR kişinin sesi kesildiyse sorun onun ağında,
+  /// birden çok kişininki aynı anda kesildiyse bu telefonun ağında ya da sunucudadır.
+  int cutOne = 0, cutMany = 0;
+
+  /// Ses paketleri: karşı tarafa ulaşmayan / gönderilen ve gelmeyen / beklenen.
+  num lostUp = 0, sentUp = 0, lostDown = 0, expectedDown = 0;
+
+  /// Bağlantı yolu (ör. "wifi udp"); yalnız mikrofonu açılan telefonda bilinir.
+  String? path;
+
   final List<double> _rtt = [];
   int _rttNext = 0;
+  DateTime? _lastAt;
+  bool _lastPoor = false;
 
   void add(MediaStatsSnapshot s) {
     samples++;
-    switch (s.health) {
-      case MediaHealth.poor:
-        poor++;
-      case MediaHealth.fair:
-        fair++;
-      case MediaHealth.good:
-        break;
-    }
+    final last = _lastAt;
+    if (_lastPoor && last != null) poorSec += math.max(0, math.min(4, s.updatedAt.difference(last).inMilliseconds / 1000.0));
+    _lastAt = s.updatedAt;
+    _lastPoor = s.health == MediaHealth.poor;
     worstUpLoss = math.max(worstUpLoss, math.max(s.audioUpLossPct ?? 0, s.videoUpLossPct ?? 0));
     worstDownLoss = math.max(worstDownLoss, s.downLossPct ?? 0);
     worstConceal = math.max(worstConceal, s.audioDownConcealPct ?? 0);
-    if ((s.audioDownConcealPct ?? 0) >= 3) concealBad++;
     final r = s.audioUpRttMs;
     if (r != null) {
       if (_rtt.length < maxRtt) {
@@ -700,6 +803,16 @@ class MediaSession {
     }
   }
 
+  /// Bir ölçüm dönemi (~2 sn): o an konuşan uzak kişilerin ses kesilme yüzdeleri.
+  void addWindow(double seconds, List<double> conceal) {
+    if (conceal.isEmpty) return;
+    cutSec += conceal.reduce(math.max) / 100 * seconds;
+    if (conceal.length < 2) return;
+    final bad = conceal.where((c) => c >= 3).length;
+    if (bad == 1) cutOne++;
+    if (bad > 1) cutMany++;
+  }
+
   double? _q(double q) {
     if (_rtt.isEmpty) return null;
     final v = [..._rtt]..sort();
@@ -709,16 +822,23 @@ class MediaSession {
   double? get rttP50 => _q(0.5);
   double? get rttP95 => _q(0.95);
 
-  /// Kayda değer sorun oldu mu: en az ~6 sn zayıf ölçüm, tam yeniden bağlanma ya da en az 3 ölçümde %3+ ses
-  /// kesilmesi. Tek ölçümlük sıçrama (odaya giriş, birinin mikrofonu kapatması) sorun sayılmaz.
-  bool get troubled => poor >= 3 || reconnects > 0 || concealBad >= 3;
+  static double _pct(num part, num whole) => whole <= 0 ? 0 : math.max(0, part / whole * 100).toDouble();
+  double get upLossAvg => _pct(lostUp, sentUp);
+  double get downLossAvg => _pct(lostDown, expectedDown);
+  double get _seconds => (_lastAt ?? DateTime.now()).difference(start).inMilliseconds / 1000.0;
+
+  /// Kullanıcının duyacağı kadar sorun oldu mu: tam yeniden bağlanma, toplam 10 sn zayıf bağlantı, oturumun binde üçü
+  /// (en az 2 sn) kadar duyulan kesinti ya da kendi sesinin en az %3'ünün karşıya ulaşmaması. Tek saniyelik sıçrama
+  /// (odaya giriş, birinin ağının bir an kesilmesi) sorun sayılmaz.
+  bool get troubled =>
+      reconnects > 0 || poorSec >= 10 || cutSec >= math.max(2, _seconds * 0.003) || (sentUp >= 500 && upLossAvg >= 3);
 
   String get summary {
     String p(double v) => v.toStringAsFixed(1);
-    final dur = DateTime.now().difference(start).inSeconds;
     final p50 = rttP50, p95 = rttP95;
-    return 'süre ${dur}s · ölçüm $samples (orta $fair, zayıf $poor) · yeniden bağlanma $reconnects (yumuşak $resumes)'
-        ' · kayıp yük %${p(worstUpLoss)} indir %${p(worstDownLoss)} · ses kesilmesi en kötü %${p(worstConceal)} ($concealBad ölçüm)'
-        ' · RTT p50 ${p50?.round() ?? '—'} ms p95 ${p95?.round() ?? '—'} ms';
+    return 'süre ${_seconds.round()}s · zayıf ${poorSec.round()}s · yeniden bağlanma $reconnects (yumuşak $resumes)'
+        ' · duyulan kesinti ${p(cutSec)}s (en kötü %${p(worstConceal)}, tek kişi $cutOne, çok kişi $cutMany)'
+        ' · ortalama kayıp yük %${p(upLossAvg)} indir %${p(downLossAvg)} (en kötü yük %${p(worstUpLoss)} indir %${p(worstDownLoss)})'
+        ' · RTT p50 ${p50?.round() ?? '—'} ms p95 ${p95?.round() ?? '—'} ms${path == null ? '' : ' · ağ $path'}';
   }
 }

@@ -8,6 +8,7 @@ import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.j
 import { adminAuditMeta } from '../../shared/legacy_terms.js';
 import { coinRewardsChanged } from '../events/weekly_events.service.js';
 import { HOURLY_ITEM_KINDS, HOURLY_KINDS, getHourlyConfig, hourResults, recentHours, validateChampion, validateTiers } from '../analytics/hourly_rank.service.js';
+import { EXIT_SOURCE, LINK_SQL } from '../system/client_errors.rules.js';
 import '../agencies/salary_loop_guard.service.js'; // kur değişikliğinde para döngüsü denetimi (saveConfig'e kendini kaydeder)
 
 export const router = Router();
@@ -274,15 +275,18 @@ router.get('/dashboard', requireSuperAdmin, async (req, res) => {
 
 router.get('/client-errors', requireSuperAdmin, async (req, res) => {
   const limit = Math.max(1, Math.min(Math.floor(Number(req.query.limit)) || 100, 300));
-  const [list, top, ver] = await Promise.all([
-    query(
-      `SELECT e.id, e.source, e.message, e.stack, e.app_version, e.device, e.occurred_at, e.created_at, u.id AS uid, u.username, u.display_name
-       FROM client_errors e LEFT JOIN users u ON u.id = e.user_id ORDER BY e.id DESC LIMIT $1`,
-      [limit],
-    ),
+  const latest = (where, n) => query(
+    `SELECT e.id, e.source, e.message, e.stack, e.app_version, e.device, e.occurred_at, e.created_at, u.id AS uid, u.username, u.display_name
+     FROM client_errors e LEFT JOIN users u ON u.id = e.user_id WHERE ${where} ORDER BY e.id DESC LIMIT $1`,
+    [n],
+  );
+  // Bağlantı ölçümleri (ses kalitesi, kopma) uygulama hatası değildir: ayrı listede, hata sayılarına katılmaz.
+  const [list, links, top, ver] = await Promise.all([
+    latest(`NOT (${LINK_SQL})`, limit),
+    latest(LINK_SQL, 100),
     query(
       `SELECT source, LEFT(message, 140) AS message, COUNT(*)::int AS n, COUNT(DISTINCT user_id)::int AS users, MAX(created_at) AS last_at
-       FROM client_errors WHERE created_at > NOW() - INTERVAL '7 days' GROUP BY 1, 2 ORDER BY n DESC LIMIT 15`,
+       FROM client_errors WHERE created_at > NOW() - INTERVAL '7 days' AND NOT (${LINK_SQL}) GROUP BY 1, 2 ORDER BY n DESC LIMIT 15`,
     ),
     // Sürüm başına son 24 saat: o sürümle aktif kişi (oturum yenilemesi) / anormal kapanan kişi (çökme, donma, bellek;
     // CrashReport 'Uygulama kapandı') / hata gönderen kişi. Play'in eşikleri kişi bazlıdır: çökme %1,09, donma %0,47.
@@ -292,18 +296,21 @@ router.get('/client-errors', requireSuperAdmin, async (req, res) => {
          WHERE last_used_at > NOW() - INTERVAL '24 hours' AND app_version IS NOT NULL AND revoked_at IS NULL GROUP BY 1),
        err AS (
          SELECT app_version AS v,
-                COUNT(DISTINCT user_id) FILTER (WHERE source = 'Uygulama kapandı')::int AS crashed,
+                COUNT(DISTINCT user_id) FILTER (WHERE source = $1)::int AS crashed,
                 COUNT(DISTINCT user_id)::int AS errored
-         FROM client_errors WHERE created_at > NOW() - INTERVAL '24 hours' AND app_version IS NOT NULL GROUP BY 1)
+         FROM client_errors WHERE created_at > NOW() - INTERVAL '24 hours' AND app_version IS NOT NULL AND NOT (${LINK_SQL}) GROUP BY 1)
        SELECT COALESCE(act.v, err.v) AS v, COALESCE(active, 0) AS active, COALESCE(crashed, 0) AS crashed, COALESCE(errored, 0) AS errored
        FROM act FULL JOIN err ON err.v = act.v ORDER BY active DESC NULLS LAST LIMIT 8`,
+      [EXIT_SOURCE],
     ),
   ]);
+  const view = (e) => ({
+    id: String(e.id), source: e.source, message: e.message, stack: e.stack, appVersion: e.app_version, device: e.device,
+    occurredAt: e.occurred_at, createdAt: e.created_at, user: e.uid ? { id: e.uid, username: e.username, displayName: e.display_name } : null,
+  });
   res.json({
-    errors: list.rows.map((e) => ({
-      id: String(e.id), source: e.source, message: e.message, stack: e.stack, appVersion: e.app_version, device: e.device,
-      occurredAt: e.occurred_at, createdAt: e.created_at, user: e.uid ? { id: e.uid, username: e.username, displayName: e.display_name } : null,
-    })),
+    errors: list.rows.map(view),
+    links: links.rows.map(view),
     top: top.rows.map((t) => ({ source: t.source, message: t.message, count: t.n, users: t.users, lastAt: t.last_at })),
     byVersion: ver.rows.map((x) => ({
       version: x.v, activeUsers: x.active, crashedUsers: x.crashed, erroredUsers: x.errored,

@@ -6,6 +6,8 @@
 //  I5 yetkili onaylar: herkese açılır; ikinci karar 409
 //  I6 yetkili kaldırır: profil fotoğrafı boşalır, dosya silinir, uyarı (strike) yazılır
 //  I7 normal kullanıcı inceleme ekranına erişemez
+//  I8 kaldırılan görselin adresi hiçbir yerde kalmaz (gönderi, oda kapağı, sonraki odanın kapağı, yedek profil fotoğrafı)
+//  I9 silinen hesabın başkasının odasına / ailesine yüklediği görsel de kalmaz; yönetici banner'ı silinmez
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -58,6 +60,7 @@ describe('Görsel müstehcenlik denetimi (PostgreSQL + HTTP)', { skip: skip || (
     if (server) await new Promise((r) => server.close(r));
     if (!db) return;
     await db.query(`DELETE FROM media_files WHERE created_by = ANY($1::uuid[])`, [users]);
+    await db.query(`DELETE FROM rooms WHERE owner_id = ANY($1::uuid[])`, [users]);
     await db.query(`DELETE FROM financial_audit_logs WHERE admin_id = ANY($1::uuid[]) OR user_id = ANY($1::uuid[])`, [users]).catch(() => {});
     await db.query(`DELETE FROM users WHERE id = ANY($1::uuid[])`, [users]);
     await db.closeDb?.();
@@ -150,5 +153,65 @@ describe('Görsel müstehcenlik denetimi (PostgreSQL + HTTP)', { skip: skip || (
     assert.equal((await db.query(`SELECT verdict FROM image_moderation WHERE id = $1`, [id])).rows[0].verdict, 'removed');
     assert.equal((await db.query(`SELECT COUNT(*)::int AS n FROM moderation_strikes WHERE user_id = $1`, [bob.id])).rows[0].n, strikes + 1);
     mod.setScorerForTest(null);
+  });
+
+  const one = async (sql, args) => (await db.query(sql, args)).rows[0];
+  const file = async (owner, purpose, meta = {}) => {
+    const id = (await one(`INSERT INTO media_files(kind, mime, ext, size_bytes, data, meta, created_by) VALUES('upload','image/jpeg','jpg',1,'x',$2,$1) RETURNING id`,
+      [owner, JSON.stringify({ ...meta, purpose })])).id;
+    return { id, url: `/media/${id}.jpg` };
+  };
+  const mkRoom = async (owner, cover) => {
+    const id = (await one(`INSERT INTO rooms(name, room_type, seat_count, owner_id, cover_url) VALUES('Kapak','audio',8,$1,$2) RETURNING id`, [owner, cover])).id;
+    await db.query(`INSERT INTO room_profiles(owner_id, room_type, name, cover_url) VALUES($1,'audio','Kapak',$2)
+      ON CONFLICT (owner_id, room_type) DO UPDATE SET cover_url = EXCLUDED.cover_url`, [owner, cover]);
+    return id;
+  };
+  const covers = async (room, owner) => [
+    (await one(`SELECT cover_url FROM rooms WHERE id = $1`, [room])).cover_url,
+    (await one(`SELECT cover_url FROM room_profiles WHERE owner_id = $1 AND room_type = 'audio'`, [owner])).cover_url,
+  ];
+
+  test('I8 kaldırılan görselin adresi hiçbir yerde kalmaz, diğer görsellere dokunulmaz', async () => {
+    const f = await file(bob.id, 'post', { mod: 'pending' });
+    const keep = await file(bob.id, 'post');
+    const review = (await one(`INSERT INTO image_moderation(user_id, purpose, verdict, media_id, url) VALUES($1,'post','pending',$2,$3) RETURNING id`, [bob.id, f.id, f.url])).id;
+    const post = async (body, url) => (await one(`INSERT INTO posts(user_id, body, image_url) VALUES($1,$2,$3) RETURNING id`, [bob.id, body, url])).id;
+    const photo = await post('', f.url); const texted = await post('yazılı', f.url); const other = await post('', keep.url);
+    const room = await mkRoom(bob.id, f.url);
+    await db.query(`UPDATE users SET avatar_url = $2, avatar_animated = TRUE, static_avatar_url = $3, cover_url = $2 WHERE id = $1`, [bob.id, keep.url, f.url]);
+
+    assert.equal((await call('POST', `/api/admin/image-review/${review}/remove`, adminAt)).status, 200);
+    const p = Object.fromEntries((await db.query(`SELECT id, is_removed, image_url FROM posts WHERE user_id = $1`, [bob.id])).rows.map((x) => [x.id, x]));
+    assert.equal(p[photo].is_removed, true, 'yalnız fotoğraftan oluşan gönderi kalkar');
+    assert.deepEqual([p[texted].is_removed, p[texted].image_url], [false, null], 'yazılı gönderi yazısıyla kalır');
+    assert.deepEqual([p[other].is_removed, p[other].image_url], [false, keep.url]);
+    assert.deepEqual(await covers(room, bob.id), [null, null]);
+    const u = await one(`SELECT avatar_url, avatar_animated, static_avatar_url, cover_url FROM users WHERE id = $1`, [bob.id]);
+    assert.deepEqual(u, { avatar_url: keep.url, avatar_animated: true, static_avatar_url: null, cover_url: keep.url }, 'kaldırılan yedek fotoğrafa dönülmez');
+  });
+
+  test('I9 hesap silme: yüklediği görseller kalkar, kırık adres kalmaz; uygulama görselleri durur', async () => {
+    const { deleteAccount } = await import('../src/modules/users/account_delete.service.js');
+    const gone = await one(`INSERT INTO users(username, display_name) VALUES($1,$1) RETURNING *`, ['im_' + rnd()]);
+    users.push(gone.id);
+    const cover = await file(gone.id, 'room_cover'); const logo = await file(gone.id, 'family_logo'); const still = await file(gone.id, 'avatar');
+    const anim = await file(gone.id, 'avatar_animated'); const banner = await file(gone.id, 'banner'); const wait = await file(gone.id, 'dm', { mod: 'pending' });
+    await db.query(`INSERT INTO image_moderation(user_id, purpose, verdict, media_id, url) VALUES($1,'dm','pending',$2,$3)`, [gone.id, wait.id, wait.url]);
+    await db.query(`UPDATE users SET avatar_url = $2, avatar_animated = TRUE, static_avatar_url = $3 WHERE id = $1`, [gone.id, anim.url, still.url]);
+    const room = await mkRoom(alice.id, cover.url); // yardımcı sahip olarak başkasının odasına yüklemiş
+    const family = (await one(`INSERT INTO families(name, owner_id, logo_url) VALUES($1,$2,$3) RETURNING id`, ['im_' + rnd(), alice.id, logo.url])).id;
+    try {
+      await deleteAccount(gone.id);
+      const left = (await db.query(`SELECT id FROM media_files WHERE created_by = $1`, [gone.id])).rows.map((x) => x.id);
+      assert.deepEqual(left, [banner.id]);
+      assert.deepEqual(await covers(room, alice.id), [null, null]);
+      assert.equal((await one(`SELECT logo_url FROM families WHERE id = $1`, [family])).logo_url, null);
+      const u = await one(`SELECT account_status, avatar_url, avatar_animated, static_avatar_url FROM users WHERE id = $1`, [gone.id]);
+      assert.deepEqual(u, { account_status: 'deleted', avatar_url: null, avatar_animated: false, static_avatar_url: null }, 'süpürücü eski fotoğrafı geri getiremez');
+      assert.equal((await one(`SELECT COUNT(*)::int AS n FROM image_moderation WHERE user_id = $1 AND verdict = 'pending'`, [gone.id])).n, 0, 'silinmiş görsel inceleme beklemez');
+    } finally {
+      await db.query(`DELETE FROM families WHERE id = $1`, [family]);
+    }
   });
 });

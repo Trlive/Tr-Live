@@ -22,6 +22,16 @@ bad() { echo "❌ $*"; }
   r=$(curl -s -m 8 --resolve "lk.$DOMAIN:443:127.0.0.1" "https://lk.$DOMAIN" 2>&1)
   if [ "$r" = "OK" ]; then ok "https://lk.$DOMAIN sertifikası ve yönlendirmesi tamam"; else bad "https://lk.$DOMAIN çalışmıyor (sertifika/Caddy): ${r:0:160}"; fi
   grep -E '^\s*(node_ip|use_external_ip|udp_port|tcp_port):' "$ENVD/livekit.yaml" 2>/dev/null | sed 's/^ */  ayar: /'
+  # <udp-diag>
+  # Ses soketinin gerçek tamponu ve tampon dolduğu için düşen paketler (LiveKit açıldığından beri).
+  sk=$(ss -lunm 'sport = :7882' 2>/dev/null)
+  rb=$(grep -oE 'rb[0-9]+' <<<"$sk" | tr -d 'rb' | sort -n | head -n 1)
+  drops=$(grep -oE ',d[0-9]+\)' <<<"$sk" | tr -dc '0-9\n' | awk '{ s += $1 } END { print s + 0 }')
+  if [ -n "$rb" ]; then
+    if [ "$rb" -ge 5000000 ]; then ok "Ses tamponu yeterli ($((rb / 1024)) KB)"; else bad "Ses tamponu küçük ($((rb / 1024)) KB): yoğun anda ses kesilebilir"; fi
+    if [ "$drops" = 0 ]; then ok "Sunucuda düşen ses paketi yok"; else bad "Sunucuda düşen ses/görüntü paketi: $drops (LiveKit açıldığından beri)"; fi
+  fi
+  # </udp-diag>
   echo
   echo "== Dinlenen portlar =="
   ss -lntup 2>/dev/null | grep -E ':(443|7880|7881|7882)\b' | awk '{print "  " $1 " " $5}' | sort -u

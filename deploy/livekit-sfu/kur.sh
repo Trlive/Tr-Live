@@ -90,6 +90,14 @@ for p in 80/tcp 443/tcp 7881/tcp 7882/udp; do open_port "${p%/*}" "${p#*/}"; don
 [ -n "$TURN_DOMAIN" ] && { open_port 3478 udp; open_port 5349 tcp; }
 command -v netfilter-persistent >/dev/null 2>&1 && netfilter-persistent save >/dev/null 2>&1 || true
 
+# <udp-buffer>
+# Ses ve görüntünün tamamı tek UDP soketinden geçer. Linux'un varsayılan tamponu (208 KB) sunucu bir an meşgulken dolar,
+# paketler düşer ve herkesin sesi aynı anda kesilir. LiveKit en az 5 MB ister; soket açılırken okunur (LiveKit'ten ÖNCE).
+if [ "$(sysctl -n net.core.rmem_max 2>/dev/null || echo 0)" -lt 5000000 ]; then
+  printf 'net.core.rmem_max=5000000\nnet.core.wmem_max=5000000\n' > "${SYSCTL_CONF:=/etc/sysctl.d/99-trlive-media.conf}" \
+    && sysctl -q -p "$SYSCTL_CONF" || log "UYARI: ses tamponu büyütülemedi (yoğun anda ses kesilebilir)"
+fi
+# </udp-buffer>
 docker compose -f compose.yml up -d
 if [ -n "$TURN_DOMAIN" ]; then
   log "TURN sertifikası bekleniyor (en çok 2 dk)"

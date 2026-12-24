@@ -128,7 +128,7 @@ class RoomPlaylist {
     // Önce bu şarkının çalmaya başlaması beklenir (iki yükleme aynı anda bant genişliğini bölmesin).
     Future<void>.delayed(const Duration(seconds: 1), () {
       if (_roomId == room && _plannedPath == next.path && currentPath.value != null) {
-        unawaited(LocalMusic.instance.uploadToRoom(room, next).then((_) {}, onError: (_) {}));
+        unawaited(LocalMusic.instance.uploadToRoom(room, next, background: true).then((_) {}, onError: (_) {}));
       }
     });
   }
