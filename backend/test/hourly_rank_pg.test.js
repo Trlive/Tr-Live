@@ -268,18 +268,19 @@ describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
     await db.query(`DELETE FROM hourly_rank_settlements WHERE hour = $1`, [recent]);
     await db.query(`INSERT INTO hourly_rank_settlements(hour) VALUES($1)`, [recent]);
     await db.query(`INSERT INTO hourly_rank_results(hour, kind, rank, user_id, total) VALUES($1,'receivers',1,$2,5)`, [recent, U.host.id]);
-    const minutesIn = (Date.now() % 3600e3) / 60e3;
-    const pin = await pinSvc.hourlyPinnedHost();
-    if (minutesIn < 14.5) {
-      assert.equal(pin?.userId, U.host.id);
-      const r = await fetch(`${base}/api/rooms`);
-      const list = (await r.json()).rooms;
-      assert.equal(list[0].id, room.id, 'şampiyon odası en üstte');
-      assert.ok(list[0].hourlyTopUntil);
-      assert.ok(!list.slice(1).some((x) => x.hourlyTopUntil));
-    } else {
-      assert.equal(pin, null, '15 dk geçince sabitleme biter');
-    }
+    // Saatin hangi dakikasında koşulduğundan bağımsız: süre önce saatin sonuna uzatılır, sonra sıfırlanır.
+    const pinFor = (m) => db.query(`UPDATE hourly_rank_config SET champion = champion || jsonb_build_object('pinMinutes', $1::int) WHERE id = TRUE`, [m]);
+    assert.equal(cfg0.pinMinutes, 15, 'varsayılan 15 dk');
+    await pinFor(60);
+    assert.deepEqual(await pinSvc.hourlyPinnedHost(), { userId: U.host.id, until: new Date(recent.getTime() + 2 * 3600e3).toISOString() });
+    const r = await fetch(`${base}/api/rooms`);
+    const list = (await r.json()).rooms;
+    assert.equal(list[0].id, room.id, 'şampiyon odası en üstte');
+    assert.ok(list[0].hourlyTopUntil);
+    assert.ok(!list.slice(1).some((x) => x.hourlyTopUntil));
+    await pinFor(0);
+    assert.equal(await pinSvc.hourlyPinnedHost(), null, 'süre geçince sabitleme biter');
+    await pinFor(15);
     await db.query(`DELETE FROM hourly_rank_settlements WHERE hour = $1`, [recent]);
 
     // Coin ayarı: owner olmayan yönetici 403; doğrudan veritabanı yazımı tetikleyiciye takılır; Coin dışı alan serbest.

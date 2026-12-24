@@ -2,12 +2,12 @@
 
 - **Sesi kesebilen indirmeler:** odaya girince hediye ve giriş efekti dosyalarının hepsi aynı anda isteniyordu. Artık sıraya girer: odadayken tek dosya ve 2 Mbit/sn, ses zayıfken bekler, mobil veride durur. O an gereken dosya (gelen hediye) tam hızla iner. Simülasyonda (20 Mbit hat, 120 dosya) ses paketi kaybı %10,9'dan %0'a indi; gerçek telefonda ölçülmedi.
 - **Sıradaki şarkı** arka planda yavaş yüklenir, konuşanın yükleme hattını doldurmaz. Şarkı hemen çalınacaksa kalanı tam hızla gider.
-- **Ses sunucusu:** kurulum UDP tamponunu LiveKit'in istediği en az değere (5 MB) çıkarır ve makine meşgulken işlemciyi önce sese verir. "Sunucu testi" tampon boyutunu ve düşen paket sayısını gösterir. Bu güncelleme kurulurken ses sunucusu bir kez yeniden başlar: açık odalarda birkaç saniyelik kesinti olur.
+- **Ses sunucusu:** kurulum UDP tamponunu LiveKit'in istediği en az değere (5 MB) çıkarır ve makine meşgulken işlemciyi önce sese verir. Tampon boyutu ve düşen paket sayısı: sunucu paneli → Araçlar → Ses sunucusu. Bu güncelleme kurulurken ses sunucusu bir kez yeniden başlar: açık odalarda birkaç saniyelik kesinti olur.
 - **Ses kalitesi ölçümü düzeltildi:** bir saniyelik kayıp, konuşan susunca dakikalarca "%49" görünüyor ve öyle kaydediliyordu. Kayıtta artık duyulan kesinti süresi, ortalama kayıp, kesintinin tek kişide mi birden çok kişide mi olduğu ve ağ türü yazar.
 - **Kırık fotoğraf bağlantıları:** moderatörün kaldırdığı görsel ve silinen hesabın görselleri artık gönderi, sonraki oda kapağı, aile logosu ve yedek profil fotoğrafından da kalkar.
 - **Hesap silme** yöneticinin yüklediği banner ve duyuru görsellerini silmez.
 - **Hata kayıtları ekranı:** arka planda kapanma, silinmiş fotoğraf ve odaya girişteki olay farkı hata sayılmaz (eski sürümlerden gelenler dahil). Çökme, donma ve öndeyken kapanma yazılmaya devam eder. Bağlantı ölçümleri ayrı kartta; hata ve sürüm sayılarına katılmaz.
-- Test: saatlik sıralama testi saat başından sonraki ilk 15 dakikada yanlış kırmızı veriyordu, düzeltildi.
+- Test: saatlik sıralama testi saat başından sonraki ilk 15 dakikada yanlış kırmızı verebiliyordu; artık saatin kaçında koştuğuna bağlı değil.
 
 ## 2.190.1 — Giriş ekranı düğmeleri (24.12.2026)
 
