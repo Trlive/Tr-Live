@@ -1,3 +1,20 @@
+## 2.190.0 — Uygulama kapalıyken telefon bildirimi (24.12.2026)
+
+- **Kapalı uygulamaya bildirim (Firebase Cloud Messaging):** arkadaş oda açınca, özel mesaj, yeni takipçi, arkadaşlık isteği ve diğer kişisel bildirimler ile "herkese bildirim" uygulama kapalıyken de telefona düşer. Dokununca ilgili oda / sohbet / profil açılır.
+- **Etkinlik ve duyurular:** panelden eklenen ekip / etkinlik / ödül kartı, haftalık etkinlik sonuçları ve kazanana "tebrikler" de telefona düşer; dokununca ilgili kanal açılır.
+- **Özel mesaj bildirimi yeni:** önceden hiç telefon bildirimi yoktu. Profil → Bildirimler'den kapatılabilir; aynı kişinin mesajları tek bildirimde toplanır, sohbet açılınca silinir.
+- **Çift bildirim yok:** uygulama öndeyken soketten, arkada / kapalıyken Android'den gösterilir.
+- **Güvenlik:** jeton cihaz oturumuna bağlı; çıkış yapan ya da uzaktan kapatılan cihaza bildirim gitmez. Silinmiş uygulamanın jetonu ilk denemede temizlenir.
+- **Kurulum:** sunucu panelinde iki dosya seçilir (google-services.json ve hizmet hesabı anahtarı); yanlış ya da farklı projeye ait dosya kaydedilmez. Dosyalar yüklenmeden her şey eskisi gibi çalışır. Durum ve son hata: yönetim paneli → Duyuru ve bildirimler.
+- Migration 166 (`push_tokens`). Geri alma: `tools/sql/geri_al_166_push_tokens.sql`.
+
+## 2.189.1 — Roket yeniden deneme + hata kaydı temizliği (23.12.2026)
+
+- **Roket:** durum isteği ağ yüzünden başarısız olursa 4 / 12 / 30 sn sonra yeniden denenir; önceden bir daha denenmiyor, roket görünmeyebiliyordu.
+- **Görseller:** fotoğraf indirirken bağlantı takılır ya da koparsa bir kez yeniden denenir; önceden tek denemede vazgeçiliyor, görsel boş kalabiliyordu ("Future not completed" kaydı).
+- **Owner tanıma:** sunucu panelinde owner alanına yazılan rakamlı ID artık kaydederken hesabın kalıcı kimliğine çevrilir; önceden hesap yönetici yapılınca ID'si değişiyor ve owner tanınmıyordu. Eşleşmeyen ID'de uyarı verilir; yönetim paneli hangi hesapla girildiğini gösterir.
+- **Hata kaydı:** olağan durumlar artık hata olarak yazılmaz: uygulamayı kaydırarak kapatma, arka planda sistemin kapatması, odaya girişte kendiliğinden giderilen olay farkı, tek ölçümlük ses kesilmesi. Odadayken kapanma, çökme, ANR ve sürekli ses kesilmesi yazılmaya devam eder.
+
 ## 2.189.0 — Google Play beta finans kilidi (21.12.2026)
 
 - **Merkezi kilit (migration 165):** `financial_lock` (acil kilit) ve `beta_test_mode` güncelleme kurulunca **AÇIK** başlar.

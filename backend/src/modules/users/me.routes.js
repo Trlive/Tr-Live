@@ -16,6 +16,7 @@ import { publicUser, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS } from '../../shared
 import { announceUserChange, attachCurrentRooms } from './users.service.js';
 import { cleanPublic } from '../../middleware/security/safe_text.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
+import { savePushToken } from '../notifications/fcm.service.js';
 import { userLimit } from '../../middleware/security/firewall.js';
 import { listSessions, revokeSession, revokeAllSessions, revokeOtherSessions, signAccess, ACCESS_TTL_SEC } from './sessions.service.js';
 import { idempotent } from '../../middleware/validation/idempotency.js';
@@ -220,7 +221,15 @@ router.post('/notifications/seen', async (req, res) => {
   res.json({ ok: true });
 });
 
-const NOTIFY_PREF_KEYS = ['friend', 'follow', 'room', 'moment', 'family'];
+// Telefon bildirimi jetonu (uygulama kapalıyken bildirim). Cihaz oturumu olmayan eski giriş kaydedilmez.
+router.post('/push-token', userLimit('push_token', 60, 3600e3), async (req, res) => {
+  const token = String(req.body?.token ?? '');
+  if (!/^[A-Za-z0-9_:-]{20,4096}$/.test(token)) throw fail('Bildirim jetonu geçersiz.');
+  if (req.user.session_id) await savePushToken(req.user.id, req.user.session_id, token);
+  res.json({ ok: Boolean(req.user.session_id) });
+});
+
+const NOTIFY_PREF_KEYS = ['friend', 'follow', 'room', 'moment', 'family', 'message'];
 router.get('/notify-prefs', async (req, res) => {
   const p = req.user.notify_prefs ?? {};
   res.json({ prefs: Object.fromEntries(NOTIFY_PREF_KEYS.map((k) => [k, p[k] !== false])) });

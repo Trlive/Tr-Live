@@ -37,8 +37,26 @@ const KEYS = [
   ['TRONGRID_API_KEY', 'TronGrid API anahtarı (isteğe bağlı)', true],
   ['GOOGLE_PLAY_PACKAGE', 'Google Play uygulama kimliği (boşsa com.trlive.tr_live)', false],
   ['GOOGLE_PLAY_SERVICE_ACCOUNT', 'Google Play servis hesabı anahtarı (JSON dosyasının içeriği; uygulama içi Coin satışı için)', true],
+  ['FIREBASE_GOOGLE_SERVICES', 'Telefon bildirimi 1/2: google-services.json dosyası (Firebase)', true, 'json'],
+  ['FIREBASE_SERVICE_ACCOUNT', 'Telefon bildirimi 2/2: Firebase hizmet hesabı anahtarı (…firebase-adminsdk….json dosyası)', true, 'json'],
   ['BACKUP_REMOTE', 'Uzak yedek (isteğe bağlı): uç-nokta kova anahtar-kimliği gizli-anahtar [bölge] — boşlukla ayırın (KURULUM.md 7)', true],
 ];
+
+// Firebase'in iki dosyası karıştırılırsa ya da farklı projedense kaydedilmeden söylenir (boş alan = kayıtlı değer kalır).
+function checkFirebase(f, env) {
+  const read = (k) => {
+    const typed = String(f.get(k) ?? '').trim();
+    try { return { typed, j: JSON.parse(typed || env[k] || 'null') }; } catch { return { typed, j: undefined }; }
+  };
+  const app = read('FIREBASE_GOOGLE_SERVICES');
+  const key = read('FIREBASE_SERVICE_ACCOUNT');
+  const has = (j) => Array.isArray(j?.client) && j.client.some((c) => c?.client_info?.android_client_info?.package_name === 'com.trlive.tr_live');
+  if (app.typed && app.j?.private_key) return 'Kaydedilmedi: 1/2 alanına hizmet hesabı anahtarı seçilmiş. Buraya google-services.json gelecek.';
+  if (app.typed && !has(app.j)) return 'Kaydedilmedi: google-services.json dosyasında com.trlive.tr_live uygulaması yok. Firebase\'te bu paket adıyla Android uygulaması ekleyip dosyayı yeniden indirin.';
+  if (key.typed && !(key.j?.private_key && key.j?.client_email)) return 'Kaydedilmedi: 2/2 alanındaki dosya hizmet hesabı anahtarı değil. Firebase → Proje ayarları → Hizmet hesapları → Yeni özel anahtar oluştur.';
+  if ((app.typed || key.typed) && app.j && key.j && app.j.project_info?.project_id !== key.j.project_id) return 'Kaydedilmedi: iki Firebase dosyası farklı projelere ait.';
+  return '';
+}
 
 function readText(f) {
   try { return fs.readFileSync(f, 'utf8'); } catch { return ''; }
@@ -217,7 +235,7 @@ function authorized(req) {
 function body(req) {
   return new Promise((resolve) => {
     let s = '';
-    req.on('data', (c) => { s += c; if (s.length > 20000) req.destroy(); });
+    req.on('data', (c) => { s += c; if (s.length > 60000) req.destroy(); });
     req.on('end', () => resolve(new URLSearchParams(s)));
     req.on('close', () => resolve(new URLSearchParams(s)));
     req.on('error', () => resolve(new URLSearchParams('')));
@@ -411,20 +429,29 @@ async function runDrill(privatePem) {
 // ---- Owner kimliği ----
 // Uygulama sunucusu owner'ı yalnızca hesap kimliği (UUID) ya da rakamlı uygulama ID'si ile tanır. İlk yönetici hesabının
 // uygulama ID'si "admin" olur (migration 015); bu alana "admin" gibi bir ID yazılırsa kayıt anında o hesabın kimliğine
-// (UUID) çevrilir. Böylece sonradan ID veya kullanıcı adı değişse de owner başka hesaba geçmez. Bulunamayan değer kaydedilmez.
+// (UUID) çevrilir. Rakamlı ID de hesap varsa kimliğe çevrilir: hesap sonradan yönetici yapılınca uygulama ID'si değişir
+// (migration 015) ve rakamla saklanan owner kaydı boşa düşerdi. Hesap henüz yoksa rakam olduğu gibi saklanır. Böylece sonradan ID veya kullanıcı adı değişse de owner başka hesaba geçmez. Bulunamayan değer kaydedilmez.
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 async function resolveOwnerIds(raw) {
   const parts = String(raw).replace(/[\r\n]/g, '').split(',').map((x) => x.trim()).filter(Boolean);
-  const out = [];
+  const out = [], missing = [];
   for (const x of parts) {
-    if (UUID_RE.test(x) || /^\d{3,20}$/.test(x)) { out.push(x.toLowerCase()); continue; }
+    if (UUID_RE.test(x)) { out.push(x.toLowerCase()); continue; }
+    if (/^\d{3,20}$/.test(x)) {
+      // Kullanıcı adından türemiş rakamlı ID owner sayılmaz (privilege.js ile aynı kural).
+      const n = await psql(DB, `SELECT id FROM users WHERE public_id = '${x}' AND public_id IS DISTINCT FROM username`);
+      const hit = (n.out || '').split('\n').filter(Boolean);
+      if (!n.error && hit.length === 1) out.push(hit[0].trim().toLowerCase());
+      else { out.push(x); missing.push(x); }
+      continue;
+    }
     if (!/^[A-Za-z0-9_.-]{2,40}$/.test(x)) return { error: `Owner alanındaki "${x}" geçerli bir uygulama ID'si değil.` };
     const r = await psql(DB, `SELECT id FROM users WHERE public_id = '${x}'`);
     const rows = (r.out || '').split('\n').filter(Boolean);
     if (r.error || rows.length !== 1) return { error: `Owner: uygulama ID'si "${x}" olan hesap bulunamadı. Profilinizde görünen ID'yi yazın.` };
     out.push(rows[0].trim().toLowerCase());
   }
-  return { value: [...new Set(out)].join(',') };
+  return { value: [...new Set(out)].join(','), missing };
 }
 async function ownerStatus(env) {
   const ids = String(env.OWNER_USER_IDS || '').split(',').map((x) => x.trim()).filter(Boolean);
@@ -453,9 +480,9 @@ async function page(msg = '') {
   const users = await psql(DB, 'SELECT COUNT(*) FROM users');
   const size = await psql(DB, 'SELECT pg_size_pretty(pg_database_size(current_database()))');
   const d = DOMAIN();
-  const fields = KEYS.map(([k, label, secret]) => {
+  const fields = KEYS.map(([k, label, secret, kind]) => {
     const v = env[k] || '';
-    return `<label>${esc(label)}<input name="${k}" ${secret ? 'type="password" placeholder="' + (v ? 'kayıtlı (değiştirmek için yazın)' : 'boş') + '"' : `value="${esc(v)}"`} autocomplete="off"></label>`;
+    return `<label>${esc(label)}<input name="${k}" ${secret ? 'type="password" placeholder="' + (v ? 'kayıtlı (değiştirmek için yazın)' : 'boş') + '"' : `value="${esc(v)}"`} autocomplete="off">${kind === 'json' ? '<input type="file" accept=".json,application/json" onchange="const i=this.previousElementSibling;this.files[0]&&this.files[0].text().then((t)=>{i.value=t})">' : ''}</label>`;
   }).join('');
   const tail = (f, n) => esc(readText(`${STATE}/${f}`).split('\n').slice(-n).join('\n'));
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -548,6 +575,8 @@ async function handle(req, res) {
     const owner = await resolveOwnerIds(String(f.get('OWNER_USER_IDS') ?? ''));
     if (owner.error) return back(owner.error);
     f.set('OWNER_USER_IDS', owner.value);
+    const fbError = checkFirebase(f, env);
+    if (fbError) return back(fbError);
     for (const [k, , secret] of KEYS) {
       const v = String(f.get(k) ?? '').replace(/[\r\n]/g, '').trim();
       if (secret && !v) continue; // gizli alan boş bırakıldıysa eski değer kalır
@@ -558,7 +587,8 @@ async function handle(req, res) {
     const dom = String(f.get('DOMAIN') ?? '').trim().toLowerCase();
     if (/^[a-z0-9.-]{4,120}$/.test(dom) && dom !== DOMAIN()) fs.writeFileSync(`${ENV_DIR}/domain`, `${dom}\n`);
     touch('apply');
-    return back('Kaydedildi. Sunucu 1-2 dakika içinde yeni ayarlarla açılır.');
+    const warn = owner.missing.length ? ` DİKKAT: owner alanındaki ${owner.missing.join(', ')} ID'siyle eşleşen hesap yok; profilinizde şu an görünen ID'yi yazın.` : '';
+    return back(`Kaydedildi. Sunucu 1-2 dakika içinde yeni ayarlarla açılır.${warn}`);
   }
   if (url.pathname === '/panel/gates') {
     if (String(f.get('confirm') ?? '').trim().toLocaleUpperCase('tr-TR') !== 'YENILE' && String(f.get('confirm') ?? '').trim().toLocaleUpperCase('tr-TR') !== 'YENİLE') {

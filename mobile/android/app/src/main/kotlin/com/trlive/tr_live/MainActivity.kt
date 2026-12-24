@@ -1140,7 +1140,11 @@ private object ExitReasons {
             val r = info.reason
             // 1: kendi çıkışı, 10/11: kullanıcı kapattı / durdurdu, 8/15/16: izin / paket değişti, 14: dondurucu.
             if (r != 3 && r != 4 && r != 5 && r != 6 && r != 7 && r != 9 && r != 2 && r != 13) continue
-            if (r == 2 && info.importance > 200) continue // arka planda sistemce sonlandırma: olağan
+            // Arka planda sistemin yer açmak için kapatması olağandır (sinyal, bellek, "too many empty"). Odadayken ön plan
+            // servisi çalıştığı için önem 125'tir: odadan düşüren kapanışlar yazılmaya devam eder.
+            if ((r == 2 || r == 3 || r == 13) && info.importance > 200) continue
+            // Kullanıcı uygulamayı son uygulamalardan kaydırarak kapattı (bazı telefonlar "Diğer" diye bildirir).
+            if (r == 13 && (info.description ?: "").contains("SwipeUpClean", ignoreCase = true)) continue
             var trace: String? = null
             if (r == 6) {
                 try {

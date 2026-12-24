@@ -221,6 +221,11 @@ class RoomRocketDockState extends State<RoomRocketDock> {
   String? _boom;
   Timer? _boomTimer;
   Timer? _buffTimer;
+  Timer? _retryTimer;
+  int _failures = 0;
+
+  /// Durum alınamazsa yeniden deneme aralıkları (sn). Bitince pes edilir; soket olayı gelirse roket yine görünür.
+  static const retryDelays = [4, 12, 30];
 
   @override
   void initState() {
@@ -235,6 +240,7 @@ class RoomRocketDockState extends State<RoomRocketDock> {
   void dispose() {
     _boomTimer?.cancel();
     _buffTimer?.cancel();
+    _retryTimer?.cancel();
     super.dispose();
   }
 
@@ -242,9 +248,19 @@ class RoomRocketDockState extends State<RoomRocketDock> {
     try {
       final res = await Api.get('/api/rooms/${widget.roomId}/rocket');
       final r = mapOf(res['rocket']);
+      _failures = 0;
       if (mounted && r != null) _apply(r);
     } catch (e) {
-      ErrorLog.add('Roket · yükleme', e);
+      if (!mounted) return;
+      // Anlık ağ kesintisinde roket oda boyunca kaybolmasın: birkaç kez yeniden denenir, kayda yalnız hepsi başarısızsa düşer.
+      if (_failures >= retryDelays.length) {
+        ErrorLog.add('Roket · yükleme', e);
+        return;
+      }
+      _retryTimer?.cancel();
+      _retryTimer = Timer(Duration(seconds: retryDelays[_failures++]), () {
+        if (mounted) refresh();
+      });
     }
   }
 

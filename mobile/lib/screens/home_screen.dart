@@ -31,6 +31,7 @@ import 'leaderboard_screen.dart';
 import 'legal_screens.dart';
 import 'profile_setup_screen.dart';
 import '../widgets/daily_checkin.dart';
+import 'inbox_screens.dart';
 import 'messages_screen.dart';
 import 'profile_screen.dart';
 import 'room_screen.dart';
@@ -113,10 +114,19 @@ class _HomeScreenState extends State<HomeScreen> {
       final userId = data['userId']?.toString();
       if (kind == 'room_open' && roomId != null) {
         openRoom(context, RoomRequest(roomId: roomId, name: (data['roomName'] ?? tx('Oda')).toString()));
+      } else if (kind == 'announce') {
+        final ch = data['channel']?.toString();
+        if (const {'team', 'event', 'reward'}.contains(ch)) {
+          Navigator.of(context).push(MaterialPageRoute(builder: (_) => OfficialChannelScreen(kind: ch!)));
+        }
+      } else if (kind == 'dm' && userId != null) {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(peer: {'id': userId, 'displayName': data['displayName']})));
       } else if (userId != null) {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => UserProfileScreen(userId: userId)));
       }
     };
+    // Girişten sonra bu telefon bildirimlere kaydolur (açılışta da denenir).
+    unawaited(PushService.syncToken());
     _cpSub = SocketService.instance.events.listen((e) {
       if (!mounted) return;
       if (e['type'] == 'agency_invite') {

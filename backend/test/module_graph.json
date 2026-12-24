@@ -38,6 +38,7 @@
   "dealers -> payments",
   "dealers -> rooms",
   "dealers -> system",
+  "events -> notifications",
   "events -> system",
   "events -> users",
   "families -> media",

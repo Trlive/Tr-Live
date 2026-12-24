@@ -112,11 +112,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, children: [
               Padding(padding: EdgeInsets.only(bottom: 4), child: Text(tx('Bildirimler'), style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
               sw('friend', tx('Arkadaşlık'), tx('Arkadaşlık isteği geldiğinde ve kabul edildiğinde')),
+              sw('message', tx('Özel mesaj'), tx('Arkadaşın mesaj gönderdiğinde')),
               sw('follow', tx('Yeni takipçi'), tx('Biri seni takip etmeye başladığında')),
               sw('room', tx('Arkadaşım oda açınca'), tx('Arkadaşın oda açtığında (aynı kişiden 30 dakikada bir)')),
               Padding(
                 padding: EdgeInsets.fromLTRB(16, 4, 16, 16),
-                child: Text(tx('Uygulama açıkken ya da arka planda çalışırken bildirim hemen gelir; tamamen kapalıysa uygulamayı açınca gösterilir.'),
+                child: Text(tx('Uygulama kapalıyken de bildirim gelir. Gelmiyorsa telefonun ayarlarından TR Live bildirimlerine izin ver.'),
                     style: TextStyle(color: Pal.textDim, fontSize: 12)),
               ),
             ]),

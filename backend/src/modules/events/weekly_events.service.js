@@ -5,6 +5,7 @@ import { hub } from '../../infrastructure/websocket/realtime.js';
 import { publicUser } from '../../shared/utils/views.js';
 import { loadPublicRows, equipIfNone, announceUserChange } from '../users/users.service.js';
 import { wipLabel } from '../system/wip.service.js';
+import { pushToAll, pushToUsers } from '../notifications/fcm.service.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
 
 export const EVENT_KINDS = ['couple', 'king', 'queen', 'star1', 'star2', 'star3', 'star4'];
@@ -295,7 +296,16 @@ export async function settleWeek(start, end) {
     announceUserChange(w.userId);
   }
   if (winners.length) {
-    await publishResults(start).catch((e) => console.error('[etkinlik] duyuru:', e.message));
+    // Telefona: herkese tek "sonuçlar açıklandı", kazanana ayrıca kendi sonucu (uygulama öndeyse soketteki kısa bildirim yeter).
+    const n = await publishResults(start).catch((e) => { console.error('[etkinlik] duyuru:', e.message); return 0; });
+    if (n) void pushToAll({ id: `etkinlik-${new Date(start).toISOString().slice(0, 10)}`, title: '🏆 Haftalık etkinlik sonuçları', body: 'Geçen haftanın kazananları açıklandı. Hemen bak!', channel: 'event' });
+    // Aynı kişi birden çok etkinlik kazanabilir: kişi başına tek bildirim.
+    const won = new Map();
+    for (const w of winners) won.set(w.userId, [...(won.get(w.userId) ?? []), w]);
+    void pushToUsers([...won].map(([userId, list]) => ({
+      userId, title: '🎉 Tebrikler!', kind: 'announce', data: { channel: 'event' }, tag: `odul-${new Date(start).toISOString().slice(0, 10)}`,
+      body: `${list.map((w) => w.title).join(', ')} oldun!${list.some((w) => w.granted > 0) ? ' Ödüllerin hesabına eklendi.' : ''}`.slice(0, 300),
+    })));
   }
   return winners;
 }

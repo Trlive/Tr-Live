@@ -27,7 +27,7 @@ extension _RoomEvents on _RoomScreenState {
         _resync();
       } else if (snap != null && e['seq'] is num && (e['seq'] as num).toInt() > snap) {
         // İlk girişte üye listesi REST ile alındıktan sonra, abonelik onaylanmadan önce oda olayı oldu: bize gelmedi.
-        ErrorLog.add('Bağlantı · olay boşluğu', 'abonelik öncesi $snap→${e['seq']}');
+        // Olağan bir yarıştır ve hemen aşağıda giderilir; hata kaydına yazılmaz (gerçek boşluklar 'room_gap' ile yazılır).
         _resyncAfterGap();
       }
       return;

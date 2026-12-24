@@ -6,6 +6,7 @@ MediaStatsSnapshot snap({
   double? audioUpLossPct,
   double? videoUpLossPct,
   double? downLossPct,
+  double? audioDownConcealPct,
   num? audioUpRttMs,
   String? videoUpLimitation,
   num? audioUpBitrate,
@@ -20,6 +21,7 @@ MediaStatsSnapshot snap({
       audioUpLossPct: audioUpLossPct,
       videoUpLossPct: videoUpLossPct,
       downLossPct: downLossPct,
+      audioDownConcealPct: audioDownConcealPct,
       audioUpRttMs: audioUpRttMs,
       videoUpLimitation: videoUpLimitation,
       audioUpBitrate: audioUpBitrate,
@@ -199,6 +201,18 @@ void main() {
       expect(bad.summary, contains('kayıp yük %12.0'));
       final rc = MediaSession()..reconnects = 1;
       expect(rc.troubled, isTrue);
+    });
+    test('tek ölçümlük ses kesilmesi kaydedilmez, üç ölçüm kaydedilir', () {
+      final s = MediaSession()..add(snap(audioDownConcealPct: 37));
+      for (var i = 0; i < 20; i++) {
+        s.add(snap(audioDownConcealPct: 0.5));
+      }
+      expect(s.troubled, isFalse);
+      s
+        ..add(snap(audioDownConcealPct: 4))
+        ..add(snap(audioDownConcealPct: 5));
+      expect(s.troubled, isTrue);
+      expect(s.summary, contains('en kötü %37.0 (3 ölçüm)'));
     });
     test('RTT yüzdelikleri ve sabit bellek (en çok 450 örnek)', () {
       final s = MediaSession();

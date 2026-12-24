@@ -31,7 +31,10 @@ export default function AdminAnnouncements() {
 }
 
 function Push() {
-  const { data, error, loading, reload } = useApi<{ messages: { id: string; title: string; body: string; createdAt: string }[] }>("/api/admin/push");
+  const { data, error, loading, reload } = useApi<{
+    messages: { id: string; title: string; body: string; createdAt: string }[];
+    phone?: { configured: boolean; phones: number; lastError: { message: string; at: string } | null };
+  }>("/api/admin/push");
   const { busy, msg, run } = useAction();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -60,7 +63,17 @@ function Push() {
             <Send size={16} /> Gönder
           </button>
           <ActionMsg msg={msg} />
-          <p className="text-xs text-gray-500">Açık uygulamalara anında; kapalı olanlara uygulama açılınca düşer. Saatte en fazla 20 bildirim.</p>
+          <p className="text-xs text-gray-500">
+            {data?.phone?.configured
+              ? `Uygulama kapalıyken de telefona düşer. Kayıtlı telefon: ${data.phone.phones}.`
+              : "Açık uygulamalara anında; kapalı olanlara uygulama açılınca düşer (sunucu panelinde Firebase dosyaları yüklenmemiş)."}{" "}
+            Saatte en fazla 20 bildirim.
+          </p>
+          {data?.phone?.lastError && (
+            <p className="text-xs text-red-300">
+              Son gönderim hatası ({fmtDate(data.phone.lastError.at)}): {data.phone.lastError.message}
+            </p>
+          )}
         </div>
       </Card>
       <Card title="Gönderilenler" subtitle="Son 30">

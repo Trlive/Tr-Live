@@ -1,7 +1,7 @@
 name: tr_live
 description: TR Live - canlı sesli/görüntülü odalar, aile, WIP, ajans/yayıncı, hediyeler ve yönetim
 publish_to: none
-version: 2.189.0+185
+version: 2.190.0+187
 environment:
   sdk: '>=3.8.0 <4.0.0'
   flutter: '>=3.32.0'
@@ -48,7 +48,7 @@ dependencies:
   trlive_voice:
     path: yerel/trlive_voice
   cupertino_icons: ^1.0.8
-  # Yönetimden herkese telefon bildirimi (Firebase gerektirmez). Sürüm sabit: API'si bu sürüme göre yazıldı.
+  # Telefon bildirimini gösterir (uygulama kapalıyken gelenleri Android, firebase_messaging ile gösterir). Sürüm sabit: API'si bu sürüme göre yazıldı.
   flutter_local_notifications: 19.5.0
   # Google / Facebook girişi için giriş sayfasını tarayıcıda açar.
   url_launcher: ^6.3.1
@@ -64,6 +64,8 @@ dependencies:
   # sunucudan (/api/app/config) gelir ve uygulama açıkken başlatılır. Flutter BoM 4.x (kararlı) serisi.
   firebase_core: ^4.0.0
   firebase_auth: ^6.0.0
+  # Uygulama kapalıyken telefon bildirimi (services/push_service.dart). firebase_core 4.x serisiyle uyumlu son sürüm.
+  firebase_messaging: ^16.7.1
   flutter_secure_storage: ^10.3.4
   in_app_purchase: ^3.3.1
   # Google Play hesabının ülkesi (BillingConfig.getCountryCode): sunucu ödeme bölümlerini ülkeye göre gösterir.

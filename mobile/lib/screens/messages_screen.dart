@@ -6,6 +6,7 @@ import '../l10n/l10n.dart';
 import '../services/api.dart';
 import '../services/inbox_service.dart';
 import '../services/presence_service.dart';
+import '../services/push_service.dart';
 import '../services/session.dart';
 import '../services/socket_service.dart';
 import '../widgets/app_theme.dart';
@@ -71,6 +72,7 @@ class _ChatScreenState extends State<ChatScreen> {
     _scroll.addListener(_onScroll);
     _load();
     PresenceService.watch([_peerId]);
+    unawaited(PushService.clearDm(_peerId));
     _sub = SocketService.instance.events.listen((e) {
       if (e['type'] == 'connected' && mounted) {
         _load(); // bağlantı koptuysa arada gelen mesajları al

@@ -28,22 +28,39 @@ class Verify {
     return p is Map ? Map<String, dynamic>.from(p) : null;
   }
 
+  /// Uygulama kapalıyken bildirim (FCM) için Firebase ayarları (null = sunucuda kapalı). Ağ hatasında istisna:
+  /// "kapalı" ile "sorulamadı" karışmasın.
+  static Future<Map<String, dynamic>?> pushConfig() async {
+    final p = (await Api.get('/api/app/config'))['push'];
+    return p is Map ? Map<String, dynamic>.from(p) : null;
+  }
+
   static Future<bool> phoneOn() async => await phoneConfig() != null;
   static Future<bool> emailOn() async => (await _config())['emailVerify'] == true;
 
-  static Future<FirebaseAuth> _auth() async {
-    final c = await phoneConfig();
-    if (c == null) throw StateError('SMS doğrulaması kapalı');
-    if (Firebase.apps.isEmpty) {
-      await Firebase.initializeApp(
+  static Future<void>? _starting;
+
+  /// Firebase'i bir kez başlatır (SMS doğrulaması ve bildirim aynı projeyi kullanır).
+  static Future<void> ensureFirebase(Map<String, dynamic> c) async {
+    if (Firebase.apps.isNotEmpty) return;
+    try {
+      await (_starting ??= Firebase.initializeApp(
         options: FirebaseOptions(
           apiKey: '${c['apiKey']}',
           appId: '${c['appId']}',
           messagingSenderId: '${c['senderId'] ?? ''}',
           projectId: '${c['projectId']}',
         ),
-      );
+      ));
+    } finally {
+      _starting = null;
     }
+  }
+
+  static Future<FirebaseAuth> _auth() async {
+    final c = await phoneConfig();
+    if (c == null) throw StateError('SMS doğrulaması kapalı');
+    await ensureFirebase(c);
     final a = FirebaseAuth.instance;
     try {
       await a.setLanguageCode('tr');

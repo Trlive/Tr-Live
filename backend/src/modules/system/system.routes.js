@@ -11,6 +11,7 @@ import { PRIVACY_EN, COMPANY, privacyHtml } from './legal.constants.js';
 import path from 'node:path';
 import { config } from '../../config.js';
 import { gameBase } from '../../shared/game_origin.js';
+import { pushClientConfig } from '../../shared/utils/firebase_config.js';
 
 // Sunucunun sürümü (yönetim panelinde ve sorun ararken görünür).
 let SERVER_VERSION = null;
@@ -39,6 +40,8 @@ router.get('/app/config', optionalAuth, async (req, res) => {
     phoneVerify: phoneVerifyOn(c) && c.firebaseApiKey && c.firebaseAppId
       ? { projectId: c.firebaseProjectId, apiKey: c.firebaseApiKey, appId: c.firebaseAppId, senderId: c.firebaseSenderId || '' }
       : null,
+    // Uygulama kapalıyken telefon bildirimi (FCM). Yapılandırılmamışsa null.
+    push: pushClientConfig(),
     emailVerify: mailOn(c),
     // Oda sesinin görüşme yolundan çalınması (kulaklık ve yankı düzeltmesi, v2.132.0).
     voiceAudioPath: c.voiceAudioPath !== false,

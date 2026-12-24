@@ -2,6 +2,7 @@
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
 import { CONFIG_DEFAULTS, DASH_SQL, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, OWN_IMAGE_RE, PKG_VERSION, SECRET_MASK, USERNAME_RE, assertUser, auditStaff, banIpPersist, bigAmount, compareVersions, config, cpuPercent, defaultRules, express, fail, getConfig, hashPassword, httpsUrl, hub, isStar, listBans, livekitHealth, mailOn, maskSecrets, mayActOnUser, mb, mediaCacheStats, net, normalizeEmail, normalizePhone, oneOf, os, passwordRules, poolStats, positiveInt, query, removeUpload, requireSuperAdmin, revokeAllSessions, rewardsView, saveConfig, saveUpload, securityStats, sendMail, text, tx, unbanIp, userLimit, uuid, validateConfigPatch, validateRewards } from './admin.shared.js';
+import { pushStatus, pushToAll } from '../notifications/fcm.service.js';
 import { auditDenied, OWNER_ONLY_MESSAGE, requireOwner } from '../../middleware/authentication/privilege.js';
 import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
 import { adminAuditMeta } from '../../shared/legacy_terms.js';
@@ -192,14 +193,11 @@ router.put('/announcements/image', express.raw({ type: Object.keys(IMAGE_TYPES),
   res.json({ url: await saveUpload(req, 'announcement') });
 });
 
-// Telefon bildirimi: uygulaması yüklü herkese. Açık uygulamalara anında (soket), kapalı/arka plandakilere
-// uygulama açılınca telefon bildirimi olarak düşer.
-
-// Telefon bildirimi: uygulaması yüklü herkese. Açık uygulamalara anında (soket), kapalı/arka plandakilere
-// uygulama açılınca telefon bildirimi olarak düşer.
+// Telefon bildirimi: uygulaması yüklü herkese. Açık uygulamalara soketten, kapalı/arka plandakilere Firebase ile
+// (ayarlı değilse uygulama açılınca) düşer.
 router.get('/push', requireSuperAdmin, async (_req, res) => {
   const r = await query(`SELECT id, title, body, created_at FROM push_messages ORDER BY id DESC LIMIT 30`);
-  res.json({ messages: r.rows.map((x) => ({ id: String(x.id), title: x.title, body: x.body, createdAt: x.created_at })) });
+  res.json({ messages: r.rows.map((x) => ({ id: String(x.id), title: x.title, body: x.body, createdAt: x.created_at })), phone: await pushStatus() });
 });
 
 router.post('/push', requireSuperAdmin, userLimit('admin_push', 20, 3600e3), async (req, res) => {
@@ -207,6 +205,7 @@ router.post('/push', requireSuperAdmin, userLimit('admin_push', 20, 3600e3), asy
   const body = text(req.body?.body, 'Mesaj', { min: 2, max: 300, required: true });
   const r = (await query(`INSERT INTO push_messages(title, body, created_by) VALUES($1,$2,$3) RETURNING id, created_at`, [title, body, req.user.id])).rows[0];
   hub.broadcastGlobal({ type: 'push', id: String(r.id), title, body });
+  void pushToAll({ id: String(r.id), title, body });
   res.status(201).json({ ok: true, id: String(r.id) });
 });
 
@@ -227,6 +226,7 @@ router.post('/announcements', async (req, res) => {
   await auditStaff({ query }, req.user.id, null, 'announcement_add', { id: r.rows[0].id, kind });
   res.status(201).json({ id: r.rows[0].id });
   hub.broadcastGlobal({ type: 'inbox_update' }); // Mesajlar sekmesi rozeti hemen yenilensin
+  void pushToAll({ id: r.rows[0].id, title, body, channel: kind }); // uygulaması kapalı olanların telefonuna
 });
 
 router.delete('/announcements/:id', async (req, res) => {
