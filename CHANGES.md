@@ -7,6 +7,8 @@
 - **Kırık fotoğraf bağlantıları:** moderatörün kaldırdığı görsel ve silinen hesabın görselleri artık gönderi, sonraki oda kapağı, aile logosu ve yedek profil fotoğrafından da kalkar.
 - **Hesap silme** yöneticinin yüklediği banner ve duyuru görsellerini silmez.
 - **Hata kayıtları ekranı:** arka planda kapanma, silinmiş fotoğraf ve odaya girişteki olay farkı hata sayılmaz (eski sürümlerden gelenler dahil). Çökme, donma ve öndeyken kapanma yazılmaya devam eder. Bağlantı ölçümleri ayrı kartta; hata ve sürüm sayılarına katılmaz.
+- **Açılışta çökme (yalnız x86 cihazlar):** Flutter'ın çizim motorundaki bir hata, renk geçişi çizilirken Android emülatörünü ve Google Play'in x86 test cihazlarını çökertebiliyordu; yeni giriş düğmeleri bunu her açılışta tetikledi. Bu cihazlarda önceki çizim motoru kullanılır. Telefonlarda (ARM) değişiklik yok.
+- Test: kurulum testi, emülatör kapanırsa 75 dakika beklemek yerine hemen nedeniyle birlikte kırmızı olur.
 - Test: saatlik sıralama testi saat başından sonraki ilk 15 dakikada yanlış kırmızı verebiliyordu; artık saatin kaçında koştuğuna bağlı değil.
 
 ## 2.190.1 — Giriş ekranı düğmeleri (24.12.2026)

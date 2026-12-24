@@ -15,6 +15,8 @@ mkdir -p "$OUT"
 HATA=0
 adim() { echo; echo "=== $*"; }
 kotu() { echo "BAŞARISIZ: $*"; HATA=1; }
+# Emülatör kapanırsa adb sonsuza kadar bekler; süre sınırı olmazsa hata, iş 75 dakikada iptal olana dek görünmez.
+adb() { timeout 120 adb "$@"; }
 
 adb wait-for-device
 echo "Android: $(adb shell getprop ro.build.version.release | tr -d '\r') · ABI: $(adb shell getprop ro.product.cpu.abi | tr -d '\r')"
@@ -25,17 +27,26 @@ if adb install "$APK_A" 2>&1 | tee "$OUT/1_kurulum.txt" | grep -q '^Success'; th
 
 adim "2) Açılış ve 20 s yaşam"
 adb logcat -c
+timeout 600 adb logcat > "$OUT/2_logcat.txt" 2>/dev/null & # canlı kayıt: emülatör kapansa da son satırlar kalır
+KAYIT=$!
 adb shell am start -W -n "$PKG/.MainActivity" 2>&1 | tee "$OUT/2_acilis.txt"
 CANLI=0
 for i in $(seq 1 20); do
   sleep 1
-  PID="$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')"
+  PID="$(timeout 10 adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')"
   [ -n "$PID" ] && CANLI=$((CANLI + 1))
 done
+kill "$KAYIT" 2>/dev/null; wait "$KAYIT" 2>/dev/null
+if ! timeout 20 adb shell true >/dev/null 2>&1; then
+  kotu "uygulama açıldıktan sonra emülatör kapandı ya da yanıt vermiyor (${CANLI}/20 örnekte canlıydı)"
+  if pgrep -f qemu-system >/dev/null; then echo "Emülatör işlemi duruyor."; else echo "Emülatör işlemi yok (çöktü)."; fi
+  echo "--- son kayıtlar"; tail -n 40 "$OUT/2_logcat.txt"
+  echo; echo "KURULUM TESTİ: BAŞARISIZ"; exit 1
+fi
 PID="$(adb shell pidof "$PKG" 2>/dev/null | tr -d '\r')"
-adb logcat -d > "$OUT/2_logcat.txt" 2>/dev/null || true
 adb logcat -d -b crash > "$OUT/2_crash.txt" 2>/dev/null || true
 adb exec-out screencap -p > "$OUT/2_ekran.png" 2>/dev/null || true
+echo "Çizim motoru: $(grep -om1 "Impeller rendering backend ([^)]*)" "$OUT/2_logcat.txt" || echo "Skia") · ekran görüntüsü: $(wc -c < "$OUT/2_ekran.png") bayt"
 if [ -z "$PID" ]; then kotu "uygulama süreci 20 s sonunda yaşamıyor"; else echo "Süreç yaşıyor (pid $PID; ${CANLI}/20 örnekte canlı)"; fi
 # Çökme: Java "FATAL EXCEPTION ... Process: <paket>", yerel çökme ">>> <paket> <<<" ya da çökme tamponunda paket adı.
 if grep -A2 "FATAL EXCEPTION" "$OUT/2_logcat.txt" | grep -q "Process: $PKG"; then kotu "Java çökmesi (FATAL EXCEPTION) bu pakette"; fi
