@@ -599,6 +599,7 @@
     "POST /providers/:id/wallet",
     "POST /purchase",
     "POST /push",
+    "POST /push-token",
     "POST /refresh",
     "POST /register",
     "POST /register-phone",
@@ -738,7 +739,7 @@
     "USE /:id/panel",
     "USE /v1  ×2"
   ],
-  "total": 732,
+  "total": 733,
   "files": {
     "modules/admin/admin.routes.js": 1,
     "modules/admin/admin_activity.routes.js": 4,
@@ -809,7 +810,7 @@
     "modules/users/checkin.routes.js": 2,
     "modules/users/guardian.routes.js": 7,
     "modules/users/inventory.routes.js": 5,
-    "modules/users/me.routes.js": 25,
+    "modules/users/me.routes.js": 26,
     "modules/users/users.routes.js": 7,
     "modules/users/verify.routes.js": 6,
     "modules/users/wip.routes.js": 3,

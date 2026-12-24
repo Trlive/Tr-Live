@@ -1048,5 +1048,6 @@
 "{0} şu anda kapalı.": "{0} is currently closed.",
 "Bu anahtar yalnız Finans kilidi ekranından (önizleme + onay) değişir.": "This switch can only be changed from the Finance lock screen (preview + confirm).",
 "Önizleme güncel değil: bekleyen işlemler veya kontroller değişti. Önizlemeyi yenileyip tekrar onaylayın.": "The preview is out of date: pending items or checks changed. Refresh the preview and confirm again.",
-"Hazırlık kontrolü başarısız: {0}": "Readiness check failed: {0}"
+"Hazırlık kontrolü başarısız: {0}": "Readiness check failed: {0}",
+"Bildirim jetonu geçersiz.": "Invalid notification token."
 }

@@ -1,16 +1,20 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter/widgets.dart';
 import '../version.dart';
 import 'api.dart';
 import 'error_log.dart';
+import 'phone_verify.dart';
 import 'socket_service.dart';
 
 /// Yönetim panelinden "herkese telefon bildirimi". Uygulama açıkken ya da arka planda çalışırken soketten anında
 /// telefon bildirimi olarak düşer (odada değilken arka planda 10 dk'dan sonra soket kapanır — pil); uygulama kapalıyken
-/// ya da soket kapalıyken gönderilenler, uygulama açılınca / öne gelince gösterilir.
+/// ya da soket kapalıyken Firebase (FCM) ile gelir ve Android gösterir. Sunucuda Firebase ayarlı değilse ya da telefonda
+/// Google hizmetleri yoksa eski yol sürer: kaçırılanlar uygulama açılınca / öne gelince gösterilir.
 class PushService with WidgetsBindingObserver {
   PushService._();
   static final PushService _observer = PushService._();
@@ -23,6 +27,93 @@ class PushService with WidgetsBindingObserver {
 
   /// Kişiye özel bildirime dokunulunca (ana sayfa ayarlar): oda açıldı → odaya gir, istek/takip → profili aç.
   static void Function(String kind, Map<String, dynamic> data)? onOpen;
+
+  static const _fcmKey = 'push_fcm_on';
+  static const _topicAll = 'duyuru'; // sunucuyla aynı (fcm.service.js TOPIC_ALL)
+
+  /// Bu telefona FCM ile bildirim geliyor: arka planda / kapalıyken Android gösterir, burada ikinci kez gösterilmez.
+  static bool _fcm = false;
+  static bool _syncLogged = false; // aynı hata her denemede yazılmasın
+  static Future<void>? _syncing;
+  static StreamSubscription? _tokenSub;
+  static StreamSubscription? _openSub;
+
+  /// Yerel bildirim gösterilsin mi (saf kural). [missed]: uygulama kapalıyken / arka plandayken kaçırılanlar sorgulanıyor.
+  static bool showLocally({required bool fcm, required bool background, bool missed = false}) => !fcm || !(background || missed);
+
+  static bool get _background {
+    final s = WidgetsBinding.instance.lifecycleState;
+    return s == AppLifecycleState.paused || s == AppLifecycleState.hidden || s == AppLifecycleState.detached;
+  }
+
+  /// Telefonu FCM'e kaydeder ve jetonu bu oturuma bağlar. Açılışta ve girişten sonra çağrılır; hata uygulamayı etkilemez.
+  static Future<void> syncToken() => _syncing ??= _sync().whenComplete(() => _syncing = null);
+
+  static Future<void> _sync() async {
+    if (!Platform.isAndroid || Api.token == null) return;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      _fcm = prefs.getBool(_fcmKey) ?? false;
+      final cfg = await Verify.pushConfig();
+      if (cfg == null) {
+        _fcm = false;
+        await prefs.setBool(_fcmKey, false);
+        return;
+      }
+      await Verify.ensureFirebase(cfg);
+      await _createChannels();
+      final fm = FirebaseMessaging.instance;
+      final token = await fm.getToken().timeout(const Duration(seconds: 20));
+      if (token == null) return;
+      final r = await Api.post('/api/me/push-token', {'token': token});
+      _fcm = r['ok'] == true;
+      await prefs.setBool(_fcmKey, _fcm);
+      _tokenSub ??= fm.onTokenRefresh.listen((t) {
+        if (Api.token != null) unawaited(Api.post('/api/me/push-token', {'token': t}).then((_) {}, onError: (_) {}));
+      });
+      _openSub ??= FirebaseMessaging.onMessageOpenedApp.listen(_openRemote);
+      await fm.subscribeToTopic(_topicAll).timeout(const Duration(seconds: 20));
+    } catch (e, s) {
+      // Google hizmetleri olmayan telefon ya da ağ hatası: eski yol (açılınca göster) sürer.
+      if (!_syncLogged) ErrorLog.add('Telefon bildirimi kaydı', e, s);
+      _syncLogged = true;
+    }
+  }
+
+  /// FCM bildirimi, kanalı telefonda yoksa sessiz "Diğer" kanalına düşer: kanallar önceden açılır.
+  static Future<void> _createChannels() async {
+    await _init();
+    final a = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    for (final d in [_socialDetails.android!, _details.android!, _messageChannel]) {
+      await a?.createNotificationChannel(
+          AndroidNotificationChannel(d.channelId, d.channelName, description: d.channelDescription, importance: Importance.high));
+    }
+  }
+
+  static void _openRemote(RemoteMessage m) => _handleTap(remotePayload(m.data));
+
+  /// FCM veri alanı → yerel bildirimle aynı biçim ({kind, data}). Bozuk veri boş kabul edilir.
+  static String remotePayload(Map<String, dynamic> d) {
+    dynamic data;
+    try {
+      data = jsonDecode('${d['data'] ?? '{}'}');
+    } catch (_) {}
+    return jsonEncode({'kind': '${d['kind'] ?? ''}', 'data': data is Map ? data : {}});
+  }
+
+  /// Sohbet açılınca o kişinin telefondaki mesaj bildirimi silinir (FCM bildiriminin numarası 0, etiketi "dm-<kişi>").
+  static Future<void> clearDm(String peerId) async {
+    if (!_fcm) return;
+    try {
+      await _plugin.cancel(0, tag: 'dm-$peerId');
+    } catch (_) {}
+  }
+
+  static const _messageChannel = AndroidNotificationDetails(
+    'trlive_messages',
+    'Mesajlar',
+    channelDescription: 'Özel mesajlar',
+  );
 
   static const _socialDetails = NotificationDetails(
     android: AndroidNotificationDetails(
@@ -85,7 +176,7 @@ class PushService with WidgetsBindingObserver {
       if (android == null) return;
       final active = await android.getActiveNotifications();
       for (final n in active) {
-        if (n.channelId == 'trlive_social' && n.id != null) await _plugin.cancel(n.id!);
+        if (n.channelId == 'trlive_social' && n.id != null) await _plugin.cancel(n.id!, tag: n.tag);
       }
     } catch (_) {/* eski Android: yoksay */}
   }
@@ -109,7 +200,7 @@ class PushService with WidgetsBindingObserver {
       if (m is! Map) continue;
       final id = int.tryParse('${m['id']}') ?? 0;
       if (id <= maxId) continue;
-      await _showPersonal(m);
+      if (showLocally(fcm: _fcm, background: false, missed: true)) await _showPersonal(m);
       maxId = id;
     }
     await prefs.setString(_personalKey, '$maxId');
@@ -145,7 +236,9 @@ class PushService with WidgetsBindingObserver {
       if (m is! Map) continue;
       final id = int.tryParse('${m['id']}') ?? 0;
       if (id <= maxId) continue;
-      await _show(id, '${m['title'] ?? 'TR Live'}', '${m['body'] ?? ''}');
+      if (showLocally(fcm: _fcm, background: false, missed: true)) {
+        await _show(id, '${m['title'] ?? 'TR Live'}', '${m['body'] ?? ''}');
+      }
       maxId = id;
     }
     await prefs.setString(_lastKey, '$maxId');
@@ -163,7 +256,7 @@ class PushService with WidgetsBindingObserver {
           final last = int.tryParse(prefs.getString(_personalKey) ?? '0') ?? 0;
           if (id <= last) return;
           await prefs.setString(_personalKey, '$id');
-          await _showPersonal(e);
+          if (showLocally(fcm: _fcm, background: _background)) await _showPersonal(e);
         } catch (err, st) {
           // Numara "görüldü" yazıldıktan sonra gösterim başarısız olursa bildirim kaybolur: en azından kayda düşsün.
           ErrorLog.add('Bildirim gösterilemedi (kişisel)', err, st);
@@ -178,7 +271,9 @@ class PushService with WidgetsBindingObserver {
         final last = int.tryParse(prefs.getString(_lastKey) ?? '0') ?? 0;
         if (id <= last) return;
         await prefs.setString(_lastKey, '$id');
-        await _show(id, '${e['title'] ?? 'TR Live'}', '${e['body'] ?? ''}');
+        if (showLocally(fcm: _fcm, background: _background)) {
+          await _show(id, '${e['title'] ?? 'TR Live'}', '${e['body'] ?? ''}');
+        }
       } catch (err, st) {
         ErrorLog.add('Bildirim gösterilemedi (duyuru)', err, st);
       }
@@ -190,12 +285,20 @@ class PushService with WidgetsBindingObserver {
     // Uygulama öne gelince kaçırılan bildirimler sorulur.
     WidgetsBinding.instance.removeObserver(_observer);
     WidgetsBinding.instance.addObserver(_observer);
+    // Önce FCM: kapalıyken Android'in zaten gösterdiği bildirimler aşağıdaki sorguda yeniden gösterilmesin.
+    await syncToken();
     try {
       await poll();
     } catch (_) {}
     try {
       await pollPersonal();
     } catch (_) {}
+    if (_openSub != null) {
+      try {
+        final m = await FirebaseMessaging.instance.getInitialMessage();
+        if (m != null) Future.delayed(const Duration(seconds: 2), () => _openRemote(m));
+      } catch (_) {}
+    }
     // Uygulama bildirime dokunularak açıldıysa ilgili yere gidilir.
     try {
       final launch = await _plugin.getNotificationAppLaunchDetails();

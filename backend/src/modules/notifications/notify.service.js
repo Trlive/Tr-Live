@@ -1,11 +1,13 @@
 // Kişiye özel telefon bildirimleri (arkadaşlık isteği, yeni takipçi, arkadaşın oda açması).
 // Kayıt veritabanına yazılır ve kullanıcıya soketten anında gönderilir; uygulama kapalıyken gelenler,
-// uygulama açılınca /api/me/notifications/pending ile alınır. Hata asıl işlemi bozmaz.
+// Firebase ayarlıysa telefona düşer (fcm.service.js), değilse uygulama açılınca /api/me/notifications/pending ile alınır.
+// Hata asıl işlemi bozmaz.
 import { translateMessage, SERVER_LANGS } from '../../shared/i18n/translate.js';
 import { query } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
+import { pushToUsers, purgePushTokens } from './fcm.service.js';
 
-/** Tercih anahtarları: friend (arkadaşlık), follow (takipçi), room (arkadaş oda açtı). Yoksa açık. */
+/** Tercih anahtarları: friend (arkadaşlık), follow (takipçi), room (arkadaş oda açtı), message (özel mesaj). Yoksa açık. */
 export const NOTIFY_KINDS = {
   friend_request: 'friend', friend_accept: 'friend', follow: 'follow', room_open: 'room',
   post_like: 'moment', post_comment: 'moment', family_notice: 'family', family_join: 'family', family_request: 'family',
@@ -13,10 +15,26 @@ export const NOTIFY_KINDS = {
 
 const clip = (s, n) => String(s ?? '').slice(0, n);
 
-function push(row) {
-  hub.sendToUser(row.user_id, {
-    type: 'notify', id: String(row.id), kind: row.kind, title: row.title, body: row.body, data: row.data ?? {},
-  });
+function push(rows) {
+  for (const row of rows) {
+    hub.sendToUser(row.user_id, {
+      type: 'notify', id: String(row.id), kind: row.kind, title: row.title, body: row.body, data: row.data ?? {},
+    });
+  }
+  // Beklenmez: yavaş Google yanıtı asıl işlemi tutmasın (hata içeride yakalanır). Oda daveti yarım saat sonra anlamsızdır.
+  void pushToUsers(rows.map((row) => ({
+    userId: row.user_id, title: row.title, body: row.body, kind: row.kind, data: row.data, tag: `n-${row.id}`,
+    ...(row.kind === 'room_open' ? { ttlSec: 1800 } : {}),
+  })));
+}
+
+/** Özel mesaj: yalnız telefon bildirimi (uygulama içi liste ve rozet mesajın kendisinden gelir). Gizli kişinin adı yazılmaz. */
+export function pushDm(sender, receiverId, message) {
+  const name = clip(sender.is_hidden ? 'Gizli Kullanıcı' : (sender.display_name || sender.username), 40);
+  void pushToUsers([{
+    userId: receiverId, title: name, body: clip(message.body || '📷 Fotoğraf', 200), kind: 'dm', channel: 'trlive_messages',
+    tag: `dm-${sender.id}`, data: { userId: sender.id, displayName: name },
+  }]);
 }
 
 /** Tek kişiye bildirim (kişi bu türü kapattıysa gönderilmez). */
@@ -34,7 +52,7 @@ export async function notifyUser(userId, kind, title, body, data = {}) {
        RETURNING id, user_id, kind, title, body, data`,
       [userId, kind, clip(title, 80), clip(body, 300), JSON.stringify(data), pref ?? kind],
     );
-    if (r.rows[0]) push(r.rows[0]);
+    push(r.rows);
   } catch (error) {
     console.error('[bildirim]', kind, error.message);
   }
@@ -65,7 +83,7 @@ export async function notifyFriendsRoomOpen(owner, room) {
        RETURNING id, user_id, kind, title, body, data`,
       [owner.id, title, body, JSON.stringify({ ownerId: owner.id, roomId: room.id, roomName: room.name }), JSON.stringify(texts)],
     );
-    for (const row of r.rows) push(row);
+    push(r.rows);
   } catch (error) {
     console.error('[bildirim] oda açıldı:', error.message);
   }
@@ -73,7 +91,10 @@ export async function notifyFriendsRoomOpen(owner, room) {
 
 /** Eski bildirimler (30 günden eski) temizlenir; sunucu açılışında ve günde bir. */
 export function startNotificationJanitor() {
-  const run = () => query(`DELETE FROM user_notifications WHERE created_at < NOW() - INTERVAL '30 days'`).catch(() => {});
+  const run = () => {
+    query(`DELETE FROM user_notifications WHERE created_at < NOW() - INTERVAL '30 days'`).catch(() => {});
+    purgePushTokens().catch(() => {});
+  };
   setTimeout(run, 60e3).unref();
   const t = setInterval(run, 24 * 3600e3);
   t.unref();

@@ -37,8 +37,26 @@ const KEYS = [
   ['TRONGRID_API_KEY', 'TronGrid API anahtarı (isteğe bağlı)', true],
   ['GOOGLE_PLAY_PACKAGE', 'Google Play uygulama kimliği (boşsa com.trlive.tr_live)', false],
   ['GOOGLE_PLAY_SERVICE_ACCOUNT', 'Google Play servis hesabı anahtarı (JSON dosyasının içeriği; uygulama içi Coin satışı için)', true],
+  ['FIREBASE_GOOGLE_SERVICES', 'Telefon bildirimi 1/2: google-services.json dosyası (Firebase)', true, 'json'],
+  ['FIREBASE_SERVICE_ACCOUNT', 'Telefon bildirimi 2/2: Firebase hizmet hesabı anahtarı (…firebase-adminsdk….json dosyası)', true, 'json'],
   ['BACKUP_REMOTE', 'Uzak yedek (isteğe bağlı): uç-nokta kova anahtar-kimliği gizli-anahtar [bölge] — boşlukla ayırın (KURULUM.md 7)', true],
 ];
+
+// Firebase'in iki dosyası karıştırılırsa ya da farklı projedense kaydedilmeden söylenir (boş alan = kayıtlı değer kalır).
+function checkFirebase(f, env) {
+  const read = (k) => {
+    const typed = String(f.get(k) ?? '').trim();
+    try { return { typed, j: JSON.parse(typed || env[k] || 'null') }; } catch { return { typed, j: undefined }; }
+  };
+  const app = read('FIREBASE_GOOGLE_SERVICES');
+  const key = read('FIREBASE_SERVICE_ACCOUNT');
+  const has = (j) => Array.isArray(j?.client) && j.client.some((c) => c?.client_info?.android_client_info?.package_name === 'com.trlive.tr_live');
+  if (app.typed && app.j?.private_key) return 'Kaydedilmedi: 1/2 alanına hizmet hesabı anahtarı seçilmiş. Buraya google-services.json gelecek.';
+  if (app.typed && !has(app.j)) return 'Kaydedilmedi: google-services.json dosyasında com.trlive.tr_live uygulaması yok. Firebase\'te bu paket adıyla Android uygulaması ekleyip dosyayı yeniden indirin.';
+  if (key.typed && !(key.j?.private_key && key.j?.client_email)) return 'Kaydedilmedi: 2/2 alanındaki dosya hizmet hesabı anahtarı değil. Firebase → Proje ayarları → Hizmet hesapları → Yeni özel anahtar oluştur.';
+  if ((app.typed || key.typed) && app.j && key.j && app.j.project_info?.project_id !== key.j.project_id) return 'Kaydedilmedi: iki Firebase dosyası farklı projelere ait.';
+  return '';
+}
 
 function readText(f) {
   try { return fs.readFileSync(f, 'utf8'); } catch { return ''; }
@@ -217,7 +235,7 @@ function authorized(req) {
 function body(req) {
   return new Promise((resolve) => {
     let s = '';
-    req.on('data', (c) => { s += c; if (s.length > 20000) req.destroy(); });
+    req.on('data', (c) => { s += c; if (s.length > 60000) req.destroy(); });
     req.on('end', () => resolve(new URLSearchParams(s)));
     req.on('close', () => resolve(new URLSearchParams(s)));
     req.on('error', () => resolve(new URLSearchParams('')));
@@ -462,9 +480,9 @@ async function page(msg = '') {
   const users = await psql(DB, 'SELECT COUNT(*) FROM users');
   const size = await psql(DB, 'SELECT pg_size_pretty(pg_database_size(current_database()))');
   const d = DOMAIN();
-  const fields = KEYS.map(([k, label, secret]) => {
+  const fields = KEYS.map(([k, label, secret, kind]) => {
     const v = env[k] || '';
-    return `<label>${esc(label)}<input name="${k}" ${secret ? 'type="password" placeholder="' + (v ? 'kayıtlı (değiştirmek için yazın)' : 'boş') + '"' : `value="${esc(v)}"`} autocomplete="off"></label>`;
+    return `<label>${esc(label)}<input name="${k}" ${secret ? 'type="password" placeholder="' + (v ? 'kayıtlı (değiştirmek için yazın)' : 'boş') + '"' : `value="${esc(v)}"`} autocomplete="off">${kind === 'json' ? '<input type="file" accept=".json,application/json" onchange="const i=this.previousElementSibling;this.files[0]&&this.files[0].text().then((t)=>{i.value=t})">' : ''}</label>`;
   }).join('');
   const tail = (f, n) => esc(readText(`${STATE}/${f}`).split('\n').slice(-n).join('\n'));
   return `<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -557,6 +575,8 @@ async function handle(req, res) {
     const owner = await resolveOwnerIds(String(f.get('OWNER_USER_IDS') ?? ''));
     if (owner.error) return back(owner.error);
     f.set('OWNER_USER_IDS', owner.value);
+    const fbError = checkFirebase(f, env);
+    if (fbError) return back(fbError);
     for (const [k, , secret] of KEYS) {
       const v = String(f.get(k) ?? '').replace(/[\r\n]/g, '').trim();
       if (secret && !v) continue; // gizli alan boş bırakıldıysa eski değer kalır

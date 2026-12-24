@@ -5,6 +5,7 @@ import { query } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
 import { fail, uuid, positiveInt } from '../../shared/errors/http.js';
 import { userLimit } from '../../middleware/security/firewall.js';
+import { pushDm } from '../notifications/notify.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { cleanMultiline } from '../../middleware/security/text_safety.js';
 import { screenText } from '../moderation/moderation.service.js';
@@ -154,7 +155,7 @@ router.post('/with/:userId', userLimit('dm10s', 6, 10e3), userLimit('dm1h', 200,
   }
   if (!body && !imageUrl) throw fail('Mesaj boş olamaz.');
 
-  const peer = (await query(`SELECT who_can_dm, account_status FROM users WHERE id = $1`, [peerId])).rows[0];
+  const peer = (await query(`SELECT who_can_dm, account_status, notify_prefs FROM users WHERE id = $1`, [peerId])).rows[0];
   if (!peer || peer.account_status !== 'active') throw fail('Kullanıcı bulunamadı.', 404);
   const blocked = await query(
     `SELECT 1 FROM user_blocks WHERE (blocker_id = $1 AND blocked_id = $2) OR (blocker_id = $2 AND blocked_id = $1)`, [req.user.id, peerId],
@@ -169,6 +170,7 @@ router.post('/with/:userId', userLimit('dm10s', 6, 10e3), userLimit('dm1h', 200,
   const m = (await query(`INSERT INTO direct_messages(sender_id, receiver_id, body, image_url) VALUES($1,$2,$3,$4) RETURNING *`, [req.user.id, peerId, body, imageUrl])).rows[0];
   const message = msgJson(m);
   hub.sendToUser(peerId, { type: 'dm', message });
+  if (peer.notify_prefs?.message !== false) pushDm(req.user, peerId, m);
   // CP yakınlığı: çift başına günde ilk 10 mesaj 10'ar exp. Hata mesajı engellemesin.
   addMessageExp(req.user.id, peerId).catch((e) => console.error('CP mesaj puanı:', e.message));
   res.status(201).json({ message });
