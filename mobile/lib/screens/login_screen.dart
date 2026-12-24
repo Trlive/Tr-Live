@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../services/auth_service.dart';
 import '../services/phone_verify.dart';
 import 'verify_screens.dart';
+import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
 import 'home_screen.dart';
 import 'legal_screens.dart';
@@ -251,29 +252,47 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         ),
       );
 
-  Widget _outlineButton({required Widget leading, required String text, required VoidCallback? onTap, Color fill = const Color(0xCC0B0906), Color fg = _Gold.light}) => _Pressable(
+  /// İkinci sıradaki giriş yöntemleri: siyah zemin, altın çerçeve, solda yuvarlak rozet içinde simge / marka logosu.
+  Widget _darkButton({required Widget logo, required String text, required VoidCallback? onTap, Color badge = Colors.white}) => _Pressable(
         onTap: onTap,
         child: Container(
           height: 56,
+          padding: const EdgeInsets.all(1.3), // degrade altın çerçeve
           decoration: BoxDecoration(
-            color: fill,
             borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: _Gold.mid.withValues(alpha: 0.75), width: 1.3),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [_Gold.light.withValues(alpha: 0.9), _Gold.deep.withValues(alpha: 0.45), _Gold.mid.withValues(alpha: 0.85)],
+            ),
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          child: Row(children: [
-            SizedBox(width: 24, child: Center(child: leading)),
-            Expanded(child: Text(text, textAlign: TextAlign.center, style: TextStyle(color: fg, fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: 0.3))),
-            const SizedBox(width: 24),
-          ]),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16.7),
+              gradient: const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Pal.surfaceHi, Pal.bg]),
+            ),
+            child: Row(children: [
+              Container(
+                width: 36,
+                height: 36,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(shape: BoxShape.circle, color: badge, border: Border.all(color: _Gold.mid.withValues(alpha: 0.6))),
+                child: logo,
+              ),
+              Expanded(child: Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Pal.text, fontSize: 16, fontWeight: FontWeight.w700, letterSpacing: 0.3))),
+              const SizedBox(width: 36),
+            ]),
+          ),
         ),
       );
 
   Widget _start() => Column(key: const ValueKey('start'), mainAxisSize: MainAxisSize.min, children: [
         _goldButton(icon: Icons.phone_iphone_rounded, text: tx('Telefon numarası ile'), onTap: _busy ? null : () => _setMode(_Mode.phone)),
         const SizedBox(height: 14),
-        _outlineButton(
-          leading: const Icon(Icons.person_rounded, color: _Gold.light, size: 22),
+        _darkButton(
+          logo: const Icon(Icons.person_rounded, color: _Gold.light, size: 22),
+          badge: Pal.surface,
           text: tx('Kullanıcı adı ile'),
           onTap: _busy ? null : () => _setMode(_Mode.username),
         ),
@@ -283,21 +302,17 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           const SizedBox(height: 18),
         ],
         if (_providers['google'] == true) ...[
-          _outlineButton(
-            leading: const Text('G', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFF4285F4))),
+          _darkButton(
+            logo: const CustomPaint(size: Size.square(20), painter: _GoogleG()),
             text: tx('Google ile devam et'),
-            fill: Colors.white,
-            fg: const Color(0xFF1F2937),
             onTap: _busy ? null : () => _social('google', 'Google'),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 14),
         ],
         if (_providers['facebook'] == true)
-          _outlineButton(
-            leading: const Text('f', style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white, height: 1.1)),
+          _darkButton(
+            logo: const Icon(Icons.facebook_rounded, color: Color(0xFF1877F2), size: 34),
             text: tx('Facebook ile devam et'),
-            fill: const Color(0xFF1877F2),
-            fg: Colors.white,
             onTap: _busy ? null : () => _social('facebook', 'Facebook'),
           ),
         // Google/Facebook ile ilk girişte hesap açıldığı için onay kutusu burada da gösterilir.
@@ -526,6 +541,65 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       ),
     );
   }
+}
+
+/// Google "G" işareti, markanın dört rengiyle (48x48 ölçüsündeki resmî çizim).
+class _GoogleG extends CustomPainter {
+  const _GoogleG();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 48, size.height / 48);
+    void draw(int color, Path path) => canvas.drawPath(path, Paint()..color = Color(color));
+    draw(
+        0xFFEA4335,
+        Path()
+          ..moveTo(24, 9.5)
+          ..relativeCubicTo(3.54, 0, 6.71, 1.22, 9.21, 3.6)
+          ..relativeLineTo(6.85, -6.85)
+          ..cubicTo(35.9, 2.38, 30.47, 0, 24, 0)
+          ..cubicTo(14.62, 0, 6.51, 5.38, 2.56, 13.22)
+          ..relativeLineTo(7.98, 6.19)
+          ..cubicTo(12.43, 13.72, 17.74, 9.5, 24, 9.5)
+          ..close());
+    draw(
+        0xFF4285F4,
+        Path()
+          ..moveTo(46.98, 24.55)
+          ..relativeCubicTo(0, -1.57, -0.15, -3.09, -0.38, -4.55)
+          ..lineTo(24, 20)
+          ..relativeLineTo(0, 9.02)
+          ..relativeLineTo(12.94, 0)
+          ..relativeCubicTo(-0.58, 2.96, -2.26, 5.48, -4.78, 7.18)
+          ..relativeLineTo(7.73, 6)
+          ..relativeCubicTo(4.51, -4.18, 7.09, -10.36, 7.09, -17.65)
+          ..close());
+    draw(
+        0xFFFBBC05,
+        Path()
+          ..moveTo(10.53, 28.59)
+          ..relativeCubicTo(-0.48, -1.45, -0.76, -2.99, -0.76, -4.59)
+          ..relativeCubicTo(0, -1.6, 0.27, -3.14, 0.76, -4.59)
+          ..relativeLineTo(-7.98, -6.19)
+          ..cubicTo(0.92, 16.46, 0, 20.12, 0, 24)
+          ..relativeCubicTo(0, 3.88, 0.92, 7.54, 2.56, 10.78)
+          ..relativeLineTo(7.97, -6.19)
+          ..close());
+    draw(
+        0xFF34A853,
+        Path()
+          ..moveTo(24, 48)
+          ..relativeCubicTo(6.48, 0, 11.93, -2.13, 15.89, -5.81)
+          ..relativeLineTo(-7.73, -6)
+          ..relativeCubicTo(-2.15, 1.45, -4.92, 2.3, -8.16, 2.3)
+          ..relativeCubicTo(-6.26, 0, -11.57, -4.22, -13.47, -9.91)
+          ..relativeLineTo(-7.98, 6.19)
+          ..cubicTo(6.51, 42.62, 14.62, 48, 24, 48)
+          ..close());
+  }
+
+  @override
+  bool shouldRepaint(_GoogleG old) => false;
 }
 
 /// Logodaki altın tonları.

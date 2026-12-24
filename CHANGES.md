@@ -1,3 +1,9 @@
+## 2.190.1 — Giriş ekranı düğmeleri (24.12.2026)
+
+- Google, Facebook ve "Kullanıcı adı ile" düğmeleri uygulamanın siyah-altın temasında yeniden çizildi: altın degrade çerçeve, koyu zemin, solda yuvarlak rozet.
+- Google işareti artık tek renk "G" harfi değil, dört renkli marka çizimi. Facebook işareti mavi yuvarlak logo.
+- Giriş akışı değişmedi. Facebook düğmesi yalnız panelde Facebook kimliği ve gizli anahtarı girilince görünür.
+
 ## Sunucu paneli yenilendi (24.12.2026, uygulama sürümü değişmedi)
 
 - **Sekmeler:** Genel, Ayarlar, Yedek, Sahip, Araçlar. Kayıtlar ve seyrek kullanılan işlemler kapalı başlık altında; veritabanı aktarma "Tehlikeli" olarak ayrıldı.
