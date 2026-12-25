@@ -183,6 +183,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   DateTime? _lkPermFixAt; // yayın izni uyuşmazlığında bağlantı en son ne zaman yenilendi
   bool _syncing = false; // yayın eşitlemesi sürüyor
   bool _permissionAsked = false; // "izin kapalı, ayarları aç" sorusu bu odada bir kez çıkar
+  String? _permissionWait; // kalıcı kapalı görülen izin ('mic' / 'camera'): ayarlardan açılıp dönülünce yayına girilir
   bool _syncAgain = false; // eşitleme sürerken yeni istek geldi
   Timer? _lkTick; // LiveKit değişikliklerinde tüm odayı saniyede onlarca kez yeniden çizmemek için
   String? _lkSig; // son çizilen LiveKit durumu (bkz. _lkSignature)
@@ -316,6 +317,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
     if (state != AppLifecycleState.resumed || !_joined || _closing || !mounted) return;
     _resumeVideo();
+    unawaited(_retryAfterPermission());
     _resync();
   }
 

@@ -290,14 +290,15 @@ extension _RoomLivekit on _RoomScreenState {
   }
 
   /// İzin kalıcı olarak kapalıysa (Android artık sormuyor) telefon ayarlarını açmayı önerir; izin açılıp dönülünce mikrofon
-  /// kendiliğinden yayına girer (room_screen: didChangeAppLifecycleState). Bir oda oturumunda bir kez sorulur, sonrakinde
-  /// yalnız kısa uyarı çıkar. true: soruldu, ayrıca uyarı gerekmez.
+  /// kendiliğinden yayına girer ([_retryAfterPermission]). Bir oda oturumunda bir kez sorulur, sonrakinde yalnız kısa uyarı
+  /// çıkar. true: soruldu, ayrıca uyarı gerekmez.
   Future<bool> _offerPermissionSettings({required bool cam}) async {
     if (_permissionAsked) return false;
     final mic = await AppPermission.blocked('mic');
     if (!mic && !(cam && await AppPermission.blocked('camera'))) return false;
     if (!mounted || _closing || !_onSeat) return false;
     _permissionAsked = true;
+    _permissionWait = mic ? 'mic' : 'camera';
     final open = confirm(
       context,
       mic ? tx('Mikrofon izni kapalı. Konuşabilmek için telefon ayarlarından izin ver.') : tx('Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.'),
@@ -306,6 +307,15 @@ extension _RoomLivekit on _RoomScreenState {
     // Yanıt beklenmez: soru açıkken koltuk / bağlantı eşitlemesi durmasın.
     unawaited(open.then((ok) => ok ? AppPermission.openSettings() : null));
     return true;
+  }
+
+  /// Uygulama öne geldi: kapalı görülen izin telefon ayarlarından açıldıysa mikrofon / kamera yayına girer. İzin hâlâ
+  /// kapalıysa denenmez (her deneme Android'in izin penceresini açıp kapatır, uygulama yeniden "öne gelir").
+  Future<void> _retryAfterPermission() async {
+    final wait = _permissionWait;
+    if (wait == null || await AppPermission.blocked(wait) || !mounted || _closing) return;
+    _permissionWait = null;
+    if (_onSeat) await _syncPublish();
   }
 
   Future<void> _syncPublishOnce() async {

@@ -59,8 +59,8 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
   bool _camFailed = false;
   bool _camBlocked = false; // kamera izni kalıcı kapalı: Android sormuyor, yalnız telefon ayarlarından açılır
 
-  /// Ayarlardan dönünce kamera kendiliğinden denenir. Yalnız izin kalıcı kapalıyken: ilk "hayır"dan sonra yeniden denemek
-  /// soruyu hemen ikinci kez açar, ikinci "hayır" da izni kalıcı kapatırdı.
+  /// Kalıcı kapalı izin telefon ayarlarından açılıp ekrana dönülünce kamera kendiliğinden denenir. İzin hâlâ kapalıysa
+  /// denenmez: Android'in izin penceresi açılıp hemen kapanır, ekran yeniden öne gelir ve deneme hiç durmazdı.
   late final AppLifecycleListener _life;
 
   bool get _voice => _mode == LiveMode.voice;
@@ -90,8 +90,9 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
       _coverUrlV = v['coverUrl'] as String?;
     }
     _mode = widget.initialType == 'audio' ? LiveMode.voice : (v?['layout'] == 'live' ? LiveMode.live : LiveMode.multi);
-    _life = AppLifecycleListener(onResume: () {
-      if (_camBlocked && !_voice) _startCam();
+    _life = AppLifecycleListener(onResume: () async {
+      if (!_camBlocked || _voice || await AppPermission.blocked('camera')) return;
+      if (mounted && !_voice) unawaited(_startCam());
     });
     if (!_voice) _startCam();
     // Micolive gibi: yayın ekranı açılınca kurallar hatırlatılır.
@@ -149,10 +150,10 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
       final t = await lk.LocalVideoTrack.createCameraTrack(const lk.CameraCaptureOptions(cameraPosition: lk.CameraPosition.front));
       if (!mounted || _voice || _cam != null) {
         await _release(t);
-        return;
+      } else {
+        setState(() => _cam = t);
+        Beauty.attach(t); // kayıtlı güzellik ayarları önizlemede de uygulanır
       }
-      setState(() => _cam = t);
-      Beauty.attach(t); // kayıtlı güzellik ayarları önizlemede de uygulanır
     } catch (_) {
       final blocked = await AppPermission.blocked('camera');
       if (mounted) {
