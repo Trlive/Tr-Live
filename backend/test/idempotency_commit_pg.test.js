@@ -206,6 +206,29 @@ describe('Kayıttan sonraki hata ikinci kez ödetmez (PostgreSQL + HTTP)', { ski
       assert.equal((await wallet()).coins, '999900');
     });
 
+    test('şanslı havuza Coin eklemek de sayılır: COMMIT yanıtı kaybolursa ikinci kez eklenmez', async () => {
+      const k = key();
+      const gift = (await one(`SELECT id FROM gifts WHERE category = 'lucky' LIMIT 1`)).id;
+      const seeded = async () => (await one(`SELECT COALESCE(SUM(seeded), 0)::text AS n FROM lucky_pools WHERE gift_id = $1`, [gift])).n;
+      const start = BigInt(await seeded());
+      handler = async (req, res) => {
+        await tx(async (c) => {
+          await c.query(`INSERT INTO lucky_pools(gift_id, jackpot_balance, seeded) VALUES($1, 1000, 1000)
+            ON CONFLICT (gift_id) DO UPDATE SET jackpot_balance = lucky_pools.jackpot_balance + 1000, seeded = lucky_pools.seeded + 1000`, [gift]);
+          const real = c.query;
+          c.query = async (sql, ...rest) => {
+            const r = await real(sql, ...rest);
+            if (sql === 'COMMIT') throw Object.assign(new Error('Connection terminated unexpectedly'), { code: 'ECONNRESET' });
+            return r;
+          };
+        });
+        res.json({ ok: true });
+      };
+      assert.equal((await go(k)).body.code, 'idempotency_unknown');
+      assert.equal((await go(k)).body.code, 'idempotency_running');
+      assert.equal(BigInt(await seeded()) - start, 1000n);
+    });
+
     test('işlem içinde yutulan sorgu hatası başarı sayılmaz (COMMIT → ROLLBACK)', async () => {
       const k = key();
       handler = async (req, res) => {

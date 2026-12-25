@@ -6,11 +6,12 @@
 // yanıtı verirken buna bakar.
 //
 // Ölçüt tek ve kesindir: bakiye değiştiren her işlem aşağıdaki defterlerden en az birine satır yazar (günlük mutabakat bunu
-// denetler, bkz. wallet/reconcile.service.js). Defter satırı kaydedildiyse para hareket etmiştir.
+// denetler, bkz. wallet/reconcile.service.js). Defter satırı kaydedildiyse para hareket etmiştir. Tek istisna sahibin şanslı
+// havuza eklediği Coin'dir: kimsenin bakiyesi değişmediği için defter satırı yoktur, havuz satırının kendisi sayılır.
 import { AsyncLocalStorage } from 'node:async_hooks';
 
 const store = new AsyncLocalStorage();
-const LEDGER_INSERT = /\bINSERT\s+INTO\s+(?:wallet_transactions|usd_transactions|dealer_transactions|activity_ledger)\b/i;
+const LEDGER_INSERT = /\bINSERT\s+INTO\s+(?:wallet_transactions|usd_transactions|dealer_transactions|activity_ledger|lucky_pools)\b/i;
 
 /** Sorgu bir para defterine satır yazıyor mu. */
 export const writesLedger = (sql) => LEDGER_INSERT.test(sql);
