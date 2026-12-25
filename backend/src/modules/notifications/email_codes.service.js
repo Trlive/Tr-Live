@@ -103,7 +103,11 @@ export async function checkEmailCode(email, purpose, code) {
     `UPDATE email_codes SET attempts = attempts + 1 WHERE id = $1 AND used_at IS NULL AND attempts < $2 RETURNING code_hash, attempts`,
     [row.id, MAX_ATTEMPTS],
   )).rows[0];
-  if (!tried) throw fail('Çok fazla hatalı deneme. Yeni kod isteyin.', 429);
+  if (!tried) {
+    // Kod bu arada kullanıldıysa (düğmeye çift dokunma) "çok fazla deneme" denmez.
+    const used = (await query(`SELECT 1 FROM email_codes WHERE id = $1 AND used_at IS NOT NULL`, [row.id])).rowCount;
+    throw used ? fail('Kodun süresi doldu. Yeni kod isteyin.', 410) : fail('Çok fazla hatalı deneme. Yeni kod isteyin.', 429);
+  }
   if (!crypto.timingSafeEqual(Buffer.from(tried.code_hash, 'hex'), Buffer.from(hashCode(email, purpose, c), 'hex'))) {
     const left = MAX_ATTEMPTS - tried.attempts;
     throw fail(left > 0 ? `Kod hatalı. ${left} deneme hakkın kaldı.` : 'Çok fazla hatalı deneme. Yeni kod isteyin.', 400);

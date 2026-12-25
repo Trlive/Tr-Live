@@ -1,9 +1,15 @@
 # TR Live ayrı medya sunucusu (LiveKit SFU). kur.sh yazar ve başlatır; elle düzenlemeyin.
+# Günlükler sınırsız büyüyüp diski doldurmasın: servis başına en çok 3 × 20 MB.
+x-gunluk: &gunluk
+  driver: json-file
+  options: { max-size: "20m", max-file: "3" }
+
 services:
   livekit:
     # Ana kurulumla aynı sürüm (deploy/oracle/compose.yml). Yükseltme bilerek, iki yerde birlikte yapılır.
     image: livekit/livekit-server:v1.13.11
     restart: unless-stopped
+    logging: *gunluk
     command: --config /etc/livekit.yaml
     network_mode: host
     cpu_shares: 16384   # makine meşgulken işlemci önce sese verilir (ana kurulumla aynı)
@@ -13,6 +19,7 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    logging: *gunluk
     network_mode: host
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

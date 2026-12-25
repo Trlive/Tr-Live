@@ -15,7 +15,7 @@
     "test:pg": "node tools/pg_legacy_check.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "@tensorflow/tfjs-backend-wasm": "4.22.0",

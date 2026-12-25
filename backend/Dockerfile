@@ -1,4 +1,4 @@
-FROM node:20-alpine
+FROM node:22-alpine
 ENV NODE_ENV=production
 WORKDIR /app
 # Yüklenen videoları şeffaf yapmak ve hediye ikonunu otomatik çıkarmak için. Kurulamazsa derleme durmaz

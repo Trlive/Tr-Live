@@ -1,6 +1,6 @@
 # TR Live web: yönetim / ajans paneli (https://SUNUCU/yonetim) ve tanıtım sitesi (https://SUNUCU/).
 # Panel, uygulama sunucusuyla aynı adresten yayınlanır; istekler aynı adrese gider (ayrı GitHub Pages gerekmez).
-FROM node:20-bookworm-slim AS panel
+FROM node:22-bookworm-slim AS panel
 WORKDIR /p
 # Kilit dosyasındaki sürümler kurulur (rapor Y-03); kilit yoksa eski davranış (npm install).
 COPY panel/package.json panel/package-lock.json* ./

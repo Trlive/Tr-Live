@@ -26,6 +26,10 @@ on:
 #    KONMAZ; KEYSTORE_PASSWORD ile şifrelenip aynı Release'e ayrı dosya olarak yüklenir (sembol yüklenemezse APK da
 #    yüklenmez: çökme kaydı çözülemeyen sürüm dağıtılmaz). Karartma güvenlik sınırı DEĞİLDİR; Coin, oyun sonucu ve yetki
 #    kararları sunucudadır.
+concurrency:
+  group: apk-build   # eski derleme sonradan bitip yeni APK'nın üstüne yazmasın
+  cancel-in-progress: true
+
 permissions:
   contents: write  # APK, "Releases" bölümüne yüklenir (Actions depolama kotasına sayılmaz)
 

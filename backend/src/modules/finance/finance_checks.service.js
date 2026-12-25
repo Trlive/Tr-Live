@@ -163,9 +163,14 @@ export async function financeReport({ from, to }) {
   };
 }
 
-/** Günlük kontrol: fark varsa denetim kaydı + uyarı günlüğü. Para hareketi yapmaz. */
-export function startFinanceChecksTicker(nonOverlapping, intervalMs = 24 * 3600e3) {
+/**
+ * Günlük kontrol: fark varsa denetim kaydı + uyarı günlüğü. Para hareketi yapmaz. Açılıştan 3 dk sonra ve sonra 24 saatte
+ * bir çalışır (yalnız 24 saatte bir çalışırken, her gün güncellenen sunucuda hiç sıra gelmiyordu). Son 20 saatte yazılmış
+ * uyarı varsa yeniden başlatma aynı uyarıyı tekrarlamaz.
+ */
+export function startFinanceChecksTicker(nonOverlapping, { intervalMs = 24 * 3600e3, firstMs = 180e3 } = {}) {
   const runOnce = async () => {
+    if ((await query(`SELECT 1 FROM financial_audit_logs WHERE action = 'finance_checks_mismatch' AND created_at > NOW() - INTERVAL '20 hours' LIMIT 1`)).rowCount) return;
     const r = await runFinanceChecks();
     if (!r.ok) {
       const bad = r.checks.filter((c) => !c.ok).map((c) => ({ key: c.key, mismatches: c.mismatches, error: c.error }));
@@ -173,7 +178,9 @@ export function startFinanceChecksTicker(nonOverlapping, intervalMs = 24 * 3600e
       await query(`INSERT INTO financial_audit_logs(admin_id, action, reference_type, metadata) VALUES(NULL,'finance_checks_mismatch','finance_checks',$1)`, [JSON.stringify({ checks: bad })]);
     }
   };
-  const t = setInterval(nonOverlapping(() => runOnce().catch((e) => log.warn('finance_checks_failed', { error: e.message }))), intervalMs);
+  const run = nonOverlapping(() => runOnce().catch((e) => log.warn('finance_checks_failed', { error: e.message })));
+  setTimeout(run, firstMs).unref?.();
+  const t = setInterval(run, intervalMs);
   t.unref?.();
   return t;
 }

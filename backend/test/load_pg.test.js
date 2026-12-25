@@ -3,6 +3,8 @@
 //  Y2 oda listesi: aynı anda isteyenler tek sorguyu paylaşır; gizli oda yalnız sahibine ve içindekilere görünür
 //  Y3 yeni açılan oda hemen listede, kapanan ve gizlenen oda hemen listeden çıkar
 //  Y4 aynı yayıncıya hediye yağmurunda sırasını bekleyen hediye bağlantı tutmaz; Coin ve Elmas toplamı kuruşu kuruşuna tutar
+//  Y5 uzun kesintiden sonra açılan sunucu kimseyi odadan atmaz; bekleme süresi dolunca sinyali kesilen yine çıkarılır
+//  Y6 finans denetimi sunucu her açıldığında çalışır, aynı uyarıyı gün içinde tekrar yazmaz
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import pg from 'pg';
@@ -133,5 +135,36 @@ describe('Yoğunluk (PostgreSQL + HTTP)', { skip: skipPg, timeout: 120000 }, () 
     assert.equal(Number((await app.one(`SELECT coins FROM users WHERE id = $1`, [senders[0].id])).coins), 980);
     // 5 bağlantılık havuzda bir odaya tek yer düşer; eskiden kilit bekleyen hediyeler geri kalan 4 bağlantının hepsini tutuyordu.
     assert.ok(stuck <= 1, `${stuck} hediye işlemi sıra beklerken bağlantı tuttu`);
+  });
+
+  test('Y5 sunucu uzun kesintiden sonra açılınca odalar boşalmaz', async () => {
+    const { silentMembers } = await import('../src/modules/rooms/rooms.service.js');
+    const owner = await app.mkUser(); const guest = await app.mkUser(); const room = await mkRoom(owner);
+    await app.q(`INSERT INTO room_members(room_id, user_id, role) VALUES($1,$2,'user')`, [room, guest]);
+    await app.q(`UPDATE room_members SET joined_at = NOW() - INTERVAL '1 hour', last_seen_at = NOW() - INTERVAL '10 minutes' WHERE room_id = $1`, [room]);
+    const silent = async (up) => (await silentMembers(up)).rows.filter((x) => x.room_id === room).map((x) => x.user_id).sort();
+    assert.deepEqual(await silent(30), [], 'açılıştan 30 sn sonra kimse çıkarılmaz');
+    assert.deepEqual(await silent(179), []);
+    assert.deepEqual(await silent(200), [owner, guest].sort(), 'süre dolunca sinyali kesilen çıkarılır');
+    await app.q(`UPDATE room_members SET last_seen_at = NOW() WHERE room_id = $1 AND user_id = $2`, [room, guest]);
+    assert.deepEqual(await silent(200), [owner], 'sinyal gönderen kalır');
+  });
+
+  test('Y6 finans denetimi açılıştan sonra çalışır', async () => {
+    const { startFinanceChecksTicker } = await import('../src/modules/finance/finance_checks.service.js');
+    const warnings = async () => (await app.one(`SELECT COUNT(*)::int AS n FROM financial_audit_logs WHERE action = 'finance_checks_mismatch'`)).n;
+    const boot = async () => {
+      let done; const ran = new Promise((r) => { done = r; });
+      const t = startFinanceChecksTicker((fn) => async () => { await fn(); done(); }, { firstMs: 5 });
+      const keep = setTimeout(() => {}, 20000); await ran; clearTimeout(keep); clearInterval(t);
+    };
+    await boot();
+    assert.equal(await warnings(), 0, 'fark yokken uyarı yazılmaz');
+    // Cüzdan hareketi olmayan çekim talebi: denetimin yakalaması gereken fark.
+    await app.q(`INSERT INTO usd_withdrawals(user_id, amount_cents, method, account) VALUES($1, 500, 'Papara', 'deneme')`, [await app.mkUser()]);
+    await boot();
+    assert.equal(await warnings(), 1, 'fark ilk açılışta yazılır');
+    await boot();
+    assert.equal(await warnings(), 1, 'yeniden başlatma aynı uyarıyı tekrarlamaz');
   });
 });

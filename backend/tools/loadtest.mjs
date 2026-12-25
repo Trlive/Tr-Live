@@ -119,7 +119,7 @@ async function virtualUser(i) {
       await call('room_messages', `/api/rooms/${roomId}/messages?limit=30`, { token });
       await sleep(300 + Math.random() * 600);
       await call('chat_send', `/api/rooms/${roomId}/messages`, {
-        method: 'POST', token, body: { body: `yük testi ${rnd()}` },
+        method: 'POST', token, body: { text: `yük testi ${rnd()}` },
       });
       await sleep(500 + Math.random() * 1000);
       await call('room_leave', `/api/rooms/${roomId}/leave`, { method: 'POST', token });

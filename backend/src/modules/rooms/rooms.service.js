@@ -135,15 +135,24 @@ export async function isRoomMember(userId, roomId) {
 // (içeride yardımcı sahip yoksa) kapanır ve listede "ölü oda" kalmaz.
 const GRACE_SECONDS = { user: Number(process.env.ROOM_GRACE_SECONDS || 180), owner: Number(process.env.ROOM_OWNER_GRACE_SECONDS || 180) };
 
+/**
+ * Sinyali kesilmiş üyeler. Sunucu kapalıyken kimse sinyal gönderemez: kapalı kalınan süre kimsenin aleyhine sayılmaz, bekleme
+ * süresi en erken açılıştan başlar (uzun süren güncellemeden sonra ilk turda bütün odalar kapanıyordu). [upSeconds] = açık kalınan süre.
+ */
+export async function silentMembers(upSeconds = process.uptime()) {
+  return query(
+    `SELECT room_id, user_id FROM room_members
+     WHERE joined_at < NOW() - INTERVAL '90 seconds'
+       AND last_seen_at < NOW() - (CASE WHEN role = 'owner' THEN $2::int ELSE $1::int END) * INTERVAL '1 second'
+       AND (CASE WHEN role = 'owner' THEN $2::int ELSE $1::int END) < $3::int`,
+    [GRACE_SECONDS.user, GRACE_SECONDS.owner, Math.floor(upSeconds)],
+  );
+}
+
 export function startRoomSweeper() {
   const timer = setInterval(nonOverlapping(async () => {
     try {
-      const r = await query(
-        `SELECT room_id, user_id FROM room_members
-         WHERE joined_at < NOW() - INTERVAL '90 seconds'
-           AND last_seen_at < NOW() - (CASE WHEN role = 'owner' THEN $2::int ELSE $1::int END) * INTERVAL '1 second'`,
-        [GRACE_SECONDS.user, GRACE_SECONDS.owner],
-      );
+      const r = await silentMembers();
       for (const m of r.rows) {
         // Biri hata verse de diğerleri temizlensin.
         try {
