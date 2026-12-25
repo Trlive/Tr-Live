@@ -309,8 +309,8 @@ class _CpPanelState extends State<CpPanel> {
         Row(children: [
           const Icon(Icons.favorite, color: kCpPink, size: 18),
           const SizedBox(width: 6),
-          Text(relation == 'none' ? 'Yakınlık' : 'Yakınlık · ${cpRelationLabel(relation)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-          const Spacer(),
+          Expanded(child: Text(relation == 'none' ? 'Yakınlık' : 'Yakınlık · ${cpRelationLabel(relation)}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+          const SizedBox(width: 6),
           CpHearts(level: level, size: 15),
         ]),
         const SizedBox(height: 8),
@@ -321,8 +321,11 @@ class _CpPanelState extends State<CpPanel> {
         const SizedBox(height: 4),
         Row(children: [
           Text(level == 0 ? 'Seviye yok' : 'Seviye $level', style: const TextStyle(fontSize: 12, color: Colors.white70, fontWeight: FontWeight.w700)),
-          const Spacer(),
-          Text(maxed ? '${fmtNumber(s['exp'])} exp · en yüksek' : '${fmtNumber(s['exp'])} / ${fmtNumber(s['nextLevelExp'])} exp', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(maxed ? '${fmtNumber(s['exp'])} exp · en yüksek' : '${fmtNumber(s['exp'])} / ${fmtNumber(s['nextLevelExp'])} exp',
+                textAlign: TextAlign.end, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+          ),
         ]),
         const SizedBox(height: 4),
         Text(tx('Günde 10 mesaj 100 puan · hediyeler Coin değeri kadar · CP hediyesi 1,5 kat'), style: TextStyle(fontSize: 11, color: Colors.white54)),

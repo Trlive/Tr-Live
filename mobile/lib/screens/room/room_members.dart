@@ -75,6 +75,7 @@ extension _RoomMembers on _RoomScreenState {
               Navigator.push(this.context, MaterialPageRoute(builder: (_) => UserProfileScreen(userId: id)));
             }
             var following = profile?['isFollowing'] == true;
+            var followBusy = false; // çift dokunuş iki istek gönderip düğmeyi yanlış yazıda bırakıyordu
             final family = mapOf(profile?['family']);
             final username = (profile?['publicId'] ?? user?['publicId'] ?? profile?['username'] ?? user?['username'] ?? '').toString();
             return StatefulBuilder(
@@ -118,7 +119,7 @@ extension _RoomMembers on _RoomScreenState {
                                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                                   UserAvatar(user: mapOf(mapOf(profile?['guardian'])?['user']), radius: 9),
                                   const SizedBox(width: 4),
-                                  Text('${tx('Koruyucu')}: ${mapOf(mapOf(profile?['guardian'])?['user'])?['displayName'] ?? ''}', style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700)),
+                                  Flexible(child: Text('${tx('Koruyucu')}: ${mapOf(mapOf(profile?['guardian'])?['user'])?['displayName'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700))),
                                 ]),
                               ),
                           ]),
@@ -303,6 +304,8 @@ extension _RoomMembers on _RoomScreenState {
                               const SizedBox.shrink()
                             else if (!isSelf)
                               bigAction(following ? Icons.check : Icons.add, following ? tx('Takipte') : tx('Takip Et'), () async {
+                                if (followBusy) return;
+                                followBusy = true;
                                 final ok = await guard<bool>(this.context, () async {
                                   if (following) {
                                     await Api.delete('/api/users/$userId/follow');
@@ -311,7 +314,8 @@ extension _RoomMembers on _RoomScreenState {
                                   }
                                   return true;
                                 });
-                                if (ok == true) setS(() => following = !following);
+                                followBusy = false;
+                                if (ok == true && context.mounted) setS(() => following = !following); // kart kapanmış olabilir
                               })
                             else
                               bigAction(Icons.person, tx('Profilim'), () {

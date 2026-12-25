@@ -210,7 +210,9 @@ class TRLiveApp extends StatelessWidget {
       theme: buildAppTheme(),
       themeMode: ThemeMode.dark,
       locale: Locale(lang),
-      supportedLocales: const [Locale('tr'), Locale('en'), Locale('ar'), Locale('hi')],
+      // Uygulamanın bütün dilleri; ilk sıradaki Türkçe yedektir. Burada olmayan dilde (de, ru, id, pt, es) tarih seçici ve
+      // kopyala / yapıştır menüsü Türkçe çıkıyordu.
+      supportedLocales: [const Locale('tr'), for (final l in L10n.supported) if (l != 'tr') Locale(l)],
       // Türkçe: kendi çevirimiz; İngilizce: Flutter'ın yerleşik metinleri.
       localizationsDelegates: const [
         TrMaterialLocalizations.delegate,

@@ -112,7 +112,9 @@ class _Tile extends StatelessWidget {
         Row(children: [
           const Icon(Icons.schedule, size: 11, color: Pal.textDim),
           const SizedBox(width: 2),
-          Expanded(child: Text(topLeft, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Pal.textDim))),
+          // Büyük yazı ayarında "30 gün" yerine "3…" görünüyordu: sığmazsa küçülür.
+          Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text(topLeft, maxLines: 1, style: const TextStyle(fontSize: 10, color: Pal.textDim)))),
+          const SizedBox(width: 4),
           InkWell(onTap: () => _preview(context, category, name, url, art: previewArt), child: Text(tx('Önizleme'), style: TextStyle(fontSize: 10, color: Colors.greenAccent, fontWeight: FontWeight.w700))),
         ]),
         Expanded(child: Padding(padding: const EdgeInsets.all(4), child: art ?? _itemImage(url, category))),

@@ -116,7 +116,8 @@ class _RoomPkSetupState extends State<_RoomPkSetup> {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
+        // Kısa ekranda / büyük yazıda kaydırılır: "PK MODUNU AÇ" ekranın altında kalıyordu.
+        child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Center(child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(2)))),

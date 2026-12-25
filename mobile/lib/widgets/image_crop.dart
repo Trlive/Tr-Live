@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
+import 'common.dart' show toast;
 
 /// Kırpma biçimi: çerçeve oranı (genişlik / yükseklik), çıktı genişliği (px) ve daire kılavuzu.
 /// Çıktı her zaman JPEG'dir (veritabanında az yer kaplar).
@@ -49,7 +50,11 @@ Future<Uint8List?> cropImage(BuildContext context, Uint8List bytes, CropSpec spe
   } catch (_) {
     source = null;
   }
-  if (source == null) return null;
+  if (source == null) {
+    // Bozuk dosya ya da telefonun açamadığı biçim (ör. eski Android'de HEIC): sessizce geri dönmek yerine söylenir.
+    if (context.mounted) toast(context, tx('Bu görsel açılamadı. Başka bir görsel seç.'), error: true);
+    return null;
+  }
   final ui.Image decoded = source;
   if (!context.mounted) {
     decoded.dispose();

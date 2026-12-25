@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/api.dart';
+import '../services/app_visibility.dart';
 import '../services/session.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
@@ -66,7 +67,8 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   void _syncLive() {
     if (_hourly && _live == null) {
       _live = Timer.periodic(const Duration(seconds: 15), (_) {
-        if (mounted) setState(() => _liveTick++);
+        // Uygulama arka plandayken ya da üstte başka sayfa varken sorulmaz (pil, internet, sunucu yükü).
+        if (mounted && AppVisibility.isForeground && (ModalRoute.of(context)?.isCurrent ?? true)) setState(() => _liveTick++);
       });
     } else if (!_hourly) {
       _live?.cancel();

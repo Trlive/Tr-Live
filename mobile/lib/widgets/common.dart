@@ -718,6 +718,7 @@ Future<Map<String, dynamic>?> pickUser(BuildContext context, {bool admin = false
   final controller = TextEditingController();
   List<Map<String, dynamic>> results = [];
   String? error;
+  Timer? wait;
   final r = await showDialog<Map<String, dynamic>>(
     context: context,
     builder: (c) => StatefulBuilder(
@@ -730,19 +731,32 @@ Future<Map<String, dynamic>?> pickUser(BuildContext context, {bool admin = false
               controller: controller,
               autofocus: true,
               decoration: InputDecoration(hintText: admin ? 'ID, kullanıcı adı veya ad' : 'ID veya kullanıcı adı'),
-              onChanged: (v) async {
-                if (v.trim().length < 2) return;
-                try {
-                  final res = await Api.get(admin ? '/api/admin/users' : '/api/users/search', query: {'q': v.trim()});
-                  if (!c.mounted) return;
+              onChanged: (v) {
+                wait?.cancel();
+                final q = v.trim();
+                if (q.length < 2) {
                   setS(() {
-                    results = listOf(res['users']);
+                    results = [];
                     error = null;
                   });
-                } catch (e) {
-                  if (!c.mounted) return;
-                  setS(() => error = errorText(e));
+                  return;
                 }
+                // Her harfte istek gitmez; geç gelen eski yanıt listeyi değiştirmez (Coin gönderilecek kişi bu listeden
+                // seçiliyor: tam dokunurken başka biri gelmemeli).
+                wait = Timer(const Duration(milliseconds: 350), () async {
+                  bool stale() => !c.mounted || controller.text.trim() != q;
+                  try {
+                    final res = await Api.get(admin ? '/api/admin/users' : '/api/users/search', query: {'q': q});
+                    if (stale()) return;
+                    setS(() {
+                      results = listOf(res['users']);
+                      error = null;
+                    });
+                  } catch (e) {
+                    if (stale()) return;
+                    setS(() => error = errorText(e));
+                  }
+                });
               },
             ),
             if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: const TextStyle(color: Colors.redAccent))),
@@ -763,7 +777,8 @@ Future<Map<String, dynamic>?> pickUser(BuildContext context, {bool admin = false
       ),
     ),
   );
-  controller.dispose();
+  wait?.cancel();
+  disposeAfterDialog(controller);
   return r;
 }
 
@@ -786,9 +801,7 @@ Future<Map<String, String>?> formDialog(BuildContext context, String title, List
     ),
   );
   final values = {for (final l in labels) l: controllers[l]!.text.trim()};
-  for (final c in controllers.values) {
-    c.dispose();
-  }
+  controllers.values.forEach(disposeAfterDialog);
   return ok == true ? values : null;
 }
 

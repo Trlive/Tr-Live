@@ -250,6 +250,10 @@ extension _RoomChat on _RoomScreenState {
   /// Sohbet akışı (Yoho): koltukların altından alt bara kadar, saydam renkli balonlar.
   /// [overlay]: klavye açıkken karartının üstünde balonsuz düz yazı.
   /// Sohbet bölümü: en üstte uçan yazı şeridi (yazı geçerken yer açılır), altında mesajlar.
+  /// Yazı kutusu açıkken üstte görünen sohbet: boş yere dokununca kutu kapanır (liste bütün alanı kapladığı için alttaki
+  /// koyu zemine dokunuş hiç ulaşmıyordu). Mesajların kendi dokunuşları (kart açma) aynen çalışır.
+  Widget _inputChat(double w) => GestureDetector(behavior: HitTestBehavior.opaque, onTap: _closeInput, child: _chatPanel(w, overlay: true));
+
   Widget _chatPanel(double w, {bool overlay = false, double? rightPad}) {
     // Sohbet yalnız _chatTick değişince (ya da oda ekranı başka bir nedenle yeniden kurulunca) yeniden çizilir.
     if (overlay) return ValueListenableBuilder<int>(valueListenable: _chatTick, builder: (_, _, _) => _chatList(w, overlay: true, rightPad: rightPad));

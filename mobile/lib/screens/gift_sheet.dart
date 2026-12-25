@@ -286,14 +286,18 @@ class _GiftSheetState extends State<_GiftSheet> with SingleTickerProviderStateMi
       if (e is ApiException && e.code == 'idempotency_committed') _pendingKey = null;
       if (mounted) toast(context, errorText(e), error: true);
     }
+    // Bakiye, pencere bu arada kapatılmış olsa da düzeltilir: yoksa gitmeyen hediyenin Coin'i harcanmış görünüyordu.
+    if (r == null) {
+      unawaited(Session.refresh().catchError((_) {}));
+    } else {
+      Session.setCoins((r['balance'] ?? Session.coins).toString());
+    }
     if (!mounted) return;
     setState(() => _sending = false);
     if (r == null) {
       setState(() => _queued = 0);
-      unawaited(Session.refresh().catchError((_) {}));
       return;
     }
-    Session.setCoins((r['balance'] ?? Session.coins).toString());
     unawaited(_saveLast(gift, targets));
     // Pencere açık kalır (Yoho): combo düğmesi 5 sn (şanslı hediyede daha uzun) görünür, her dokunuşta süre yeniden başlar.
     final combo = (r['combo'] as num?)?.toInt() ?? 1;
@@ -685,7 +689,8 @@ class _GiftSheetState extends State<_GiftSheet> with SingleTickerProviderStateMi
               padding: const EdgeInsets.symmetric(horizontal: 6),
               constraints: const BoxConstraints(maxWidth: 42),
               decoration: BoxDecoration(color: selected ? Pal.pink : Colors.white24, borderRadius: BorderRadius.circular(8)),
-              child: Text(seat != null ? '$seat' : name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white)),
+              // Sabit yükseklikli satırda durur: büyük yazı ayarında da kesilmesin.
+              child: Text(seat != null ? '$seat' : name, maxLines: 1, overflow: TextOverflow.ellipsis, textScaler: TextScaler.noScaling, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: Colors.white)),
             ),
           ]),
         ),
@@ -698,13 +703,13 @@ class _GiftSheetState extends State<_GiftSheet> with SingleTickerProviderStateMi
     return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Expanded(
         child: list.isEmpty
-            ? SizedBox(height: 52, child: Align(alignment: Alignment.centerLeft, child: Text(tx('Mikrofonda kimse yok. Ok ile odadakileri göster.'), style: TextStyle(color: Colors.white54, fontSize: 12))))
+            ? SizedBox(height: 56, child: Align(alignment: Alignment.centerLeft, child: Text(tx('Mikrofonda kimse yok. Ok ile odadakileri göster.'), style: TextStyle(color: Colors.white54, fontSize: 12))))
             : _expanded
                 ? ConstrainedBox(
                     constraints: const BoxConstraints(maxHeight: 112),
                     child: SingleChildScrollView(child: Wrap(runSpacing: 6, children: [for (final m in list) _person(m)])),
                   )
-                : SizedBox(height: 52, child: ListView(scrollDirection: Axis.horizontal, children: [for (final m in list) _person(m)])),
+                : SizedBox(height: 56, child: ListView(scrollDirection: Axis.horizontal, children: [for (final m in list) _person(m)])),
       ),
       const SizedBox(width: 4),
       InkWell(

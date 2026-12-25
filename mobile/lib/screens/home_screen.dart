@@ -403,7 +403,15 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           // Yoho'da ayrı üst çubuk yok: her sekme kendi başlığını çizer (Sesli/Görüntülü: sekmeler + taç + oda aç).
           Expanded(
-            child: SafeArea(
+            child: ValueListenableBuilder<int>(
+              valueListenable: SduiEngine.revision,
+              // Yukarıdaki bölümler çiziliyorsa durum çubuğu boşluğunu onlar bıraktı: sekmeler ikinci kez bırakmaz.
+              builder: (context, _, tabs) => MediaQuery.removePadding(
+                context: context,
+                removeTop: SduiEngine.layout('home')?.sections.isNotEmpty ?? false,
+                child: tabs!,
+              ),
+              child: SafeArea(
               bottom: false,
               child: GiftRibbonOverlay(
               // Görünmeyen sekmelerin animasyonları durur (TickerMode); yalnızca açık sekme çalışır.
@@ -414,6 +422,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 TickerMode(enabled: _index == 3, child: const MessagesScreen()),
                 TickerMode(enabled: _index == 4, child: const ProfileScreen()),
               ]),
+            ),
             ),
             ),
           ),
@@ -526,6 +535,7 @@ class RoomsTabState extends State<RoomsTab> {
   bool _searching = false;
 
   void toggleSearch() => setState(() {
+        _debounce?.cancel(); // yazar yazmaz kapatılırsa bekleyen arama, kapalı kutuyla gizli süzgeç bırakmasın
         _searching = !_searching;
         if (!_searching && _q.isNotEmpty) {
           _q = '';
@@ -606,7 +616,7 @@ class RoomsTabState extends State<RoomsTab> {
     if (id == _region) return;
     setState(() {
       _region = id;
-      _loading = _rooms.isEmpty;
+      _resetList();
     });
     refresh();
     SharedPreferences.getInstance().then((p) => p.setString(_regionKey, id)).catchError((_) => false);
@@ -660,6 +670,13 @@ class RoomsTabState extends State<RoomsTab> {
         ),
       );
 
+  /// Sekme / ülke değişti: önceki listenin odaları yenisininmiş gibi görünmesin (yüklenemezse hata ve "tekrar dene" çıkar).
+  void _resetList() {
+    _rooms = [];
+    _error = null;
+    _loading = true;
+  }
+
   Future<void> refresh() async {
     final my = ++_seq;
     try {
@@ -697,7 +714,10 @@ class RoomsTabState extends State<RoomsTab> {
       behavior: HitTestBehavior.opaque,
       onTap: () {
         if (_mode == id) return;
-        setState(() => _mode = id);
+        setState(() {
+          _mode = id;
+          _resetList();
+        });
         refresh();
       },
       // Yoho ölçüsü: yazı merkezi durum çubuğunun 21 dp altında, çizgi 39 dp'de; seçili 23 sp kalın, diğerleri 18 sp.

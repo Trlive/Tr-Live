@@ -321,7 +321,8 @@ class RelCard extends StatelessWidget {
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(9), gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [c1, c2])),
             child: LayoutBuilder(builder: (context, box) {
               final s = box.maxWidth / 94;
-              return Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+              // Yazılar kartın boyuna göre ölçülür: telefonun yazı boyutu ayarı kartı taşırmasın.
+              return MediaQuery.withNoTextScaling(child: Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
                 FittedBox(fit: BoxFit.scaleDown, child: Text(relLabel(kind), style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 13 * s))),
                 Text('Lv.${item['level'] ?? 0}', style: TextStyle(color: text, fontWeight: FontWeight.w600, fontSize: 10.5 * s)),
                 Container(
@@ -331,7 +332,7 @@ class RelCard extends StatelessWidget {
                 ),
                 Text(_short(_nameOf(u), 8), maxLines: 1, style: TextStyle(color: text, fontWeight: FontWeight.w600, fontSize: 12.5 * s)),
                 Text('${item['days'] ?? 0} Gün', style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 12.5 * s)),
-              ]);
+              ]));
             }),
           ),
         ),

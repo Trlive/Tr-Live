@@ -1,4 +1,5 @@
 import '../services/api.dart';
+import '../services/session.dart';
 import 'gc_models.dart';
 
 /// Game Center uç noktaları. Coin düşme/iade/ödül SUNUCUDA, mevcut yetkili Coin servisi üzerinden yapılır; uygulama
@@ -8,12 +9,14 @@ class GcApi {
 
   static ({List<GcCategory> categories, List<GcGame> games, List<String> recent})? _cache;
   static DateTime? _cachedAt;
+  static String? _cachedFor; // oyunlar hesaba göre açılır (seviye, görünürlük): başka hesapla girilince liste yeniden okunur
 
   /// Katalog: 60 sn bellek önbelleği (ekranlar arası geçişte tekrar indirilmez).
   static Future<({List<GcCategory> categories, List<GcGame> games, List<String> recent})> catalog({bool force = false}) async {
     final c = _cache;
     final at = _cachedAt;
-    if (!force && c != null && at != null && DateTime.now().difference(at) < const Duration(seconds: 60)) return c;
+    final me = Session.id;
+    if (!force && c != null && at != null && _cachedFor == me && DateTime.now().difference(at) < const Duration(seconds: 60)) return c;
     final r = await Api.get('/api/game-center/catalog');
     final out = (
       categories: [for (final x in listOf(r['categories'])) GcCategory.fromJson(x)],
@@ -22,6 +25,7 @@ class GcApi {
     );
     _cache = out;
     _cachedAt = DateTime.now();
+    _cachedFor = me;
     return out;
   }
 

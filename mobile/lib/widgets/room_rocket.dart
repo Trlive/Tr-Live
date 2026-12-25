@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/api.dart';
+import '../services/effect_prefs.dart';
 import '../services/error_log.dart';
 import 'common.dart';
 
@@ -60,7 +61,7 @@ class RocketArt extends StatefulWidget {
 class _RocketArtState extends State<RocketArt> with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600));
 
-  bool get _moving => widget.animate && !widget.dim;
+  bool get _moving => widget.animate && !widget.dim && !EffectPrefs.powerSave.value;
 
   @override
   void initState() {

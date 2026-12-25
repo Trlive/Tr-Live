@@ -286,7 +286,7 @@ extension _RoomStage on _RoomScreenState {
         if (!_inputOpen && _isVideo) Positioned(left: 8, bottom: _chatHidden ? 8 : null, top: _chatHidden ? null : chatTop - 30, child: _chatToggle()),
         if (_inputOpen) ...[
           Positioned.fill(child: GestureDetector(onTap: _closeInput, child: const ColoredBox(color: Color(0xB8000000)))),
-          Positioned.fill(child: _chatPanel(w, overlay: true)),
+          Positioned.fill(child: _inputChat(w)),
         ],
         if (_canSeatManage && _micRequest && _queue.isNotEmpty && !_inputOpen)
           Positioned(
@@ -514,7 +514,7 @@ extension _RoomStage on _RoomScreenState {
       if (!_inputOpen) Positioned(left: 8, bottom: _chatHidden ? 8 : h * 0.46 + 4, child: _chatToggle()),
       if (_inputOpen) ...[
         Positioned.fill(child: GestureDetector(onTap: _closeInput, child: const ColoredBox(color: Color(0xB8000000)))),
-        Positioned.fill(child: _chatPanel(w, overlay: true)),
+        Positioned.fill(child: _inputChat(w)),
       ],
       if (_canSeatManage && _queue.isNotEmpty && !_inputOpen)
         Positioned(
@@ -632,7 +632,9 @@ extension _RoomStage on _RoomScreenState {
         final sd = row.dias?[k];
         final sSlot = sd == null ? slot : (sd + seatCircleBoost) * w * sc + 8;
         final sPlus = sd == null ? plus : (sd * w * sc) / 2 * 0.95;
-        final sTileW = sd == null ? tileW : math.max(tileW, sSlot * 1.3);
+        // Kenar sütununda ad kutusu ekranın dışına taşmaz (15 / 20 koltukta ilk harf ve üç nokta kesiliyordu).
+        final edge = 2 * math.min(x, 1 - x) * w - 2;
+        final sTileW = math.max(sSlot, math.min(sd == null ? tileW : math.max(tileW, sSlot * 1.3), edge));
         centers[idx] = (Offset(x * w, cy), (sSlot - 8) / 2, r);
         tiles.add(Positioned(
           left: x * w - sTileW / 2,

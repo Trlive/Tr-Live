@@ -191,7 +191,9 @@ class _FeedListState extends State<FeedList> {
             key: ValueKey(id),
             post: _posts[i],
             // Silme isteği sürerken liste yenilenmiş olabilir: sıra numarasıyla değil kimlikle kaldır.
-            onDeleted: () => setState(() => _posts.removeWhere((p) => p['id'] == id)),
+            onDeleted: () {
+              if (mounted) setState(() => _posts.removeWhere((p) => p['id'] == id)); // sayfadan çıkılmış olabilir
+            },
           );
         },
       ),
@@ -209,39 +211,48 @@ class PostCard extends StatefulWidget {
 }
 
 class _PostCardState extends State<PostCard> {
-  late bool _liked = widget.post['liked'] == true;
-  late int _likes = (widget.post['likeCount'] as num?)?.toInt() ?? 0;
-  late int _comments = (widget.post['commentCount'] as num?)?.toInt() ?? 0;
-  late bool _following = widget.post['following'] == true;
+  // Beğeni, takip ve sayılar gönderinin kendisinde durur: kart listeden kayıp geri gelince (yeniden kurulur) ya da liste
+  // yenilenince son hâli görünür. Eskiden kartta kopyası tutuluyordu; kaydırıp dönünce beğeni silinmiş gibi duruyordu.
+  bool get _liked => widget.post['liked'] == true;
+  int get _likes => (widget.post['likeCount'] as num?)?.toInt() ?? 0;
+  int get _comments => (widget.post['commentCount'] as num?)?.toInt() ?? 0;
+  bool get _following => widget.post['following'] == true;
 
   Map<String, dynamic>? get _user => mapOf(widget.post['user']);
 
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _like() async {
+    final post = widget.post;
     final was = _liked;
-    setState(() {
-      _liked = !was;
-      _likes += was ? -1 : 1;
-    });
+    void put(bool liked, int likes) {
+      post['liked'] = liked;
+      post['likeCount'] = likes;
+      _redraw();
+    }
+
+    put(!was, _likes + (was ? -1 : 1));
     try {
-      final r = was ? await Api.delete('/api/posts/${widget.post['id']}/like') : await Api.post('/api/posts/${widget.post['id']}/like');
-      if (mounted) setState(() => _likes = (r['likeCount'] as num).toInt());
+      final r = was ? await Api.delete('/api/posts/${post['id']}/like') : await Api.post('/api/posts/${post['id']}/like');
+      put(!was, (r['likeCount'] as num).toInt());
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _liked = was;
-        _likes += was ? 1 : -1;
-      });
-      toast(context, errorText(e), error: true);
+      put(was, ((post['likeCount'] as num?)?.toInt() ?? 0) + (was ? 1 : -1));
+      if (mounted) toast(context, errorText(e), error: true);
     }
   }
 
   Future<void> _follow() async {
+    final post = widget.post;
     final id = _user?['id'];
     final r = await guard<bool>(context, () async {
       await Api.post('/api/users/$id/follow');
       return true;
     });
-    if (r == true && mounted) setState(() => _following = true);
+    if (r != true) return;
+    post['following'] = true;
+    _redraw();
   }
 
   Future<void> _delete() async {
@@ -252,12 +263,15 @@ class _PostCardState extends State<PostCard> {
   }
 
   Future<void> _openComments() async {
+    final post = widget.post;
     final added = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
       builder: (_) => CommentsSheet(postId: widget.post['id'].toString()),
     );
-    if (added != null && mounted) setState(() => _comments += added);
+    if (added == null) return;
+    post['commentCount'] = ((post['commentCount'] as num?)?.toInt() ?? 0) + added;
+    _redraw();
   }
 
   /// Görsele dokununca tam ekran (yakınlaştırılabilir) açılır.

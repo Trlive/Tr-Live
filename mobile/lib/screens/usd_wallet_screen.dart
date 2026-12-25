@@ -447,7 +447,9 @@ class _BeanCoinFormState extends State<_BeanCoinForm> {
       return;
     }
     final coins = fmtNumber(_coinsFor(cents));
-    final name = target == null ? '' : '${target['displayName'] ?? target['username'] ?? ''}';
+    // Görünen ad benzersiz değildir: onayda kişinin ID'si (yoksa kullanıcı adı) da yazar.
+    final id = target?['specialId'] ?? target?['publicId'];
+    final name = target == null ? '' : '${target['displayName'] ?? target['username'] ?? ''} (${id != null ? 'ID: $id' : '@${target['username'] ?? ''}'})';
     final ok = await confirm(
       context,
       widget.toOther

@@ -405,7 +405,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             decoration: BoxDecoration(borderRadius: BorderRadius.circular(16), gradient: const LinearGradient(colors: [Color(0xFFB062FF), Color(0xFF5AA8F5), Color(0xFF2EE6F5)])),
             child: Row(children: [
               if (supporters.isEmpty)
-                Text(tx('Henüz destekçi yok'), style: TextStyle(color: Colors.white70))
+                Flexible(child: Text(tx('Henüz destekçi yok'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white70)))
               else
                 SizedBox(
                   height: 40,
@@ -618,25 +618,29 @@ class _UserSearchScreenState extends State<UserSearchScreen> {
 
   void _onChanged(String v) {
     _debounce?.cancel();
-    if (v.trim().length < 2) {
+    final q = v.trim();
+    if (q.length < 2) {
       setState(() {
         _results = [];
         _error = null;
+        _loading = false;
       });
       return;
     }
     _debounce = Timer(const Duration(milliseconds: 350), () async {
+      // Yavaş bağlantıda önceki yazının yanıtı geç gelir: kutudaki yazıya ait değilse gösterilmez.
+      bool stale() => !mounted || _controller.text.trim() != q;
       setState(() => _loading = true);
       try {
-        final r = await Api.get('/api/users/search', query: {'q': v.trim()});
-        if (!mounted) return;
+        final r = await Api.get('/api/users/search', query: {'q': q});
+        if (stale()) return;
         setState(() {
           _results = listOf(r['users']);
           _error = null;
           _loading = false;
         });
       } catch (e) {
-        if (!mounted) return;
+        if (stale()) return;
         setState(() {
           _error = errorText(e);
           _loading = false;

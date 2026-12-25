@@ -1395,8 +1395,8 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
                   Row(children: [
                     const Fig('coin_crown', width: 34, height: 34),
                     const SizedBox(width: 8),
-                    Text(tx('Toplam Coins'), style: TextStyle(color: _ink, fontWeight: FontWeight.w700, fontSize: 15)),
-                    const Spacer(),
+                    Expanded(child: Text(tx('Toplam Coins'), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: _ink, fontWeight: FontWeight.w700, fontSize: 15))),
+                    const SizedBox(width: 8),
                     Text(fmtNumber(cash['amount'] ?? 0), style: const TextStyle(color: _ink, fontWeight: FontWeight.w900, fontSize: 20)),
                     const SizedBox(width: 10),
                     FilledButton(

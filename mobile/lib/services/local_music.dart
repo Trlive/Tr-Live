@@ -103,7 +103,8 @@ class LocalMusic {
   }
 
   /// Telefondan şarkı seçtirir, kalıcı klasöre kopyalar ve "Müziklerim"e ekler. Yeni eklenenleri döndürür.
-  Future<List<LocalTrack>> pickToLibrary() async {
+  /// 25 MB'tan büyük olduğu için atlananların adları [tooBig] listesine yazılır.
+  Future<List<LocalTrack>> pickToLibrary({List<String>? tooBig}) async {
     await load();
     final r = await FilePicker.platform.pickFiles(type: FileType.audio, allowMultiple: true);
     if (r == null) return const [];
@@ -121,7 +122,10 @@ class LocalMusic {
         continue;
       }
       try {
-        if (f.size > maxBytes) continue;
+        if (f.size > maxBytes) {
+          tooBig?.add(meta.title);
+          continue;
+        }
         final safe = f.name.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_');
         final dest = '${dir.path}/${DateTime.now().microsecondsSinceEpoch}_$safe';
         await File(src).copy(dest);
@@ -250,13 +254,18 @@ class LocalMusic {
   }
 
   /// Telefonda taranan ses dosyalarını "Müziklerim"e ekler (kopyalanmaz; dosya telefondaki yerinde kalır).
-  Future<int> addDevice(List<DeviceAudio> files) async {
+  /// 25 MB'tan büyük olduğu için atlananların adları [tooBig] listesine yazılır.
+  Future<int> addDevice(List<DeviceAudio> files, {List<String>? tooBig}) async {
     await load();
     final list = [...tracks.value];
     final have = {for (final t in list) t.path};
     var n = 0;
     for (final f in files) {
-      if (have.contains(f.path) || f.size > maxBytes) continue;
+      if (have.contains(f.path)) continue;
+      if (f.size > maxBytes) {
+        tooBig?.add(f.title);
+        continue;
+      }
       list.add(LocalTrack(path: f.path, title: f.title, artist: f.artist, durationMs: f.durationMs, sizeBytes: f.size));
       have.add(f.path);
       n++;
