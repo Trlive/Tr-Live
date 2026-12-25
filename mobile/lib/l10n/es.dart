@@ -1340,4 +1340,9 @@ const kEs = <String, String>{
   'Altın Boğa Araba': 'Coche Toro Dorado',
   '{v1} Coin hesabına yüklendi.': 'Se añadieron {v1} Monedas a tu cuenta.',
   'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'La venta de Monedas está cerrada ahora. Inténtalo más tarde.',
+  'Bu görsel açılamadı. Başka bir görsel seç.': 'No se pudo abrir esta imagen. Elige otra.',
+  '{n} şarkı 25 MB sınırını aştığı için eklenmedi.': 'Se omitieron {n} canciones porque superan el límite de 25 MB.',
+  'Mikrofon izni kapalı. Konuşabilmek için telefon ayarlarından izin ver.': 'El permiso del micrófono está desactivado. Actívalo en los ajustes del teléfono para hablar.',
+  'Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.': 'El permiso de la cámara está desactivado. Actívalo en los ajustes del teléfono para encender el video.',
+  'Ayarları aç': 'Abrir ajustes',
 };

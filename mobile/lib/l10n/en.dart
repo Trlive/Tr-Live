@@ -1588,4 +1588,9 @@ const kEn = <String, String>{
   'Bütün hareketler Coin geçmişinde görünür.': 'All movements appear in your Coin history.',
   'Anladım, aç': 'I understand, open',
   '{u} masadan çıkarılsın mı? Girişi varsa iade edilir ve bu masaya yeniden oturamaz.': 'Remove {u} from the table? Any entry is refunded and they cannot rejoin this table.',
+  'Bu görsel açılamadı. Başka bir görsel seç.': 'This image couldn\'t be opened. Choose another one.',
+  '{n} şarkı 25 MB sınırını aştığı için eklenmedi.': '{n} songs were skipped because they exceed the 25 MB limit.',
+  'Mikrofon izni kapalı. Konuşabilmek için telefon ayarlarından izin ver.': 'Microphone permission is off. Allow it in your phone settings to talk.',
+  'Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.': 'Camera permission is off. Allow it in your phone settings to turn on video.',
+  'Ayarları aç': 'Open settings',
 };

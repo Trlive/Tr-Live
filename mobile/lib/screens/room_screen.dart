@@ -27,6 +27,7 @@ import '../widgets/room_sheets.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import '../services/api.dart';
+import '../services/app_permission.dart';
 import '../services/background_service.dart';
 import '../services/beauty.dart';
 import '../services/call_guard.dart';
@@ -181,6 +182,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   bool? _lkCanPublish; // son görülen yayın izni (izin sonradan gelirse mikrofon o an açılır)
   DateTime? _lkPermFixAt; // yayın izni uyuşmazlığında bağlantı en son ne zaman yenilendi
   bool _syncing = false; // yayın eşitlemesi sürüyor
+  bool _permissionAsked = false; // "izin kapalı, ayarları aç" sorusu bu odada bir kez çıkar
   bool _syncAgain = false; // eşitleme sürerken yeni istek geldi
   Timer? _lkTick; // LiveKit değişikliklerinde tüm odayı saniyede onlarca kez yeniden çizmemek için
   String? _lkSig; // son çizilen LiveKit durumu (bkz. _lkSignature)
@@ -989,7 +991,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       child: ListTile(
                         dense: true,
                         leading: const Icon(Icons.error_outline),
-                        title: Text(tx('Ses/görüntü bağlanamadı: {lkError}', {'lkError': _lkError}), style: const TextStyle(fontSize: 12)),
+                        title: Text(tx('Ses/görüntü bağlanamadı: {lkError}', {'lkError': _lkError}), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
                         trailing: TextButton(onPressed: _retryAudioNow, child: Text(tx('Tekrar'))),
                       ),
                     ),

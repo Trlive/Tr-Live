@@ -1340,4 +1340,9 @@ const kRu = <String, String>{
   'Altın Boğa Araba': 'Машина «Золотой бык»',
   '{v1} Coin hesabına yüklendi.': 'На ваш аккаунт зачислено {v1} монет.',
   'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'Продажа монет сейчас закрыта. Попробуйте позже.',
+  'Bu görsel açılamadı. Başka bir görsel seç.': 'Не удалось открыть это изображение. Выберите другое.',
+  '{n} şarkı 25 MB sınırını aştığı için eklenmedi.': 'Пропущено песен: {n} — они превышают лимит 25 МБ.',
+  'Mikrofon izni kapalı. Konuşabilmek için telefon ayarlarından izin ver.': 'Доступ к микрофону выключен. Разрешите его в настройках телефона, чтобы говорить.',
+  'Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.': 'Доступ к камере выключен. Разрешите его в настройках телефона, чтобы включить видео.',
+  'Ayarları aç': 'Открыть настройки',
 };

@@ -289,6 +289,25 @@ extension _RoomLivekit on _RoomScreenState {
     }
   }
 
+  /// İzin kalıcı olarak kapalıysa (Android artık sormuyor) telefon ayarlarını açmayı önerir; izin açılıp dönülünce mikrofon
+  /// kendiliğinden yayına girer (room_screen: didChangeAppLifecycleState). Bir oda oturumunda bir kez sorulur, sonrakinde
+  /// yalnız kısa uyarı çıkar. true: soruldu, ayrıca uyarı gerekmez.
+  Future<bool> _offerPermissionSettings({required bool cam}) async {
+    if (_permissionAsked) return false;
+    final mic = await AppPermission.blocked('mic');
+    if (!mic && !(cam && await AppPermission.blocked('camera'))) return false;
+    if (!mounted || _closing || !_onSeat) return false;
+    _permissionAsked = true;
+    final open = confirm(
+      context,
+      mic ? tx('Mikrofon izni kapalı. Konuşabilmek için telefon ayarlarından izin ver.') : tx('Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.'),
+      action: tx('Ayarları aç'),
+    );
+    // Yanıt beklenmez: soru açıkken koltuk / bağlantı eşitlemesi durmasın.
+    unawaited(open.then((ok) => ok ? AppPermission.openSettings() : null));
+    return true;
+  }
+
   Future<void> _syncPublishOnce() async {
     final room = _lk;
     final lp = room?.localParticipant;
@@ -322,7 +341,10 @@ extension _RoomLivekit on _RoomScreenState {
       } catch (e) {
         // Mikrofon/kamera izni verilmedi: hemen yeniden denenirse Android aynı soruyu ikinci kez sorar; ikinci "hayır"dan
         // sonra bir daha hiç sormaz ve izin yalnız telefon ayarlarından açılabilir.
-        if (e.toString().contains('NotAllowedError')) break;
+        if (e.toString().contains('NotAllowedError')) {
+          if (await _offerPermissionSettings(cam: wantCam())) return;
+          break;
+        }
         await Future.delayed(const Duration(milliseconds: 800));
       }
     }

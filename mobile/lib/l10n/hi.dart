@@ -1396,4 +1396,9 @@ const kHi = <String, String>{
   'Altın Boğa Araba': 'गोल्डन बुल कार',
   '{v1} Coin hesabına yüklendi.': 'आपके खाते में {v1} कॉइन जोड़े गए।',
   'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'कॉइन बिक्री अभी बंद है। कृपया बाद में कोशिश करें।',
+  'Bu görsel açılamadı. Başka bir görsel seç.': 'यह तस्वीर नहीं खुली। दूसरी चुनें।',
+  '{n} şarkı 25 MB sınırını aştığı için eklenmedi.': '{n} गाने 25 MB की सीमा से बड़े होने के कारण नहीं जोड़े गए।',
+  'Mikrofon izni kapalı. Konuşabilmek için telefon ayarlarından izin ver.': 'माइक्रोफ़ोन की अनुमति बंद है। बोलने के लिए फ़ोन की सेटिंग में अनुमति दें।',
+  'Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.': 'कैमरे की अनुमति बंद है। वीडियो चालू करने के लिए फ़ोन की सेटिंग में अनुमति दें।',
+  'Ayarları aç': 'सेटिंग खोलें',
 };

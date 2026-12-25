@@ -1396,4 +1396,9 @@ const kAr = <String, String>{
   'Altın Boğa Araba': 'سيارة الثور الذهبي',
   '{v1} Coin hesabına yüklendi.': 'أُضيفت {v1} كوينز إلى حسابك.',
   'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'بيع الكوينز مغلق حاليًا. حاول لاحقًا.',
+  'Bu görsel açılamadı. Başka bir görsel seç.': 'تعذر فتح هذه الصورة. اختر صورة أخرى.',
+  '{n} şarkı 25 MB sınırını aştığı için eklenmedi.': 'تم تخطي {n} أغنية لأنها تتجاوز حد 25 ميغابايت.',
+  'Mikrofon izni kapalı. Konuşabilmek için telefon ayarlarından izin ver.': 'إذن الميكروفون مغلق. اسمح به من إعدادات الهاتف لتتمكن من التحدث.',
+  'Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.': 'إذن الكاميرا مغلق. اسمح به من إعدادات الهاتف لتشغيل الفيديو.',
+  'Ayarları aç': 'فتح الإعدادات',
 };

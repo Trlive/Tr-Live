@@ -1340,4 +1340,9 @@ const kPt = <String, String>{
   'Altın Boğa Araba': 'Carro Touro Dourado',
   '{v1} Coin hesabına yüklendi.': '{v1} Moedas foram adicionadas à sua conta.',
   'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'A venda de Moedas está fechada agora. Tente novamente mais tarde.',
+  'Bu görsel açılamadı. Başka bir görsel seç.': 'Não foi possível abrir esta imagem. Escolha outra.',
+  '{n} şarkı 25 MB sınırını aştığı için eklenmedi.': '{n} músicas foram ignoradas porque excedem o limite de 25 MB.',
+  'Mikrofon izni kapalı. Konuşabilmek için telefon ayarlarından izin ver.': 'A permissão do microfone está desativada. Permita nas configurações do telefone para falar.',
+  'Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.': 'A permissão da câmera está desativada. Permita nas configurações do telefone para ligar o vídeo.',
+  'Ayarları aç': 'Abrir configurações',
 };

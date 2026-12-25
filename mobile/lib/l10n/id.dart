@@ -1340,4 +1340,9 @@ const kId = <String, String>{
   'Altın Boğa Araba': 'Mobil Banteng Emas',
   '{v1} Coin hesabına yüklendi.': '{v1} Koin ditambahkan ke akunmu.',
   'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'Penjualan Koin sedang ditutup. Silakan coba lagi nanti.',
+  'Bu görsel açılamadı. Başka bir görsel seç.': 'Gambar ini tidak bisa dibuka. Pilih gambar lain.',
+  '{n} şarkı 25 MB sınırını aştığı için eklenmedi.': '{n} lagu dilewati karena melebihi batas 25 MB.',
+  'Mikrofon izni kapalı. Konuşabilmek için telefon ayarlarından izin ver.': 'Izin mikrofon mati. Izinkan di setelan ponsel agar bisa berbicara.',
+  'Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.': 'Izin kamera mati. Izinkan di setelan ponsel untuk menyalakan video.',
+  'Ayarları aç': 'Buka setelan',
 };

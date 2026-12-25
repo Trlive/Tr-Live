@@ -4,6 +4,7 @@ import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import '../services/api.dart';
+import '../services/app_permission.dart';
 import '../services/beauty.dart';
 import '../services/session.dart';
 import '../widgets/app_theme.dart';
@@ -56,6 +57,11 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
   lk.LocalVideoTrack? _cam;
   bool _camStarting = false;
   bool _camFailed = false;
+  bool _camBlocked = false; // kamera izni kalıcı kapalı: Android sormuyor, yalnız telefon ayarlarından açılır
+
+  /// Ayarlardan dönünce kamera kendiliğinden denenir. Yalnız izin kalıcı kapalıyken: ilk "hayır"dan sonra yeniden denemek
+  /// soruyu hemen ikinci kez açar, ikinci "hayır" da izni kalıcı kapatırdı.
+  late final AppLifecycleListener _life;
 
   bool get _voice => _mode == LiveMode.voice;
 
@@ -84,6 +90,9 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
       _coverUrlV = v['coverUrl'] as String?;
     }
     _mode = widget.initialType == 'audio' ? LiveMode.voice : (v?['layout'] == 'live' ? LiveMode.live : LiveMode.multi);
+    _life = AppLifecycleListener(onResume: () {
+      if (_camBlocked && !_voice) _startCam();
+    });
     if (!_voice) _startCam();
     // Micolive gibi: yayın ekranı açılınca kurallar hatırlatılır.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -125,6 +134,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
     _titleV.dispose();
     _annA.dispose();
     final t = _cam;
+    _life.dispose();
     _cam = null;
     if (t != null) _release(t);
     super.dispose();
@@ -134,7 +144,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
   Future<void> _startCam() async {
     if (_cam != null || _camStarting) return;
     _camStarting = true;
-    if (_camFailed && mounted) setState(() => _camFailed = false);
+    if (_camFailed && mounted) setState(() => _camFailed = _camBlocked = false);
     try {
       final t = await lk.LocalVideoTrack.createCameraTrack(const lk.CameraCaptureOptions(cameraPosition: lk.CameraPosition.front));
       if (!mounted || _voice || _cam != null) {
@@ -144,7 +154,13 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
       setState(() => _cam = t);
       Beauty.attach(t); // kayıtlı güzellik ayarları önizlemede de uygulanır
     } catch (_) {
-      if (mounted) setState(() => _camFailed = true);
+      final blocked = await AppPermission.blocked('camera');
+      if (mounted) {
+        setState(() {
+          _camFailed = true;
+          _camBlocked = blocked;
+        });
+      }
     } finally {
       _camStarting = false;
     }
@@ -393,8 +409,12 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
             ? Column(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.videocam_off, color: Colors.white54, size: 48),
                 const SizedBox(height: 10),
-                Text(tx('Kamera açılamadı. Kamera iznini kontrol et.'), style: TextStyle(color: Colors.white70)),
-                TextButton(onPressed: _startCam, child: Text(tx('Tekrar dene'))),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(_camBlocked ? tx('Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.') : tx('Kamera açılamadı. Kamera iznini kontrol et.'),
+                      textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                ),
+                TextButton(onPressed: _camBlocked ? AppPermission.openSettings : _startCam, child: Text(_camBlocked ? tx('Ayarları aç') : tx('Tekrar dene'))),
               ])
             : const CircularProgressIndicator(),
       ),

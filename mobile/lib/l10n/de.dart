@@ -1340,4 +1340,9 @@ const kDe = <String, String>{
   'Altın Boğa Araba': 'Goldener-Stier-Auto',
   '{v1} Coin hesabına yüklendi.': '{v1} Coins wurden deinem Konto gutgeschrieben.',
   'Coin satışı şu an kapalı. Lütfen daha sonra deneyin.': 'Der Coin-Verkauf ist gerade geschlossen. Bitte versuch es später erneut.',
+  'Bu görsel açılamadı. Başka bir görsel seç.': 'Dieses Bild konnte nicht geöffnet werden. Wähle ein anderes.',
+  '{n} şarkı 25 MB sınırını aştığı için eklenmedi.': '{n} Songs wurden übersprungen, weil sie das Limit von 25 MB überschreiten.',
+  'Mikrofon izni kapalı. Konuşabilmek için telefon ayarlarından izin ver.': 'Die Mikrofonberechtigung ist aus. Erlaube sie in den Telefoneinstellungen, um zu sprechen.',
+  'Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.': 'Die Kameraberechtigung ist aus. Erlaube sie in den Telefoneinstellungen, um Video einzuschalten.',
+  'Ayarları aç': 'Einstellungen öffnen',
 };
