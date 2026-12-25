@@ -11,6 +11,7 @@ import '../../../../screens/user_screens.dart';
 
 import '../../../../screens/usd_wallet_screen.dart';
 import '../../../../services/api.dart';
+import '../../../../services/session.dart';
 import '../../../../widgets/external_webview.dart';
 import '../../../webview/navigation_policy.dart';
 import '../schema/sdui_node.dart';
@@ -39,16 +40,16 @@ class SduiActions {
   /// Sunucudaki `API_ACTIONS` ile aynı adları taşır. İki yerde olması bilinçli: sunucu
   /// kaydetmeyi engeller (hata panelde görünür), uygulama çalıştırmayı engeller (eski bir
   /// APK, sunucuda sonradan eklenmiş bir işlemi uydurmaya çalışmaz).
-  static Map<String, ({String path, String method, bool confirm, String label})> _api = {
-    'markAllRead': (path: '/api/notifications/read-all', method: 'POST', confirm: false, label: tx('Tümü okundu')),
-    'refreshProfile': (path: '/api/users/me', method: 'GET', confirm: false, label: tx('Yenile')),
-    'joinFamily': (path: '/api/families/join', method: 'POST', confirm: true, label: tx('Aileye katıl')),
-    'leaveFamily': (path: '/api/families/leave', method: 'POST', confirm: true, label: tx('Aileden ayrıl')),
-    'followHost': (path: '/api/relations/follow', method: 'POST', confirm: false, label: tx('Takip et')),
-    'unfollowHost': (path: '/api/relations/unfollow', method: 'POST', confirm: true, label: tx('Takibi bırak')),
-    'applyAgency': (path: '/api/agency-center/apply', method: 'POST', confirm: true, label: tx('Ajansa başvur')),
-    'claimTask': (path: '/api/tasks/claim', method: 'POST', confirm: false, label: tx('Ödülü al')),
-    'savePreferences': (path: '/api/users/me/preferences', method: 'PATCH', confirm: false, label: tx('Kaydet')),
+  ///
+  /// `{id}` yerine eylemin `arg` değeri konur (kişi ya da aile kimliği). Adreslerin sunucuda gerçekten var olduğunu
+  /// `backend/tools/sdui_parity.mjs` denetler: 2.191.0'dan önce hiçbiri yoktu, düğmeler "Adres bulunamadı" diyordu.
+  static Map<String, ({String path, String method, bool confirm, String label})> get _api => {
+    'markAllRead': (path: '/api/me/notifications/seen', method: 'POST', confirm: false, label: tx('Tümü okundu')),
+    'refreshProfile': (path: '/api/me', method: 'GET', confirm: false, label: tx('Yenile')),
+    'joinFamily': (path: '/api/families/{id}/join', method: 'POST', confirm: true, label: tx('Aileye katıl')),
+    'leaveFamily': (path: '/api/families/{id}/leave', method: 'POST', confirm: true, label: tx('Aileden ayrıl')),
+    'followHost': (path: '/api/users/{id}/follow', method: 'POST', confirm: false, label: tx('Takip et')),
+    'unfollowHost': (path: '/api/users/{id}/follow', method: 'DELETE', confirm: true, label: tx('Takibi bırak')),
   };
 
   static bool knows(String? name) => name != null && _api.containsKey(name);
@@ -162,6 +163,10 @@ class SduiActions {
     final name = a['name'];
     final spec = name is String ? _api[name] : null;
     if (spec == null) return; // izinli olmayan ad: sessizce yok sayılır
+    final arg = a['arg'] is String ? (a['arg'] as String).trim() : '';
+    // Kime / hangi aileye yapılacağı belli değilse (boş ya da bağlanmamış şablon) hiçbir şey yapılmaz.
+    if (spec.path.contains('{id}') && (arg.isEmpty || arg.startsWith('{'))) return;
+    final path = spec.path.replaceAll('{id}', Uri.encodeComponent(arg));
     if (spec.confirm) {
       final okUser = await showDialog<bool>(
         context: context,
@@ -175,18 +180,17 @@ class SduiActions {
       );
       if (okUser != true) return;
     }
-    final arg = a['arg'];
     // Gövde: formdan gelenler + varsa tek parametre. Sunucu bunları KENDİ doğrular;
     // buradaki form kuralları yalnızca kullanıcıya anında uyarı göstermek içindi.
-    final body = <String, dynamic>{...formData, if (arg is String && arg.isNotEmpty) 'id': arg};
+    final body = <String, dynamic>{...formData, if (arg.isNotEmpty) 'id': arg};
     try {
       switch (spec.method) {
         case 'GET':
-          await Api.get(spec.path);
-        case 'PATCH':
-          await Api.patch(spec.path, body);
+          await Session.refresh(); // tek GET işlemi "profilimi yenile"dir: yanıt ekrandaki bakiyeye ve ada da yansır
+        case 'DELETE':
+          await Api.delete(path);
         default:
-          await Api.post(spec.path, body);
+          await Api.post(path, body);
       }
       onRefresh?.call();
     } catch (e) {

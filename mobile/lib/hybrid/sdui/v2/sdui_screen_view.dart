@@ -52,6 +52,7 @@ class _SduiScreenViewState extends State<SduiScreenView> {
   static const _prefix = 'sdui2_';
 
   SduiScreenDoc? _doc;
+  int _dataVersion = 0;
 
   @override
   void initState() {
@@ -95,6 +96,12 @@ class _SduiScreenViewState extends State<SduiScreenView> {
     }
   }
 
+  /// Aşağı çekince ya da bir işlemden sonra: düzen ve listelerin verisi birlikte yenilenir.
+  Future<void> _refresh() async {
+    await _load();
+    if (mounted) setState(() => _dataVersion++);
+  }
+
   static SduiScreenDoc? _decode(String s) {
     try {
       return SduiScreenDoc.from(jsonDecode(s));
@@ -115,11 +122,11 @@ class _SduiScreenViewState extends State<SduiScreenView> {
     if (widget.embedded) {
       // Kök "scroll" ise kaydırıcı açılmaz, çocukları düz sütun olarak çizilir.
       final root = doc.root.type == 'scroll' ? SduiNode(type: 'column', props: doc.root.props, children: doc.root.children) : doc.root;
-      return SduiRenderer(root: root, onRefresh: _load, onTab: widget.onTab);
+      return SduiRenderer(root: root, onRefresh: _refresh, onTab: widget.onTab, dataVersion: _dataVersion);
     }
-    final body = SduiRenderer(root: doc.root, onRefresh: _load, onTab: widget.onTab);
+    final body = SduiRenderer(root: doc.root, onRefresh: _refresh, onTab: widget.onTab, dataVersion: _dataVersion);
     return RefreshIndicator(
-      onRefresh: _load,
+      onRefresh: _refresh,
       // RefreshIndicator aşağı çekmeyi ancak KAYDIRILABİLİR bir çocukta algılar. Kök
       // bileşen 'scroll' değilse (ör. düz bir column) aşağı çekmek hiçbir şey yapmazdı.
       // AlwaysScrollableScrollPhysics, içerik ekrandan kısa olsa bile çekmeyi çalıştırır.

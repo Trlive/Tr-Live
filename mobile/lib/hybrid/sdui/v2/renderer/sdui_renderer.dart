@@ -23,7 +23,10 @@ class SduiRenderer extends StatefulWidget {
   final VoidCallback? onRefresh;
   final void Function(String target)? onTab;
 
-  const SduiRenderer({super.key, required this.root, this.onRefresh, this.onTab});
+  /// Aşağı çekip yenilemede artar: listelerin verisi de yeniden okunur (eskiden yalnız düzen yenileniyordu).
+  final int dataVersion;
+
+  const SduiRenderer({super.key, required this.root, this.onRefresh, this.onTab, this.dataVersion = 0});
 
   @override
   State<SduiRenderer> createState() => _SduiRendererState();
@@ -34,19 +37,29 @@ class _SduiRendererState extends State<SduiRenderer> {
   /// Çekilmiş veri kaynakları. Aynı kaynak bir ekranda iki kez kullanılsa bile tek çağrı.
   final Map<String, Future<List<Map<String, dynamic>>>> _sources = {};
 
+  @override
+  void didUpdateWidget(SduiRenderer old) {
+    super.didUpdateWidget(old);
+    if (old.dataVersion != widget.dataVersion) _sources.clear();
+  }
+
   Future<List<Map<String, dynamic>>> _source(String name) =>
       _sources.putIfAbsent(name, () => SduiSources.load(name));
 
   /// Şablon düğümünü bir öğeye bağlar: metin alanlarındaki {alan} yerine değer konur.
-  /// Eylemlerdeki `arg` de bağlanır — "bu öğeyi aç" ancak böyle yazılabilir.
+  /// Eylemlerdeki `arg` ve `id` de bağlanır — "bu öğeyi aç", "bu kişiye yaz" ancak böyle yazılabilir.
   SduiNode _bind(SduiNode n, Map<String, dynamic> item) {
     final props = <String, dynamic>{};
     for (final e in n.props.entries) {
       final v = e.value;
       if (v is String) {
         props[e.key] = bindText(v, item);
-      } else if (v is Map && v['arg'] is String) {
-        props[e.key] = {...v, 'arg': bindText(v['arg'] as String, item)};
+      } else if (v is Map && (v['arg'] is String || v['id'] is String)) {
+        props[e.key] = {
+          ...v,
+          for (final k in const ['arg', 'id'])
+            if (v[k] is String) k: bindText(v[k] as String, item),
+        };
       } else {
         props[e.key] = v;
       }
