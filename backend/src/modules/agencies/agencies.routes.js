@@ -245,8 +245,20 @@ router.post('/agency-requests/:requestId/respond', async (req, res) => {
   const cfg = await loadConfig();
   const wait = cfg.settings.transferWaitHours;
   const out = await tx(async (c) => {
-    const q = (await c.query(`SELECT * FROM agency_requests WHERE id = $1 AND status = 'pending' FOR UPDATE`, [requestId])).rows[0];
-    if (!q) throw fail('İstek bulunamadı veya yanıtlanmış.', 404);
+    // Kişinin bekleyen bütün istekleri tek sırada kilitlenir: kabul, diğerlerini de iptal eder. Yalnız kendi satırını
+    // kilitleseydi iki davete aynı anda basınca işlemler birbirini beklerdi (veritabanı 1 sn sonra birini düşürürdü).
+    const q = (await c.query(
+      `SELECT * FROM agency_requests WHERE status = 'pending' AND user_id = (SELECT user_id FROM agency_requests WHERE id = $1)
+        ORDER BY id FOR UPDATE`, [requestId],
+    )).rows.find((x) => x.id === requestId.toLowerCase());
+    if (!q) {
+      // Aynı anda kabul edilen öbür davet bunu iptal etti: nedeni söylensin.
+      if (accept && (await c.query(
+        `SELECT 1 FROM agency_requests q JOIN agency_transfers t ON t.user_id = q.user_id AND t.status IN ('pending_source','pending_platform')
+          WHERE q.id = $1 AND q.user_id = $2 AND q.status = 'cancelled'`, [requestId, req.user.id],
+      )).rowCount) throw fail('Bekleyen bir transfer isteğiniz var; sonuçlanmadan yeni ajansa geçemezsiniz.', 409);
+      throw fail('İstek bulunamadı veya yanıtlanmış.', 404);
+    }
     const agency = (await c.query(`SELECT * FROM agencies WHERE id = $1`, [q.agency_id])).rows[0];
     const allowed = q.direction === 'apply' ? agency.owner_id === req.user.id : q.user_id === req.user.id;
     if (!allowed) throw fail('Bu isteği yanıtlama yetkiniz yok.', 403);
