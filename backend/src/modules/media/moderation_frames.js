@@ -14,16 +14,26 @@ const IN = ['-v', 'error', '-threads', '1', '-max_pixels', String(MAX_PIXELS)];
 /** 0..n-1 arasından en çok k sayı: ilk ve son dâhil, eşit aralıklı. */
 export const spread = (n, k = SAMPLES) => (n <= k ? [...Array(n).keys()] : Array.from({ length: k }, (_, i) => Math.round((i * (n - 1)) / (k - 1))));
 
-/** GIF'teki kare sayısı (blokları gezer, açmaz). Yapısı bozuksa 0. */
+/**
+ * GIF'teki kare sayısı (blokları gezer, açmaz). Yapısı bozuksa ya da bir kare başlıkta yazan alanın dışına taşıyorsa 0:
+ * sunucu başlıktaki alana bakar, telefon ise görüntüyü kareye göre büyütür (16x16 diyen dosyadan 12000x12000 çıkabilir).
+ */
 export function gifFrameCount(b) {
   const table = (flags) => (flags & 0x80 ? 3 * (2 << (flags & 7)) : 0);
   let o = 13 + table(b[10]);
   let n = 0;
+  if (b.length < 13) return 0;
+  const [W, H] = [b.readUInt16LE(6), b.readUInt16LE(8)];
   const skipBlocks = () => { while (o < b.length && b[o]) o += b[o] + 1; o += 1; };
   while (o < b.length) {
     const type = b[o]; o += 1;
     if (type === 0x3b) break;
-    if (type === 0x21) { o += 1; skipBlocks(); } else if (type === 0x2c) { n += 1; o += 10 + table(b[o + 8]); skipBlocks(); } else return 0;
+    if (type === 0x21) { o += 1; skipBlocks(); } else if (type === 0x2c) {
+      if (o + 9 > b.length) return 0;
+      const [x, y, w, h] = [0, 2, 4, 6].map((k) => b.readUInt16LE(o + k));
+      if (x + w > W || y + h > H) return 0;
+      n += 1; o += 10 + table(b[o + 8]); skipBlocks();
+    } else return 0;
   }
   return n;
 }

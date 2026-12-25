@@ -143,3 +143,15 @@ test('görsel işleri sırası: aynı anda en çok 2, sıra dolunca 429, hata ye
   await Promise.all(Array.from({ length: 10 }, job));
   assert.deepEqual([peak, now, done], [2, 0, 62]);
 });
+
+test('GIF: başlığında küçük alan yazıp büyük kare taşıyan dosya alınmaz', { skip: !hasFfmpeg && 'ffmpeg yok' }, async () => {
+  const gif = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=240x240:rate=5', '-t', '1', '-f', 'gif', 'pipe:1']);
+  assert.equal(gifFrameCount(gif), 5);
+  assertImagePixels(gif);
+  const lying = Buffer.from(gif);
+  lying.writeUInt16LE(16, 6); lying.writeUInt16LE(16, 8); // telefon 240x240 gösterir, denetim yalnız 16x16 köşeyi görürdü
+  assert.equal(gifFrameCount(lying), 0);
+  assert.throws(() => assertImagePixels(lying), /geçersiz/);
+  await assert.rejects(decodeFrames(lying));
+  assert.equal(gifFrameCount(gif.subarray(0, 12)), 0, 'yarım dosya');
+});

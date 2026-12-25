@@ -4,7 +4,7 @@ import { config } from '../../config.js';
 import { fail } from '../../shared/errors/http.js';
 import { query } from '../../infrastructure/database/database.js';
 import { screenImage, recordPending } from './image_moderation.service.js';
-import { MAX_PIXELS } from './moderation_frames.js';
+import { MAX_PIXELS, gifFrameCount } from './moderation_frames.js';
 import { imageDims } from './media_optimize.service.js';
 import { isAnimatedImage } from './media.service.js';
 
@@ -37,8 +37,9 @@ export async function storeImage(buf, mime, ownerId, purpose) {
 const MAX_ANIMATED_PIXELS = 4_000_000;
 export function assertImagePixels(buf) {
   const d = imageDims(buf);
-  if (!d?.w || !d?.h) throw fail('Görsel biçimi geçersiz.');
-  if (d.w * d.h > (isAnimatedImage(buf) ? MAX_ANIMATED_PIXELS : MAX_PIXELS)) throw fail('Fotoğraf çok büyük. Lütfen daha küçük bir fotoğraf seçin.');
+  const anim = isAnimatedImage(buf);
+  if (!d?.w || !d?.h || (anim === 'gif' && !gifFrameCount(buf))) throw fail('Görsel biçimi geçersiz.');
+  if (d.w * d.h > (anim ? MAX_ANIMATED_PIXELS : MAX_PIXELS)) throw fail('Fotoğraf çok büyük. Lütfen daha küçük bir fotoğraf seçin.');
 }
 
 /**
