@@ -90,16 +90,19 @@ Sorun yaşarsan uygulamada Ayarlar → Destek'ten sipariş numarasıyla yaz.</fo
       box.appendChild(b);
     });
   }
+  // Seçili alıcıyı bırakır; daha önce başlamış aramanın geç gelen yanıtı da artık geçersizdir (eski kişi yeniden seçilmez).
+  function forget() { st.user = null; st.seq = (st.seq || 0) + 1; $('who').className = 'who hide'; ready(); }
   function find() {
     var id = $('pid').value.replace(/\\D/g, ''); say('');
     if (!id) return say('ID numaranı gir.');
-    st.user = null; ready();
+    forget(); var my = st.seq;
     api('/pay/api/lookup?id=' + encodeURIComponent(id)).then(function (d) {
+      if (my !== st.seq) return;
       st.user = d.user; var w = $('who'); w.textContent = ''; w.className = 'who';
       if (d.user.avatarUrl) { var i = el('img'); i.alt = ''; i.onerror = function () { i.replaceWith(el('div', 'av')); }; i.src = d.user.avatarUrl; w.appendChild(i); } else w.appendChild(el('div', 'av'));
       var t = el('div'); t.appendChild(el('b', null, d.user.displayName)); t.appendChild(el('small', null, 'ID: ' + d.user.publicId)); w.appendChild(t);
       ready();
-    }).catch(function (e) { $('who').className = 'who hide'; say(e.message); });
+    }).catch(function (e) { if (my === st.seq) say(e.message); });
   }
   function line(box, k, v, copy) {
     box.appendChild(el('div', 'k', k)); var r = el('div', 'v'); r.appendChild(el('span', null, v));
@@ -142,6 +145,7 @@ Sorun yaşarsan uygulamada Ayarlar → Destek'ten sipariş numarasıyla yaz.</fo
   }
   $('find').onclick = find;
   $('pid').addEventListener('keydown', function (e) { if (e.key === 'Enter') find(); });
+  $('pid').addEventListener('input', forget); // ID değişti: eski kişi seçili kalmasın
   $('go').onclick = function () {
     if ($('go').disabled) return; $('go').disabled = true; say('');
     api('/pay/api/orders', { publicId: st.user.publicId, packageId: st.pkg, provider: st.prov, email: $('email').value.trim() || undefined })

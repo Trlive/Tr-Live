@@ -41,6 +41,8 @@ export default function DealerSell() {
   // Aynı satış iki kez gönderilmesin: anahtar ancak başarılı satıştan sonra yenilenir.
   const [key, setKey] = useState(newKey);
   const amountRef = useRef<HTMLInputElement>(null);
+  // Arama sırası: ID değişince ya da müşteri seçilince, daha önce başlamış aramanın geç gelen yanıtı eski kişiyi yeniden seçmesin.
+  const seq = useRef(0);
 
   const coins = amount.replace(/\D/g, "");
   const balance = BigInt(data?.dealer.coinBalance ?? "0");
@@ -54,23 +56,30 @@ export default function DealerSell() {
     e?.preventDefault();
     const who = q.trim().replace(/^@/, "");
     if (!who) return;
+    forget();
+    const my = seq.current;
     setFinding(true);
-    setFindErr("");
-    setBuyer(null);
     try {
       const r = await api<{ user: Buyer }>(`/api/dealer/lookup?q=${encodeURIComponent(who)}`);
-      setBuyer(r.user);
+      if (seq.current === my) setBuyer(r.user);
     } catch (err) {
-      setFindErr(err instanceof Error ? err.message : "Kullanıcı bulunamadı.");
+      if (seq.current === my) setFindErr(err instanceof Error ? err.message : "Kullanıcı bulunamadı.");
     } finally {
-      setFinding(false);
+      if (seq.current === my) setFinding(false);
     }
   }
 
+  function forget() {
+    seq.current += 1;
+    setBuyer(null);
+    setFindErr("");
+    setFinding(false);
+  }
+
   function pick(c: Customer) {
+    forget();
     setBuyer(c);
     setQ(c.publicId || c.username);
-    setFindErr("");
   }
 
   function submit(e: FormEvent) {
@@ -120,8 +129,7 @@ export default function DealerSell() {
                 value={q}
                 onChange={(e) => {
                   setQ(e.target.value);
-                  setBuyer(null);
-                  setFindErr("");
+                  forget();
                 }}
                 placeholder="ID ya da @kullaniciadi"
                 autoComplete="off"
