@@ -48,6 +48,10 @@ const getT = (n) => {
 };
 for (const f of migFiles) {
   const sql = stripComments(read(join(migDir, f)));
+  // Sonradan kaldırılan tablo belgede kalmasın (ör. coin_issuances).
+  for (const m of sql.matchAll(/DROP TABLE(?:\s+IF EXISTS)?\s+([^;]+);/gi)) {
+    for (const n of m[1].split(',')) tables.delete(n.trim().split(/\s+/)[0].toLowerCase());
+  }
   for (const m of sql.matchAll(/CREATE TABLE IF NOT EXISTS\s+([a-z_]+)\s*\(/gi)) {
     const t = getT(m[1].toLowerCase());
     t.created ??= f;
@@ -72,7 +76,7 @@ for (const f of migFiles) {
   }
 }
 const real = [...tables.entries()].filter(([, t]) => t.created).sort(([a], [b]) => a.localeCompare(b));
-let db = `# Veritabanı şeması\n\n${stamp}\n**${real.length} tablo**, ${migFiles.length} migration dosyası (PostgreSQL 16).\n\n`;
+let db = `# Veritabanı şeması\n\n${stamp}\n**${real.length} tablo** (ve migration kaydını tutan \`schema_migrations\`), ${migFiles.length} migration dosyası.\n\n`;
 db += real.map(([n]) => `[${n}](#${n})`).join(' · ') + '\n\n';
 for (const [n, t] of real) {
   db += `## ${n}\n\nOluşturan: \`${t.created}\`\n\n| Sütun | Tür / kural | Ekleyen |\n|---|---|---|\n`;
