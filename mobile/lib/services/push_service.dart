@@ -26,7 +26,21 @@ class PushService with WidgetsBindingObserver {
   static const _personalKey = 'notify_last_id';
 
   /// Kişiye özel bildirime dokunulunca (ana sayfa ayarlar): oda açıldı → odaya gir, istek/takip → profili aç.
-  static void Function(String kind, Map<String, dynamic> data)? onOpen;
+  static void Function(String kind, Map<String, dynamic> data)? get onOpen => _onOpen;
+  static set onOpen(void Function(String kind, Map<String, dynamic> data)? f) {
+    _onOpen = f;
+    final w = _waiting;
+    if (f == null || w == null) return;
+    _waiting = null;
+    // Uygulama bildirimle açıldı, ana sayfa şimdi hazır oldu. Çok eski dokunuş (giriş ekranında beklemiş) işlenmez.
+    if (DateTime.now().difference(w.at) > const Duration(minutes: 2)) return;
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) => _onOpen?.call(w.kind, w.data))
+      ..ensureVisualUpdate();
+  }
+
+  static void Function(String kind, Map<String, dynamic> data)? _onOpen;
+  static ({String kind, Map<String, dynamic> data, DateTime at})? _waiting;
 
   static const _fcmKey = 'push_fcm_on';
   static const _topicAll = 'duyuru'; // sunucuyla aynı (fcm.service.js TOPIC_ALL)
@@ -37,6 +51,7 @@ class PushService with WidgetsBindingObserver {
   static Future<void>? _syncing;
   static StreamSubscription? _tokenSub;
   static StreamSubscription? _openSub;
+  static bool _initialRead = false;
 
   /// Yerel bildirim gösterilsin mi (saf kural). [missed]: uygulama kapalıyken / arka plandayken kaçırılanlar sorgulanıyor.
   static bool showLocally({required bool fcm, required bool background, bool missed = false}) => !fcm || !(background || missed);
@@ -61,8 +76,17 @@ class PushService with WidgetsBindingObserver {
         return;
       }
       await Verify.ensureFirebase(cfg);
-      await _createChannels();
       final fm = FirebaseMessaging.instance;
+      // Dokunulan bildirim, jeton alınmasını beklemeden okunur: jeton isteği başarısız olunca (ağ, Google hizmetleri)
+      // ya da uygulama kapalıyken bildirime dokunulunca oda / sohbet hiç açılmıyordu.
+      _openSub ??= FirebaseMessaging.onMessageOpenedApp.listen(_openRemote);
+      if (!_initialRead) {
+        _initialRead = true;
+        unawaited(fm.getInitialMessage().then((m) {
+          if (m != null) _openRemote(m);
+        }, onError: (_) {}));
+      }
+      await _createChannels();
       final token = await fm.getToken().timeout(const Duration(seconds: 20));
       if (token == null) return;
       final r = await Api.post('/api/me/push-token', {'token': token});
@@ -71,7 +95,6 @@ class PushService with WidgetsBindingObserver {
       _tokenSub ??= fm.onTokenRefresh.listen((t) {
         if (Api.token != null) unawaited(Api.post('/api/me/push-token', {'token': t}).then((_) {}, onError: (_) {}));
       });
-      _openSub ??= FirebaseMessaging.onMessageOpenedApp.listen(_openRemote);
       await fm.subscribeToTopic(_topicAll).timeout(const Duration(seconds: 20));
     } catch (e, s) {
       // Google hizmetleri olmayan telefon ya da ağ hatası: eski yol (açılınca göster) sürer.
@@ -150,8 +173,19 @@ class PushService with WidgetsBindingObserver {
       final j = jsonDecode(payload);
       if (j is! Map) return;
       final data = j['data'] is Map ? Map<String, dynamic>.from(j['data'] as Map) : <String, dynamic>{};
-      onOpen?.call('${j['kind'] ?? ''}', data);
+      openTapped('${j['kind'] ?? ''}', data);
     } catch (_) {}
+  }
+
+  /// Bildirime dokunuldu. Ana sayfa henüz yoksa (uygulama yeni açılıyor, giriş yapılmamış) hazır olunca işlenir.
+  @visibleForTesting
+  static void openTapped(String kind, Map<String, dynamic> data) {
+    final f = _onOpen;
+    if (f != null) {
+      f(kind, data);
+    } else {
+      _waiting = (kind: kind, data: data, at: DateTime.now());
+    }
   }
 
   /// Kişiye özel bildirim (yerel bildirim numarası, yönetim duyurularıyla çakışmasın diye ayrı aralıkta).
@@ -281,6 +315,9 @@ class PushService with WidgetsBindingObserver {
     try {
       // İzin burada istenmez (açılışta / giriş ekranında değil): Micolive gibi girişten sonra ana sayfada bir kez sorulur.
       await _init();
+      // Uygulama (yerel) bildirime dokunularak açıldıysa ilgili yere gidilir.
+      final launch = await _plugin.getNotificationAppLaunchDetails();
+      if (launch?.didNotificationLaunchApp == true) _handleTap(launch?.notificationResponse?.payload);
     } catch (_) {/* izin verilmezse bildirim gösterilmez, uygulama çalışır */}
     // Uygulama öne gelince kaçırılan bildirimler sorulur.
     WidgetsBinding.instance.removeObserver(_observer);
@@ -292,20 +329,6 @@ class PushService with WidgetsBindingObserver {
     } catch (_) {}
     try {
       await pollPersonal();
-    } catch (_) {}
-    if (_openSub != null) {
-      try {
-        final m = await FirebaseMessaging.instance.getInitialMessage();
-        if (m != null) Future.delayed(const Duration(seconds: 2), () => _openRemote(m));
-      } catch (_) {}
-    }
-    // Uygulama bildirime dokunularak açıldıysa ilgili yere gidilir.
-    try {
-      final launch = await _plugin.getNotificationAppLaunchDetails();
-      if (launch?.didNotificationLaunchApp == true) {
-        final payload = launch?.notificationResponse?.payload;
-        Future.delayed(const Duration(seconds: 2), () => _handleTap(payload));
-      }
     } catch (_) {}
   }
 

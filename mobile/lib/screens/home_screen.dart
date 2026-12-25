@@ -113,11 +113,13 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     // CP sistemi: biri seni Arkadaş / CP olarak seçince kısa bildirim (yanıt: Mesajlar → Arkadaşlık isteği ya da profil kartı).
     // Telefon bildirimine dokununca: arkadaş oda açtı → odaya gir; istek / takip → kişinin profili.
-    PushService.onOpen = (kind, data) {
+    PushService.onOpen = _pushOpen = (kind, data) {
       if (!mounted) return;
       final roomId = data['roomId']?.toString();
       final userId = data['userId']?.toString();
       if (kind == 'room_open' && roomId != null) {
+        // Kayıt ya da sözleşme ekranı açıkken oda açılmaz (openRoom üstteki sayfaları kapatır; o ekranlar atlanamaz).
+        if (_setupOpen || TermsGate.needed(Session.me.value)) return;
         openRoom(context, RoomRequest(roomId: roomId, name: (data['roomName'] ?? tx('Oda')).toString()));
       } else if (kind == 'announce') {
         final ch = data['channel']?.toString();
@@ -185,8 +187,12 @@ class _HomeScreenState extends State<HomeScreen> {
     await openRoom(context, RoomRequest(roomId: r['roomId'].toString(), name: (r['name'] ?? tx('Oda')).toString(), code: code.trim().toUpperCase()));
   }
 
+  void Function(String kind, Map<String, dynamic> data)? _pushOpen;
+
   @override
   void dispose() {
+    // Dil değişince yeni ana sayfa eskisinden önce kurulur: yalnız kendi bağımız kaldırılır.
+    if (identical(PushService.onOpen, _pushOpen)) PushService.onOpen = null;
     Session.me.removeListener(_checkTerms);
     Session.me.removeListener(_onboard);
     _cpSub?.cancel();
@@ -423,8 +429,16 @@ class _HomeScreenState extends State<HomeScreen> {
 /// Odayı dock'ta açar. Bir kişi aynı anda tek odada bulunur (Yoho): başka odaya geçince önceki odadan çıkar.
 /// Oda sahibi kendi odasından ayrılacağı için önce sorulur ([confirmed]: soru zaten soruldu).
 Future<void> openRoom(BuildContext context, RoomRequest req, {bool confirmed = false}) async {
+  final nav = Navigator.of(context, rootNavigator: true);
   if (!confirmed && !await confirmLeaveCurrentRoom(context, req.roomId)) return;
+  _showHome(nav);
   RoomDock.open(req);
+}
+
+/// Oda ekranı ana sayfanın içinde yaşar. Üstte başka sayfa (arkadaşlar, bildirimler, Game Center) açıkken oda onun altında,
+/// GÖRÜNMEDEN açılıyordu: ses ve mikrofon çalışıyor, ekranda eski sayfa duruyordu. Önce o sayfalar kapanır.
+void _showHome(NavigatorState nav) {
+  if (nav.mounted) nav.popUntil((r) => r.isFirst);
 }
 
 /// Kendi odanı aç. Sesli oda bir kez kurulur: kayıtlıysa doğrudan odana girersin. Görüntülü yayın açık değilse her seferinde
@@ -438,6 +452,7 @@ Future<void> createOwnRoom(BuildContext context, String roomType) async {
   final activeId = profile?['activeRoomId']?.toString();
   // Zaten kendi açık odandaysan (küçültülmüş) yalnızca büyütülür.
   if (activeId != null && RoomDock.request.value?.roomId == activeId) {
+    _showHome(Navigator.of(context, rootNavigator: true));
     RoomDock.expand();
     return;
   }
