@@ -5,7 +5,7 @@ import { transferPeriod } from '../wallet/salary_transfer.service.js';
 import { salaryStatus } from '../wallet/instant_salary.service.js';
 import { BROADCASTER_CONTRACT_SQL, agencyContractSql } from '../contracts/contracts.rules.js';
 import { PAYOUT_HELD_SQL } from '../finance/disputes.service.js';
-import { SALARY_PAYABLE_SQL, STATEMENT_TABLES, agencyStatementJson, announceUserChange, normalizePhone, assistantStatementJson, closePeriod, creditPeriod, creditStatement, fail, hostStatementJson, isWalletPeriod, loadConfig, notifyUser, oneOf, parsePeriodKey, periodKey, previousPeriod, query, referralStatementJson, requireSuperAdmin, text, tx, uuid } from './admin.shared.js';
+import { SALARY_PAYABLE_SQL, STATEMENT_TABLES, agencyStatementJson, announceUserChange, assertUser, mayActOnUser, normalizePhone, assistantStatementJson, closePeriod, creditPeriod, creditStatement, fail, hostStatementJson, isWalletPeriod, loadConfig, notifyUser, oneOf, parsePeriodKey, periodKey, previousPeriod, query, referralStatementJson, requireSuperAdmin, text, tx, uuid } from './admin.shared.js';
 import { assertFinanceOpen, statementOp } from '../finance/finance_lock.service.js';
 
 export const router = Router();
@@ -278,6 +278,10 @@ router.post('/users/:userId/kyc', requireSuperAdmin, async (req, res) => {
 // Maaş şartı (SALARY_PAYABLE_SQL) doğrulanmış telefon istiyor: Firebase ayarı yoksa yayıncı kendi başına doğrulayamaz.
 router.post('/users/:userId/phone-verify', requireSuperAdmin, async (req, res) => {
   const userId = uuid(req.params.userId, 'Kullanıcı');
+  // Telefon, şifre sıfırlamanın anahtarıdır: `/credentials` ile aynı kural (başka yöneticinin hesabına yazılamaz).
+  const target = await assertUser(userId);
+  if (target.account_status === 'deleted') throw fail('Silinmiş hesap değiştirilemez.', 409);
+  if (!mayActOnUser(req.user.system_role, target.system_role, userId === req.user.id)) throw fail('Bu hesap üzerinde işlem yetkiniz yok.', 403);
   const verified = req.body?.verified !== false;
   const phone = req.body?.phone ? normalizePhone(req.body.phone) : undefined;
   if (req.body?.phone && !phone) throw fail('Telefon numarası geçersiz (ör. +905xxxxxxxxx).');

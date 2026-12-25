@@ -1,4 +1,7 @@
 {
+"Oda sahibi kendi odasından yasaklanamaz.": "No se puede bloquear al dueño de la sala en su propia sala.",
+"Yönetimin verdiği ihlali yalnızca yönetim iptal edebilir.": "Solo la administración puede anular una infracción aplicada por la administración.",
+"Kendi ihlalinizi iptal edemezsiniz.": "No puedes anular tu propia infracción.",
 "Para çekmek için önce telefon numaranı doğrulamalısın (Ayarlar → Hesap güvenliği).": "Verifica tu número de teléfono antes de retirar (Ajustes → Seguridad de la cuenta).",
 "\"{0}\" ailesine başvurun kabul edildi.": "Se aceptó tu solicitud a la familia \"{0}\".",
 "\"{0}\" ajans öneriniz onaylanmadı.": "Tu propuesta de agencia \"{0}\" no fue aprobada.",

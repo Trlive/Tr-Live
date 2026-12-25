@@ -28,6 +28,23 @@ export function penaltyFor(total) {
   return { action: 'ban', minutes: 30 * 24 * 60 }; // 30 gün (+ yönetici kalıcı kapatmayı değerlendirir)
 }
 
+/**
+ * İptalden sonra süren yayın yasağının bitişi (ms) ya da null. Kalan her ihlal, KENDİ tarihindeki toplam puanla (iptal
+ * edilen düşülmüş) yeniden değerlendirilir: ikinci ihlal yalnız birincisi yüzünden 7 güne çıktıysa, birincisi iptal
+ * edilince kısalır. Yazılmış yasaktan uzun olamaz. rows: iptal edilmemiş ihlaller, eskiden yeniye.
+ */
+export function banAfterRevoke(rows, now = Date.now()) {
+  const t = rows.map((v) => new Date(v.created_at).getTime());
+  let end = null;
+  rows.forEach((v, i) => {
+    if (!v.ban_until) return;
+    const total = rows.reduce((a, x, k) => (k <= i && t[i] - t[k] < WINDOW_DAYS * 86400e3 ? a + x.points : a), 0);
+    const until = Math.min(t[i] + penaltyFor(total).minutes * 60e3, new Date(v.ban_until).getTime());
+    if (until > now && until > (end ?? 0)) end = until;
+  });
+  return end;
+}
+
 /** Panelde ve uygulamada gösterilen merdiven. */
 export const LADDER = [
   { points: '1', penalty: 'Uyarı (yayın sürer)' },

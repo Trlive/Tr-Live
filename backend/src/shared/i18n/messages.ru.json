@@ -1,4 +1,7 @@
 {
+"Oda sahibi kendi odasından yasaklanamaz.": "Владельца комнаты нельзя заблокировать в его собственной комнате.",
+"Yönetimin verdiği ihlali yalnızca yönetim iptal edebilir.": "Нарушение, выданное администрацией, может отменить только администрация.",
+"Kendi ihlalinizi iptal edemezsiniz.": "Вы не можете отменить собственное нарушение.",
 "Para çekmek için önce telefon numaranı doğrulamalısın (Ayarlar → Hesap güvenliği).": "Подтвердите номер телефона перед выводом средств (Настройки → Безопасность аккаунта).",
 "\"{0}\" ailesine başvurun kabul edildi.": "Ваша заявка в семью «{0}» принята.",
 "\"{0}\" ajans öneriniz onaylanmadı.": "Ваше предложение агентства «{0}» не одобрено.",

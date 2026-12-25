@@ -7,11 +7,12 @@ import { log } from '../../infrastructure/observability/log.js';
 import { fail } from '../../shared/errors/http.js';
 import { scoreImage } from '../media/image_moderation.service.js';
 import { closeRoom, releaseSeat } from '../rooms/rooms.shared.js';
-import { CATEGORIES, WINDOW_DAYS, frameVerdict, penaltyFor, violationMessage } from './live_moderation.rules.js';
+import { CATEGORIES, WINDOW_DAYS, banAfterRevoke, durationText, frameVerdict, penaltyFor, violationMessage } from './live_moderation.rules.js';
 
 /**
  * İhlal yazar, puanı toplar, cezayı uygular. points verilmezse kategorinin puanı kullanılır (0 = yalnız uyarı).
  * Aynı kişiye eşzamanlı iki ihlal (iki moderatör, yapay zekâ + şikâyet) puanı yanlış toplamasın diye kullanıcı satırı kilitlenir.
+ * reportId verilirse şikâyet AYNI işlemde kapatılır: çift dokunma ya da iki moderatör tek şikâyetten iki ihlal çıkaramaz.
  */
 export async function applyViolation({ userId, roomId = null, category, source, points, scores = null, reportId = null, note = null, createdBy = null }) {
   if (!CATEGORIES[category]) throw fail('Kategori geçersiz.');
@@ -32,6 +33,13 @@ export async function applyViolation({ userId, roomId = null, category, source, 
        RETURNING *`,
       [userId, roomId, category, source, pts, action, minutes || null, scores ? JSON.stringify(scores) : null, reportId, note, createdBy],
     )).rows[0];
+    if (reportId) {
+      const r = await c.query(
+        `UPDATE reports SET status = 'resolved', resolved_by = $2, resolved_note = $3, resolved_at = NOW() WHERE id = $1 AND status = 'open'`,
+        [reportId, createdBy, `Yayın ihlali: ${CATEGORIES[category].label} (${action === 'ban' ? `${durationText(minutes)} yasak` : 'uyarı'})`],
+      );
+      if (!r.rowCount) throw fail('Bu şikâyet zaten karara bağlanmış.', 409);
+    }
     if (row.ban_until) {
       await c.query(`UPDATE users SET live_banned_until = GREATEST(COALESCE(live_banned_until, NOW()), $2) WHERE id = $1`, [userId, row.ban_until]);
     }
@@ -60,20 +68,34 @@ export async function stopBroadcasting(userId) {
   }
 }
 
-/** İhlali iptal eder (itiraz kabulü / hatalı karar). Yasak, kalan geçerli ihlallere göre yeniden hesaplanır. */
-export async function revokeViolation(id, byUserId) {
+/**
+ * İhlali iptal eder (itiraz kabulü / hatalı karar). Yasak, kalan geçerli ihlallere göre yeniden hesaplanır (banAfterRevoke).
+ * actor: req.user. Yardımcı admin yönetimin verdiği ihlali kaldıramaz (hesap banındaki kuralın aynısı); işletme sahibi
+ * dışında kimse kendi ihlalini iptal edemez.
+ */
+export async function revokeViolation(id, actor) {
   return tx(async (c) => {
-    const v = (await c.query(`SELECT * FROM live_violations WHERE id = $1 FOR UPDATE`, [id])).rows[0];
-    if (!v) throw fail('Kayıt bulunamadı.', 404);
-    if (v.revoked_at) throw fail('Bu ihlal zaten iptal edilmiş.', 409);
-    await c.query(`UPDATE live_violations SET revoked_at = NOW(), revoked_by = $2 WHERE id = $1`, [id, byUserId]);
-    const u = (await c.query(
-      `UPDATE users SET live_banned_until = (SELECT MAX(ban_until) FROM live_violations
-          WHERE user_id = $1 AND revoked_at IS NULL AND ban_until > NOW())
-        WHERE id = $1 RETURNING live_banned_until`,
-      [v.user_id],
+    const target = (await c.query(`SELECT user_id FROM live_violations WHERE id = $1`, [id])).rows[0];
+    if (!target) throw fail('Kayıt bulunamadı.', 404);
+    // Önce kişi, sonra ihlal kilitlenir (applyViolation ile aynı sıra).
+    await c.query(`SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, [target.user_id]);
+    const v = (await c.query(
+      `SELECT v.*, m.system_role AS by_role FROM live_violations v LEFT JOIN users m ON m.id = v.created_by WHERE v.id = $1 FOR UPDATE OF v`,
+      [id],
     )).rows[0];
-    return { userId: v.user_id, liveBannedUntil: u?.live_banned_until ?? null };
+    if (v.revoked_at) throw fail('Bu ihlal zaten iptal edilmiş.', 409);
+    if (v.user_id === actor.id && !actor.is_owner) throw fail('Kendi ihlalinizi iptal edemezsiniz.', 403);
+    if (v.by_role === 'admin' && actor.system_role !== 'admin') throw fail('Yönetimin verdiği ihlali yalnızca yönetim iptal edebilir.', 403);
+    await c.query(`UPDATE live_violations SET revoked_at = NOW(), revoked_by = $2 WHERE id = $1`, [id, actor.id]);
+    // En uzun yasak 30 gün, puan penceresi 30 gün: süren yasağı etkileyebilecek en eski ihlal 60 günlüktür.
+    const left = (await c.query(
+      `SELECT points, ban_until, created_at FROM live_violations
+        WHERE user_id = $1 AND revoked_at IS NULL AND created_at > NOW() - make_interval(days => $2::int) ORDER BY created_at, id`,
+      [v.user_id, WINDOW_DAYS * 2],
+    )).rows;
+    const end = banAfterRevoke(left);
+    await c.query(`UPDATE users SET live_banned_until = $2 WHERE id = $1`, [v.user_id, end ? new Date(end) : null]);
+    return { userId: v.user_id, liveBannedUntil: end ? new Date(end) : null };
   });
 }
 

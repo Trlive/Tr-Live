@@ -1,4 +1,7 @@
 {
+"Oda sahibi kendi odasından yasaklanamaz.": "لا يمكن حظر مالك الغرفة من غرفته.",
+"Yönetimin verdiği ihlali yalnızca yönetim iptal edebilir.": "لا يمكن إلا للإدارة إلغاء مخالفة أصدرتها الإدارة.",
+"Kendi ihlalinizi iptal edemezsiniz.": "لا يمكنك إلغاء مخالفتك.",
 "Para çekmek için önce telefon numaranı doğrulamalısın (Ayarlar → Hesap güvenliği).": "وثّق رقم هاتفك قبل سحب الأموال (الإعدادات → أمان الحساب).",
 "\"{0}\" ailesine başvurun kabul edildi.": "تم قبول طلب انضمامك إلى عائلة \"{0}\".",
 "\"{0}\" ajans öneriniz onaylanmadı.": "لم تتم الموافقة على اقتراح وكالة \"{0}\" الخاص بك.",

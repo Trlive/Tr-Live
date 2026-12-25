@@ -1,4 +1,7 @@
 {
+"Oda sahibi kendi odasından yasaklanamaz.": "The room owner cannot be banned from their own room.",
+"Yönetimin verdiği ihlali yalnızca yönetim iptal edebilir.": "Only management can cancel a violation given by management.",
+"Kendi ihlalinizi iptal edemezsiniz.": "You cannot cancel your own violation.",
   "Kural ihlali nedeniyle {0} tarihine kadar yayın yapamazsınız (mikrofon, kamera, oda açma).": "Due to a rule violation you cannot broadcast (microphone, camera, opening rooms) until {0} (Turkey time).",
   "Bu ihlal zaten iptal edilmiş.": "This violation has already been revoked.",
   "Kare gönderilmedi.": "No frame was sent.",

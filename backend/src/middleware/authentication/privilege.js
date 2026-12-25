@@ -13,6 +13,8 @@ import { query } from '../../infrastructure/database/database.js';
 import { isEnabled as twoFactorEnabled } from '../../modules/users/two_factor.service.js';
 import { log } from '../../infrastructure/observability/log.js';
 import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
+import { fail } from '../../shared/errors/http.js';
+import { mayActOnUser } from '../../shared/rules/staff.rules.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 let cache = { raw: null, ids: new Set(), at: 0 };
@@ -64,6 +66,23 @@ export async function auditDenied(req, action, extra = {}) {
   } catch (e) {
     log.error('audit_denied_failed', { action, message: e.message });
   }
+}
+
+/**
+ * Bu istek hedef hesaba ceza / kısıt uygulayabilir mi? İşletme sahibinin hesabına yalnız kendisi, yönetici hesabına hiç
+ * kimse, yardımcı admine yalnız yönetici dokunur; silinmiş hesap değişmez. `/api/admin/users/:id/*` uçlarını admin.routes.js
+ * korur; hedefi başka yoldan alan uçlar (denetim kuyruğu, yayın ihlali) bunu çağırır. Dönüş: hedefin satırı.
+ */
+export async function assertMayActOn(req, targetUserId, { allowDeleted = false } = {}) {
+  const target = (await query(`SELECT id, system_role, account_status FROM users WHERE id = $1`, [targetUserId])).rows[0];
+  if (!target) throw fail('Kullanıcı bulunamadı.', 404);
+  if (!req.user.is_owner && (await isOwnerId(targetUserId))) {
+    await auditDenied(req, 'owner_account_protected');
+    throw fail('İşletme sahibinin hesabında yalnızca işletme sahibi işlem yapabilir.', 403);
+  }
+  if (!mayActOnUser(req.user.system_role, target.system_role)) throw fail('Bu hesap üzerinde işlem yetkiniz yok.', 403);
+  if (!allowDeleted && target.account_status === 'deleted') throw fail('Silinmiş hesap değiştirilemez.', 409);
+  return target;
 }
 
 /** Yalnızca owner (ve owner'ın 2FA'lı oturumu). requireAuth'tan sonra kullanılır. */

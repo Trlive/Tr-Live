@@ -1,4 +1,5 @@
 import { query, tx } from '../../infrastructure/database/database.js';
+import { fail } from '../../shared/errors/http.js';
 import { auditStaff } from './staff_audit.service.js';
 import { revokeAllSessions } from './sessions.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
@@ -34,12 +35,14 @@ import { closeRoom, leaveRoom } from '../rooms/rooms.service.js';
 export async function suspendUser({ userId, byUserId, byRole, until, reason, auditAction = 'account_ban', lock = null }) {
   await tx(async (c) => {
     if (lock) await lock(c);
-    await c.query(
+    // Silinmiş hesap askıya alınmaz: süre dolunca "etkin" olup geri gelirdi.
+    const u = await c.query(
       `UPDATE users SET account_status = 'banned', banned_until = $2, ban_reason = $3, banned_by = $4,
               token_version = token_version + 1, updated_at = NOW()
-        WHERE id = $1`,
+        WHERE id = $1 AND account_status <> 'deleted'`,
       [userId, until, reason, byUserId],
     );
+    if (!u.rowCount) throw fail('Silinmiş hesap değiştirilemez.', 409);
     await auditStaff(c, byUserId, userId, auditAction, { until, reason, by: byRole });
   });
 
