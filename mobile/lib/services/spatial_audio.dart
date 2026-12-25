@@ -110,6 +110,22 @@ class SpatialAudio {
     return (az, 1.0 + distanceScale * d);
   }
 
+  /// Düzenin ortalama uzaklık kaybını geri veren ortak kazanç (motorun 1/uzaklık yasasının tersi, enerji ortalaması).
+  ///
+  /// Motor her koltuğu uzaklığına göre kısar, hiçbir yerde yükseltmez; WebRTC'nin kendi çıkışı ise aynı sesi tam düzeyde
+  /// çalar. Bu yüzden kablolu kulaklık takılınca oda 3,5-5,3 dB (koltuktayken 1,7-3,3 dB) kısılıyordu. Kazanç bütün
+  /// konuşmacılara eşit verilir: koltuklar arası yön ve derinlik farkı değişmez, yalnız kaybolan düzey geri gelir.
+  static double sceneGain(Iterable<double> distances) {
+    var n = 0;
+    var energy = 0.0;
+    for (final d in distances) {
+      final g = 1 / math.max(1.0, d);
+      energy += g * g;
+      n++;
+    }
+    return n == 0 ? 1.0 : math.min(2.0, math.sqrt(n / energy));
+  }
+
   /// Sahneden motor kaynak listesi. Koltuğu bilinmeyen konuşmacı sahnenin ön ortasına yerleşir.
   static List<SpatialSource> sourcesFor(SpatialScene scene) {
     final seats = seatPositions(scene.seatCount, skin: scene.skin, seatOrder: scene.seatOrder);
@@ -119,6 +135,11 @@ class SpatialAudio {
     }
     final me = scene.mySeat == null ? null : seats[scene.mySeat];
     final listener = me ?? (0.0, maxY + audienceGapM);
+    // Yalnız düzene bağlı (kimin konuştuğuna değil): biri oturup kalkınca ötekilerin sesi oynamasın.
+    final gain = double.parse(sceneGain([
+      for (final e in seats.entries)
+        if (me == null || e.key != scene.mySeat) direction(listener, e.value).$2,
+    ]).toStringAsFixed(2));
     final out = <SpatialSource>[];
     for (final r in scene.remotes) {
       final seat = scene.seatOf[r.identity];
@@ -128,6 +149,7 @@ class SpatialAudio {
         trackId: r.trackId,
         azimuth: double.parse(az.toStringAsFixed(1)), // küçük titreşimler yeniden gönderim yapmasın
         distance: double.parse(dist.toStringAsFixed(2)),
+        gain: gain,
         audible: r.audible,
       ));
     }
