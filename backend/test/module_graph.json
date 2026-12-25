@@ -20,6 +20,7 @@
   "admin -> users",
   "admin -> wallet",
   "agencies -> contracts",
+  "agencies -> media",
   "agencies -> notifications",
   "agencies -> payroll",
   "agencies -> system",

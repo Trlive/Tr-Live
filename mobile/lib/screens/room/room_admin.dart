@@ -565,7 +565,8 @@ extension _RoomAdmin on _RoomScreenState {
 
   Future<void> _roomSettings() async {
     final pwCtl = TextEditingController();
-    final imgCtl = TextEditingController(text: (_room?['themeImageUrl'] ?? '').toString());
+    var img = (_room?['themeImageUrl'] ?? '').toString();
+    var uploading = false;
     var chatEnabled = _room?['chatEnabled'] != false;
     var scoreboard = _room?['scoreboardEnabled'] != false;
     var hidden = _room?['hidden'] == true;
@@ -620,9 +621,27 @@ extension _RoomAdmin on _RoomScreenState {
                 Text(tx('Oda teması')),
                 const SizedBox(height: 6),
                 ThemePicker(value: theme, imageUrl: _room?['themeImageUrl']?.toString(), onChanged: (v) => setS(() => theme = v)),
-                TextField(
-                  controller: imgCtl,
-                  decoration: InputDecoration(labelText: tx('Özel arka plan görseli (https, WIP 4+)')),
+                ListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(tx('Özel arka plan görseli (WIP)')),
+                  trailing: uploading
+                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4))
+                      : TextButton(
+                          onPressed: () async {
+                            if (img.isNotEmpty) return setS(() => img = '');
+                            final picked = await pickImage(c, crop: CropSpec.roomTheme);
+                            if (picked == null || !c.mounted) return;
+                            setS(() => uploading = true);
+                            final r = await guard(c, () => Api.putBytes('/api/rooms/${widget.roomId}/background', picked.bytes, picked.mime));
+                            if (!c.mounted) return;
+                            setS(() {
+                              uploading = false;
+                              img = (r?['url'] ?? img).toString();
+                            });
+                          },
+                          child: Text(img.isEmpty ? tx('Görsel seç') : tx('Kaldır')),
+                        ),
                 ),
                 if (scoreboard)
                   TextButton.icon(
@@ -639,15 +658,13 @@ extension _RoomAdmin on _RoomScreenState {
           ),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: Text(tx('Vazgeç'))),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tx('Kaydet'))),
+            FilledButton(onPressed: uploading ? null : () => Navigator.pop(c, true), child: Text(tx('Kaydet'))),
           ],
         ),
       ),
     );
     final pw = pwCtl.text.trim();
-    final img = imgCtl.text.trim();
     disposeAfterDialog(pwCtl);
-    disposeAfterDialog(imgCtl);
     if (ok != true || !mounted) return;
     final prevImg = (_room?['themeImageUrl'] ?? '').toString();
     final r = await guard(

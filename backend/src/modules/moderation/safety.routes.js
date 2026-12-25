@@ -16,21 +16,29 @@ export const REPORT_REASONS = ['spam', 'harassment', 'nudity', 'hate', 'scam', '
 // ---------------- Kullanıcı engelleme ----------------
 router.get('/blocks', async (req, res) => {
   const r = await query(
-    `SELECT ${USER_PUBLIC_COLUMNS} FROM user_blocks b JOIN users u ON u.id = b.blocked_id ${USER_PUBLIC_JOINS}
+    `SELECT ${USER_PUBLIC_COLUMNS}, b.was_hidden, b.created_at AS blocked_at FROM user_blocks b JOIN users u ON u.id = b.blocked_id ${USER_PUBLIC_JOINS}
      WHERE b.blocker_id = $1 ORDER BY b.created_at DESC LIMIT 200`,
     [req.user.id],
   );
-  // Engellediğiniz kişiyi yönetebilmeniz için gizli kullanıcı maskesi uygulanmaz.
-  res.json({ users: r.rows.map((x) => ({ ...publicUser({ ...x, is_hidden: false }, req.user.id), id: x.id })) });
+  // Engellediğiniz kişiyi yönetebilmeniz için gerçek adı görünür. Engellendiği anda gizli olan kişi ise "Gizli Kullanıcı"
+  // olarak kalır (gizli numarası da yazılmaz): odadaki gizli kişiyi engellemek kim olduğunu öğrenme yolu olmasın.
+  res.json({
+    users: r.rows.map((x) => ({
+      ...publicUser(x.was_hidden ? { ...x, is_hidden: true } : x, req.user.id, { reveal: !x.was_hidden }), id: x.id, blockedAt: x.blocked_at,
+    })),
+  });
 });
 
 router.post('/blocks/:userId', userLimit('block', 30, 3600e3), async (req, res) => {
   const targetId = uuid(req.params.userId, 'Kullanıcı');
   if (targetId === req.user.id) throw fail('Kendinizi engelleyemezsiniz.');
-  const t = (await query(`SELECT 1 FROM users WHERE id = $1 AND account_status = 'active'`, [targetId])).rows[0];
+  const t = (await query(`SELECT is_hidden FROM users WHERE id = $1 AND account_status = 'active'`, [targetId])).rows[0];
   if (!t) throw fail('Kullanıcı bulunamadı.', 404);
   await tx(async (c) => {
-    await c.query(`INSERT INTO user_blocks(blocker_id, blocked_id) VALUES($1,$2) ON CONFLICT (blocker_id, blocked_id) DO NOTHING`, [req.user.id, targetId]);
+    await c.query(
+      `INSERT INTO user_blocks(blocker_id, blocked_id, was_hidden) VALUES($1,$2,$3) ON CONFLICT (blocker_id, blocked_id) DO NOTHING`,
+      [req.user.id, targetId, t.is_hidden === true],
+    );
     await c.query(`DELETE FROM follows WHERE (follower_id = $1 AND followed_id = $2) OR (follower_id = $2 AND followed_id = $1)`, [req.user.id, targetId]);
   });
   hub.unwatchPair(req.user.id, targetId); // çevrimiçi durumu karşılıklı görünmez

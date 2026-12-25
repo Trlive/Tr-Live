@@ -6,14 +6,14 @@ import { Router } from 'express';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
 import { userLimit } from '../../middleware/security/firewall.js';
-import { fail, uuid, text, httpsUrl, oneOf } from '../../shared/errors/http.js';
+import { fail, uuid, text, oneOf } from '../../shared/errors/http.js';
 import { publicUser, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS } from '../../shared/utils/views.js';
 import {
   familyCapacity, familyAdminLimit, familyTier, familyNextPoints, FAMILY_LEVEL_STEPS, FAMILY_TIERS, FAMILY_CAPACITY, FAMILY_ADMINS,
   FAMILY_CASHBACK_BPS, FAMILY_WEEK_REWARDS, FAMILY_CASHBACK_MIN_SPEND,
 } from '../users/levels.rules.js';
 import { WEEK_DATE } from './family.service.js';
-import { IMAGE_TYPES, saveUpload, removeUpload } from '../media/images.service.js';
+import { IMAGE_TYPES, saveUpload, removeUpload, ownUploadUrl } from '../media/images.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import { cleanMultiline } from '../../middleware/security/text_safety.js';
@@ -144,8 +144,9 @@ router.get('/:familyId', async (req, res) => {
 
 router.post('/', userLimit('family_create', 5, 3600e3), async (req, res) => {
   const name = cleanPublic(text(req.body?.name, 'Aile adı', { min: 2, max: NAME_MAX, required: true }), 'Aile adı');
-  const description = text(req.body?.description, 'Aile bildirimi', { max: NOTICE_MAX });
-  const logoUrl = httpsUrl(req.body?.logoUrl, 'Logo adresi');
+  const notice = text(req.body?.description, 'Aile bildirimi', { max: NOTICE_MAX });
+  const description = notice ? cleanPublic(notice, 'Aile bildirimi') : notice;
+  const logoUrl = await ownUploadUrl(req.body?.logoUrl, req.user.id);
   try {
     const family = await tx(async (c) => {
       await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [req.user.id]);
@@ -173,7 +174,7 @@ router.patch('/:familyId', async (req, res) => {
   const role = await requireRole(id, req.user.id, 'admin');
   const sets = []; const values = [];
   if (req.body?.description !== undefined) { values.push(cleanPublic(text(req.body.description, 'Aile bildirimi', { max: NOTICE_MAX }) ?? '', 'Aile bildirimi')); sets.push(`description = $${values.length}`); }
-  if (req.body?.logoUrl !== undefined) { values.push(httpsUrl(req.body.logoUrl, 'Logo adresi')); sets.push(`logo_url = $${values.length}`); }
+  if (req.body?.logoUrl !== undefined) { values.push(await ownUploadUrl(req.body.logoUrl, req.user.id)); sets.push(`logo_url = $${values.length}`); }
   if (req.body?.name !== undefined) {
     if (role !== 'owner') throw fail('Aile adını yalnızca sahibi değiştirebilir.', 403);
     values.push(cleanPublic(text(req.body.name, 'Aile adı', { min: 2, max: NAME_MAX, required: true }), 'Aile adı')); sets.push(`name = $${values.length}`);

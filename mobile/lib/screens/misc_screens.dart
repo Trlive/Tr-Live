@@ -470,7 +470,8 @@ class _BlockedUsersScreenState extends State<BlockedUsersScreen> {
                   ListTile(
                     leading: UserAvatar(user: u),
                     title: Text((u['displayName'] ?? '').toString()),
-                    subtitle: Text('@${u['username']}'),
+                    // Gizliyken engellenen kişinin adı gösterilmez; ayırt etmek için engellendiği gün yazar.
+                    subtitle: Text(u['isHidden'] == true && u['blockedAt'] != null ? _date(u['blockedAt']) : '@${u['username']}'),
                     trailing: OutlinedButton(
                       onPressed: () async {
                         final r = await guard<bool>(context, () async {

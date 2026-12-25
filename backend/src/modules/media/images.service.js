@@ -71,17 +71,30 @@ export async function saveUpload(req, purpose = 'image') {
 }
 
 /**
- * Kullanıcı yüklemesini siler. ownerId verilirse yalnızca o kişinin yüklediği kayıt silinir
- * (başkasının dosyası ya da yönetici varlığı hiçbir koşulda silinmez).
+ * İstemciden gelen görsel adresi: yalnız kişinin uygulamaya kendi yüklediği dosya (boşsa null). Dış adres kabul edilmez:
+ * fotoğraf denetiminden geçmez, sonradan karşı tarafta değiştirilebilir ve bakan herkesin IP adresini o siteye verir.
  */
-export async function removeUpload(url, ownerId = null) {
+export async function ownUploadUrl(value, userId) {
+  if (value === undefined || value === null || value === '') return null;
+  const url = String(value);
+  if (!OWN_IMAGE_RE.test(url)) throw fail('Görsel adresi geçersiz.');
+  const own = await query(`SELECT 1 FROM upload_owners WHERE url = $1 AND owner_id = $2`, [url, userId]);
+  if (!own.rowCount) throw fail('Yalnızca kendi yüklediğin görseli paylaşabilirsin.', 403);
+  return url;
+}
+
+/**
+ * Kullanıcı yüklemesini siler. ownerId verilirse yalnızca o kişinin yüklediği kayıt silinir
+ * (başkasının dosyası ya da yönetici varlığı hiçbir koşulda silinmez). purpose verilirse yalnız o amaçla yüklenen dosya silinir.
+ */
+export async function removeUpload(url, ownerId = null, purpose = null) {
   if (!url || typeof url !== 'string') return;
   const m = /^\/media\/([0-9a-f-]{36})\./.exec(url);
   if (m) {
     try {
       await query(
-        `DELETE FROM media_files WHERE id = $1 AND kind = $2 AND ($3::uuid IS NULL OR created_by = $3)`,
-        [m[1], USER_UPLOAD_KIND, ownerId],
+        `DELETE FROM media_files WHERE id = $1 AND kind = $2 AND ($3::uuid IS NULL OR created_by = $3) AND ($4::text IS NULL OR meta->>'purpose' = $4)`,
+        [m[1], USER_UPLOAD_KIND, ownerId, purpose],
       );
       forgetMedia(m[1]);
     } catch (_) { /* yoksay */ }

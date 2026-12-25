@@ -7,7 +7,7 @@ import { userLimit } from '../../middleware/security/firewall.js';
 import { cleanMultiline } from '../../middleware/security/text_safety.js';
 import { screenText } from '../moderation/moderation.service.js';
 import { publicUser, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS } from '../../shared/utils/views.js';
-import { saveUpload, removeUpload, IMAGE_TYPES, OWN_IMAGE_RE } from '../media/images.service.js';
+import { saveUpload, removeUpload, ownUploadUrl, IMAGE_TYPES } from '../media/images.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
 
 export const router = Router();
@@ -118,13 +118,7 @@ router.put('/posts/image', requireAuth, userLimit('post_image', 20, 3600e3), exp
 
 router.post('/posts', requireAuth, userLimit('post_create', 20, 3600e3), async (req, res) => {
   const body = await checkText(req.user, req.body?.text, 1000, 'post');
-  let imageUrl = null;
-  if (req.body?.imageUrl !== undefined && req.body.imageUrl !== null) {
-    imageUrl = String(req.body.imageUrl);
-    if (!OWN_IMAGE_RE.test(imageUrl)) throw fail('Görsel adresi geçersiz.');
-    const own = await query(`SELECT 1 FROM upload_owners WHERE url = $1 AND owner_id = $2`, [imageUrl, req.user.id]);
-    if (!own.rowCount) throw fail('Yalnızca kendi yüklediğin görseli paylaşabilirsin.', 403);
-  }
+  const imageUrl = await ownUploadUrl(req.body?.imageUrl, req.user.id);
   if (!body && !imageUrl) throw fail('Gönderi boş olamaz.');
   const r = await query(`INSERT INTO posts(user_id, body, image_url) VALUES($1,$2,$3) RETURNING id`, [req.user.id, body, imageUrl]);
   const row = (await query(
@@ -152,10 +146,19 @@ router.delete('/posts/:id', requireAuth, async (req, res) => {
   res.json({ ok: true });
 });
 
+/** Gönderi, görüntüleyen için var mı? İki taraftan biri diğerini engellediyse "bulunamadı" denir (engel belli edilmez). */
+async function postFor(id, viewerId) {
+  const post = (await query(
+    `SELECT p.user_id FROM posts p WHERE p.id = $2 AND p.is_removed = FALSE AND ($1::uuid IS NULL OR ${NOT_BLOCKED})`, [viewerId, id],
+  )).rows[0];
+  if (!post) throw fail('Gönderi bulunamadı.', 404);
+  return post;
+}
+
 async function setLike(req, res, like) {
   const id = uuid(req.params.id);
-  const post = (await query(`SELECT user_id FROM posts WHERE id = $1 AND is_removed = FALSE`, [id])).rows[0];
-  if (!post) throw fail('Gönderi bulunamadı.', 404);
+  // Beğeniyi geri almak engelden sonra da serbesttir.
+  const post = await postFor(id, like ? req.user.id : null);
   const q = like
     ? `INSERT INTO post_likes(post_id, user_id) VALUES($1,$2) ON CONFLICT DO NOTHING`
     : `DELETE FROM post_likes WHERE post_id = $1 AND user_id = $2`;
@@ -171,23 +174,28 @@ async function setLike(req, res, like) {
 router.post('/posts/:id/like', requireAuth, userLimit('post_like', 300, 3600e3), (req, res) => setLike(req, res, true));
 router.delete('/posts/:id/like', requireAuth, (req, res) => setLike(req, res, false));
 
+// En yeni 200 yorum, eskiden yeniye (200'ü geçen gönderide yeni yorumlar da görünsün).
 router.get('/posts/:id/comments', optionalAuth, async (req, res) => {
   const id = uuid(req.params.id);
+  const me = req.user?.id ?? null;
+  await postFor(id, me);
   const r = await query(
     `SELECT c.id AS comment_id, c.body, c.created_at AS comment_created_at, ${USER_PUBLIC_COLUMNS}
      FROM post_comments c JOIN users u ON u.id = c.user_id ${USER_PUBLIC_JOINS}
-     WHERE c.post_id = $1 AND u.account_status = 'active' ORDER BY c.created_at ASC LIMIT 200`,
-    [id],
+     WHERE c.post_id = $2 AND u.account_status = 'active'
+       AND ($1::uuid IS NULL OR NOT EXISTS (SELECT 1 FROM user_blocks b
+             WHERE (b.blocker_id = $1::uuid AND b.blocked_id = c.user_id) OR (b.blocker_id = c.user_id AND b.blocked_id = $1::uuid)))
+     ORDER BY c.created_at DESC LIMIT 200`,
+    [me, id],
   );
-  res.json({ comments: r.rows.map((c) => ({ id: c.comment_id, text: c.body, createdAt: c.comment_created_at, user: publicUser(c, req.user?.id ?? null) })) });
+  res.json({ comments: r.rows.reverse().map((c) => ({ id: c.comment_id, text: c.body, createdAt: c.comment_created_at, user: publicUser(c, req.user?.id ?? null) })) });
 });
 
 router.post('/posts/:id/comments', requireAuth, userLimit('post_comment', 60, 3600e3), async (req, res) => {
   const id = uuid(req.params.id);
   const body = await checkText(req.user, req.body?.text, 300, 'comment');
   if (!body) throw fail('Yorum boş olamaz.');
-  const post = (await query(`SELECT user_id FROM posts WHERE id = $1 AND is_removed = FALSE`, [id])).rows[0];
-  if (!post) throw fail('Gönderi bulunamadı.', 404);
+  const post = await postFor(id, req.user.id);
   const c = (await query(`INSERT INTO post_comments(post_id, user_id, body) VALUES($1,$2,$3) RETURNING id, created_at`, [id, req.user.id, body])).rows[0];
   await query(`UPDATE posts SET comment_count = comment_count + 1 WHERE id = $1`, [id]);
   if (post.user_id !== req.user.id && !req.user.is_hidden) {

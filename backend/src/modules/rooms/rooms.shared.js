@@ -26,11 +26,11 @@ import { cleanPublic } from '../../middleware/security/safe_text.js';
 import crypto from 'node:crypto';
 import { noteTask } from '../events/daily.service.js';
 import express from 'express';
-import { saveUpload, removeUpload, IMAGE_TYPES } from '../media/images.service.js';
+import { saveUpload, removeUpload, ownUploadUrl, IMAGE_TYPES } from '../media/images.service.js';
 import { newRoomNumber } from '../users/ids.service.js';
 import { isGhost } from './presence.service.js';
 import { notifyFriendsRoomOpen } from '../notifications/notify.service.js';
-import { resolveRoomTheme, CUSTOM_KEY } from './room_themes.service.js';
+import { resolveRoomTheme, localImage, CUSTOM_KEY } from './room_themes.service.js';
 import { KICK_BAN_HOURS, banFromRoom, activeBan, unbanFromRoom, banMessage, logModeration, moderationRows } from './room_bans.service.js';
 import { carryRocketToRoom } from './rocket.service.js';
 
@@ -48,7 +48,7 @@ export const newCode = () => Array.from(crypto.randomBytes(6), (b) => CODE_ALPHA
 export const roomJson = (r, { showCode = false } = {}) => ({
   id: r.id, roomNumber: r.room_number ?? null, announcement: r.announcement ?? '', coverUrl: r.cover_url ?? null, name: r.name, roomType: r.room_type, seatCount: r.seat_count, ownerId: r.owner_id, createdAt: r.created_at,
   layout: r.layout === 'live' ? 'live' : 'grid', tags: r.tags ?? [], locked: Boolean(r.password_hash), chatEnabled: r.chat_enabled !== false,
-  hidden: Boolean(r.is_hidden), theme: r.theme ?? 'default', themeImageUrl: r.theme_image_url ?? null, scoreboardEnabled: r.scoreboard_enabled !== false, lockedSeats: r.locked_seats ?? [], mutedSeats: r.muted_seats ?? [], micRequest: r.mic_request === true,
+  hidden: Boolean(r.is_hidden), theme: r.theme ?? 'default', themeImageUrl: localImage(r.theme_image_url), scoreboardEnabled: r.scoreboard_enabled !== false, lockedSeats: r.locked_seats ?? [], mutedSeats: r.muted_seats ?? [], micRequest: r.mic_request === true,
   micSkin: r.mic_skin ?? null, micSkinText: r.mic_skin_text ?? null,
   ...(showCode && r.join_code ? { joinCode: r.join_code } : {}),
 });
@@ -128,7 +128,7 @@ export const ROOM_HOT_COINS = 10000;
 // tek adımda açar; ad ve etiketler yalnızca oda içinden (oda adına dokunarak) değiştirilir.
 export const profileJson = (p) => ({
   roomNumber: p.room_number ?? null, announcement: p.announcement ?? '', coverUrl: p.cover_url ?? null, roomType: p.room_type, name: p.name, tags: p.tags ?? [],
-  seatCount: p.seat_count, theme: p.theme, themeImageUrl: p.theme_image_url ?? null, layout: p.layout === 'live' ? 'live' : 'grid',
+  seatCount: p.seat_count, theme: p.theme, themeImageUrl: localImage(p.theme_image_url), layout: p.layout === 'live' ? 'live' : 'grid',
 });
 
 /** Canlı yayında koltuk sayısı sabittir: yayıncı + 3 konuk penceresi. */
@@ -237,4 +237,4 @@ export async function scoreboardManager(roomId, userId) {
 
 // Alt rota dosyaları tek elden import eder: aynı paketi her dosyada ayrı ayrı import etmek yerine
 // ortak kapı. Adlar bölmeden önceki ile birebir aynı.
-export { CUSTOM_KEY, IMAGE_TYPES, KICK_BAN_HOURS, Router, SCOREBOARD_DURATIONS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeSession, banFromRoom, banMessage, broadcastQueue, canManage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, consumeMicInvite, crypto, endSession, express, fail, featuresFor, grantMicInvite, hasMicInvite, hashPassword, hitLimit, hub, isGhost, isQueued, leaveOtherRooms, leaveRoom, leaveStaleRooms, livekitToken, loadPublicRow, loadPublicRows, logModeration, moderationRows, newRoomNumber, noteKick, noteTask, noteViolation, notifyFriendsRoomOpen, notifyNext, oneOf, openMicSession, optionalAuth, publicUser, query, queueOf, recentlyKicked, refreshGhost, removeFromQueue, removeParticipant, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomStaffShield, roomUser, saveUpload, scoreboardOf, sessionHistory, sessionView, setCanPublish, skinUntil, startSession, text, tx, unbanFromRoom, userLimit, uuid };
+export { CUSTOM_KEY, IMAGE_TYPES, KICK_BAN_HOURS, Router, SCOREBOARD_DURATIONS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeSession, banFromRoom, banMessage, broadcastQueue, canManage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, consumeMicInvite, crypto, endSession, express, fail, featuresFor, grantMicInvite, hasMicInvite, hashPassword, hitLimit, hub, isGhost, isQueued, leaveOtherRooms, leaveRoom, leaveStaleRooms, livekitToken, loadPublicRow, loadPublicRows, localImage, logModeration, moderationRows, newRoomNumber, noteKick, noteTask, noteViolation, notifyFriendsRoomOpen, notifyNext, oneOf, openMicSession, optionalAuth, ownUploadUrl, publicUser, query, queueOf, recentlyKicked, refreshGhost, removeFromQueue, removeParticipant, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomStaffShield, roomUser, saveUpload, scoreboardOf, sessionHistory, sessionView, setCanPublish, skinUntil, startSession, text, tx, unbanFromRoom, userLimit, uuid };

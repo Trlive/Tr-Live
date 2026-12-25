@@ -10,6 +10,7 @@ import '../services/screen_guard.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../widgets/anim_asset.dart';
+import '../widgets/image_pick.dart';
 import '../widgets/app_webview_modal.dart';
 import '../widgets/room_tek_dock.dart';
 import '../widgets/room_rocket.dart';

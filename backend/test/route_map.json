@@ -705,6 +705,7 @@
     "POST /withdrawals/:id/reject",
     "PUT /:familyId/logo",
     "PUT /:familyId/settings",
+    "PUT /:roomId/background",
     "PUT /:roomId/cover",
     "PUT /agency-config",
     "PUT /announcements/image",
@@ -738,7 +739,7 @@
     "USE /:id/panel",
     "USE /v1  ×2"
   ],
-  "total": 732,
+  "total": 733,
   "files": {
     "modules/admin/admin.routes.js": 1,
     "modules/admin/admin_activity.routes.js": 4,
@@ -797,7 +798,7 @@
     "modules/rooms/room_activities.routes.js": 1,
     "modules/rooms/room_game_page.routes.js": 1,
     "modules/rooms/room_themes.routes.js": 13,
-    "modules/rooms/rooms.routes.js": 22,
+    "modules/rooms/rooms.routes.js": 23,
     "modules/rooms/rooms_media.routes.js": 1,
     "modules/rooms/rooms_mic.routes.js": 7,
     "modules/rooms/rooms_moderation.routes.js": 9,

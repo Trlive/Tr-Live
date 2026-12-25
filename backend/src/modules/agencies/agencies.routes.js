@@ -6,7 +6,8 @@ import { Router } from 'express';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
-import { fail, uuid, text, httpsUrl } from '../../shared/errors/http.js';
+import { fail, uuid, text } from '../../shared/errors/http.js';
+import { ownUploadUrl } from '../media/images.service.js';
 import crypto from 'node:crypto';
 import { periodBounds, parsePeriodKey } from '../payroll/settlement.service.js';
 import { loadConfig, configJson, hostProgress, hostStatementJson, agencyStatementJson, assistantStatementJson } from '../wallet/payouts.service.js';
@@ -103,7 +104,7 @@ router.patch('/agencies/:agencyId', async (req, res) => {
   requireOwner(acc);
   const sets = []; const values = [];
   if (req.body?.description !== undefined) { values.push(text(req.body.description, 'Açıklama', { max: 500 })); sets.push(`description = $${values.length}`); }
-  if (req.body?.logoUrl !== undefined) { values.push(httpsUrl(req.body.logoUrl, 'Logo adresi')); sets.push(`logo_url = $${values.length}`); }
+  if (req.body?.logoUrl !== undefined) { values.push(await ownUploadUrl(req.body.logoUrl, req.user.id)); sets.push(`logo_url = $${values.length}`); }
   if (!sets.length) throw fail('Değiştirilecek alan yok.');
   values.push(acc.agency.id);
   await query(`UPDATE agencies SET ${sets.join(', ')} WHERE id = $${values.length}`, values);
