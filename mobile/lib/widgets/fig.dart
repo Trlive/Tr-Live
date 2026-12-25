@@ -80,7 +80,16 @@ class FigButton extends StatelessWidget {
               borderRadius: BorderRadius.circular(height / 2),
               boxShadow: const [BoxShadow(color: Color(0x33FF4FA8), blurRadius: 10, offset: Offset(0, 4))],
             ),
-            child: Center(child: Text(label, style: TextStyle(color: textColor, fontWeight: FontWeight.w800, fontSize: fontSize))),
+            // Sığan yazı aynı kalır; çevirisi uzun olan yazı ikinci satıra taşıp kesilmek yerine küçülür.
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: Center(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label, maxLines: 1, style: TextStyle(color: textColor, fontWeight: FontWeight.w800, fontSize: fontSize)),
+                ),
+              ),
+            ),
           ),
         ),
       ),

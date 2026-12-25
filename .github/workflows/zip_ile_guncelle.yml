@@ -106,3 +106,4 @@ jobs:
         run: |
           gh workflow run backend.yml --ref main || echo "::warning::Arka uç testleri başlatılamadı (backend.yml güncel mi?)."
           gh workflow run mobile.yml --ref main || echo "::warning::Mobil testleri başlatılamadı (mobile.yml güncel mi?)."
+          gh workflow run panel.yml --ref main || echo "::warning::Panel testleri başlatılamadı (panel.yml güncel mi?)."

@@ -190,6 +190,12 @@ export async function decideDispute(actorId, id, { outcome, note = null, evidenc
     const d = (await c.query(`SELECT * FROM payment_disputes WHERE id = $1 FOR UPDATE`, [id])).rows[0];
     if (!d) throw fail('Kayıt bulunamadı.', 404);
     if (d.kind !== 'chargeback') throw fail('Yalnız ters ibraz kayıtları sonuçlandırılır.', 409);
+    // Yaptırım sonuç kaydından SONRA ayrı işlemde uygulanır. O adım yarıda kaldıysa (sunucu kesintisi) kayıt 'lost', hesap açık
+    // kalırdı: hiç uygulanmamış yaptırım aynı kararla yeniden istenebilir. Coin geri alımı yinelenmez; elle açılan hesap da
+    // yeniden kapatılmaz (yaptırımın denetim kaydı varsa bu yol kapalıdır).
+    if (d.status === 'lost' && outcome === 'lost' && d.user_id && await sanctionMissing(c, d)) {
+      return { d, ban: true, row: d };
+    }
     const ok = (d.status === 'open') || (d.status === 'lost' && outcome === 'won');
     if (!ok) throw fail(`Bu kayıt ${d.status} durumunda; ${outcome} yapılamaz.`, 409);
     const ref = d.order_id
@@ -225,8 +231,20 @@ export async function decideDispute(actorId, id, { outcome, note = null, evidenc
   return disputeJson(after.row);
 }
 
+/** Kaybedilen ters ibrazın hesap yaptırımı hiç uygulanmamış mı (hesap etkin ve yaptırımın denetim kaydı yok). */
+async function sanctionMissing(c, d) {
+  return (await c.query(
+    `SELECT 1 FROM users u WHERE u.id = $1 AND u.account_status = 'active' AND NOT EXISTS (
+       SELECT 1 FROM financial_audit_logs l WHERE l.user_id = u.id AND l.action = 'chargeback_ban' AND l.metadata->>'reason' = $2)`,
+    [d.user_id, `chargeback:${d.id}`],
+  )).rowCount > 0;
+}
+
 /** lost → won: geri alınan ve mahsupla tahsil edilen Coin iade edilir, açık borç silinir (waived). */
 async function restoreAfterWin(c, d, actorId, ref) {
+  // Önce bakiye satırı, sonra borç: Coin yüklemesi de bu sırayla kilitler (offsetCoinDebt / offsetDealerDebt).
+  if (d.user_id) await c.query(`SELECT 1 FROM users WHERE id = $1 FOR UPDATE`, [d.user_id]);
+  else await c.query(`SELECT 1 FROM dealer_accounts WHERE id = $1 FOR UPDATE`, [d.dealer_id]);
   const debt = (await c.query(`SELECT * FROM coin_debts WHERE dispute_id = $1 FOR UPDATE`, [d.id])).rows[0];
   const restore = BigInt(d.coins_reversed) + BigInt(debt?.coins_recovered ?? 0);
   if (debt && debt.status === 'open') {
@@ -234,7 +252,6 @@ async function restoreAfterWin(c, d, actorId, ref) {
   }
   if (restore <= 0n) return;
   if (d.user_id) {
-    await c.query(`SELECT coins FROM users WHERE id = $1 FOR UPDATE`, [d.user_id]);
     await c.query(`UPDATE users SET coins = coins + $2, updated_at = NOW() WHERE id = $1`, [d.user_id, restore.toString()]);
     await c.query(`INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, reference_id, description) VALUES($1,'chargeback_restore',$2,$3,$4)`,
       [d.user_id, restore.toString(), ref, `Ters ibraz lehine sonuçlandı: ${restore} Coin iade edildi`]);

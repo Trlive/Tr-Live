@@ -35,6 +35,15 @@ router.put('/finance/budgets/:key', requireSuperAdmin, async (req, res) => {
 // basımlarının listesi hiçbir yerde gösterilmiyor. Bütçe kartındaki aylık sayaç duruyor.
 
 // ---------------- Mutabakat (bakiye ↔ işlem defteri) ----------------
+const runJson = (r) => ({
+  id: String(r.id), startedAt: r.started_at, finishedAt: r.finished_at, usersChecked: r.users_checked,
+  usersNew: r.users_new, mismatches: r.mismatches, coinDiff: String(r.coin_diff), diamondDiff: String(r.diamond_diff),
+  totalCoins: String(r.total_coins), totalDiamonds: String(r.total_diamonds), usdDiff: String(r.usd_diff),
+  totalUsd: String(r.total_usd), dealersChecked: r.dealers_checked, dealerMismatches: r.dealer_mismatches,
+  dealerDiff: String(r.dealer_diff), totalDealerCoins: String(r.total_dealer_coins), dealerUnknownRows: r.dealer_unknown_rows,
+  manual: r.manual, failed: r.failed, note: r.note,
+});
+
 router.get('/finance/reconcile', requireSuperAdmin, async (_req, res) => {
   const st = await reconcileStatus();
   const runs = (await query(
@@ -58,14 +67,9 @@ router.get('/finance/reconcile', requireSuperAdmin, async (_req, res) => {
   )).rows;
   res.json({
     ...st,
-    runs: runs.map((r) => ({
-      id: String(r.id), startedAt: r.started_at, finishedAt: r.finished_at, usersChecked: r.users_checked,
-      usersNew: r.users_new, mismatches: r.mismatches, coinDiff: String(r.coin_diff), diamondDiff: String(r.diamond_diff),
-      totalCoins: String(r.total_coins), totalDiamonds: String(r.total_diamonds), usdDiff: String(r.usd_diff),
-      totalUsd: String(r.total_usd), dealersChecked: r.dealers_checked, dealerMismatches: r.dealer_mismatches,
-      dealerDiff: String(r.dealer_diff), totalDealerCoins: String(r.total_dealer_coins), dealerUnknownRows: r.dealer_unknown_rows,
-      manual: r.manual, failed: r.failed, note: r.note,
-    })),
+    // Panel kartı bu alanları okur (eskiden veritabanı adlarıyla gidiyor, kart hesaplar tutsa da "Fark var" diyordu).
+    last: st.last && runJson(st.last),
+    runs: runs.map(runJson),
     items: items.map((i) => ({
       id: String(i.id), runId: String(i.run_id), coinDiff: String(i.coin_diff), diamondDiff: String(i.diamond_diff),
       coins: String(i.actual_coins), diamonds: String(i.actual_diamonds), usdDiff: String(i.usd_diff),

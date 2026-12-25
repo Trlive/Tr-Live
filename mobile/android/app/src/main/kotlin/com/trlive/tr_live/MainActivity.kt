@@ -20,6 +20,7 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.provider.Settings
 import android.telephony.PhoneStateListener
 import android.telephony.TelephonyCallback
 import android.telephony.TelephonyManager
@@ -109,6 +110,15 @@ class MainActivity : FlutterActivity() {
         CrashWatch.install(applicationContext)
         super.onCreate(savedInstanceState)
         // Ekran artık her zaman açık tutulmaz (pil): yalnızca oda ekranı açıkken Flutter "keepScreenOn" ile açar.
+    }
+
+    // Flutter 3.50'nin çizim motoru (Impeller), yazılımla çizim yapan x86 cihazlarda renk geçişi çizerken çöküyor: Android
+    // emülatörü ve Google Play'in test cihazları (flutter/flutter#197912; düzeltmesi 3.50.4'te de yok). Yalnız bu
+    // cihazlarda önceki motor (Skia) kullanılır; telefonlar ARM işlemcilidir, onlarda değişiklik yok.
+    // Düzeltmeyi içeren Flutter sürümüne geçilince bu işlev silinir.
+    override fun getFlutterEngineFlags(): List<String> {
+        val flags = super.getFlutterEngineFlags()
+        return if (Build.SUPPORTED_ABIS.firstOrNull()?.startsWith("x86") == true) flags + "--enable-impeller=false" else flags
     }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -246,6 +256,25 @@ class MainActivity : FlutterActivity() {
                 }
                 "hasMicPermission" -> {
                     result.success(checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED)
+                }
+                "permissionBlocked" -> {
+                    // İzin verilmemiş ve Android soru penceresini artık göstermiyor (iki kez reddedilmiş). Yalnız izin istenip
+                    // geri çevrildikten sonra sorulur: hiç istenmemiş izin de aynı yanıtı verirdi.
+                    val p = when (call.arguments as? String) {
+                        "mic" -> Manifest.permission.RECORD_AUDIO
+                        "camera" -> Manifest.permission.CAMERA
+                        else -> null
+                    }
+                    result.success(p != null && checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED && !shouldShowRequestPermissionRationale(p))
+                }
+                "openAppSettings" -> {
+                    // Uygulamanın telefon ayarlarındaki sayfası: kapatılmış izin yalnız buradan açılır.
+                    try {
+                        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)))
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
                 }
                 "requestPhoneState" -> {
                     if (hasPhonePermission()) {

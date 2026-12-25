@@ -54,7 +54,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
                       title: UserName(user: u),
                       subtitle: Text('@${u['username']}'),
                       trailing: IconButton(
-                        tooltip: 'Mesaj',
+                        tooltip: tx('Mesaj'),
                         icon: const Icon(Icons.chat_bubble_outline, color: Pal.cyan),
                         onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(peer: u))),
                       ),
@@ -69,7 +69,7 @@ class _FriendsScreenState extends State<FriendsScreen> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        appBar: AppBar(title: Text(tx('Arkadaşlar')), bottom: const TabBar(tabs: [Tab(text: 'Arkadaşlarım'), Tab(text: 'İstekler')])),
+        appBar: AppBar(title: Text(tx('Arkadaşlar')), bottom: TabBar(tabs: [Tab(text: tx('Arkadaşlarım')), Tab(text: tx('İstekler'))])),
         body: TabBarView(children: [
           // SDUI v2: YALNIZCA arkadaş listesi sunucudan gelebilir. İstekler sekmesi
           // (kabul/ret) yerel kalıyor — orası bir işlem akışı, görünüm değil.
@@ -201,10 +201,10 @@ class _LevelsScreenState extends State<LevelsScreen> {
                   Text('Lv.${maxed ? level : level + 1}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 12)),
                 ]),
                 const SizedBox(height: 8),
-                Text('Mevcut Exp: ${_fmt(exp.toString())}  -  Gerekli Exp: ${_fmt(remaining.toString())}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
+                Text(tx('Mevcut Exp: {v1}  -  Gerekli Exp: {v2}', {'v1': _fmt(exp.toString()), 'v2': _fmt(remaining.toString())}), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700)),
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
-                  child: Text(_broadcaster ? 'Aldığın her elmas yayıncı exp\'i kazandırır.' : 'Gönderdiğin her coin kullanıcı exp\'i kazandırır.', style: const TextStyle(fontSize: 11, color: Pal.textDim)),
+                  child: Text(_broadcaster ? tx('Aldığın her elmas yayıncı exp\'i kazandırır.') : tx('Gönderdiğin her coin kullanıcı exp\'i kazandırır.'), style: const TextStyle(fontSize: 11, color: Pal.textDim)),
                 ),
               ]),
             ),
@@ -232,7 +232,7 @@ class _LevelsScreenState extends State<LevelsScreen> {
                               Text(_ranges[i][0] == _ranges[i][1] ? '${_ranges[i][0]}' : '${_ranges[i][0]}-${_ranges[i][1]}',
                                   style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: level >= _ranges[i][0] && level <= _ranges[i][1] ? const Color(0xFFFFEB3B) : Colors.white)),
                               if (prestigeTier(_ranges[i][0]) > 0)
-                                Text(prestigeNames[prestigeTier(_ranges[i][0])], style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFFFD36E))),
+                                Text(tx(prestigeNames[prestigeTier(_ranges[i][0])]), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFFFFD36E))),
                             ]),
                           ),
                         ),
@@ -316,12 +316,12 @@ class _SocialListsScreenState extends State<SocialListsScreen> with SingleTicker
           isScrollable: true,
           tabAlignment: TabAlignment.center,
           labelStyle: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15),
-          tabs: const [Tab(text: 'Takip Edilen'), Tab(text: 'Fanlar'), Tab(text: 'Ziyaretçiler'), Tab(text: 'Arkadaşlar')],
+          tabs: [Tab(text: tx('Takip Edilen')), Tab(text: tx('Fanlar')), Tab(text: tx('Ziyaretçiler')), Tab(text: tx('Arkadaşlar'))],
         ),
       ),
       body: TabBarView(controller: _tabs, children: [
-        _SocialList(load: () async => listOf((await Api.get('/api/users/$id/following'))['users']).map((u) => {'user': u}).toList(), empty: 'Henüz kimseyi takip etmiyorsun.'),
-        _SocialList(load: () async => listOf((await Api.get('/api/users/$id/followers'))['users']).map((u) => {'user': u}).toList(), empty: 'Henüz fanın yok.'),
+        _SocialList(load: () async => listOf((await Api.get('/api/users/$id/following'))['users']).map((u) => {'user': u}).toList(), empty: tx('Henüz kimseyi takip etmiyorsun.')),
+        _SocialList(load: () async => listOf((await Api.get('/api/users/$id/followers'))['users']).map((u) => {'user': u}).toList(), empty: tx('Henüz fanın yok.')),
         _SocialList(
           load: () async {
             final list = listOf((await Api.get('/api/me/visitors'))['visitors']);
@@ -332,7 +332,7 @@ class _SocialListsScreenState extends State<SocialListsScreen> with SingleTicker
           empty: tx('Son 7 günde ziyaretçi yok.'),
           subtitle: (v) {
             final t = DateTime.tryParse('${v['lastVisitedAt']}')?.toLocal();
-            return t == null ? null : 'Son ziyaret: ${t.day.toString().padLeft(2, '0')}.${t.month.toString().padLeft(2, '0')} ${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')} · ${v['visitCount'] ?? 1} kez';
+            return t == null ? null : tx('Son ziyaret: {v1}.{v2} {v3}:{v4} · {v5} kez', {'v1': t.day.toString().padLeft(2, '0'), 'v2': t.month.toString().padLeft(2, '0'), 'v3': t.hour.toString().padLeft(2, '0'), 'v4': t.minute.toString().padLeft(2, '0'), 'v5': v['visitCount'] ?? 1});
           },
         ),
         _SocialList(
@@ -430,7 +430,7 @@ class SocialUserTile extends StatelessWidget {
             ),
             if (room != null && room['id'] != null) ...[
               const SizedBox(width: 8),
-              RoomStatusIcon(kind: '${room['kind']}', onTap: () => openRoom(context, RoomRequest(roomId: '${room['id']}', name: '${u['displayName'] ?? 'Oda'}', locked: room['locked'] == true))),
+              RoomStatusIcon(kind: '${room['kind']}', onTap: () => openRoom(context, RoomRequest(roomId: '${room['id']}', name: '${u['displayName'] ?? tx('Oda')}', locked: room['locked'] == true))),
             ],
           ]),
         ),
@@ -498,7 +498,7 @@ class _RoomStatusIconState extends State<RoomStatusIcon> with SingleTickerProvid
               ]),
             ),
           const SizedBox(width: 5),
-          Text(k == 'live' ? 'Odada' : 'Oda', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
+          Text(k == 'live' ? tx('Odada') : tx('Oda'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12)),
           ]),
         ),
       ),

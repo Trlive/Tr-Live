@@ -93,7 +93,7 @@ class AuthService {
     final start = await Api.post('/api/auth/oauth/start', {'provider': provider, 'poll': poll});
     final state = start['state']?.toString() ?? '';
     final url = Uri.tryParse(start['url']?.toString() ?? '');
-    if (state.isEmpty || url == null) throw ApiException('Giriş başlatılamadı.');
+    if (state.isEmpty || url == null) throw ApiException(tx('Giriş başlatılamadı.'));
     String? code;
     var linkArrived = Completer<void>();
     final sub = LoginLink.instance.links.listen((q) {

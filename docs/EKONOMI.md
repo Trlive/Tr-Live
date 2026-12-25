@@ -56,7 +56,7 @@ Rakamlar örnektir; yönetici panelindeki "Maaş/Dönem" sekmesinden değiştiri
 
 ## Şanslı çanta
 
-`backend/src/services/rewards_config.js` → `BAG_TIERS`.
+`backend/src/modules/system/rewards_config.service.js` → `BAG_TIERS`.
 
 | Kademe | Toplam Coin | Kişi | Geri sayım | Açık kalma |
 |---|---|---|---|---|
@@ -86,6 +86,8 @@ Para harcayan her istek (hediye, mağaza, WIP, bozdurma, bayi satışı, şansl�
 bir `Idempotency-Key` ile gelir. Sunucu aynı anahtarı ikinci kez görürse işlemi **yapmaz**, ilk yanıtı aynen döndürür.
 Bu yüzden zayıf ağda uygulama isteği kendiliğinden bir kez daha deneyebilir; Coin iki kez düşmez. Hatalı istekte anahtar
 silinir (düzeltilip tekrar denenebilir). Anahtarlar 24 saat saklanır (`idempotency_keys`).
+Anahtar tek bir işleme bağlıdır: aynı anahtar başka alıcı ya da başka tutarla gelirse işlem yapılmaz, 409
+`idempotency_mismatch` döner (ilk işlemin yanıtı ikincisininmiş gibi gösterilmez).
 
 ## Combo hediye (v2.37)
 

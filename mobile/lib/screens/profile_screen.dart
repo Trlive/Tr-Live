@@ -103,8 +103,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   try {
                     await Api.put('/api/me/notify-prefs', {key: v});
                   } catch (e) {
+                    if (!c.mounted) return; // pencere bu arada kapatıldı
                     setS(() => prefs[key] = !v);
-                    if (c.mounted) toast(c, errorText(e), error: true);
+                    toast(c, errorText(e), error: true);
                   }
                 },
               );
@@ -294,7 +295,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
       child: Row(children: [
-        tile(Icons.military_tech, Colors.amber, 'Leveller', () => _open(const LevelsScreen())),
+        tile(Icons.military_tech, Colors.amber, tx('Leveller'), () => _open(const LevelsScreen())),
         // Aileme katılma isteği geldiyse (yönetici) kırmızı rozet.
         ValueListenableBuilder<Map<String, int>>(
           valueListenable: Inbox.badges,
@@ -322,21 +323,21 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
       decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: Pal.outline)),
-      child: Column(children: [
+      child: Material(type: MaterialType.transparency, child: Column(children: [
         row(Icons.storefront, Colors.orangeAccent, tx('Mağaza'), () => _open(const StoreScreen())),
         // Yayıncı Merkezi: yalnızca ajans davetini kabul etmiş (onaylı) yayıncılar. Başvuru yok; davet Mesajlar'a düşer.
         if (isBroadcaster) row(Icons.podcasts, Pal.cyan, tx('Yayıncı Merkezi'), () => _open(hostCenterPage())),
         // Ajans Merkezi: yalnızca ajans sahibi (ajansı yönetici açar). Ajans sahibi aynı zamanda yayıncı da olabilir.
         if (agencyOwned != null)
           row(Icons.business, Pal.cyan, tx('Ajans Merkezi'), () => _open(agencyCenterPage()),
-              sub: '${agencyOwned['name']} · ${const {'pending': 'İnceleniyor', 'active': 'Aktif', 'suspended': 'Askıda', 'rejected': 'Reddedildi'}[agencyOwned['status']] ?? agencyOwned['status']}')
+              sub: '${agencyOwned['name']} · ${tx(const {'pending': 'İnceleniyor', 'active': 'Aktif', 'suspended': 'Askıda', 'rejected': 'Reddedildi'}[agencyOwned['status']] ?? '${agencyOwned['status']}')}')
         else if (agencyAssistant != null)
           row(Icons.support_agent, Pal.cyan, tx('Ajans Merkezi'), () => _open(agencyCenterPage()), sub: '${agencyAssistant['agencyName']} · ${tx('Asistan')}'),
         // Coins Bayisi Merkezi (Yoho "Coins bayim"): yalnızca aktif bayi.
         if (isDealer) row(Icons.monetization_on, Pal.gold, tx('Coins Bayisi Merkezi'), () async => _open(await dealerCenterPage()), sub: tx('Kullanıcılara Coin yükle, stok ve satış verileri')),
         row(Icons.shield_outlined, const Color(0xFFFF4FA8), tx('Koruyuculuğum'), () => _open(MyGuardianScreen(profileBuilder: (id) => UserProfileScreen(userId: id))), sub: tx('Koruyucuların ve koruduğun kişiler')),
         row(Icons.event_available, Pal.gold, tx('Günlük Giriş'), () => showCheckinDialog(context)),
-      ]),
+      ])),
     );
   }
 
@@ -386,12 +387,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Container(
               margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
               decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: Pal.outline)),
-              child: ListTile(
-                dense: true,
-                leading: Container(width: 36, height: 36, decoration: BoxDecoration(color: Pal.cyan.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.settings, color: Pal.cyan, size: 20)),
-                title: Text(tx('Ayarlar'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _openSettings(p, isDealer),
+              child: Material(
+                type: MaterialType.transparency, // dokunma dalgası renkli kutunun altında kalmasın
+                child: ListTile(
+                  dense: true,
+                  leading: Container(width: 36, height: 36, decoration: BoxDecoration(color: Pal.cyan.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.settings, color: Pal.cyan, size: 20)),
+                  title: Text(tx('Ayarlar'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openSettings(p, isDealer),
+                ),
               ),
             ),
           ]),

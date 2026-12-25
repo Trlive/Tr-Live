@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../services/api.dart';
 import 'common.dart';
+import '../l10n/l10n.dart';
 
 /// WIP 8+ araçları araçlı hediyelerdir: adı, küçük resmi (png) ve videosu sunucudan bir kez alınır.
 class WipVehicleArt {
@@ -47,7 +48,7 @@ Widget wipItemArt(String type, int level, double size) {
     case 'badge':
       return WipChip(level: level, height: 20);
     case 'chat_bubble':
-      return WipBubble(level: level, fallback: const Color(0x8C13285A), child: const Text('Merhaba', style: TextStyle(fontSize: 12)));
+      return WipBubble(level: level, fallback: const Color(0x8C13285A), child: Text(tx('Merhaba'), style: TextStyle(fontSize: 12)));
     case 'vehicle':
       WipVehicleArt.ensure();
       return ValueListenableBuilder<Map<int, Map<String, dynamic>>>(
@@ -62,7 +63,7 @@ Widget wipItemArt(String type, int level, double size) {
               height: size * 0.62,
               child: NetImg(icon, fit: BoxFit.contain, errorBuilder: (_, __, ___) => _vehicleEmoji(s, size)),
             ),
-            Text(WipVehicleArt.nameOf(level) ?? s?.vehicleName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.white70)),
+            Text(tx(WipVehicleArt.nameOf(level) ?? s?.vehicleName ?? ''), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.white70)),
           ]);
         },
       );
@@ -86,7 +87,7 @@ Widget _vehicleEmoji(WipStyle? s, double size) => Column(mainAxisSize: MainAxisS
         ),
         child: Text(s?.vehicle ?? '🚗', style: TextStyle(fontSize: size * 0.34)),
       ),
-      Text(s?.vehicleName ?? '', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.white70)),
+      Text(tx(s?.vehicleName ?? ''), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Colors.white70)),
     ]);
 
 /// WIP aracı odaya giriş: kademenin aracı (emoji) parlayan iz bırakarak sağdan gelir, ortada kısa durur
@@ -177,7 +178,7 @@ class _WipVehicleDriveState extends State<WipVehicleDrive> with SingleTickerProv
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
             decoration: BoxDecoration(gradient: LinearGradient(colors: colors), borderRadius: BorderRadius.circular(12), border: Border.all(color: Colors.white54, width: 0.8)),
-            child: Text('${s.label} · ${s.vehicleName}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.white, shadows: [Shadow(color: Colors.black54, blurRadius: 2)])),
+            child: Text('${s.label} · ${tx(s.vehicleName)}', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w900, color: Colors.white, shadows: [Shadow(color: Colors.black54, blurRadius: 2)])),
           ),
         ]),
       ),

@@ -416,7 +416,6 @@ class _BeanCoinFormState extends State<_BeanCoinForm> {
   final _amount = TextEditingController();
   Map<String, dynamic>? _target;
   bool _busy = false;
-  final String _key = Api.newIdempotencyKey();
 
   @override
   void dispose() {
@@ -447,7 +446,9 @@ class _BeanCoinFormState extends State<_BeanCoinForm> {
       return;
     }
     final coins = fmtNumber(_coinsFor(cents));
-    final name = target == null ? '' : '${target['displayName'] ?? target['username'] ?? ''}';
+    // Görünen ad benzersiz değildir: onayda kişinin ID'si (yoksa kullanıcı adı) da yazar.
+    final id = target?['specialId'] ?? target?['publicId'];
+    final name = target == null ? '' : '${target['displayName'] ?? target['username'] ?? ''} (${id != null ? 'ID: $id' : '@${target['username'] ?? ''}'})';
     final ok = await confirm(
       context,
       widget.toOther
@@ -460,7 +461,7 @@ class _BeanCoinFormState extends State<_BeanCoinForm> {
     setState(() => _busy = true);
     final r = await guard(
       context,
-      () => Api.postOnce('/api/usd/coin-exchanges', {'amountCents': cents, if (target != null) 'targetUserId': target['id']}, key: _key),
+      () => Api.postOnce('/api/usd/coin-exchanges', {'amountCents': cents, if (target != null) 'targetUserId': target['id']}),
     );
     if (!mounted) return;
     setState(() => _busy = false);
@@ -486,15 +487,18 @@ class _BeanCoinFormState extends State<_BeanCoinForm> {
         if (widget.toOther) ...[
           Container(
             decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: target == null ? Pal.outline : Pal.gold)),
-            child: ListTile(
-              onTap: _busy ? null : _pickTarget,
-              leading: target == null ? const Icon(Icons.person_search_outlined, color: Pal.gold) : UserAvatar(user: target, radius: 18),
-              title: Text(target == null ? tx('Alıcıyı seç') : '${target['displayName'] ?? target['username'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(
-                target == null ? tx('ID ya da kullanıcı adıyla ara') : 'ID: ${target['specialId'] ?? target['publicId'] ?? ''} · @${target['username'] ?? ''}',
-                style: const TextStyle(color: Pal.textDim),
+            child: Material(
+              type: MaterialType.transparency, // dokunma dalgası renkli kutunun altında kalmasın
+              child: ListTile(
+                onTap: _busy ? null : _pickTarget,
+                leading: target == null ? const Icon(Icons.person_search_outlined, color: Pal.gold) : UserAvatar(user: target, radius: 18),
+                title: Text(target == null ? tx('Alıcıyı seç') : '${target['displayName'] ?? target['username'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(
+                  target == null ? tx('ID ya da kullanıcı adıyla ara') : 'ID: ${target['specialId'] ?? target['publicId'] ?? ''} · @${target['username'] ?? ''}',
+                  style: const TextStyle(color: Pal.textDim),
+                ),
+                trailing: const Icon(Icons.chevron_right, color: Pal.textDim),
               ),
-              trailing: const Icon(Icons.chevron_right, color: Pal.textDim),
             ),
           ),
           const SizedBox(height: 12),
@@ -547,7 +551,6 @@ class _UsdAdminFormState extends State<_UsdAdminForm> {
   final _account = TextEditingController();
   String _method = 'Banka (IBAN)';
   bool _busy = false;
-  final String _key = Api.newIdempotencyKey();
 
   @override
   void dispose() {
@@ -575,7 +578,7 @@ class _UsdAdminFormState extends State<_UsdAdminForm> {
     setState(() => _busy = true);
     final r = await guard(
       context,
-      () => Api.postOnce('/api/usd/withdrawals', {'amountCents': cents, 'method': _method, 'account': _account.text.trim()}, key: _key),
+      () => Api.postOnce('/api/usd/withdrawals', {'amountCents': cents, 'method': _method, 'account': _account.text.trim()}),
     );
     if (!mounted) return;
     setState(() => _busy = false);
@@ -604,7 +607,7 @@ class _UsdAdminFormState extends State<_UsdAdminForm> {
           decoration: InputDecoration(labelText: tx('Ödeme yöntemi'), border: const OutlineInputBorder()),
           items: [
             for (final m in const ['Banka (IBAN)', 'Papara', 'USDT (TRC20)', 'Western Union'])
-              DropdownMenuItem(value: m, child: Text(m)),
+              DropdownMenuItem(value: m, child: Text(tx(m))),
             DropdownMenuItem(value: 'Diğer', child: Text(tx('Diğer'))),
           ],
           onChanged: (v) => setState(() => _method = v ?? _method),
@@ -647,7 +650,6 @@ class _UsdDealerFormState extends State<_UsdDealerForm> {
   Map<String, dynamic>? _picked;
   bool _loading = true;
   bool _busy = false;
-  final String _key = Api.newIdempotencyKey();
 
   @override
   void initState() {
@@ -700,7 +702,7 @@ class _UsdDealerFormState extends State<_UsdDealerForm> {
     );
     if (!ok || !mounted) return;
     setState(() => _busy = true);
-    final r = await guard(context, () => Api.postOnce('/api/usd/dealer-transfers', {'dealerId': dealer['id'], 'amountCents': cents}, key: _key));
+    final r = await guard(context, () => Api.postOnce('/api/usd/dealer-transfers', {'dealerId': dealer['id'], 'amountCents': cents}));
     if (!mounted) return;
     setState(() => _busy = false);
     if (r != null) {
@@ -754,12 +756,15 @@ class _UsdDealerFormState extends State<_UsdDealerForm> {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: _picked?['id'] == d['id'] ? Pal.gold : Pal.outline, width: _picked?['id'] == d['id'] ? 2 : 1),
             ),
-            child: ListTile(
-              onTap: () => setState(() => _picked = d),
-              leading: const Icon(Icons.storefront_outlined, color: Pal.gold),
-              title: Text('${d['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('@${d['username']}', style: const TextStyle(color: Pal.textDim)),
-              trailing: _picked?['id'] == d['id'] ? const Icon(Icons.check_circle, color: Pal.gold) : null,
+            child: Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                onTap: () => setState(() => _picked = d),
+                leading: const Icon(Icons.storefront_outlined, color: Pal.gold),
+                title: Text('${d['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('@${d['username']}', style: const TextStyle(color: Pal.textDim)),
+                trailing: _picked?['id'] == d['id'] ? const Icon(Icons.check_circle, color: Pal.gold) : null,
+              ),
             ),
           ),
         const SizedBox(height: 8),

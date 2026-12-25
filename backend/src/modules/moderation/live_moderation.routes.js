@@ -5,6 +5,7 @@
 import express, { Router } from 'express';
 import { query } from '../../infrastructure/database/database.js';
 import { requireAuth, requireStaff } from '../../middleware/authentication/auth.js';
+import { assertMayActOn } from '../../middleware/authentication/privilege.js';
 import { userLimit } from '../../middleware/security/firewall.js';
 import { fail, positiveInt, uuid } from '../../shared/errors/http.js';
 import { detectImage } from '../media/images.service.js';
@@ -119,16 +120,8 @@ adminRouter.post('/', async (req, res) => {
   }
   if (!userId) throw fail('Kullanıcı gerekli.');
   if (userId === req.user.id) throw fail('Kendinize ihlal veremezsiniz.');
-  const target = (await query(`SELECT system_role FROM users WHERE id = $1`, [userId])).rows[0];
-  if (!target) throw fail('Kullanıcı bulunamadı.', 404);
-  if (target.system_role === 'admin' && req.user.system_role !== 'admin') throw fail('Yöneticiye ihlal verilemez.', 403);
+  await assertMayActOn(req, userId);
   const v = await applyViolation({ userId, roomId, category, source: reportId ? 'report' : 'moderator', reportId, note, createdBy: req.user.id });
-  if (reportId) {
-    await query(
-      `UPDATE reports SET status = 'resolved', resolved_by = $2, resolved_note = $3, resolved_at = NOW() WHERE id = $1 AND status = 'open'`,
-      [reportId, req.user.id, `Yayın ihlali: ${CATEGORIES[category].label} (${v.action === 'ban' ? `${v.ban_minutes} dk yasak` : 'uyarı'})`],
-    );
-  }
   await auditStaff({ query }, req.user.id, userId, 'live_violation', { id: String(v.id), category, action: v.action, minutes: v.ban_minutes, reportId });
   res.status(201).json({ id: String(v.id), action: v.action, banMinutes: v.ban_minutes, banUntil: v.until, points: v.points, total: v.total, message: v.message });
 });
@@ -145,7 +138,7 @@ adminRouter.post('/reports/:id/dismiss', async (req, res) => {
 
 adminRouter.post('/:id/revoke', async (req, res) => {
   const id = positiveInt(req.params.id, 'Kayıt');
-  const r = await revokeViolation(id, req.user.id);
+  const r = await revokeViolation(id, req.user);
   await auditStaff({ query }, req.user.id, r.userId, 'live_violation_revoke', { id: String(id) });
   res.json({ ok: true, liveBannedUntil: r.liveBannedUntil });
 });

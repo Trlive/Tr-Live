@@ -57,12 +57,12 @@ class WipStyle {
   /// 8 ve üzeri: çerçevede yıldız parıltıları.
   bool get sparkles => level >= 8;
   String get nameFxText => switch (nameFx) {
-        WipNameFx.plain => level >= 3 ? 'Kalın renkli isim' : 'Renkli isim',
-        WipNameFx.glow => 'Parlayan isim',
+        WipNameFx.plain => level >= 3 ? tx('Kalın renkli isim') : tx('Renkli isim'),
+        WipNameFx.glow => tx('Parlayan isim'),
         WipNameFx.pulse => tx('Neon nabız isim'),
         WipNameFx.shimmer => tx('Hareketli parıltılı isim'),
         WipNameFx.fire => tx('Ateşli isim'),
-        WipNameFx.ghost => 'Hayalet isim',
+        WipNameFx.ghost => tx('Hayalet isim'),
       };
 }
 

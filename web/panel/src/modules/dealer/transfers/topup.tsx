@@ -5,7 +5,7 @@ import { Copy, Wallet } from "lucide-react";
 import { api, appMessage, fmtDate, fmtNumber, inApp } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
-import { ActionMsg, newKey, useAction } from "@/shared/components/kit";
+import { ActionMsg, useAction, useMoneyPost } from "@/shared/components/kit";
 import { useConfirm } from "@/shared/components/confirm";
 
 type Pkg = { code: string; coins: string; label: string; priceTry: number; listTry: number; discountPct: number };
@@ -24,7 +24,7 @@ function LegacyTopup() {
   const { ask, confirmNode } = useConfirm();
   const [pick, setPick] = useState("");
   const [note, setNote] = useState("");
-  const [key, setKey] = useState(newKey);
+  const post = useMoneyPost();
   const pending = (data?.requests ?? []).some((r) => r.status === "pending");
   const pkg = data?.packages.find((p) => p.code === pick);
 
@@ -32,15 +32,11 @@ function LegacyTopup() {
     if (!pkg) return;
     run("Talebiniz alındı. Ödeme teyit edilince bakiyenize eklenecek.", async () => {
       if (!(await ask({ title: `${pkg.label} için ${tl(pkg.priceTry)} tutarında bakiye talebi oluşturulsun mu?`, okLabel: 'Talep oluştur' }))) return false;
-      await api("/api/dealer/topup-requests", {
-        method: "POST",
-        body: { packageCode: pkg.code, referenceNote: note.trim() || undefined },
-        headers: { "Idempotency-Key": key },
-      });
-      setKey(newKey());
+      const again = await post("/api/dealer/topup-requests", { packageCode: pkg.code, referenceNote: note.trim() || undefined }, [pkg.code]);
       setPick("");
       setNote("");
       reload();
+      return again;
     });
   }
 

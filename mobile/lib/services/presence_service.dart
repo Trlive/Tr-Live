@@ -76,11 +76,12 @@ class PresenceService {
 }
 
 const _months = ['Oca', 'Şub', 'Mar', 'Nis', 'May', 'Haz', 'Tem', 'Ağu', 'Eyl', 'Eki', 'Kas', 'Ara'];
+const _monthsEn = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
 /// "Çevrimiçi", "Son görülme 5 dk önce" ... Durum bilinmiyorsa (gizli) null.
 String? presenceLabel(Map<String, dynamic>? p) {
   if (p == null) return null;
-  if (p['online'] == true) return 'Çevrimiçi';
+  if (p['online'] == true) return tx('Çevrimiçi');
   final t = DateTime.tryParse((p['lastSeenAt'] ?? '').toString())?.toLocal();
   if (t == null) return null;
   final diff = DateTime.now().difference(t);
@@ -88,5 +89,5 @@ String? presenceLabel(Map<String, dynamic>? p) {
   if (diff.inMinutes < 60) return tx('Son görülme {v1} dk önce', {'v1': diff.inMinutes});
   if (diff.inHours < 24) return tx('Son görülme {v1} sa önce', {'v1': diff.inHours});
   if (diff.inDays < 7) return tx('Son görülme {v1} gün önce', {'v1': diff.inDays});
-  return tx('Son görülme {v1} {v2}', {'v1': t.day, 'v2': _months[t.month - 1]});
+  return tx('Son görülme {v1} {v2}', {'v1': t.day, 'v2': (L10n.isTr ? _months : _monthsEn)[t.month - 1]});
 }

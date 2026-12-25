@@ -4,6 +4,7 @@ import { Router } from 'express';
 import { DEFAULT_PAY_LEVELS, SETTING_COLUMNS, getConfig, TRANSFER_SELECT, agencyDupError, agencyIdByCode, auditStaff, applyTransfer, cleanPublic, config, configJson, createAgency, ensureAgencyCode, fail, hub, loadConfig, logTransfer, notifyTransferResult, notifyUser, oneOf, positiveInt, query, requireSuperAdmin, savePayLevels, text, transferJson, tx, uuid, validateAgencyConfig, validateGrades, validatePayLevels } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { assertNoSalaryLoop } from '../agencies/salary_loop_guard.service.js';
+import { lockOpenTransfers } from '../agencies/agency_ops.service.js';
 import { paybackPreview, payLevelJson } from '../payroll/paytable.rules.js';
 import { PAY_PLANS, PLAN_DIAMONDS_PER_USD, presetLevels, voiceShareBps, videoShareBps } from '../payroll/pay_presets.js';
 import { adminList as listDisputes, adminDecide as decideDispute } from '../agencies/agency_disputes.service.js';
@@ -107,6 +108,7 @@ router.post('/broadcasters/:userId/status', async (req, res) => {
   const userId = uuid(req.params.userId, 'Kullanıcı');
   const status = oneOf(req.body?.status, ['approved', 'rejected', 'suspended'], 'Durum');
   const row = await tx(async (c) => {
+    await lockOpenTransfers(c, userId);
     const prev = (await c.query(`SELECT agency_id FROM broadcasters WHERE user_id = $1 FOR UPDATE`, [userId])).rows[0];
     if (!prev) throw fail('Yayıncı başvurusu bulunamadı.', 404);
     const r = await c.query(
@@ -308,6 +310,9 @@ router.get('/pay-levels/presets', requireSuperAdmin, async (req, res) => {
 router.post('/pay-levels/reset', requireSuperAdmin, requireOwner, async (req, res) => {
   const kind = req.body?.kind === 'video' || req.query.kind === 'video' ? 'video' : 'audio';
   const current = await loadConfig();
+  // Varsayılan tablo, kayıtlı tablodan daha cömert olabilir: kurlar kayıtlı tabloya göre yükseltildiyse burada da denetlenir.
+  await assertNoSalaryLoop(query, {}, kind === 'video'
+    ? { levels: current.levels, videoLevels: DEFAULT_PAY_LEVELS } : { levels: DEFAULT_PAY_LEVELS, videoLevels: current.videoLevels });
   const before = (kind === 'video' ? current.videoLevels : current.levels).map(payLevelJson);
   await tx(async (c) => {
     await savePayLevels(c, DEFAULT_PAY_LEVELS, kind);

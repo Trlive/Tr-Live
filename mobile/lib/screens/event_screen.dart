@@ -237,7 +237,7 @@ class _EventScreenState extends State<EventScreen> {
                 child: Column(children: [
                   Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
                   const SizedBox(height: 10),
-                  FilledButton(onPressed: _load, child: const Text('Tekrar dene')),
+                  FilledButton(onPressed: _load, child: Text(tx('Tekrar dene'))),
                 ]),
               )
             else if (d == null)
@@ -280,7 +280,7 @@ class _EventScreenState extends State<EventScreen> {
               height: 30 * k,
               child: Stack(alignment: Alignment.center, children: [
                 Positioned.fill(child: Fig(_couple ? 'evc_rule_tag' : 'btn_rules', fit: BoxFit.fill)),
-                Padding(padding: EdgeInsets.only(left: 8 * k), child: Text('Kural', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13 * k))),
+                Padding(padding: EdgeInsets.only(left: 8 * k), child: Text(tx('Kural'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13 * k))),
               ]),
             ),
           ),
@@ -326,17 +326,17 @@ class _EventScreenState extends State<EventScreen> {
       );
 
   Widget _royalSwitch(double k) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        _imgButton('evr_btn_on', 'evr_btn_off', _kind == 'king', 'KRAL', 150 * k, 63 * k, () { if (!(_kind == 'king')) _set(() => _kind = 'king'); }, fs: 20 * k),
+        _imgButton('evr_btn_on', 'evr_btn_off', _kind == 'king', tx('KRAL'), 150 * k, 63 * k, () { if (!(_kind == 'king')) _set(() => _kind = 'king'); }, fs: 20 * k),
         SizedBox(width: 12 * k),
-        _imgButton('evr_btn_on', 'evr_btn_off', _kind == 'queen', 'KRALİÇE', 150 * k, 63 * k, () { if (!(_kind == 'queen')) _set(() => _kind = 'queen'); }, fs: 20 * k),
+        _imgButton('evr_btn_on', 'evr_btn_off', _kind == 'queen', tx('KRALİÇE'), 150 * k, 63 * k, () { if (!(_kind == 'queen')) _set(() => _kind = 'queen'); }, fs: 20 * k),
       ]);
 
   Widget _weekSwitch(double k) {
     if (_royal) {
       return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        _imgButton('evr_pill_on', 'evr_pill_off', _week == 0, 'Bu Hafta', 110 * k, 39 * k, () { if (!(_week == 0)) _set(() => _week = 0); }, fs: 12 * k),
+        _imgButton('evr_pill_on', 'evr_pill_off', _week == 0, tx('Bu Hafta'), 110 * k, 39 * k, () { if (!(_week == 0)) _set(() => _week = 0); }, fs: 12 * k),
         SizedBox(width: 6 * k),
-        _imgButton('evr_pill_on', 'evr_pill_off', _week == -1, 'Geçen Hafta', 110 * k, 39 * k, () { if (!(_week == -1)) _set(() => _week = -1); }, fs: 12 * k),
+        _imgButton('evr_pill_on', 'evr_pill_off', _week == -1, tx('Geçen Hafta'), 110 * k, 39 * k, () { if (!(_week == -1)) _set(() => _week = -1); }, fs: 12 * k),
       ]);
     }
     final on = _star ? 'evs_btn_on' : 'evc_btn_on';
@@ -344,16 +344,16 @@ class _EventScreenState extends State<EventScreen> {
     final w = (_star ? 96 : 140) * k;
     final h = (_star ? 30 : 44) * k;
     return Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-      _imgButton(on, off, _week == 0, 'Bu Hafta', w, h, () { if (!(_week == 0)) _set(() => _week = 0); }, fs: (_star ? 10 : 14) * k),
+      _imgButton(on, off, _week == 0, tx('Bu Hafta'), w, h, () { if (!(_week == 0)) _set(() => _week = 0); }, fs: (_star ? 10 : 14) * k),
       SizedBox(width: 14 * k),
-      _imgButton(on, off, _week == -1, 'Geçen Hafta', w, h, () { if (!(_week == -1)) _set(() => _week = -1); }, fs: (_star ? 10 : 14) * k),
+      _imgButton(on, off, _week == -1, tx('Geçen Hafta'), w, h, () { if (!(_week == -1)) _set(() => _week = -1); }, fs: (_star ? 10 : 14) * k),
     ]);
   }
 
   Widget _starSides(double k) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        _imgButton('evs_btn_on', 'evs_btn_off', _side == 'receiver', 'Yayıncı', 140 * k, 43 * k, () { if (!(_side == 'receiver')) _set(() => _side = 'receiver'); }, fs: 15 * k),
+        _imgButton('evs_btn_on', 'evs_btn_off', _side == 'receiver', tx('Yayıncı'), 140 * k, 43 * k, () { if (!(_side == 'receiver')) _set(() => _side = 'receiver'); }, fs: 15 * k),
         SizedBox(width: 30 * k),
-        _imgButton('evs_btn_on', 'evs_btn_off', _side == 'sender', 'Destekçi', 140 * k, 43 * k, () { if (!(_side == 'sender')) _set(() => _side = 'sender'); }, fs: 15 * k),
+        _imgButton('evs_btn_on', 'evs_btn_off', _side == 'sender', tx('Destekçi'), 140 * k, 43 * k, () { if (!(_side == 'sender')) _set(() => _side = 'sender'); }, fs: 15 * k),
       ]);
 
   Widget _starGifts(double k) {
@@ -711,7 +711,7 @@ class _EventRulesPageState extends State<_EventRulesPage> {
     final royal = widget.group == EventGroup.royal;
     final couple = widget.group == EventGroup.couple;
     final panel = royal ? const Color(0xFF2F1A8C) : couple ? const Color(0xFF3A2120) : const Color(0xFF2A1A16);
-    final title = royal ? (d['kind'] == 'queen' ? 'Kraliçe' : 'Kral') : couple ? 'Çift' : 'Destekçi';
+    final title = royal ? (d['kind'] == 'queen' ? tx('Kraliçe') : tx('Kral')) : couple ? tx('Çift') : tx('Destekçi');
     return Scaffold(
       backgroundColor: widget.bg,
       body: ListView(padding: EdgeInsets.only(bottom: 30 + MediaQuery.paddingOf(context).bottom), children: [
@@ -738,7 +738,7 @@ class _EventRulesPageState extends State<_EventRulesPage> {
                   height: royal ? 40 * k : 44 * k,
                   child: Stack(alignment: Alignment.center, children: [
                     Positioned.fill(child: Fig(royal ? (_tab == i ? 'evr_tab_on' : 'evr_tab_off') : couple ? (_tab == i ? 'evc_btn_on' : 'evc_btn_off') : (_tab == i ? 'evs_btn_on' : 'evs_btn_off'), fit: BoxFit.fill)),
-                    Text(label, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 17 * k)),
+                    Text(tx(label), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 17 * k)),
                   ]),
                 ),
               ),

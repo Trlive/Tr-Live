@@ -34,6 +34,7 @@ adminRouter.get('/rocket/config', requireSuperAdmin, async (_req, res) => {
  * Gövde: { levels: [{ level, target, mvp: [Ödül], pool: [Ödül] }] } — gönderilen seviyeler ezilir.
  * Ödül: { storeItemId, days } (eşya) ya da { kind: 'coin', coins } (küçük Coin ödülü) ya da { kind: 'wip', wipLevel: 5-10, days } (VIP günü). Coin ödülü yeni Coin üretimidir:
  * yalnız işletme sahibi (owner) ekler/değiştirir; owner olmayan yönetici mevcut Coin ödüllerini aynen gönderdiği sürece reddedilmez.
+ * Coin ödüllü seviyenin hedefi de owner'a aittir: hedef düşürülürse aynı ödül çok ucuza ve sınırsız kez alınabilir.
  */
 adminRouter.put('/rocket/config', requireSuperAdmin, async (req, res) => {
   const list = Array.isArray(req.body?.levels) ? req.body.levels : null;
@@ -75,13 +76,15 @@ adminRouter.put('/rocket/config', requireSuperAdmin, async (req, res) => {
   // Coin ödülü değişiyor mu? (seviye + bölüm + miktar çoklu kümesi karşılaştırılır)
   const coinSig = (rewards) => JSON.stringify(LEVELS.flatMap((l) => ['mvp', 'pool'].flatMap((slot) => (rewards[l]?.[slot] ?? [])
     .filter((r) => r.kind === 'coin').map((r) => `${l}|${slot}|${r.coins}`))).sort());
-  const curRewards = await rewardsByLevel();
+  const [curRewards, curTargets] = await Promise.all([rewardsByLevel(), levelTargets()]);
   const nextRewards = Object.fromEntries(LEVELS.map((l) => {
     const p = parsed.find((x) => x.level === l);
     if (!p) return [l, curRewards[l]];
     return [l, { mvp: p.rows.filter((r) => r.slot === 'mvp'), pool: p.rows.filter((r) => r.slot === 'pool') }];
   }));
-  if (coinSig(curRewards) !== coinSig(nextRewards) && !req.user.is_owner) {
+  const hasCoin = (r) => ['mvp', 'pool'].some((slot) => (r?.[slot] ?? []).some((x) => x.kind === 'coin'));
+  const coinTarget = parsed.some((p) => p.target !== BigInt(curTargets[p.level]) && (hasCoin(curRewards[p.level]) || hasCoin(nextRewards[p.level])));
+  if ((coinTarget || coinSig(curRewards) !== coinSig(nextRewards)) && !req.user.is_owner) {
     await auditDenied(req, 'owner_rocket_coins_denied', {});
     throw fail(OWNER_ONLY_MESSAGE, 403);
   }

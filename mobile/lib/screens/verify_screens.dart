@@ -278,9 +278,7 @@ class _PhoneCodeScreenState extends State<PhoneCodeScreen> {
         });
         _startTimer();
       },
-      onAuto: (idToken) {
-        if (mounted) Navigator.pop(context, idToken); // Android kodu kendisi okudu
-      },
+      onAuto: _finish, // Android kodu kendisi okudu
       onError: (m) {
         if (!mounted) return;
         setState(() {
@@ -292,18 +290,27 @@ class _PhoneCodeScreenState extends State<PhoneCodeScreen> {
     );
   }
 
+  /// Kod doğrulandı. Android'in kodu kendi okuması ile kullanıcının yazması aynı anda bitebilir: sayfa bir kez kapanır
+  /// (ikinci kapanış alttaki giriş / kayıt formunu kapatıyordu).
+  bool _done = false;
+  void _finish(String token) {
+    if (_done || !mounted) return;
+    _done = true;
+    Navigator.pop(context, token);
+  }
+
   Future<void> _check(String code) async {
     final id = _verificationId;
-    if (id == null || _checking || code.length != 6) return;
+    if (id == null || _checking || _done || code.length != 6) return;
     setState(() {
       _checking = true;
       _error = null;
     });
     try {
       final token = await Verify.confirmCode(id, code);
-      if (mounted) Navigator.pop(context, token);
+      _finish(token);
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || _done) return;
       setState(() {
         _checking = false;
         _error = tx('Kod hatalı. Tekrar dene.');

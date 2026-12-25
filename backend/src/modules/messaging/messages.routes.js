@@ -5,6 +5,7 @@ import { query } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
 import { fail, uuid, positiveInt } from '../../shared/errors/http.js';
 import { userLimit } from '../../middleware/security/firewall.js';
+import { idempotent } from '../../middleware/validation/idempotency.js';
 import { pushDm } from '../notifications/notify.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { cleanMultiline } from '../../middleware/security/text_safety.js';
@@ -78,15 +79,20 @@ router.get('/conversations', async (req, res) => {
          AND ${visibleTo('$1', 'CASE WHEN sender_id = $1 THEN receiver_id ELSE sender_id END')}
      ), latest AS (
        SELECT DISTINCT ON (peer) peer, message_id, body, message_at, sender_id FROM mine ORDER BY peer, message_at DESC
+     ), waiting AS (
+       SELECT d.sender_id AS peer, COUNT(*)::int AS n FROM direct_messages d
+       WHERE d.receiver_id = $1 AND d.read_at IS NULL AND ${visibleTo('$1', 'd.sender_id', 'd.created_at')} GROUP BY d.sender_id
+     ), listed AS (
+       SELECT l.*, COALESCE(w.n, 0) AS unread, row_number() OVER (ORDER BY l.message_at DESC) AS rn
+       FROM latest l JOIN users a ON a.id = l.peer AND a.account_status = 'active' LEFT JOIN waiting w ON w.peer = l.peer
+       WHERE NOT EXISTS (
+         SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = l.peer) OR (b.blocker_id = l.peer AND b.blocked_id = $1))
      )
-     SELECT l.message_id, l.body, l.message_at, l.sender_id,
-            (SELECT COUNT(*)::int FROM direct_messages d WHERE d.sender_id = l.peer AND d.receiver_id = $1 AND d.read_at IS NULL
-               AND ${visibleTo('$1', 'l.peer', 'd.created_at')}) AS unread,
+     SELECT l.message_id, l.body, l.message_at, l.sender_id, l.unread,
             u.show_presence, u.last_seen_at, is_ghost(u.id) AS ghost, ${USER_PUBLIC_COLUMNS}
-     FROM latest l JOIN users u ON u.id = l.peer ${USER_PUBLIC_JOINS}
-     WHERE u.account_status = 'active' AND NOT EXISTS (
-       SELECT 1 FROM user_blocks b WHERE (b.blocker_id = $1 AND b.blocked_id = l.peer) OR (b.blocker_id = l.peer AND b.blocked_id = $1))
-     ORDER BY l.message_at DESC LIMIT 50`,
+     FROM listed l JOIN users u ON u.id = l.peer ${USER_PUBLIC_JOINS}
+     WHERE l.rn <= 200 OR l.unread > 0 -- son 200 sohbet; okunmamışı olan eski sohbet de görünür (rozet onu sayıyor)
+     ORDER BY l.message_at DESC LIMIT 500`,
     [req.user.id],
   );
   res.json({
@@ -102,7 +108,7 @@ router.get('/with/:userId', async (req, res) => {
   const peerId = uuid(req.params.userId, 'Kullanıcı');
   const limit = req.query.limit ? positiveInt(req.query.limit, 'Limit', 100) : 50;
   // Eski mesajlar (yukarı kaydırınca): ?before=<en eski mesajın zamanı>. Bu durumda okundu işareti yapılmaz.
-  const before = typeof req.query.before === 'string' && !Number.isNaN(Date.parse(req.query.before)) ? req.query.before : null;
+  const before = typeof req.query.before === 'string' && !Number.isNaN(Date.parse(req.query.before)) ? new Date(req.query.before).toISOString() : null;
   const r = await query(
     `SELECT * FROM direct_messages WHERE ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))
        AND ${visibleTo('$1', '$2')} AND ($4::timestamptz IS NULL OR created_at < $4::timestamptz)
@@ -142,7 +148,9 @@ router.put('/image', userLimit('dm_image', 30, 3600e3), express.raw({ type: Obje
   res.json({ url: await saveUpload(req, 'dm') });
 });
 
-router.post('/with/:userId', userLimit('dm10s', 6, 10e3), userLimit('dm1h', 200, 3600e3), async (req, res) => {
+// Uygulama her mesaja bir anahtar verir: yanıtı kaybolan mesaj "tekrar dene" ile ikinci kez yazılmaz (sonuç bir gün saklanır;
+// mesajın kendisi zaten direct_messages'ta durur). Anahtar göndermeyen eski uygulamalar eskisi gibi çalışır.
+router.post('/with/:userId', userLimit('dm10s', 6, 10e3), userLimit('dm1h', 200, 3600e3), idempotent('dm'), async (req, res) => {
   const peerId = uuid(req.params.userId, 'Kullanıcı');
   if (peerId === req.user.id) throw fail('Kendinize mesaj gönderemezsiniz.');
   const body = cleanMultiline(req.body?.text ?? '', 1000) ?? '';

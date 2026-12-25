@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import { createSecretKey } from 'node:crypto';
 import path from 'node:path';
 
 const env = process.env;
@@ -13,6 +14,14 @@ export function jwtSecret() {
     console.warn('[uyarı] JWT_SECRET tanımlı değil; yalnızca geliştirme için varsayılan anahtar kullanılıyor.');
   }
   return 'dev-only-change-me';
+}
+
+let ready = null;
+/** Oturum anahtarını DOĞRULARKEN kullanılan hazır biçimi: metin verilince jsonwebtoken her istekte önce açık anahtar çözmeyi deniyordu. */
+export function jwtKey() {
+  const secret = jwtSecret();
+  if (ready?.secret !== secret) ready = { secret, key: createSecretKey(Buffer.from(secret)) };
+  return ready.key;
 }
 
 /// `*` yerine kullanılan geçici değer (bkz. validateConfig). Üretimde yalnızca eski kurulumlarda devreye girer.

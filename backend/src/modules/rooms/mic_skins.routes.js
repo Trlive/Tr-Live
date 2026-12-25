@@ -18,7 +18,7 @@ router.get('/', async (req, res) => {
 });
 
 // Coin ile satın al (varsa süre uzar).
-router.post('/:key/buy', userLimit('mic_skin_buy', 20, 3600e3), idempotent('mic_skin_buy'), async (req, res) => {
+router.post('/:key/buy', idempotent('mic_skin_buy'), userLimit('mic_skin_buy', 20, 3600e3), async (req, res) => {
   const key = text(req.params.key, 'Tasarım', { required: true, max: 20 });
   const r = await tx((c) => buySkin(c, { userId: req.user.id, key }));
   res.json({ ok: true, ...r });

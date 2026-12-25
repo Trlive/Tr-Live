@@ -64,8 +64,8 @@ class _FeedScreenState extends State<FeedScreen> {
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(24), border: Border.all(color: Pal.outline)),
               child: Row(children: [
-                _seg('Takip Edilen', _following, () => setState(() => _following = true)),
-                _seg('Genel', !_following, () => setState(() => _following = false)),
+                _seg(tx('Takip Edilen'), _following, () => setState(() => _following = true)),
+                _seg(tx('Genel'), !_following, () => setState(() => _following = false)),
               ]),
             ),
           ]),
@@ -100,6 +100,33 @@ class _FeedListState extends State<FeedList> {
     _load(reset: true);
   }
 
+  // Profil sayfasındaki liste ([FeedList.shrink]) kendi kaymaz; bütün satırları (sondaki "yükleniyor" dahil) hemen
+  // çizilir. Sonraki sayfa çizimden istenirse kişinin BÜTÜN gönderileri ve fotoğrafları art arda iner. Bu yüzden
+  // sonraki sayfa, sayfanın kendisi sona yaklaşınca istenir.
+  ScrollPosition? _outer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.shrink) return;
+    final p = Scrollable.maybeOf(context)?.position;
+    if (identical(p, _outer)) return;
+    _outer?.removeListener(_nearEnd);
+    _outer = p?..addListener(_nearEnd);
+  }
+
+  void _nearEnd() {
+    final p = _outer;
+    if (!mounted || !_more || _busy || _error != null || p == null || !p.hasContentDimensions) return;
+    if (p.extentAfter < 600) _load();
+  }
+
+  @override
+  void dispose() {
+    _outer?.removeListener(_nearEnd);
+    super.dispose();
+  }
+
   Future<void> _load({bool reset = false}) async {
     if (_busy) return;
     _busy = true;
@@ -122,6 +149,8 @@ class _FeedListState extends State<FeedList> {
       });
     } finally {
       _busy = false;
+      // Gelen sayfa kısaysa ve hâlâ sondaysak kaydırmayı beklemeden sürer.
+      if (widget.shrink) WidgetsBinding.instance.addPostFrameCallback((_) => _nearEnd());
     }
   }
 
@@ -134,7 +163,7 @@ class _FeedListState extends State<FeedList> {
         onRefresh: () => _load(reset: true),
         child: ListView(shrinkWrap: widget.shrink, physics: widget.shrink ? const NeverScrollableScrollPhysics() : null, children: [
           const SizedBox(height: 80),
-          Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(widget.scope == 'following' ? 'Takip ettiklerinin henüz gönderisi yok.' : 'Henüz gönderi yok. İlk paylaşımı sen yap!', textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)))),
+          Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(widget.scope == 'following' ? tx('Takip ettiklerinin henüz gönderisi yok.') : tx('Henüz gönderi yok. İlk paylaşımı sen yap!'), textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)))),
         ]),
       );
     }
@@ -154,7 +183,7 @@ class _FeedListState extends State<FeedList> {
                 child: Center(child: TextButton.icon(onPressed: () => setState(() { _error = null; _load(); }), icon: const Icon(Icons.refresh), label: Text(tx('Yüklenemedi, tekrar dene')))),
               );
             }
-            _load();
+            if (!widget.shrink) _load();
             return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
           }
           final id = _posts[i]['id'];
@@ -162,7 +191,9 @@ class _FeedListState extends State<FeedList> {
             key: ValueKey(id),
             post: _posts[i],
             // Silme isteği sürerken liste yenilenmiş olabilir: sıra numarasıyla değil kimlikle kaldır.
-            onDeleted: () => setState(() => _posts.removeWhere((p) => p['id'] == id)),
+            onDeleted: () {
+              if (mounted) setState(() => _posts.removeWhere((p) => p['id'] == id)); // sayfadan çıkılmış olabilir
+            },
           );
         },
       ),
@@ -180,55 +211,67 @@ class PostCard extends StatefulWidget {
 }
 
 class _PostCardState extends State<PostCard> {
-  late bool _liked = widget.post['liked'] == true;
-  late int _likes = (widget.post['likeCount'] as num?)?.toInt() ?? 0;
-  late int _comments = (widget.post['commentCount'] as num?)?.toInt() ?? 0;
-  late bool _following = widget.post['following'] == true;
+  // Beğeni, takip ve sayılar gönderinin kendisinde durur: kart listeden kayıp geri gelince (yeniden kurulur) ya da liste
+  // yenilenince son hâli görünür. Eskiden kartta kopyası tutuluyordu; kaydırıp dönünce beğeni silinmiş gibi duruyordu.
+  bool get _liked => widget.post['liked'] == true;
+  int get _likes => (widget.post['likeCount'] as num?)?.toInt() ?? 0;
+  int get _comments => (widget.post['commentCount'] as num?)?.toInt() ?? 0;
+  bool get _following => widget.post['following'] == true;
 
   Map<String, dynamic>? get _user => mapOf(widget.post['user']);
 
+  void _redraw() {
+    if (mounted) setState(() {});
+  }
+
   Future<void> _like() async {
+    final post = widget.post;
     final was = _liked;
-    setState(() {
-      _liked = !was;
-      _likes += was ? -1 : 1;
-    });
+    void put(bool liked, int likes) {
+      post['liked'] = liked;
+      post['likeCount'] = likes;
+      _redraw();
+    }
+
+    put(!was, _likes + (was ? -1 : 1));
     try {
-      final r = was ? await Api.delete('/api/posts/${widget.post['id']}/like') : await Api.post('/api/posts/${widget.post['id']}/like');
-      if (mounted) setState(() => _likes = (r['likeCount'] as num).toInt());
+      final r = was ? await Api.delete('/api/posts/${post['id']}/like') : await Api.post('/api/posts/${post['id']}/like');
+      put(!was, (r['likeCount'] as num).toInt());
     } catch (e) {
-      if (!mounted) return;
-      setState(() {
-        _liked = was;
-        _likes += was ? 1 : -1;
-      });
-      toast(context, errorText(e), error: true);
+      put(was, ((post['likeCount'] as num?)?.toInt() ?? 0) + (was ? 1 : -1));
+      if (mounted) toast(context, errorText(e), error: true);
     }
   }
 
   Future<void> _follow() async {
+    final post = widget.post;
     final id = _user?['id'];
     final r = await guard<bool>(context, () async {
       await Api.post('/api/users/$id/follow');
       return true;
     });
-    if (r == true && mounted) setState(() => _following = true);
+    if (r != true) return;
+    post['following'] = true;
+    _redraw();
   }
 
   Future<void> _delete() async {
-    if (!await confirm(context, 'Bu gönderi silinsin mi?', action: tx('Sil'))) return;
+    if (!await confirm(context, tx('Bu gönderi silinsin mi?'), action: tx('Sil'))) return;
     if (!mounted) return;
     final r = await guard(context, () => Api.delete('/api/posts/${widget.post['id']}'));
     if (r != null) widget.onDeleted();
   }
 
   Future<void> _openComments() async {
+    final post = widget.post;
     final added = await showModalBottomSheet<int>(
       context: context,
       isScrollControlled: true,
       builder: (_) => CommentsSheet(postId: widget.post['id'].toString()),
     );
-    if (added != null && mounted) setState(() => _comments += added);
+    if (added == null) return;
+    post['commentCount'] = ((post['commentCount'] as num?)?.toInt() ?? 0) + added;
+    _redraw();
   }
 
   /// Görsele dokununca tam ekran (yakınlaştırılabilir) açılır.
@@ -433,7 +476,7 @@ class _CommentsSheetState extends State<CommentsSheet> {
           height: h * 0.7,
           child: Column(children: [
             const SizedBox(height: 12),
-            const Text('Yorumlar', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+            Text(tx('Yorumlar'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
             const Divider(),
             Expanded(
               child: _loading
@@ -455,7 +498,7 @@ class _CommentsSheetState extends State<CommentsSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 8, 12),
               child: Row(children: [
-                Expanded(child: TextField(controller: _ctl, maxLength: 300, buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null, decoration: const InputDecoration(hintText: 'Yorum yaz…', isDense: true), onSubmitted: (_) => _send())),
+                Expanded(child: TextField(controller: _ctl, maxLength: 300, buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null, decoration: InputDecoration(hintText: tx('Yorum yaz…'), isDense: true), onSubmitted: (_) => _send())),
                 IconButton(onPressed: _sending ? null : _send, icon: const Icon(Icons.send, color: Pal.cyan)),
               ]),
             ),
@@ -491,7 +534,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
 
   Future<void> _publish() async {
     final t = _text.text.trim();
-    if (t.isEmpty && _image == null) return toast(context, 'Bir metin yazın veya görsel ekleyin.', error: true);
+    if (t.isEmpty && _image == null) return toast(context, tx('Bir metin yazın veya görsel ekleyin.'), error: true);
     setState(() => _busy = true);
     final ok = await guard<bool>(context, () async {
       String? url;

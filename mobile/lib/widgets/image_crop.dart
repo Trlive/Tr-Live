@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:image/image.dart' as img;
+import 'common.dart' show toast;
 
 /// Kırpma biçimi: çerçeve oranı (genişlik / yükseklik), çıktı genişliği (px) ve daire kılavuzu.
 /// Çıktı her zaman JPEG'dir (veritabanında az yer kaplar).
@@ -49,7 +50,11 @@ Future<Uint8List?> cropImage(BuildContext context, Uint8List bytes, CropSpec spe
   } catch (_) {
     source = null;
   }
-  if (source == null) return null;
+  if (source == null) {
+    // Bozuk dosya ya da telefonun açamadığı biçim (ör. eski Android'de HEIC): sessizce geri dönmek yerine söylenir.
+    if (context.mounted) toast(context, tx('Bu görsel açılamadı. Başka bir görsel seç.'), error: true);
+    return null;
+  }
   final ui.Image decoded = source;
   if (!context.mounted) {
     decoded.dispose();
@@ -242,7 +247,7 @@ class _CropScreenState extends State<_CropScreen> {
               child: Column(children: [
                 Text(widget.spec.title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 6),
-                Text(widget.spec.allowFit ? 'Sürükle, iki parmakla büyüt/küçült. Tamamı görünsün istersen "Sığdır".' : 'Sürükle ve iki parmakla büyüt/küçült',
+                Text(widget.spec.allowFit ? tx('Sürükle, iki parmakla büyüt/küçült. Tamamı görünsün istersen "Sığdır".') : tx('Sürükle ve iki parmakla büyüt/küçült'),
                     textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, fontSize: 13)),
                 if (widget.spec.allowFit && _minZoom < 0.999) ...[
                   const SizedBox(height: 8),
@@ -250,7 +255,7 @@ class _CropScreenState extends State<_CropScreen> {
                     style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white38), visualDensity: VisualDensity.compact, shape: const StadiumBorder()),
                     onPressed: _busy ? null : _toggleFit,
                     icon: Icon(_isFitted ? Icons.fullscreen : Icons.fit_screen, size: 18),
-                    label: Text(_isFitted ? 'Doldur' : 'Sığdır'),
+                    label: Text(_isFitted ? tx('Doldur') : tx('Sığdır')),
                   ),
                 ],
               ]),
@@ -279,7 +284,7 @@ class _CropScreenState extends State<_CropScreen> {
                       onPressed: _busy ? null : _done,
                       child: _busy
                           ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-                          : const Text('Kullan', style: TextStyle(fontWeight: FontWeight.w800)),
+                          : Text(tx('Kullan'), style: TextStyle(fontWeight: FontWeight.w800)),
                     ),
                   ),
                 ]),

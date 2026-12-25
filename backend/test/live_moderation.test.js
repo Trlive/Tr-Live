@@ -1,7 +1,7 @@
 // Canlı yayın ihlal kuralları (saf fonksiyonlar): puan merdiveni, kare eşikleri, yayın izni, mesajlar.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CATEGORIES, LADDER, frameVerdict, penaltyFor, violationMessage, durationText } from '../src/modules/moderation/live_moderation.rules.js';
+import { CATEGORIES, LADDER, banAfterRevoke, frameVerdict, penaltyFor, violationMessage, durationText } from '../src/modules/moderation/live_moderation.rules.js';
 import { publishPolicy, liveBanned, liveBanText } from '../src/modules/rooms/publish_policy.rules.js';
 import { translateMessage } from '../src/shared/i18n/translate.js';
 
@@ -22,6 +22,21 @@ test('kategori puanları: ağır ihlal ilk seferde 24 saat, sigara/alkol ilk sef
   for (const k of ['nudity', 'sexual', 'underage']) assert.equal(penaltyFor(CATEGORIES[k].points).minutes, 1440, k);
   for (const k of ['smoking', 'alcohol', 'suggestive', 'other']) assert.equal(penaltyFor(CATEGORIES[k].points).action, 'warning', k);
   for (const k of ['drugs', 'weapon', 'violence']) assert.equal(penaltyFor(CATEGORIES[k].points).minutes, 60, k);
+});
+
+test('iptal sonrası yasak: kalan ihlal kendi tarihindeki puanla yeniden değerlendirilir, hiç uzamaz', () => {
+  const now = Date.UTC(2026, 11, 20); const h = 3600e3; const d = 24 * h;
+  const row = (points, ago, banHours) => ({ points, created_at: new Date(now - ago), ban_until: banHours ? new Date(now - ago + banHours * h) : null });
+  // İkinci ağır ihlal, birincisi yüzünden 7 gün yazılmıştı; birincisi iptal edildi → kendi başına 24 saat.
+  assert.equal(banAfterRevoke([row(3, 2 * h, 168)], now), now - 2 * h + 24 * h);
+  // Kısaltılınca süresi çoktan dolmuş olan yasak kalkar.
+  assert.equal(banAfterRevoke([row(3, 3 * d, 168)], now), null);
+  // Araya giren uyarı puanı hâlâ sayılır: 1 + 2 = 3 puan → 24 saat.
+  assert.equal(banAfterRevoke([row(1, 5 * h), row(2, 2 * h, 168)], now), now - 2 * h + 24 * h);
+  // Eski (daha kısa) yazılmış yasak uzatılmaz; 30 günden eski puan sayılmaz.
+  assert.equal(banAfterRevoke([row(3, 40 * d), row(3, 1 * h, 24)], now), now - 1 * h + 24 * h);
+  assert.equal(banAfterRevoke([row(3, 1 * d), row(3, 1 * h, 24)], now), now - 1 * h + 24 * h);
+  assert.equal(banAfterRevoke([], now), null);
 });
 
 test('kare eşikleri fotoğraftan yüksek: açık / şüpheli / temiz', () => {

@@ -53,6 +53,31 @@ test('katılım: üye olan kalır, üye olmayan ve kapanmış odadaki çıkarıl
   assert.equal(await handleLivekitEvent(ev('participant_joined'), f.deps), 'removed', 'oda kapanmış');
 });
 
+test('katılım: anahtardaki izin güncel koltuk durumuna uymuyorsa hemen düzeltilir', async () => {
+  const joined = (permission) => ({ event: 'participant_joined', room: { name: ROOM }, participant: { identity: USER, permission } });
+  const listener = { canPublish: false, canPublishSources: [] };
+  const full = { canPublish: true, canPublishSources: [] };
+  // Dinleyici anahtarıyla bağlanırken koltuğa oturdu: izin verilir (yoksa 30 sn'yi aşkın süre duyulmuyordu).
+  let f = fakeDeps({ member: { seat_index: 1 } });
+  assert.equal(await handleLivekitEvent(joined(listener), f.deps), 'synced');
+  assert.deepEqual(f.calls, [['perm', ROOM, USER, { canPublish: true, sources: null }]]);
+  // Koltuktan indikten sonra sakladığı eski anahtarla dönen: izin, yayın açmadan geri alınır.
+  f = fakeDeps({ member: { seat_index: null } });
+  assert.equal(await handleLivekitEvent(joined(full), f.deps), 'synced');
+  assert.deepEqual(f.calls, [['perm', ROOM, USER, { canPublish: false, sources: null }]]);
+  // Görüntülü odada susturulmuş koltuk: yalnızca kamera.
+  f = fakeDeps({ room: video, member: { seat_index: 2 } });
+  assert.equal(await handleLivekitEvent(joined(full), f.deps), 'synced');
+  assert.equal(await handleLivekitEvent(joined({ canPublish: true, canPublishSources: [TrackSource.CAMERA] }), f.deps), 'ok');
+  assert.equal(f.calls.length, 1);
+  // Uyuyorsa ses sunucusuna gereksiz çağrı yapılmaz.
+  f = fakeDeps({ member: { seat_index: 1 } });
+  assert.equal(await handleLivekitEvent(joined(full), f.deps), 'ok');
+  f.deps.memberOf = async () => ({ seat_index: null });
+  assert.equal(await handleLivekitEvent(joined(listener), f.deps), 'ok');
+  assert.equal(f.calls.length, 0);
+});
+
 test('yayın: koltuktaki serbest; koltuksuz / susturulmuş koltuktaki ses kesilir, görüntülüde kamera serbest', async () => {
   const mic = { track: { source: TrackSource.MICROPHONE } };
   const cam = { track: { source: TrackSource.CAMERA } };

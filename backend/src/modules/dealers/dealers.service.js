@@ -58,6 +58,9 @@ export async function deliverScheduled(c, limit = 50) {
     [limit],
   )).rows;
   const out = [];
+  // Alıcı satırları kimlik sırasıyla baştan kilitlenir: teslim sırasıyla kilitlemek, iki kullanıcıyı kimlik sırasıyla kilitleyen
+  // hediye ve Coin gönderme işlemleriyle karşılıklı beklemeye düşebilir (bütün teslim turu geri alınırdı).
+  if (due.length > 1) await c.query(`SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [[...new Set(due.map((t) => t.user_id))]]);
   for (const t of due) {
     const coins = BigInt(t.coin_amount);
     const user = (await c.query(`SELECT coins FROM users WHERE id = $1 AND account_status = 'active' FOR UPDATE`, [t.user_id])).rows[0];

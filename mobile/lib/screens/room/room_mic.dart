@@ -286,8 +286,9 @@ extension _RoomMic on _RoomScreenState {
     showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true, // küçük ekranda "Koltuktan Kalk" ekranın altında kalıyordu
       builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(
             leading: UserAvatar(user: user, radius: 22),
             title: Text((user?['displayName'] ?? '').toString(), style: const TextStyle(fontWeight: FontWeight.bold)),
@@ -349,7 +350,7 @@ extension _RoomMic on _RoomScreenState {
             },
           ),
           ListTile(leading: const Icon(Icons.close), title: Text(tx('İptal')), onTap: () => Navigator.pop(c)),
-        ]),
+        ])),
       ),
     );
   }

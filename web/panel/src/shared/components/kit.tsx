@@ -1,12 +1,13 @@
 "use client";
 
-import { useCallback, useState, type ReactNode } from "react";
+import { useCallback, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { getSession } from "@/core/api/api";
+import { ApiError, api, getSession } from "@/core/api/api";
 import { Badge, Notice } from "@/shared/components/ui";
 import { Avatar } from "@/modules/admin/users/user-picker";
+import { t } from "@/shared/utils/i18n";
 
 export type Brief = {
   id: string;
@@ -38,22 +39,46 @@ export function useQueryValue(name: string): string {
   return sp?.get(name) ?? "";
 }
 
-export function newKey() {
+function newKey() {
   return `web-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-/** İşlem çalıştırıcı: meşgul durumu ve sonuç mesajı. fn false dönerse (vazgeçildi) mesaj gösterilmez. */
+/**
+ * Para gönderen istek. Yanıtı kaybolan işlem yeniden denenirse aynı anahtar gider ve sunucu ikinci kez yapmaz; kişi ya da
+ * tutar değişirse YENİ işlemdir, yeni anahtar gider. op: işlemi ayıran bilgiler (kime, ne kadar).
+ * İşlem ilk denemede yapılmışsa bunu söyleyen metin döner (useAction başarı mesajı yerine onu gösterir).
+ */
+export function useMoneyPost() {
+  const keys = useRef(new Map<string, string>());
+  return useCallback(async (path: string, body: Record<string, unknown>, op: unknown[]): Promise<string | void> => {
+    const id = JSON.stringify([path, ...op]);
+    const key = keys.current.get(id) ?? newKey();
+    keys.current.set(id, key);
+    let r: { replayed?: boolean };
+    try {
+      r = await api<{ replayed?: boolean }>(path, { method: "POST", body, headers: { "Idempotency-Key": key } });
+    } catch (e) {
+      // İşlem kaydedilmiş, yalnız ayrıntısı alınamamış: sonuç kesindir, sonraki basış yeni işlemdir.
+      if (e instanceof ApiError && e.code === "idempotency_committed") keys.current.delete(id);
+      throw e;
+    }
+    keys.current.delete(id);
+    if (r.replayed) return t("Bu işlem ilk denemede yapılmıştı; ikinci kez yapılmadı.");
+  }, []);
+}
+
+/** İşlem çalıştırıcı: meşgul durumu ve sonuç mesajı. fn false dönerse (vazgeçildi) mesaj gösterilmez; metin dönerse o gösterilir. */
 export function useAction() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   const run = useCallback(
-    async (label: string, fn: () => Promise<void | false>) => {
+    async (label: string, fn: () => Promise<void | false | string>) => {
       if (busy) return;
       setBusy(true);
       setMsg(null);
       try {
         const r = await fn();
-        if (r !== false) setMsg({ tone: "ok", text: label });
+        if (r !== false) setMsg({ tone: "ok", text: r || label });
       } catch (e) {
         setMsg({ tone: "error", text: e instanceof Error ? e.message : "İşlem başarısız." });
       } finally {

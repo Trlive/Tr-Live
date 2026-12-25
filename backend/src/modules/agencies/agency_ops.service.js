@@ -42,6 +42,14 @@ export async function logTransfer(c, { userId, from = null, to = null, kind, inv
 }
 
 /** Bekleyen transferi uygular (transaction içinde). Yayıncı artık kaynak ajansta değilse iptal edilir. */
+/**
+ * Yayıncının açık transferlerini kilitler. Transfer kabulü ve zamanlayıcı önce transferi, sonra yayıncı satırını kilitler;
+ * yayıncıyı ajanstan çıkaran / durumunu değiştiren yollar da aynı sırayı izler (ters sırada iki işlem birbirini kilitler).
+ */
+export async function lockOpenTransfers(c, userId) {
+  await c.query(`SELECT id FROM agency_transfers WHERE user_id = $1 AND status IN ('pending_source','pending_platform') ORDER BY id FOR UPDATE`, [userId]);
+}
+
 export async function applyTransfer(c, t, decidedBy = null) {
   const b = (await c.query(`SELECT agency_id, status FROM broadcasters WHERE user_id = $1 FOR UPDATE`, [t.user_id])).rows[0];
   const cancel = async (note) => {

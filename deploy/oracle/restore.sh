@@ -40,11 +40,22 @@ fi
 rm -f "$TMP.err"
 echo "   ✓ doğrulandı ($(gzip -l "$TMP" 2>/dev/null | awk 'NR==2{print $2}') bayt sıkıştırılmamış)"
 echo "2/4 Hedef veritabanı hazırlanıyor ($DBNAME)…"
-psql "$URL" -v ON_ERROR_STOP=1 -At -c "SELECT 1" >/dev/null 2>&1 || die "hedef veritabanına bağlanılamadı: $URL"
+psql "$URL" -v ON_ERROR_STOP=1 -At -c "SELECT 1" >/dev/null 2>&1 || die "hedef veritabanına bağlanılamadı ($DBNAME)."
 TABLES=$(psql "$URL" -At -c "SELECT count(*) FROM information_schema.tables WHERE table_schema='public'" 2>/dev/null || echo 0)
 if [ "${TABLES:-0}" -gt 0 ] && [ "$FORCE" != "--force" ]; then
-  die "hedef veritabanı boş değil ($TABLES tablo). Boş bir veritabanı kullanın ya da --force ile üzerine yazın."
+  die "hedef veritabanı boş değil ($TABLES tablo). Yeni, boş bir veritabanı oluşturup onu verin (var olan tabloların üzerine yazılmaz)."
 fi
+# Veritabanı yetki ayrımı açık bir sunucunun yedeği bu rollere yetki verir; yeni makinede yoklarsa geri yükleme en sonda durur.
+# Giriş izinsiz oluşturulurlar; şifreleri kurulumdaki yetki ayrımı (db_roles.sh) verir.
+psql "$URL" -q -v ON_ERROR_STOP=1 >/dev/null 2>&1 <<'SQL' || die "veritabanı rolleri oluşturulamadı (hedefe yönetici kullanıcıyla bağlanın)."
+DO $$
+DECLARE r text;
+BEGIN
+  FOREACH r IN ARRAY ARRAY['trlive_owner','trlive_migrator','trlive_app','trlive_ro','trlive_minter','trlive_finance'] LOOP
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('CREATE ROLE %I NOLOGIN', r); END IF;
+  END LOOP;
+END $$;
+SQL
 echo "3/4 Geri yükleniyor…"
 if ! gzip -dc "$TMP" | psql "$URL" -q -v ON_ERROR_STOP=1 >/dev/null 2>"$TMP.perr"; then
   echo "   $(tail -n3 "$TMP.perr" 2>/dev/null)"; rm -f "$TMP.perr"; die "geri yükleme sırasında hata."

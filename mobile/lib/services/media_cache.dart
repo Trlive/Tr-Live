@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'dart:io';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatform, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'api.dart';
+import 'room_audio.dart';
+
+/// Önceden indirme sırasındaki dosya.
+typedef PrefetchItem = ({String url, int? bytes, void Function()? onFail});
 
 /// Hediye/çerçeve dosyalarını kullanıcının telefonuna (uygulama önbelleği) bir kez indirir; sonra internetsiz oynatır.
 /// Dosya adı sunucudaki benzersiz adrese bağlıdır, aynı dosya ikinci kez indirilmez.
@@ -29,6 +34,11 @@ class MediaCache {
   /// [expectedBytes]: varlık listesinden (manifest) bilinen boyut. Sunucu `content-length`
   /// göndermezse bu kullanılır; ikisi de yoksa boyut denetimi atlanır.
   static Future<File> get(String url, {int? expectedBytes}) {
+    _slow.remove(url); // dosya şimdi gerekiyor: arka planda yavaş iniyorsa kalanı tam hızla iner
+    return _fetch(url, expectedBytes);
+  }
+
+  static Future<File> _fetch(String url, int? expectedBytes) {
     return _inflight.putIfAbsent(url, () async {
       try {
         final dir = await _root();
@@ -65,11 +75,19 @@ class MediaCache {
         final declared = int.tryParse(r.headers['content-length'] ?? '') ?? expectedBytes ?? -1;
         final sink = tmp.openWrite();
         var written = 0;
+        final spent = Stopwatch()..start();
         try {
-          await r.stream.timeout(const Duration(seconds: 45)).forEach((chunk) {
+          // `await for`: gövde beklerken bağlantı da durur (sunucu daha hızlı yollayamaz), hata çıkınca indirme kesilir.
+          await for (final chunk in r.stream.timeout(const Duration(seconds: 45))) {
             written += chunk.length;
             sink.add(chunk);
-          }).timeout(const Duration(minutes: 3));
+            if (_slow.contains(url)) {
+              await _pace(url, chunk.length);
+              spent.reset(); // süre sınırı yalnız dosyayı bekleyen biri varken işler
+            } else if (spent.elapsed > const Duration(minutes: 3)) {
+              throw TimeoutException('indirme çok uzun sürdü');
+            }
+          }
           await sink.flush();
         } finally {
           await sink.close();
@@ -90,19 +108,50 @@ class MediaCache {
     });
   }
 
-  static final List<String> _queue = [];
+  static final List<PrefetchItem> _queue = [];
   static final Set<String> _queued = {};
   static int _running = 0;
   static const int _parallel = 3;
 
+  // ---------- Odadayken yavaş indirme ----------
+  // Ölçüm (20 Mbit hat, yönlendiricide 100 paketlik kuyruk; 64 kbit ses akışı): aynı anda 120 dosya inerken ses
+  // paketlerinin %10,9'u kayboluyordu (en kötü saniyede %26), 3 dosyada %1,3; tek dosya 2 Mbit/sn ile inerken kayıp yok.
+
+  /// Odadayken arka plan indirmelerinin TOPLAM hızı (bayt/sn): 2 Mbit/sn.
+  static const int roomBytesPerSec = 250 * 1000;
+
+  /// Odada mıyız (testte değiştirilir).
+  @visibleForTesting
+  static bool Function() roomActive = () => RoomAudio.inRoom;
+
+  /// Ses şu an zayıf mı: true iken odadaki arka plan indirmesi tamamen bekler (oda ekranı yazar).
+  static bool hold = false;
+
+  /// Arka planda inen (hızı sınırlanabilir) dosyalar.
+  static final Set<String> _slow = {};
+  static DateTime _paceUntil = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Arka plan indirmesini odadayken [roomBytesPerSec] hızında tutar. Bütçe, o an inen bütün arka plan dosyalarının
+  /// ortağıdır (odaya girildiğinde önceden başlamış birkaç indirme sürüyor olabilir).
+  static Future<void> _pace(String url, int bytes) async {
+    if (!roomActive()) return;
+    final now = DateTime.now();
+    final from = _paceUntil.isAfter(now) ? _paceUntil : now;
+    _paceUntil = from.add(Duration(microseconds: bytes * 1000000 ~/ roomBytesPerSec));
+    await Future<void>.delayed(_paceUntil.difference(now));
+    while (hold && roomActive() && _slow.contains(url)) {
+      await Future<void>.delayed(const Duration(seconds: 1));
+    }
+  }
+
   /// Arka planda önceden indirir (hediye paneli açılınca); hatalar yutulur.
-  /// Aynı anda en fazla 3 dosya indirilir (çok sayıda hediye telefonu ve interneti boğmasın).
+  /// Aynı anda en fazla 3 dosya, odadayken TEK dosya ve sınırlı hızla iner: indirme konuşmayı kesmesin.
   /// [first] true: sıranın başına eklenir (hediye paneli açıkken o hediyeler önce insin).
   static void prefetch(Iterable<String?> urls, {bool first = false}) {
+    final list = [for (final u in urls) if (u != null && u.isNotEmpty) (url: u, bytes: null, onFail: null)];
     // Mobil veride (kotalı bağlantı) önceden indirme yapılmaz: hediye gönderilince / gelince o an iner.
-    final list = urls.toList();
     unmetered().then((ok) {
-      if (ok) _enqueue(list, first);
+      if (ok) enqueue(list, first: first);
     });
   }
 
@@ -122,16 +171,21 @@ class MediaCache {
     return _unmetered;
   }
 
-  static void _enqueue(List<String?> urls, bool first) {
-    final add = <String>[];
-    for (final u in urls) {
-      if (u == null || u.isEmpty) continue;
-      if (_queued.contains(u)) {
-        if (first && _queue.remove(u)) add.add(u);
+  /// Ağ değişti (Wi-Fi ↔ mobil veri): bağlantının kotalı olup olmadığı hemen yeniden sorulur.
+  static void networkChanged() => _meterAt = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Sıraya ekler. Kotasız bağlantıda çağrılır ([prefetch] ve varlık listesi).
+  static void enqueue(Iterable<PrefetchItem> items, {bool first = false}) {
+    final add = <PrefetchItem>[];
+    for (final it in items) {
+      if (_queued.contains(it.url)) {
+        if (!first) continue;
+        final i = _queue.indexWhere((q) => q.url == it.url);
+        if (i >= 0) add.add(_queue.removeAt(i)); // sırada bekliyor: başa alınır
         continue;
       }
-      _queued.add(u);
-      add.add(u);
+      _queued.add(it.url);
+      add.add(it);
     }
     if (first) {
       _queue.insertAll(0, add);
@@ -141,15 +195,42 @@ class MediaCache {
     _pump();
   }
 
+  static bool _dropped = false;
+
+  /// Mobil veriye geçildiği için sıra yarım kaldı mı (bir kez okunur).
+  static bool takeDropped() {
+    final d = _dropped;
+    _dropped = false;
+    return d;
+  }
+
   static void _pump() {
-    while (_running < _parallel && _queue.isNotEmpty) {
-      final u = _queue.removeAt(0);
+    while (_queue.isNotEmpty && _running < (roomActive() ? 1 : _parallel)) {
+      final it = _queue.removeAt(0);
       _running++;
-      get(u).then((_) {}, onError: (_) {}).whenComplete(() {
+      _run(it).whenComplete(() {
         _running--;
-        _queued.remove(u);
+        _queued.remove(it.url);
         _pump();
       });
+    }
+  }
+
+  static Future<void> _run(PrefetchItem it) async {
+    // Sıra dakikalarca sürebilir: bu arada mobil veriye geçildiyse kota harcanmaz, kalanlar bırakılır.
+    if (!await unmetered()) {
+      _dropped = true;
+      _queued.removeAll([for (final q in _queue) q.url]);
+      _queue.clear();
+      return;
+    }
+    if (!_inflight.containsKey(it.url)) _slow.add(it.url); // zaten (tam hızla) iniyorsa yavaşlatılmaz
+    try {
+      await _fetch(it.url, it.bytes);
+    } catch (_) {
+      it.onFail?.call();
+    } finally {
+      _slow.remove(it.url);
     }
   }
 

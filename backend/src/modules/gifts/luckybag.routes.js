@@ -49,12 +49,16 @@ async function noteSaid(b, viewerId, c = { query }) {
   return r.rows.some((x) => norm(x.body) === want);
 }
 
+const bagView = (b, sender) => ({
+  id: b.id, roomId: b.room_id, kind: b.kind, tier: b.tier, totalCoins: String(b.total_coins), slots: b.slots, claimed: b.claimed_count,
+  status: b.status, note: b.kind === 'super' ? b.note : null, expiresAt: b.expires_at, opensAt: b.opens_at ?? b.created_at, sender: roomUser(sender, null),
+});
+
 async function bagJson(b, viewerId, c = { query }) {
   const sender = await loadPublicRow(b.sender_id);
   const mine = (await c.query(`SELECT amount FROM lucky_bag_claims WHERE bag_id = $1 AND user_id = $2`, [b.id, viewerId])).rows[0];
   return {
-    id: b.id, roomId: b.room_id, kind: b.kind, tier: b.tier, totalCoins: String(b.total_coins), slots: b.slots, claimed: b.claimed_count,
-    status: b.status, note: b.kind === 'super' ? b.note : null, expiresAt: b.expires_at, opensAt: b.opens_at ?? b.created_at, sender: roomUser(sender, null),
+    ...bagView(b, sender),
     mine: mine ? String(mine.amount) : null,
     noteSaid: await noteSaid(b, viewerId, c),
     claims: mine ? await bagClaims(b.id, c) : [],
@@ -78,7 +82,7 @@ router.get('/rooms/:roomId/lucky-bags', async (req, res) => {
   res.json({ bags });
 });
 
-router.post('/rooms/:roomId/lucky-bags', userLimit('lucky_send', 6, 10 * 60e3), idempotent('lucky_bag_send'), async (req, res) => {
+router.post('/rooms/:roomId/lucky-bags', idempotent('lucky_bag_send'), userLimit('lucky_send', 6, 10 * 60e3), async (req, res) => {
   const roomId = uuid(req.params.roomId, 'Oda');
   const tierKey = String(req.body?.tier ?? '');
   const tier = Object.hasOwn(BAG_TIERS, tierKey) ? BAG_TIERS[tierKey] : null;
@@ -96,6 +100,8 @@ router.post('/rooms/:roomId/lucky-bags', userLimit('lucky_send', 6, 10 * 60e3), 
     await screenText(req.user, note, 'bag_note');
   }
   const userId = req.user.id;
+  // Gönderenin görünümü Coin düşmeden ÖNCE okunur: kayıttan sonra hiçbir sorgu kalmaz, çanta her durumda odaya duyurulur.
+  const sender = await loadPublicRow(userId);
   const out = await tx(async (c) => {
     const room = (await c.query(`SELECT id, name, is_hidden FROM rooms WHERE id = $1 AND is_active = TRUE`, [roomId])).rows[0];
     if (!room) throw fail('Oda bulunamadı.', 404);
@@ -103,7 +109,7 @@ router.post('/rooms/:roomId/lucky-bags', userLimit('lucky_send', 6, 10 * 60e3), 
     const u = (await c.query(`SELECT coins FROM users WHERE id = $1 FOR UPDATE`, [userId])).rows[0];
     if (BigInt(u.coins) < BigInt(tier.total)) throw fail('Yeterli Coin yok.', 409);
     // Üst üste çanta atılabilir (sıklık sınırı: 10 dakikada en fazla 6).
-    await c.query(`UPDATE users SET coins = coins - $2, updated_at = NOW() WHERE id = $1`, [userId, String(tier.total)]);
+    const left = (await c.query(`UPDATE users SET coins = coins - $2, updated_at = NOW() WHERE id = $1 RETURNING coins`, [userId, String(tier.total)])).rows[0];
     const bag = (await c.query(
       `INSERT INTO lucky_bags(room_id, sender_id, kind, tier, total_coins, slots, amounts, note, opens_at, expires_at)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8, NOW() + make_interval(secs => $9::int), NOW() + make_interval(secs => $10::int)) RETURNING *`,
@@ -113,14 +119,16 @@ router.post('/rooms/:roomId/lucky-bags', userLimit('lucky_send', 6, 10 * 60e3), 
       `INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, reference_id, description) VALUES($1,'lucky_bag_sent',$2,$3,$4)`,
       [userId, String(-tier.total), bag.id, `${tier.kind === 'super' ? 'Süper ' : ''}Şanslı çanta (${slots} kişilik)`],
     );
-    return { bag, roomName: room.name, hidden: room.is_hidden === true };
+    return { bag, roomName: room.name, hidden: room.is_hidden === true, balance: String(left.coins) };
   });
-  const json = await bagJson(out.bag, userId);
+  // Ekrandaki Coin bakiyesi hemen güncellensin (hediyede olduğu gibi); eski sürümler de 'wallet' olayını tanır.
+  hub.sendToUser(userId, { type: 'wallet', coins: out.balance });
+  const json = { ...bagView(out.bag, sender), mine: null, noteSaid: false, claims: [] }; // yeni çanta: henüz kimse almadı
   hub.broadcastRoom(roomId, { type: 'lucky_bag_new', roomId, bag: { ...json, mine: null } });
   if (out.bag.kind === 'super' && !out.hidden) {
     hub.broadcastGlobal({ type: 'lucky_bag_global', roomId, roomName: out.roomName, sender: json.sender, totalCoins: json.totalCoins, slots: json.slots, bagId: json.id });
   }
-  res.status(201).json({ bag: json });
+  res.status(201).json({ bag: json, balance: out.balance });
 });
 
 router.post('/lucky-bags/:id/claim', userLimit('lucky_claim', 30, 60e3), async (req, res) => {
@@ -140,13 +148,14 @@ router.post('/lucky-bags/:id/claim', userLimit('lucky_claim', 30, 60e3), async (
     const claimed = b.claimed_count + 1;
     await c.query(`INSERT INTO lucky_bag_claims(bag_id, user_id, amount) VALUES($1,$2,$3)`, [id, userId, amount.toString()]);
     await c.query(`UPDATE lucky_bags SET claimed_count = $2, status = $3 WHERE id = $1`, [id, claimed, claimed >= b.slots ? 'done' : 'open']);
-    await c.query(`UPDATE users SET coins = coins + $2, updated_at = NOW() WHERE id = $1`, [userId, amount.toString()]);
+    const u = (await c.query(`UPDATE users SET coins = coins + $2, updated_at = NOW() WHERE id = $1 RETURNING coins`, [userId, amount.toString()])).rows[0];
     await c.query(
       `INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, reference_id, description) VALUES($1,'lucky_bag_received',$2,$3,'Şanslı çanta')`,
       [userId, amount.toString(), id],
     );
-    return { amount, claimed, slots: b.slots, roomId: b.room_id, done: claimed >= b.slots };
+    return { amount, claimed, slots: b.slots, roomId: b.room_id, done: claimed >= b.slots, balance: String(u.coins) };
   });
+  hub.sendToUser(userId, { type: 'wallet', coins: result.balance });
   // Kim ne kadar aldı: odanın ortasından geçen şeritte gösterilir.
   let who = null;
   try { who = roomUser(await loadPublicRow(userId), null); } catch (_) { /* şerit isimsiz gösterilir */ }
@@ -156,7 +165,7 @@ router.post('/lucky-bags/:id/claim', userLimit('lucky_claim', 30, 60e3), async (
   });
   let claims = [];
   try { claims = await bagClaims(id); } catch (_) { /* liste boş gösterilir */ }
-  res.json({ ok: true, amount: result.amount.toString(), claimed: result.claimed, slots: result.slots, claims });
+  res.json({ ok: true, amount: result.amount.toString(), claimed: result.claimed, slots: result.slots, claims, balance: result.balance });
 });
 
 /** Süresi dolan çantalarda dağıtılmayan Coin gönderene iade edilir. */
@@ -169,15 +178,17 @@ export async function expireBags() {
         if (!b) return null;
         const left = b.amounts.slice(b.claimed_count).reduce((a, x) => a + BigInt(x), 0n);
         await c.query(`UPDATE lucky_bags SET status = 'expired' WHERE id = $1`, [id]);
+        let balance = null;
         if (left > 0n) {
-          await c.query(`UPDATE users SET coins = coins + $2, updated_at = NOW() WHERE id = $1`, [b.sender_id, left.toString()]);
+          balance = (await c.query(`UPDATE users SET coins = coins + $2, updated_at = NOW() WHERE id = $1 RETURNING coins`, [b.sender_id, left.toString()])).rows[0]?.coins ?? null;
           await c.query(
             `INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, reference_id, description) VALUES($1,'lucky_bag_refund',$2,$3,'Şanslı çanta iadesi')`,
             [b.sender_id, left.toString(), id],
           );
         }
-        return { roomId: b.room_id };
+        return { roomId: b.room_id, senderId: b.sender_id, balance };
       });
+      if (info?.balance != null) hub.sendToUser(info.senderId, { type: 'wallet', coins: String(info.balance) });
       if (info) hub.broadcastRoom(info.roomId, { type: 'lucky_bag_ended', roomId: info.roomId, bagId: id });
     } catch (error) {
       console.error('Çanta iadesi hatası:', error.message);

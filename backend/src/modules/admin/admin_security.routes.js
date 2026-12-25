@@ -1,13 +1,14 @@
 // Yönetici paneli — güvenlik duvarı ve sunucu durumu.
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
-import { CONFIG_DEFAULTS, DASH_SQL, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, OWN_IMAGE_RE, PKG_VERSION, SECRET_MASK, USERNAME_RE, assertUser, auditStaff, banIpPersist, bigAmount, compareVersions, config, cpuPercent, defaultRules, express, fail, getConfig, hashPassword, httpsUrl, hub, isStar, listBans, livekitHealth, mailOn, maskSecrets, mayActOnUser, mb, mediaCacheStats, net, normalizeEmail, normalizePhone, oneOf, os, passwordRules, poolStats, positiveInt, query, removeUpload, requireSuperAdmin, revokeAllSessions, rewardsView, saveConfig, saveUpload, securityStats, sendMail, text, tx, unbanIp, userLimit, uuid, validateConfigPatch, validateRewards } from './admin.shared.js';
+import { CONFIG_DEFAULTS, DASH_SQL, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, OWN_IMAGE_RE, PKG_VERSION, SECRET_MASK, USERNAME_RE, assertUser, auditStaff, banIpPersist, bigAmount, compareVersions, config, cpuPercent, defaultRules, express, fail, getConfig, hashPassword, httpsUrl, hub, idempotent, isStar, listBans, livekitHealth, mailOn, maskSecrets, mayActOnUser, mb, mediaCacheStats, net, normalizeEmail, normalizePhone, oneOf, os, passwordRules, poolStats, positiveInt, query, removeUpload, requireSuperAdmin, revokeAllSessions, rewardsView, saveConfig, saveUpload, securityStats, sendMail, text, tx, unbanIp, userLimit, uuid, validateConfigPatch, validateRewards } from './admin.shared.js';
 import { pushStatus, pushToAll } from '../notifications/fcm.service.js';
 import { auditDenied, OWNER_ONLY_MESSAGE, requireOwner } from '../../middleware/authentication/privilege.js';
 import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
 import { adminAuditMeta } from '../../shared/legacy_terms.js';
 import { coinRewardsChanged } from '../events/weekly_events.service.js';
 import { HOURLY_ITEM_KINDS, HOURLY_KINDS, getHourlyConfig, hourResults, recentHours, validateChampion, validateTiers } from '../analytics/hourly_rank.service.js';
+import { EXIT_SOURCE, LINK_SQL } from '../system/client_errors.rules.js';
 import '../agencies/salary_loop_guard.service.js'; // kur değişikliğinde para döngüsü denetimi (saveConfig'e kendini kaydeder)
 
 export const router = Router();
@@ -174,6 +175,7 @@ router.patch('/banners/:id', async (req, res) => {
   if (typeof req.body?.active !== 'boolean') throw fail('active alanı true/false olmalı.');
   const r = await query(`UPDATE banners SET is_active = $2 WHERE id = $1`, [id, req.body.active]);
   if (!r.rowCount) throw fail('Banner bulunamadı.', 404);
+  await auditStaff({ query }, req.user.id, null, 'banner_update', { id, active: req.body.active });
   res.json({ ok: true });
 });
 
@@ -231,9 +233,10 @@ router.post('/announcements', async (req, res) => {
 
 router.delete('/announcements/:id', async (req, res) => {
   const id = uuid(req.params.id);
-  const r = await query(`DELETE FROM announcements WHERE id = $1 RETURNING image_url`, [id]);
+  const r = await query(`DELETE FROM announcements WHERE id = $1 RETURNING image_url, kind, title`, [id]);
   if (!r.rowCount) throw fail('Duyuru bulunamadı.', 404);
   await removeUpload(r.rows[0].image_url);
+  await auditStaff({ query }, req.user.id, null, 'announcement_delete', { id, kind: r.rows[0].kind, title: r.rows[0].title });
   res.json({ ok: true });
 });
 
@@ -274,15 +277,18 @@ router.get('/dashboard', requireSuperAdmin, async (req, res) => {
 
 router.get('/client-errors', requireSuperAdmin, async (req, res) => {
   const limit = Math.max(1, Math.min(Math.floor(Number(req.query.limit)) || 100, 300));
-  const [list, top, ver] = await Promise.all([
-    query(
-      `SELECT e.id, e.source, e.message, e.stack, e.app_version, e.device, e.occurred_at, e.created_at, u.id AS uid, u.username, u.display_name
-       FROM client_errors e LEFT JOIN users u ON u.id = e.user_id ORDER BY e.id DESC LIMIT $1`,
-      [limit],
-    ),
+  const latest = (where, n) => query(
+    `SELECT e.id, e.source, e.message, e.stack, e.app_version, e.device, e.occurred_at, e.created_at, u.id AS uid, u.username, u.display_name
+     FROM client_errors e LEFT JOIN users u ON u.id = e.user_id WHERE ${where} ORDER BY e.id DESC LIMIT $1`,
+    [n],
+  );
+  // Bağlantı ölçümleri (ses kalitesi, kopma) uygulama hatası değildir: ayrı listede, hata sayılarına katılmaz.
+  const [list, links, top, ver] = await Promise.all([
+    latest(`NOT (${LINK_SQL})`, limit),
+    latest(LINK_SQL, 100),
     query(
       `SELECT source, LEFT(message, 140) AS message, COUNT(*)::int AS n, COUNT(DISTINCT user_id)::int AS users, MAX(created_at) AS last_at
-       FROM client_errors WHERE created_at > NOW() - INTERVAL '7 days' GROUP BY 1, 2 ORDER BY n DESC LIMIT 15`,
+       FROM client_errors WHERE created_at > NOW() - INTERVAL '7 days' AND NOT (${LINK_SQL}) GROUP BY 1, 2 ORDER BY n DESC LIMIT 15`,
     ),
     // Sürüm başına son 24 saat: o sürümle aktif kişi (oturum yenilemesi) / anormal kapanan kişi (çökme, donma, bellek;
     // CrashReport 'Uygulama kapandı') / hata gönderen kişi. Play'in eşikleri kişi bazlıdır: çökme %1,09, donma %0,47.
@@ -292,18 +298,21 @@ router.get('/client-errors', requireSuperAdmin, async (req, res) => {
          WHERE last_used_at > NOW() - INTERVAL '24 hours' AND app_version IS NOT NULL AND revoked_at IS NULL GROUP BY 1),
        err AS (
          SELECT app_version AS v,
-                COUNT(DISTINCT user_id) FILTER (WHERE source = 'Uygulama kapandı')::int AS crashed,
+                COUNT(DISTINCT user_id) FILTER (WHERE source = $1)::int AS crashed,
                 COUNT(DISTINCT user_id)::int AS errored
-         FROM client_errors WHERE created_at > NOW() - INTERVAL '24 hours' AND app_version IS NOT NULL GROUP BY 1)
+         FROM client_errors WHERE created_at > NOW() - INTERVAL '24 hours' AND app_version IS NOT NULL AND NOT (${LINK_SQL}) GROUP BY 1)
        SELECT COALESCE(act.v, err.v) AS v, COALESCE(active, 0) AS active, COALESCE(crashed, 0) AS crashed, COALESCE(errored, 0) AS errored
        FROM act FULL JOIN err ON err.v = act.v ORDER BY active DESC NULLS LAST LIMIT 8`,
+      [EXIT_SOURCE],
     ),
   ]);
+  const view = (e) => ({
+    id: String(e.id), source: e.source, message: e.message, stack: e.stack, appVersion: e.app_version, device: e.device,
+    occurredAt: e.occurred_at, createdAt: e.created_at, user: e.uid ? { id: e.uid, username: e.username, displayName: e.display_name } : null,
+  });
   res.json({
-    errors: list.rows.map((e) => ({
-      id: String(e.id), source: e.source, message: e.message, stack: e.stack, appVersion: e.app_version, device: e.device,
-      occurredAt: e.occurred_at, createdAt: e.created_at, user: e.uid ? { id: e.uid, username: e.username, displayName: e.display_name } : null,
-    })),
+    errors: list.rows.map(view),
+    links: links.rows.map(view),
     top: top.rows.map((t) => ({ source: t.source, message: t.message, count: t.n, users: t.users, lastAt: t.last_at })),
     byVersion: ver.rows.map((x) => ({
       version: x.v, activeUsers: x.active, crashedUsers: x.crashed, erroredUsers: x.errored,
@@ -361,6 +370,12 @@ export const OWNER_CONFIG_KEYS = new Set([
   'payPaytrEnabled', 'payUsdtEnabled', 'payBankEnabled', 'payWebTopupEnabled', 'payUsdtRateKurus', 'payOrderTtlMin', 'payBankInfo',
   'altBillingEnabled', 'altBillingCountries', 'storePlayMarkupBps', 'storeAppleMarkupBps',
 ]);
+/** Kimlik kanalları: şifre sıfırlama kodunu taşıyan e-posta sunucusu ve telefon doğrulamasını imzalayan Firebase projesi.
+ *  Bunları kendi sunucusuna / projesine çeviren yönetici istediği hesabın şifresini sıfırlayabilirdi: yalnız işletme sahibi. */
+const OWNER_IDENTITY_KEYS = new Set([
+  'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser', 'smtpPass', 'smtpFrom',
+  'firebaseProjectId', 'firebaseApiKey', 'firebaseAppId', 'firebaseSenderId',
+]);
 
 router.put('/app-config', requireSuperAdmin, async (req, res) => {
   // Maskeli SMTP şifresi geri geldiyse şifre değiştirilmez.
@@ -373,7 +388,7 @@ router.put('/app-config', requireSuperAdmin, async (req, res) => {
   // aittir. Yalnızca DEĞİŞEN anahtarlar denetlenir (panel tüm ayarları birlikte gönderebilir).
   if (!req.user.is_owner) {
     const cur = await getConfig();
-    const touched = Object.keys(patch).filter((k) => OWNER_CONFIG_KEYS.has(k) && JSON.stringify(patch[k]) !== JSON.stringify(cur[k]));
+    const touched = Object.keys(patch).filter((k) => (OWNER_CONFIG_KEYS.has(k) || OWNER_IDENTITY_KEYS.has(k)) && JSON.stringify(patch[k]) !== JSON.stringify(cur[k]));
     if (touched.length) {
       await auditDenied(req, 'owner_config_denied', { keys: touched });
       throw fail(OWNER_ONLY_MESSAGE, 403);
@@ -436,7 +451,8 @@ router.get('/lucky-pools', requireSuperAdmin, async (req, res) => {
 
 // Havuza yönetimden Coin eklemek (ör. açılışta büyük ödül havuzunu doldurmak). Eklenen tutar platformdan çıkar,
 // ayrı tutulur ve denetim kaydına yazılır.
-router.post('/lucky-pools/:giftId/seed', requireSuperAdmin, async (req, res) => {
+// Havuzdaki Coin oyunculara ödül olarak çıkar: Coin üretimidir, yalnız işletme sahibine aittir (karar 11.6).
+router.post('/lucky-pools/:giftId/seed', requireSuperAdmin, requireOwner, idempotent('lucky_pool_seed'), async (req, res) => {
   const giftId = uuid(req.params.giftId, 'Hediye');
   const target = oneOf(req.body?.pool ?? 'jackpot', ['base', 'jackpot'], 'Havuz');
   const coins = bigAmount(req.body?.coins, 'Miktar', { max: 100000000n });
@@ -445,12 +461,14 @@ router.post('/lucky-pools/:giftId/seed', requireSuperAdmin, async (req, res) => 
   if (!gift) throw fail('Şanslı hediye bulunamadı.', 404);
   const units = (coins * 10000n).toString();
   const col = target === 'base' ? 'base_balance' : 'jackpot_balance';
-  await query(
-    `INSERT INTO lucky_pools(gift_id, ${col}, seeded) VALUES($1, $2, $2)
-     ON CONFLICT (gift_id) DO UPDATE SET ${col} = lucky_pools.${col} + EXCLUDED.${col}, seeded = lucky_pools.seeded + EXCLUDED.seeded, updated_at = NOW()`,
-    [giftId, units],
-  );
-  await auditStaff({ query }, req.user.id, null, 'lucky_pool_seed', { giftId, gift: gift.name, pool: target, coins: coins.toString() });
+  await tx(async (c) => {
+    await c.query(
+      `INSERT INTO lucky_pools(gift_id, ${col}, seeded) VALUES($1, $2, $2)
+       ON CONFLICT (gift_id) DO UPDATE SET ${col} = lucky_pools.${col} + EXCLUDED.${col}, seeded = lucky_pools.seeded + EXCLUDED.seeded, updated_at = NOW()`,
+      [giftId, units],
+    );
+    await auditStaff(c, req.user.id, null, 'lucky_pool_seed', { giftId, gift: gift.name, pool: target, coins: coins.toString() });
+  });
   res.json({ ok: true });
 });
 

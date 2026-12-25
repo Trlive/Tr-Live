@@ -24,7 +24,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20  # web/Dockerfile ile aynı
+          node-version: 22  # web/Dockerfile ile aynı
       - run: npm ci --no-fund
       - name: Bağımlılık açıkları (yüksek ve üstü durdurur)
         shell: bash

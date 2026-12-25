@@ -29,11 +29,11 @@ function root() {
   fs.writeFileSync(path.join(r, 'dump.sql'), SQL);
   return r;
 }
-function runBackup(r, stamp = 'test') {
+function runBackup(r, stamp = 'test', env = {}) {
   return spawnSync('bash', [path.join(ORACLE, 'backup.sh')], {
     encoding: 'utf8',
     env: { ...process.env, TRLIVE_ROOT: r, BACKUP_STAMP: stamp, TRLIVE_DUMP_CMD: `cat ${path.join(r, 'dump.sql')}`,
-      TRLIVE_SUM_CMD: 'echo users=1', TRLIVE_CRYPT_CMD: `${process.execPath} ${CRYPTO}` },
+      TRLIVE_SUM_CMD: 'echo users=1', TRLIVE_CRYPT_CMD: `${process.execPath} ${CRYPTO}`, ...env },
   });
 }
 async function openAll(file, privatePem) {
@@ -61,6 +61,23 @@ test('TRLB2: backup.sh şifreli yedek üretir; doğru özel anahtarla birebir a�
   const cli = spawnSync(process.execPath, [CRYPTO, 'open', f, writeTmp(PAIR.privateKey)], { maxBuffer: 1 << 28 });
   assert.equal(cli.status, 0, String(cli.stderr));
   assert.equal(zlib.gunzipSync(cli.stdout).toString(), SQL);
+});
+
+test('disk dolduysa hata verir: yarım dosya kalmaz, "yedek alındı" denmez, eski yedek durur', { skip }, () => {
+  const r = root();
+  fs.writeFileSync(path.join(r, 'env/backup_pub.pem'), PAIR.publicKey);
+  assert.equal(runBackup(r, '2026-11-29').status, 0);
+  // Sahte cat: şifreli gövdenin son dosyaya kopyalanması sırasında yer kalmaz (ilk okuma doğrulama içindir).
+  const bin = path.join(r, 'bin'); fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, 'cat'), `#!/bin/sh
+case "$1" in *.body) if [ -e "${r}/okundu" ]; then echo "cat: write error: No space left on device" >&2; exit 1; fi; : > "${r}/okundu" ;; esac
+exec /bin/cat "$@"
+`, { mode: 0o755 });
+  const out = runBackup(r, '2026-11-30', { PATH: `${bin}:${process.env.PATH}` });
+  assert.equal(out.status, 1, out.stdout + out.stderr);
+  assert.match(out.stdout, /yedek dosyası yazılamadı/);
+  assert.match(fs.readFileSync(path.join(r, 'state/backup.status'), 'utf8'), /HATA/);
+  assert.deepEqual(fs.readdirSync(path.join(r, 'backups')).filter((f) => f.includes('.sql')), ['trlive-2026-11-29.sql.gz.enc']);
 });
 
 function writeTmp(s) { const p = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'k-')), 'k.pem'); fs.writeFileSync(p, s); return p; }

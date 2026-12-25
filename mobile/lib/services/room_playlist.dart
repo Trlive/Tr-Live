@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math';
 import 'package:flutter/foundation.dart';
 import 'api.dart';
+import 'error_log.dart';
 import 'local_music.dart';
 import 'music_service.dart';
 
@@ -128,7 +129,7 @@ class RoomPlaylist {
     // Önce bu şarkının çalmaya başlaması beklenir (iki yükleme aynı anda bant genişliğini bölmesin).
     Future<void>.delayed(const Duration(seconds: 1), () {
       if (_roomId == room && _plannedPath == next.path && currentPath.value != null) {
-        unawaited(LocalMusic.instance.uploadToRoom(room, next).then((_) {}, onError: (_) {}));
+        unawaited(LocalMusic.instance.uploadToRoom(room, next, background: true).then((_) {}, onError: (_) {}));
       }
     });
   }
@@ -208,7 +209,32 @@ class RoomPlaylist {
       final i = _index;
       if (i >= 0) unawaited(playTrack(list[i]).catchError((_) {}));
     } else {
-      unawaited(playTrack(_upcoming()).catchError((_) {}));
+      unawaited(_advance());
+    }
+  }
+
+  /// Şarkı bitince kendiliğinden geçiş. Sıradaki açılamazsa (dosya silinmiş, yükleme hatası) liste durmaz, bir sonrakine
+  /// geçilir; art arda dördü de açılamazsa (büyük olasılıkla bağlantı yok) vazgeçilir.
+  Future<void> _advance() async {
+    var t = _upcoming();
+    final failed = <String>{};
+    while (true) {
+      try {
+        await playTrack(t);
+        return;
+      } catch (e) {
+        failed.add(t.path);
+        ErrorLog.add('Müzik · liste', 'sıradaki şarkı açılamadı, sonrakine geçiliyor: $e');
+      }
+      final list = _list;
+      if (_roomId == null || currentPath.value == null || busy.value || _starting || failed.length >= 4) return;
+      final at = list.indexWhere((x) => x.path == t.path);
+      final rest = [
+        for (var k = 1; k <= list.length; k++)
+          if (!failed.contains(list[(at + k) % list.length].path)) list[(at + k) % list.length],
+      ];
+      if (rest.isEmpty) return;
+      t = mode.value == PlayMode.shuffle ? rest[_rnd.nextInt(rest.length)] : rest.first;
     }
   }
 }

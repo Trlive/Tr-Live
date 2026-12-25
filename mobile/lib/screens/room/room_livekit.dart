@@ -17,6 +17,7 @@ extension _RoomLivekit on _RoomScreenState {
     _unsubscribeRemoteVideo(room);
     final lp = room.localParticipant;
     if (lp != null && lp.isCameraEnabled()) _quiet(lp.setCameraEnabled(false));
+    if (_syncing) _syncAgain = true; // kamera tam o anda açılıyorsa: açılınca son durum (kapalı) uygulanır
   }
 
   /// Başkalarının görüntüsü arka planda indirilmez (ekranda görünmüyor; internet ve pil boşa gitmesin).
@@ -122,20 +123,37 @@ extension _RoomLivekit on _RoomScreenState {
     _lkRetryTimer?.cancel();
     final gen = ++_lkGen;
     lk.Room? room;
+    // Beklerken odadan çıkıldı ya da bağlantı yenileme istendi: bu deneme biter (yenilemede yenisi hemen planlanır; yoksa
+    // ses bir sonraki sinyale kadar gelmezdi). Her beklemeden sonra bakılır: eskiden yalnız bağlandıktan sonra bakıldığı
+    // için, yavaş internette odadan çıkan biri çıktıktan sonra ses sunucusuna bağlanıyor, uygulama kapanana kadar da
+    // "odada" sayılıyordu (görüşme kipi açık, hediye dosyaları yavaş iniyor).
+    bool stale() {
+      if (mounted && !_closing && gen == _lkGen) return false;
+      if (mounted && !_closing) _scheduleLkRetry(const Duration(milliseconds: 300));
+      return true;
+    }
+
     try {
       final t = await Api.post('/api/rooms/${widget.roomId}/livekit-token');
+      if (stale()) return;
       final url = t['url'] as String?;
       final token = t['token'] as String?;
       if (url == null || url.isEmpty || token == null) throw ApiException(tx('Ses sunucusu yapılandırılmamış.'));
       await _loadNoisePref();
+      if (stale()) return;
       await HeadsetAudio.instance.start(); // kulaklık izlenir; ses her zaman görüşme modunda, kulaklığa otomatik yönlenir
+      if (stale()) return;
       // Uygulamanın kendi sesleri de (oda müziği, hediye sesleri) görüşme yoluna alınır: tek Bluetooth
-      // bağlantısı kullanılır ve bu sesler yankı gidericinin referansına girer.
-      await RoomAudio.enter();
+      // bağlantısı kullanılır ve bu sesler yankı gidericinin referansına girer. Görüşme oturumu da burada açılır ve odadan
+      // çıkana kadar açık kalır. Ekran başına bir kez: her yeniden bağlanmada sayılırsa çıkışta sıfırlanmıyordu.
+      if (!_audioEntered) {
+        _audioEntered = true;
+        await RoomAudio.enter();
+        if (stale()) return;
+      }
       final saver = EffectPrefs.powerSave.value;
-      // 1080p üst katman: yalnızca güçlü cihaz (tier 2) + canlı + kullanıcı onayı (varsayılan kapalı).
-      final hd = _isLive && !saver && FxLoad.tier == 2 && EffectPrefs.hdVideo;
-      room = lk.Room(roomOptions: lk.RoomOptions(
+      final video = _videoSetup();
+      room = newLiveKitRoom(roomOptions: lk.RoomOptions(
         adaptiveStream: true,
         dynacast: true,
         defaultAudioCaptureOptions: _RoomScreenState._audioOptions,
@@ -147,21 +165,8 @@ extension _RoomLivekit on _RoomScreenState {
         // sesi kapatıyor; LiveKit Flutter hata kaydı #1271). Düzeltmeyi içeren sürümde varsayılan değer yedekli sesi
         // kendiliğinden açar; burada elle verilirse o sürümde tersine döner.
         defaultAudioPublishOptions: lk.AudioPublishOptions(encoding: lk.AudioEncoding(maxBitrate: saver ? 32000 : 64000), dtx: true),
-        // Kamera 540p (varsayılan 720p): güzellik filtresi her kareyi telefonda işlediği için 720p orta sınıf telefonda
-        // kare düşürür; 540p'de görüntü akıcı kalır. Canlı yayında güçlü telefonda (FxLoad.tier 2) 720p (Mico gibi),
-        // HD açıksa 1080p. Şarj modunda 360p. (Katman seçimi: _RoomScreenState._camParams.)
-        defaultCameraCaptureOptions: lk.CameraCaptureOptions(
-          params: _RoomScreenState._camParams(saver: saver, live: _isLive, hd: hd),
-        ),
-        // Canlı (tek yayıncı, tam ekran) yayında aynı çözünürlükte daha yüksek bit hızı: hareketli görüntüde bulanıklık
-        // ve kareleşme azalır. İzleyicinin interneti zayıfsa sunucu düşük katmanı gönderir (simulcast + dynacast).
-        // HD (1080p) açıkken 3000 kbps @30 fps (preset önerisi); 720p'de 2000, 540p'de 1300 kbps @25 fps.
-        defaultVideoPublishOptions: _isLive && !saver
-            ? lk.VideoPublishOptions(
-                videoEncoding: hd
-                    ? lk.VideoEncoding(maxBitrate: 3000 * 1000, maxFramerate: 30)
-                    : lk.VideoEncoding(maxBitrate: (FxLoad.tier == 2 ? 2000 : 1300) * 1000, maxFramerate: 25))
-            : lk.VideoPublishOptions(),
+        defaultCameraCaptureOptions: video.capture,
+        defaultVideoPublishOptions: video.publish,
       ));
       final created = room;
       created.addListener(_onLkChanged);
@@ -205,13 +210,11 @@ extension _RoomLivekit on _RoomScreenState {
       _lkListener = listener;
       // Sürekli ICE toplama: Wi-Fi ↔ mobil veri geçişinde ses yeni ağdan hemen devam eder (services/rtc_config.dart).
       await created.connect(url, token, connectOptions: trConnectOptions);
-      if (!mounted || _closing || gen != _lkGen) {
+      if (stale()) {
         created.removeListener(_onLkChanged);
         _disposeLkListener();
-        await created.disconnect();
-        await created.dispose();
-        // Bağlanırken bağlantı yenileme istendi: yeni deneme hemen planlanır (yoksa ses bir sonraki sinyale kadar gelmezdi).
-        if (mounted && !_closing && gen != _lkGen) _scheduleLkRetry(const Duration(milliseconds: 300));
+        // Beklenmez: sunucu yanıtı 10 sn sürebilir, yeni deneme o kadar geciktirilmez.
+        created.disconnect().whenComplete(() => created.dispose()).catchError((_) {});
         return;
       }
       _lk = created;
@@ -239,7 +242,7 @@ extension _RoomLivekit on _RoomScreenState {
         _disposeLkListener();
         failed.disconnect().whenComplete(() => failed.dispose()).catchError((_) {});
       }
-      if (!mounted || _closing || gen != _lkGen) return;
+      if (stale()) return;
       final code = e is ApiException ? e.statusCode : null;
       if (code == 404) {
         _exit(tx('Oda kapandı.')); // ses anahtarı istenirken oda kapanmış
@@ -286,27 +289,72 @@ extension _RoomLivekit on _RoomScreenState {
     }
   }
 
+  /// İzin kalıcı olarak kapalıysa (Android artık sormuyor) telefon ayarlarını açmayı önerir; izin açılıp dönülünce mikrofon
+  /// kendiliğinden yayına girer ([_retryAfterPermission]). Bir oda oturumunda bir kez sorulur, sonrakinde yalnız kısa uyarı
+  /// çıkar. true: soruldu, ayrıca uyarı gerekmez.
+  Future<bool> _offerPermissionSettings({required bool cam}) async {
+    if (_permissionAsked) return false;
+    final mic = await AppPermission.blocked('mic');
+    if (!mic && !(cam && await AppPermission.blocked('camera'))) return false;
+    if (!mounted || _closing || !_onSeat) return false;
+    _permissionAsked = true;
+    _permissionWait = mic ? 'mic' : 'camera';
+    final open = confirm(
+      context,
+      mic ? tx('Mikrofon izni kapalı. Konuşabilmek için telefon ayarlarından izin ver.') : tx('Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.'),
+      action: tx('Ayarları aç'),
+    );
+    // Yanıt beklenmez: soru açıkken koltuk / bağlantı eşitlemesi durmasın.
+    unawaited(open.then((ok) => ok ? AppPermission.openSettings() : null));
+    return true;
+  }
+
+  /// Uygulama öne geldi: kapalı görülen izin telefon ayarlarından açıldıysa mikrofon / kamera yayına girer. İzin hâlâ
+  /// kapalıysa denenmez (her deneme Android'in izin penceresini açıp kapatır, uygulama yeniden "öne gelir").
+  Future<void> _retryAfterPermission() async {
+    final wait = _permissionWait;
+    if (wait == null || await AppPermission.blocked(wait) || !mounted || _closing) return;
+    _permissionWait = null;
+    if (_onSeat) await _syncPublish();
+  }
+
   Future<void> _syncPublishOnce() async {
     final room = _lk;
-    if (room == null) return;
-    for (var attempt = 0; attempt < 3; attempt++) {
+    final lp = room?.localParticipant;
+    if (room == null || lp == null) return;
+    bool wantMic() => _onSeat && _micOn && !_seatMuted && !CallGuard.instance.inCall.value;
+    bool wantCam() => _isVideo && _onSeat && _camOn && !_videoPaused;
+    // Yayın izni, koltuğa oturduktan birkaç yüz ms sonra sunucudan gelir. İzin gelmeden yayın denenirse ses sunucusu hemen
+    // reddeder ama SDK bu yanıtı görmeyip 10 sn bekler; üç denemede kullanıcı 33 sn boyunca duyulmuyordu. İzin kısa süre
+    // beklenir, gelmezse yeni anahtarla bağlanılır (aşağıda).
+    for (var i = 0; i < 15 && !lp.permissions.canPublish && (wantMic() || wantCam()); i++) {
+      await Future.delayed(const Duration(milliseconds: 100));
+      if (!mounted || _closing || !identical(room, _lk)) return;
+    }
+    final allowed = lp.permissions.canPublish || !(wantMic() || wantCam());
+    for (var attempt = 0; allowed && attempt < 3; attempt++) {
       if (!identical(room, _lk)) return; // bağlantı bu arada yenilendi: yeni bağlantı kendi eşitlemesini yapar
       try {
-        await room.localParticipant?.setMicrophoneEnabled(
-          _onSeat && _micOn && !_seatMuted && !CallGuard.instance.inCall.value,
+        await lp.setMicrophoneEnabled(
+          wantMic(),
           // Yalnız yapay zekâ gürültü azaltma WebRTC NS'nin yerini aldıysa güncel (NS kapalı) ayar verilir;
           // aksi hâlde null = odanın varsayılanı (önceki davranışla birebir aynı).
           audioCaptureOptions: Denoiser.webRtcNsReplaced ? _RoomScreenState._audioOptions : null,
         );
         if (_isVideo) {
-          await room.localParticipant?.setCameraEnabled(_onSeat && _camOn && !_videoPaused);
+          await _setCamera(lp, wantCam());
           // Kayıtlı güzellik ayarları yayındaki kameraya uygulanır (kamera her açıldığında yeni takip gelir).
-          if (_onSeat && _camOn && !_videoPaused) unawaited(Beauty.attachParticipant(room.localParticipant));
+          if (wantCam()) unawaited(Beauty.attachParticipant(lp));
         }
         BackgroundService.instance.micChanged(_onSeat); // izin verildikten sonra servis "mikrofon" türüne geçer
         return;
-      } catch (_) {
-        // Yayın izni sunucudan birkaç yüz ms içinde gelir; kısa süre bekleyip tekrar dene.
+      } catch (e) {
+        // Mikrofon/kamera izni verilmedi: hemen yeniden denenirse Android aynı soruyu ikinci kez sorar; ikinci "hayır"dan
+        // sonra bir daha hiç sormaz ve izin yalnız telefon ayarlarından açılabilir.
+        if (e.toString().contains('NotAllowedError')) {
+          if (await _offerPermissionSettings(cam: wantCam())) return;
+          break;
+        }
         await Future.delayed(const Duration(milliseconds: 800));
       }
     }
@@ -314,16 +362,64 @@ extension _RoomLivekit on _RoomScreenState {
     // Koltuktayız ama ses sunucusu yayın izni vermiyor (izin güncellemesi bağlantı kopukken gitmiş olabilir): güncel
     // izni taşıyan yeni anahtarla bağlantı bir kez yenilenir (30 sn'de en fazla bir). Eskiden yalnızca hata gösteriliyor,
     // kullanıcı odadan çıkıp girene kadar mikrofonu açılmıyordu.
-    final lp = room.localParticipant;
     final last = _lkPermFixAt;
     final now = DateTime.now();
-    if (lp != null && !lp.permissions.canPublish && (last == null || now.difference(last) > const Duration(seconds: 30))) {
+    if (!lp.permissions.canPublish && (last == null || now.difference(last) > const Duration(seconds: 30))) {
       _lkPermFixAt = now;
       ErrorLog.add('Bağlantı · ses sunucusu', 'yayın izni yok; bağlantı yeni anahtarla yenileniyor');
       _refreshLivekit();
       return;
     }
-    toast(context, tx('Mikrofon açılamadı. Mikrofon/kamera iznini kontrol edin.'), error: true);
+    // Yayın izni gelmediyse sorun telefonun izni değildir: kullanıcı boşuna ayarlara yollanmaz. İzin gelince eşitleme sürer.
+    toast(
+      context,
+      lp.permissions.canPublish ? tx('Mikrofon açılamadı. Mikrofon/kamera iznini kontrol edin.') : tx('Mikrofon henüz açılamadı. Bağlantı hazır olunca kendiliğinden açılacak.'),
+      error: true,
+    );
+  }
+
+  /// Kamera ve görüntü yayını ayarları tek yerden (bağlanırken, kamera yeniden açılırken, HD anahtarı değişince).
+  ///
+  /// Kamera 540p (varsayılan 720p): güzellik filtresi her kareyi telefonda işlediği için 720p orta sınıf telefonda
+  /// kare düşürür; 540p'de görüntü akıcı kalır. Canlı yayında güçlü telefonda (FxLoad.tier 2) 720p (Mico gibi),
+  /// HD açıksa 1080p (yalnızca güçlü cihaz + canlı + kullanıcı onayı; varsayılan kapalı). Şarj modunda 360p.
+  /// (Katman seçimi: _RoomScreenState._camParams.) Kamera yönü kullanıcının son seçtiği yöndür.
+  ///
+  /// Canlı (tek yayıncı, tam ekran) yayında aynı çözünürlükte daha yüksek bit hızı: hareketli görüntüde bulanıklık
+  /// ve kareleşme azalır. İzleyicinin interneti zayıfsa sunucu düşük katmanı gönderir (simulcast + dynacast).
+  /// HD (1080p) açıkken 3000 kbps @30 fps (preset önerisi); 720p'de 2000, 540p'de 1300 kbps @25 fps.
+  ({lk.CameraCaptureOptions capture, lk.VideoPublishOptions publish}) _videoSetup() {
+    final saver = EffectPrefs.powerSave.value;
+    final hd = _isLive && !saver && FxLoad.tier == 2 && EffectPrefs.hdVideo;
+    return (
+      capture: lk.CameraCaptureOptions(
+        cameraPosition: _camPos,
+        params: _RoomScreenState._camParams(saver: saver, live: _isLive, hd: hd),
+      ),
+      publish: _isLive && !saver
+          ? lk.VideoPublishOptions(
+              videoEncoding: hd
+                  ? const lk.VideoEncoding(maxBitrate: 3000 * 1000, maxFramerate: 30)
+                  : lk.VideoEncoding(maxBitrate: (FxLoad.tier == 2 ? 2000 : 1300) * 1000, maxFramerate: 25))
+          : const lk.VideoPublishOptions(),
+    );
+  }
+
+  /// Kamerayı açar / kapatır. Yayında kamera izi yoksa GÜNCEL ayarlarla açılır: odanın varsayılanları bağlantı anında donar,
+  /// sonradan çevrilen kamera ve HD tercihi orada yoktur (koltuktan inip oturunca ön kamera kendiliğinden açılıyordu).
+  Future<void> _setCamera(lk.LocalParticipant lp, bool on) async {
+    if (!on || lp.getTrackPublicationBySource(lk.TrackSource.camera) != null) {
+      await lp.setCameraEnabled(on);
+      return;
+    }
+    final v = _videoSetup();
+    final track = await lk.LocalVideoTrack.createCameraTrack(v.capture);
+    try {
+      await lp.publishVideoTrack(track, publishOptions: v.publish);
+    } catch (_) {
+      await track.stop(); // yayın kabul edilmedi: kamera açık kalmasın
+      rethrow;
+    }
   }
 
   bool _isSpeaking(String userId) {
@@ -341,6 +437,9 @@ extension _RoomLivekit on _RoomScreenState {
   }
 
   Widget? _videoFor(String userId, {bool cover = false}) {
+    // Küçültülmüş oda ekranda görünmez: görüntü çizilmezse ses sunucusundan indirilmesi de 1-2 sn içinde durur (SDK,
+    // ekranda çizilen boyuta göre ister). Eskiden tam ekran görüntü arka planda inmeye ve çözülmeye devam ediyordu.
+    if (RoomDock.minimized.value) return null;
     final room = _lk;
     if (room == null) return null;
     final lk.Participant? participant = room.getParticipantByIdentity(userId);
@@ -479,20 +578,20 @@ extension _RoomLivekit on _RoomScreenState {
     }
   }
 
-  /// HD (1080p) tercihini kaydeder; yayındaki kamera varsa yeni çözünürlükle yeniden başlatır
-  /// (görüntü kısa bir an kesilir). Yayında kamera yoksa bir sonraki açılışta geçerli olur.
+  /// HD (1080p) tercihini kaydeder; yayındaki kamera varsa yeni ayarla yeniden yayınlar (görüntü kısa bir an kesilir).
+  /// Yayında kamera yoksa bir sonraki açılışta geçerli olur.
+  ///
+  /// Kodlayıcı ayarları (katman boyutları ve bit hızları) yayın açılırken belirlenir, sonradan değişmez. Yalnız kamerayı
+  /// yeniden başlatmak 1080p görüntüyü 720p'nin bit hızıyla gönderiyordu: HD açılınca görüntü daha bulanık oluyordu.
   Future<void> _setHdVideo(bool v) async {
     await EffectPrefs.setHdVideo(v);
     if (!_isVideo) return;
-    final track = _lk?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.camera)?.track;
-    if (track is lk.LocalVideoTrack) {
-      final saver = EffectPrefs.powerSave.value;
-      final hd = _isLive && !saver && FxLoad.tier == 2 && v;
-      final params = _RoomScreenState._camParams(saver: saver, live: _isLive, hd: hd);
-      try {
-        await track.restartTrack(lk.CameraCaptureOptions(params: params));
-        unawaited(Beauty.attach(track)); // yeniden başlayan kameraya güzellik takibi yeniden bağlanır
-      } catch (_) {/* sonraki açılışta yeni ayar geçerli olur */}
-    }
+    final lp = _lk?.localParticipant;
+    final pub = lp?.getTrackPublicationBySource(lk.TrackSource.camera);
+    if (lp == null || pub == null) return;
+    try {
+      await lp.removePublishedTrack(pub.sid);
+    } catch (_) {/* bağlantı o anda kopmuş: yeni bağlantı güncel ayarla kurulur */}
+    await _syncPublish();
   }
 }

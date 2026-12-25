@@ -1,9 +1,15 @@
 # TR Live tek sunucu: PostgreSQL + uygulama sunucusu + LiveKit + Caddy (HTTPS) + sunucu paneli + web (yönetim paneli, site).
 # install.sh tarafından /opt/trlive/env altındaki ayarlarla çalıştırılır; elle düzenlemeye gerek yok.
+# Günlükler sınırsız büyüyüp diski doldurmasın: servis başına en çok 3 × 20 MB.
+x-gunluk: &gunluk
+  driver: json-file
+  options: { max-size: "20m", max-file: "3" }
+
 services:
   postgres:
     image: postgres:18
     restart: unless-stopped
+    logging: *gunluk
     environment:
       POSTGRES_USER: trlive
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
@@ -22,6 +28,7 @@ services:
   backend:
     build: ../../backend
     restart: unless-stopped
+    logging: *gunluk
     depends_on:
       postgres:
         condition: service_healthy
@@ -42,6 +49,7 @@ services:
     build: ./panel
     init: true
     restart: unless-stopped
+    logging: *gunluk
     depends_on:
       postgres:
         condition: service_healthy
@@ -63,6 +71,7 @@ services:
   web:
     build: ../../web
     restart: unless-stopped
+    logging: *gunluk
     ports:
       - "127.0.0.1:8091:8091"
     networks: [internal]
@@ -72,8 +81,11 @@ services:
     # Sürüm SABİT (rapor Y-03): 'latest' sunucu yeniden başlarken habersizce ana sürüm atlayabilirdi. Yükseltme bilerek yapılır.
     image: livekit/livekit-server:v1.13.11
     restart: unless-stopped
+    logging: *gunluk
     command: --config /etc/livekit.yaml
     network_mode: host
+    # Makine meşgulken (güncelleme derlemesi, fotoğraf denetimi, veritabanı) işlemci önce sese verilir.
+    cpu_shares: 16384
     volumes:
       - /opt/trlive/env/livekit.yaml:/etc/livekit.yaml:ro
       # TURN sertifikası (Caddy alır); yalnızca TURN açıkken okunur.
@@ -82,6 +94,7 @@ services:
   caddy:
     image: caddy:2
     restart: unless-stopped
+    logging: *gunluk
     network_mode: host
     volumes:
       - /opt/trlive/env/Caddyfile:/etc/caddy/Caddyfile:ro

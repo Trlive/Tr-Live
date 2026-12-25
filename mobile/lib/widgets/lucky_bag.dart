@@ -3,6 +3,7 @@ import '../l10n/l10n.dart';
 import 'daily_checkin.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
+import '../services/session.dart';
 import '../services/socket_service.dart';
 import 'common.dart';
 import 'fig.dart';
@@ -206,6 +207,7 @@ Future<void> showBagSend(BuildContext context, String roomId) async {
                       : () async {
                           setS(() => sending = true);
                           final r = await guard(c, () => Api.postOnce('/api/rooms/$roomId/lucky-bags', {'tier': picked, if (isSuper) 'note': noteCtl.text.trim(), if (isSuper) 'slots': slots}));
+                          _applyBalance(r);
                           if (!c.mounted) return;
                           setS(() => sending = false);
                           if (r != null) Navigator.pop(c);
@@ -227,7 +229,18 @@ Future<void> showBagSend(BuildContext context, String roomId) async {
       },
     ),
   );
-  noteCtl.dispose();
+  disposeAfterDialog(noteCtl);
+}
+
+/// Gönderme / açma yanıtındaki yeni Coin bakiyesi ekrana yazılır (eskiden sayı, sayfa yenilenene kadar eski kalıyordu).
+void _applyBalance(Map<String, dynamic>? r) {
+  if (r == null) return;
+  final b = r['balance'];
+  if (b != null) {
+    Session.setCoins('$b');
+  } else {
+    unawaited(Session.refresh().catchError((_) {})); // eski sunucu
+  }
 }
 
 /// Çantayı açma penceresi (Figma: pembe kart, büyük yuvarlak düğme: geri sayım → AÇ).
@@ -339,6 +352,7 @@ class _ClaimDialogState extends State<_ClaimDialog> {
     } catch (e) {
       fail = errorText(e);
     }
+    _applyBalance(r);
     if (!mounted) return;
     setState(() {
       _busy = false;

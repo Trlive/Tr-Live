@@ -1,7 +1,7 @@
 // Yönetici paneli — bayi işlemleri.
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
-import { approveTopupRequest, assertUser, auditStaff, bigAmount, dealerSell, fail, idempotent, oneOf, query, rejectTopupRequest, requireSuperAdmin, setDealerParent, text, topupRequestView, tx, uuid } from './admin.shared.js';
+import { approveTopupRequest, assertUser, auditStaff, bigAmount, fail, idempotent, oneOf, query, rejectTopupRequest, requireSuperAdmin, setDealerParent, text, topupRequestView, tx, uuid } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { PROMO_KINDS, PROMO_WEEK_START_SQL, parsePromoTargets } from './dealer_promo.rules.js';
 
@@ -180,14 +180,6 @@ router.get('/dealers/:dealerId/transactions', requireSuperAdmin, async (req, res
     id: t.id, type: t.type, coinAmount: String(t.coin_amount), description: t.description, username: t.username,
     adminUsername: t.admin_username, createdAt: t.created_at,
   })) });
-});
-
-router.post('/dealers/:dealerId/sell', requireSuperAdmin, async (req, res) => {
-  const result = await tx((c) => dealerSell(c, {
-    dealerId: uuid(req.params.dealerId, 'Bayi'), userId: uuid(req.body?.userId, 'Kullanıcı'),
-    coins: bigAmount(req.body?.amount, 'Satış Coin miktarı'), actorId: req.user.id, description: text(req.body?.description, 'Açıklama', { max: 200 }),
-  }));
-  res.json(result);
 });
 
 // ---------------- Bayi bakiye talepleri (yalnızca yönetici) ----------------

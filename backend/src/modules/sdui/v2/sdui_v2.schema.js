@@ -61,7 +61,8 @@ export const TONES = ['default', 'muted', 'primary', 'success', 'warning', 'dang
 ///
 /// `needsAuth`: oturum ister. `confirm`: uygulama önce onay sorar (geri alınamaz işler).
 /// Bu listeye bir şey eklemek APK gerektirir — bilerek. SDUI yeni bir iş ÜRETEMEZ, var olana
-/// işaret eder.
+/// işaret eder. Uygulamadaki adresin sunucuda var olduğunu `tools/sdui_parity.mjs` denetler
+/// (2.191.0'dan önceki uygulamalarda bu düğmeler çalışmaz: adresleri yanlıştı).
 export const API_ACTIONS = {
   markAllRead: { needsAuth: true, confirm: false },
   refreshProfile: { needsAuth: true, confirm: false },
@@ -69,9 +70,6 @@ export const API_ACTIONS = {
   leaveFamily: { needsAuth: true, confirm: true },
   followHost: { needsAuth: true, confirm: false },
   unfollowHost: { needsAuth: true, confirm: true },
-  applyAgency: { needsAuth: true, confirm: true },
-  claimTask: { needsAuth: true, confirm: false },
-  savePreferences: { needsAuth: true, confirm: false },
 };
 
 /// Bileşen kataloğu. Her türün: izinli alanları, çocuk alıp almadığı ve en düşük uygulama sürümü.

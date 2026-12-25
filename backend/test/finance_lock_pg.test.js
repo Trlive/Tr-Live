@@ -145,6 +145,15 @@ describe('Beta finansal kilidi (PostgreSQL + HTTP)', { skip, timeout: 240000 }, 
     await q(`INSERT INTO coin_packages(coins, price_cents, currency, play_product_id) VALUES(7000, 4299, 'TRY', 'fl_coins_7000')`);
     await q('COMMIT');
     locked423(await call('POST', '/api/billing/play/verify', { token: U.tUser, body: { productId: 'fl_coins_7000', purchaseToken: 'x'.repeat(40) } }), 'Google Play');
+    // Mağaza da kapalı görünür: Coin verilmeyecek bir ödeme kullanıcıya hiç yaptırılmaz (denetim F-03).
+    process.env.GOOGLE_PLAY_SERVICE_ACCOUNT = JSON.stringify({ client_email: 'test@example.test', private_key: '-----BEGIN PRIVATE KEY-----\nx\n-----END PRIVATE KEY-----\n' });
+    const shop = await call('GET', '/api/billing/play/products', { token: U.tUser });
+    assert.deepEqual([shop.status, shop.body.enabled, shop.body.products], [200, false, []]);
+    await setLockRaw(false, false);
+    const open = await call('GET', '/api/billing/play/products', { token: U.tUser });
+    assert.deepEqual([open.body.enabled, open.body.products.map((x) => x.productId)], [true, ['fl_coins_7000']]);
+    await setLockRaw(true, true);
+    delete process.env.GOOGLE_PLAY_SERVICE_ACCOUNT;
     assert.equal(await coins(U.user), before0);
     assert.equal((await q(`SELECT COUNT(*)::int AS n FROM payment_orders`)).rows[0].n, 0, 'sipariş açılmadı');
     assert.equal((await q(`SELECT COUNT(*)::int AS n FROM play_purchases`)).rows[0].n, 0, 'satın alma kaydı yok');

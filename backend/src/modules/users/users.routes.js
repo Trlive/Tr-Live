@@ -108,7 +108,9 @@ async function followList(req, res, column, otherColumn) {
     const t = (await query(`SELECT is_hidden FROM users WHERE id = $1`, [targetId])).rows[0];
     if (t?.is_hidden) return res.json({ users: [] });
   }
-  const { limit, offset } = paging(req);
+  // Uygulama bu listeyi sayfasız ister: sınır gönderilmezse arkadaş listesindeki gibi 500 kişiye kadar döner
+  // (eskiden 30 kişide kesiliyor, listenin devamı görünmüyordu).
+  const { limit, offset } = req.query.limit === undefined ? { ...paging(req), limit: 500 } : paging(req);
   const r = await query(
     `SELECT ${USER_PUBLIC_COLUMNS} FROM follows f JOIN users u ON u.id = f.${otherColumn} ${USER_PUBLIC_JOINS}
      WHERE f.${column} = $1 AND u.account_status = 'active' ORDER BY f.created_at DESC LIMIT $2 OFFSET $3`,

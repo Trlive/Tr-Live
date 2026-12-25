@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { hashInPool, compareInPool } from '../../infrastructure/crypto/password_pool.js';
 import { query } from '../../infrastructure/database/database.js';
-import { jwtSecret } from '../../config.js';
+import { jwtKey, jwtSecret } from '../../config.js';
 import { fail } from '../../shared/errors/http.js';
 import { banExpired, banMessage } from '../../shared/rules/staff.rules.js';
 import { touchSession } from '../../modules/users/sessions.service.js';
@@ -37,7 +37,7 @@ export async function liftBan(user) {
 export async function authenticateToken(token) {
   if (!token) throw fail('Yetkisiz erişim.', 401);
   let payload;
-  try { payload = jwt.verify(token, jwtSecret(), { algorithms: ['HS256'] }); } catch { throw fail('Yetkisiz erişim.', 401); }
+  try { payload = jwt.verify(token, jwtKey(), { algorithms: ['HS256'] }); } catch { throw fail('Yetkisiz erişim.', 401); }
   let user;
   if (payload.sid) {
     // Cihaz oturumlu token: oturum kapatılmışsa (uzaktan çıkış, şifre değişimi) token süresi dolmamış olsa da geçersiz.
@@ -81,8 +81,13 @@ const bearer = (req) => {
 
 export async function requireAuth(req, res, next) {
   try {
-    req.user = await authenticateToken(bearer(req));
+    const t = bearer(req);
+    // Birkaç yönlendirici aynı adres altında bağlı (/api): istek kendi yönlendiricisine gelene dek aynı denetim 7 kez
+    // yeniden çalışıyordu. Bu istekte aynı anahtar zaten doğrulandıysa tekrar sorgulanmaz (yetki denetimleri aynen sürer).
+    if (t && req.authedToken === t) return next();
+    req.user = await authenticateToken(t);
     req.auth = { sub: req.user.id };
+    req.authedToken = t;
     next();
   } catch (error) { next(error); }
 }
@@ -90,7 +95,7 @@ export async function requireAuth(req, res, next) {
 export async function optionalAuth(req, res, next) {
   try {
     const t = bearer(req);
-    if (t) { req.user = await authenticateToken(t); req.auth = { sub: req.user.id }; }
+    if (t && req.authedToken !== t) { req.user = await authenticateToken(t); req.auth = { sub: req.user.id }; req.authedToken = t; }
   } catch (_) { /* misafir olarak devam */ }
   next();
 }

@@ -13,7 +13,7 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        node: [20, 22]
+        node: [22]
     defaults:
       run:
         working-directory: backend
@@ -38,7 +38,8 @@ jobs:
           npm audit --json > audit.json || true
           node -e '
             const a = JSON.parse(require("fs").readFileSync("audit.json","utf8"));
-            const v = a.metadata?.vulnerabilities ?? {};
+            const v = a.metadata?.vulnerabilities;
+            if (!v) { console.error("::error::npm audit sonucu okunamadı"); process.exit(1); }
             const bad = (v.high ?? 0) + (v.critical ?? 0);
             const meh = (v.low ?? 0) + (v.moderate ?? 0);
             console.log(`kritik ${v.critical ?? 0}, yüksek ${v.high ?? 0}, orta ${v.moderate ?? 0}, düşük ${v.low ?? 0}`);
@@ -77,10 +78,12 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22  # backend/Dockerfile ile aynı
       - run: npm ci
+      # E2E_DB_ROLES=1: sunucudaki gibi uygulama, ayrılmış kısıtlı yetkilerle (trlive_app / trlive_finance) bağlanır.
       - run: npm run test:e2e
         env:
+          E2E_DB_ROLES: '1'
           TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test
       # Eski bahis temizliği (v2.163.4): migration 131'in şema sonucu, mali kaydı olan etkinliğin arşivlenmesi,
       # finance_guard defter koruması ve oyun cüzdanı eşzamanlılık/idempotency GERÇEK PostgreSQL'de denetlenir.
@@ -99,12 +102,22 @@ jobs:
       # Ajans transferi + uyuşmazlık kaydı (migration 148) ve bayi / web yükleme ödemeleri (PayTR imzası, eşzamanlı tekrar,
       # USDT izleyici, tutar / para birimi uyuşmazlığı kanıtı) gerçek HTTP uçlarıyla; maaş geri dönüş önizlemesi yalnız okur.
       # Mutabakat (migration 150): Coin/Elmas, Fasulye ve bayi stoğu; gerçek bayi satış/iptal/iade/aktarım yolları fark üretmez.
-      - run: node --test --test-force-exit test/reconcile.test.js test/event_prize_guard.test.js test/internal_api_pg.test.js test/game_center_pg.test.js test/db_jit_pg.test.js test/game_center_lobby_pg.test.js test/game_wallet_gateway_pg.test.js test/game_center_access_pg.test.js test/agency_transfer_dispute_pg.test.js test/dealer_payments_pg.test.js test/finance_infra_pg.test.js test/totp_guard_pg.test.js test/idor_probe_pg.test.js test/authz_probe_pg.test.js test/media_access_pg.test.js test/alerts_media_pg.test.js test/hourly_rank_pg.test.js test/ghost_mode_pg.test.js test/video_pay_close_pg.test.js test/finance_decisions_pg.test.js test/push_fcm_pg.test.js
+      # Yayın ihlali, fotoğraf denetimi (gerçek model + ffmpeg), roket ve karşı sunucu kesintisi de burada koşar.
+      # Etkinlik Coin defteri (tek bakiye, tekrar, eşzamanlı harcama) ve paket yükleme kaydı veritabanısız koşuda atlanır; burada koşar.
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg
+      - run: node --test --test-force-exit test/reconcile.test.js test/event_prize_guard.test.js test/internal_api_pg.test.js test/game_center_pg.test.js test/db_jit_pg.test.js test/game_center_lobby_pg.test.js test/game_wallet_gateway_pg.test.js test/game_center_access_pg.test.js test/agency_transfer_dispute_pg.test.js test/dealer_payments_pg.test.js test/finance_infra_pg.test.js test/totp_guard_pg.test.js test/idor_probe_pg.test.js test/authz_probe_pg.test.js test/media_access_pg.test.js test/alerts_media_pg.test.js test/hourly_rank_pg.test.js test/ghost_mode_pg.test.js test/video_pay_close_pg.test.js test/finance_decisions_pg.test.js test/push_fcm_pg.test.js test/live_moderation_pg.test.js test/image_moderation_pg.test.js test/rocket_pg.test.js test/internal_outage_pg.test.js test/activity_coins.test.js test/plugin_audit.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/trlive_test?sslmode=disable
       # Beta finans kilidi (migration 165): kendi geçici veritabanında 10 zorunlu senaryo (satın alma, çekim, maaş, ajans,
       # bayi, webhook tekrarı, istemciden aşma, owner dışı değişiklik, bakiyelerin korunması, beta kazancının maaşa dönmemesi).
       - run: node --test --test-force-exit test/finance_lock_pg.test.js
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
+      # Para güvenliği (denetim 2026-12), her dosya kendi geçici veritabanında: kayıttan sonraki hata ikinci kez ödetmez
+      # (idempotency), tutarı yatırılmayan hakediş "ödendi" olmaz (toplu ödeme), odada olmayanın maaş saati saymaz (mic),
+      # işletme sahibi / personel cezalandırılamaz (staff_guard). Ayrıca gizlilik, engel ve görsel adresi kuralları (privacy_media) ve yoğunluk (load: hediye yağmuru havuzu doldurmaz),
+      # aynı anda gelen işlemlerin birbirini kilitlememesi ve yarıda kalan adımların tamamlanması (lock_order).
+      - run: node --test --test-force-exit test/idempotency_commit_pg.test.js test/payouts_pg.test.js test/mic_session_pg.test.js test/staff_guard_pg.test.js test/owner_only_pg.test.js test/account_security_pg.test.js test/social_lists_pg.test.js test/privacy_media_pg.test.js test/load_pg.test.js test/lock_order_pg.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
       # Migration 134-137 provası (veri dolu e2e veritabanında): geri al → uygula → geri al → yeniden uygula; para ve

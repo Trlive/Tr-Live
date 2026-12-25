@@ -2,6 +2,7 @@ import 'dart:async';
 import '../l10n/l10n.dart';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
@@ -67,7 +68,7 @@ class LocalMusic {
     n = n.replaceFirst(RegExp(r'^\d{1,3}[\s.\-]+'), ''); // baştaki parça numarası
     final i = n.indexOf(' - ');
     if (i > 0 && i < n.length - 3) return (artist: n.substring(0, i).trim(), title: n.substring(i + 3).trim());
-    return (artist: '', title: n.isEmpty ? 'Adsız parça' : n);
+    return (artist: '', title: n.isEmpty ? tx('Adsız parça') : n);
   }
 
   static String contentTypeOf(String path) {
@@ -102,7 +103,8 @@ class LocalMusic {
   }
 
   /// Telefondan şarkı seçtirir, kalıcı klasöre kopyalar ve "Müziklerim"e ekler. Yeni eklenenleri döndürür.
-  Future<List<LocalTrack>> pickToLibrary() async {
+  /// 25 MB'tan büyük olduğu için atlananların adları [tooBig] listesine yazılır.
+  Future<List<LocalTrack>> pickToLibrary({List<String>? tooBig}) async {
     await load();
     final r = await FilePicker.platform.pickFiles(type: FileType.audio, allowMultiple: true);
     if (r == null) return const [];
@@ -120,7 +122,10 @@ class LocalMusic {
         continue;
       }
       try {
-        if (f.size > maxBytes) continue;
+        if (f.size > maxBytes) {
+          tooBig?.add(meta.title);
+          continue;
+        }
         final safe = f.name.replaceAll(RegExp(r'[^A-Za-z0-9._ -]'), '_');
         final dest = '${dir.path}/${DateTime.now().microsecondsSinceEpoch}_$safe';
         await File(src).copy(dest);
@@ -151,7 +156,7 @@ class LocalMusic {
       } on ApiException catch (e) {
         skipped++;
         error ??= e.message;
-        if (e.message.contains('en fazla') || e.message.contains('Sıra dolu')) break;
+        if (e.statusCode == 409) break; // sınır doldu; metne bakılmaz, sunucu onu kişinin dilinde yazar
       } catch (_) {
         skipped++;
         error ??= tx('Bir şarkı eklenemedi.');
@@ -172,11 +177,11 @@ class LocalMusic {
       final f = files[i];
       final path = f.path;
       try {
-        if (path == null) throw ApiException('Dosya okunamadı.');
+        if (path == null) throw ApiException(tx('Dosya okunamadı.'));
         final size = await File(path).length();
         if (size > maxBytes) throw ApiException(tx('"{v1}" 25 MB sınırını aşıyor.', {'v1': f.name}));
         final dur = await _durationOf(path);
-        if (dur == null) throw ApiException('"${f.name}" çalınamayan bir dosya.');
+        if (dur == null) throw ApiException(tx('"{v1}" çalınamayan bir dosya.', {'v1': f.name}));
         final meta = parseName(f.name);
         final bytes = await File(path).readAsBytes();
         final up = await Api.postBytes('/api/rooms/$roomId/music/upload', bytes, contentTypeOf(path), query: {
@@ -185,13 +190,13 @@ class LocalMusic {
           'durationMs': '$dur',
         });
         final id = (up['track'] as Map?)?['id'];
-        if (id == null) throw ApiException('Yükleme tamamlanamadı.');
+        if (id == null) throw ApiException(tx('Yükleme tamamlanamadı.'));
         await Api.post('/api/rooms/$roomId/music/queue', {'trackId': id});
         added++;
       } on ApiException catch (e) {
         skipped++;
         error ??= e.message;
-        if (e.message.contains('en fazla') || e.message.contains('Sıra dolu')) break; // limit doldu: devam etmenin anlamı yok
+        if (e.statusCode == 409) break; // sınır doldu: devam etmenin anlamı yok
       } catch (_) {
         skipped++;
         error ??= tx('Bir şarkı eklenemedi.');
@@ -249,13 +254,18 @@ class LocalMusic {
   }
 
   /// Telefonda taranan ses dosyalarını "Müziklerim"e ekler (kopyalanmaz; dosya telefondaki yerinde kalır).
-  Future<int> addDevice(List<DeviceAudio> files) async {
+  /// 25 MB'tan büyük olduğu için atlananların adları [tooBig] listesine yazılır.
+  Future<int> addDevice(List<DeviceAudio> files, {List<String>? tooBig}) async {
     await load();
     final list = [...tracks.value];
     final have = {for (final t in list) t.path};
     var n = 0;
     for (final f in files) {
-      if (have.contains(f.path) || f.size > maxBytes) continue;
+      if (have.contains(f.path)) continue;
+      if (f.size > maxBytes) {
+        tooBig?.add(f.title);
+        continue;
+      }
       list.add(LocalTrack(path: f.path, title: f.title, artist: f.artist, durationMs: f.durationMs, sizeBytes: f.size));
       have.add(f.path);
       n++;
@@ -308,17 +318,32 @@ class LocalMusic {
   final Map<String, Future<String>> _uploading = {};
   static String _key(String roomId, LocalTrack t) => '$roomId|${t.path}|${t.sizeBytes}';
 
+  /// Arka planda (sıradaki şarkı) yüklenenler: hızı sınırlı.
+  final Set<String> _slow = {};
+
+  /// Arka plan yüklemesinin hızı (bayt/sn): 1 Mbit/sn; büyük dosya da en geç 2,5 dakikada biter.
+  @visibleForTesting
+  static int backgroundRate(int size) => math.max(125000, size ~/ 150);
+
   /// Dosyayı odaya yükler (önceden yüklendiyse yeniden göndermez). Sunucudaki şarkı kimliğini döndürür.
-  Future<String> uploadToRoom(String roomId, LocalTrack t) {
+  /// [background]: şarkı şimdi çalınmayacak (sıradaki). Hızı sınırlanır: tam hızla yüklemek telefonun yükleme hattını
+  /// doldurup konuşanın sesini kesiyordu. Kullanıcı o şarkıyı beklemeye başlarsa kalanı tam hızla gider.
+  Future<String> uploadToRoom(String roomId, LocalTrack t, {bool background = false}) {
     final k = _key(roomId, t);
     final c = _uploaded[k];
     if (c != null && DateTime.now().difference(c.at) < const Duration(hours: 10)) return Future.value(c.id);
+    if (!background) {
+      _slow.remove(k);
+    } else if (!_uploading.containsKey(k)) {
+      _slow.add(k);
+    }
     // Aynı şarkı zaten yükleniyorsa (ör. arka planda önceden yükleme) ikinci kez gönderilmez.
-    return _uploading[k] ??= _upload(roomId, t).then((id) {
+    return _uploading[k] ??= _upload(roomId, t, k).then((id) {
       _uploaded[k] = (id: id, at: DateTime.now());
       return id;
     }).whenComplete(() {
       _uploading.remove(k);
+      _slow.remove(k);
     });
   }
 
@@ -331,7 +356,7 @@ class LocalMusic {
   /// Sunucu kaydı silinmişse (süresi doldu) önbellekten düşer; sonraki deneme yeniden yükler.
   void forgetUpload(String roomId, LocalTrack t) => _uploaded.remove(_key(roomId, t));
 
-  Future<String> _upload(String roomId, LocalTrack t) async {
+  Future<String> _upload(String roomId, LocalTrack t, String key) async {
     final file = File(t.path);
     if (!await file.exists()) throw ApiException(tx('Dosya telefonda bulunamadı. Listeden kaldırıp yeniden ekleyin.'));
     final size = await file.length();
@@ -347,9 +372,9 @@ class LocalMusic {
       'title': t.title,
       if (t.artist.isNotEmpty) 'artist': t.artist,
       'durationMs': '${t.durationMs}',
-    });
+    }, bytesPerSec: () => _slow.contains(key) ? backgroundRate(size) : null);
     final id = (up['track'] as Map?)?['id'];
-    if (id == null) throw ApiException('Yükleme tamamlanamadı.');
+    if (id == null) throw ApiException(tx('Yükleme tamamlanamadı.'));
     return id.toString();
   }
 

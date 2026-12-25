@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import express, { Router } from 'express';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
+import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { userLimit, ipLimit } from '../../middleware/security/firewall.js';
 import { allowlistOf, hostAllowed } from '../system/webview_policy.service.js';
 import { getConfig } from '../system/app_config.service.js';
@@ -14,6 +15,7 @@ import { applyOn } from './activity_coins.service.js';
 import { installGame, removeGame, gameLink, getGameFile, gameInfo, SDK_JS, injectSdk, GAME_LIMITS, GAME_CSP, isSourceMap } from './activity_games.service.js';
 import { linkBase } from '../../shared/game_origin.js';
 import { isPluginLinkPlayable } from './plugins.service.js';
+import { auditStaff } from '../users/staff_audit.service.js';
 
 // ---------------------------------------------------------------------------------------------------------------
 // Etkinlikler (v2.124): yönetici yalnızca BAĞLANTI yapıştırır; uygulama o bağlantıyı açar.
@@ -359,19 +361,29 @@ async function readItem(b, partial) {
   return out;
 }
 
+// İmza anahtarını bilen, `/balance` ucuyla oyuncunun Coin'ini artırabilir: anahtar koymak ve anahtarlı etkinliği açmak Coin
+// üretme yetkisidir, yalnız işletme sahibinindir (karar 11.6). Kapatmak ve anahtarı silmek her yöneticiye açıktır.
+const ownerGate = (req, res) => new Promise((ok, no) => { requireOwner(req, res, (e) => (e ? no(e) : ok())); });
+const opensCoinApi = (v, cur) => !!v.app_secret || (v.enabled === true && !!cur?.app_secret && v.app_secret === undefined && !cur.enabled);
+
 adminRouter.post('/', async (req, res) => {
   const v = await readItem(req.body ?? {}, false);
+  if (opensCoinApi(v, null)) await ownerGate(req, res);
   const cols = Object.keys(v);
   const r = await query(
     `INSERT INTO activity_items(${cols.join(',')}) VALUES(${cols.map((_, i) => `$${i + 1}`).join(',')}) RETURNING *`,
     cols.map((k) => v[k]),
   );
+  if (v.app_secret) await auditStaff({ query }, req.user.id, null, 'activity_coin_key', { activityId: r.rows[0].id, title: r.rows[0].title, key: 'set' });
   res.json({ item: itemView(r.rows[0], { admin: true }) });
 });
 
 adminRouter.patch('/:id', async (req, res) => {
   const id = uuid(req.params.id, 'Etkinlik');
   const v = await readItem(req.body ?? {}, true);
+  const cur = (await query(`SELECT enabled, app_secret FROM activity_items WHERE id = $1`, [id])).rows[0];
+  if (!cur) throw fail('Etkinlik bulunamadı.', 404);
+  if (opensCoinApi(v, cur)) await ownerGate(req, res);
   // Zip ile yüklenmiş oyun varken bağlantı boş gönderilirse (eski form) oyunun bağlantısı korunur.
   if (v.link_url === '') {
     const g = (await query(`SELECT version FROM activity_games WHERE activity_id = $1`, [id])).rows[0];
@@ -384,6 +396,11 @@ adminRouter.patch('/:id', async (req, res) => {
     [id, ...cols.map((k) => v[k])],
   );
   if (!r.rows[0]) throw fail('Etkinlik bulunamadı.', 404);
+  if (v.app_secret !== undefined || (cur.app_secret && v.enabled !== undefined && v.enabled !== cur.enabled)) {
+    await auditStaff({ query }, req.user.id, null, 'activity_coin_key', {
+      activityId: id, title: r.rows[0].title, key: v.app_secret === undefined ? 'kept' : v.app_secret ? 'set' : 'cleared', enabled: r.rows[0].enabled,
+    });
+  }
   res.json({ item: itemView(r.rows[0], { admin: true }) });
 });
 

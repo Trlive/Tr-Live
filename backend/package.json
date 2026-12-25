@@ -1,6 +1,6 @@
 {
   "name": "tr-live-backend",
-  "version": "2.190.0",
+  "version": "2.191.0",
   "private": true,
   "type": "module",
   "main": "src/server.js",
@@ -15,7 +15,7 @@
     "test:pg": "node tools/pg_legacy_check.mjs"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "dependencies": {
     "@tensorflow/tfjs-backend-wasm": "4.22.0",

@@ -11,7 +11,7 @@ import { query } from '../../../infrastructure/database/database.js';
 import { requireOwner } from '../../../middleware/authentication/privilege.js';
 import { ipLimit } from '../../../middleware/security/firewall.js';
 import { fail, uuid, text, oneOf } from '../../../shared/errors/http.js';
-import { recordEvent } from '../sessions.service.js';
+import { recordEvent, recordSecurity } from '../sessions.service.js';
 import { adapterFor, ADAPTER_IDS } from './adapters/index.js';
 import { OPS as NATIVE_OPS, PROTOCOL } from './adapters/native.js';
 import { gw } from './common.js';
@@ -23,8 +23,7 @@ export const walletRouter = Router();
 const semaphore = makeSemaphore();
 const OPEN_WHEN_DISABLED = new Set(['credit', 'rollback', 'refund', 'settle', 'status']);
 
-const security = (providerId, type, payload = {}) =>
-  recordEvent(query, { source: 'security', type, payload: { providerId, ...payload } }).catch(() => {});
+const security = (providerId, type, payload = {}) => recordSecurity(type, { providerId, ...payload });
 
 walletRouter.post('/:providerId/v2/:op', ipLimit('gc_wallet', 6000, 60e3), async (req, res) => {
   const providerId = String(req.params.providerId ?? '');

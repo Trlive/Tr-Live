@@ -5,6 +5,7 @@ import { fail } from '../../shared/errors/http.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { closeRoom, leaveRoom } from '../rooms/rooms.service.js';
 import { forgetMedia } from '../media/images.service.js';
+import { detachUploads } from '../media/media_refs.service.js';
 import { revokeAllSessions } from './sessions.service.js';
 
 export async function deleteAccount(userId) {
@@ -19,28 +20,36 @@ export async function deleteAccount(userId) {
   for (const r of (await query(`SELECT room_id FROM room_members WHERE user_id = $1`, [userId])).rows) {
     await leaveRoom(userId, r.room_id).catch(() => {});
   }
-  await tx(async (c) => {
+  const files = await tx(async (c) => {
     // Kullanıcı adı tam kimlikten türetilir (8 karakterlik kısaltma çakışıp silmeyi engelleyebiliyordu).
     await c.query(
       `UPDATE users SET account_status = 'deleted', username = 'del_' || replace(id::text, '-', ''), display_name = 'Silinmiş Kullanıcı',
-         password_hash = NULL, phone = NULL, avatar_url = NULL, cover_url = NULL, bio = NULL, birth_date = NULL, gender = NULL,
+         password_hash = NULL, phone = NULL, phone_verified_at = NULL, email = NULL, email_verified_at = NULL, totp_secret = NULL, totp_enabled_at = NULL, hidden_alias = NULL, avatar_url = NULL, static_avatar_url = NULL, avatar_animated = FALSE, cover_url = NULL, bio = NULL, birth_date = NULL, gender = NULL,
          country = NULL, city = NULL, is_hidden = FALSE, token_version = token_version + 1, updated_at = NOW() WHERE id = $1`,
       [userId],
     );
     await c.query(`DELETE FROM room_members WHERE user_id = $1`, [userId]);
     // Google/Facebook bağlantısı kaldırılır: aynı hesapla yeniden kayıt olunabilir.
     await c.query(`DELETE FROM user_identities WHERE user_id = $1`, [userId]);
+    await c.query(`DELETE FROM email_codes WHERE user_id = $1`, [userId]);
     await c.query(`DELETE FROM family_members WHERE user_id = $1`, [userId]);
     await c.query(`DELETE FROM follows WHERE follower_id = $1 OR followed_id = $1`, [userId]);
     await c.query(`UPDATE broadcasters SET agency_id = NULL, status = 'suspended' WHERE user_id = $1`, [userId]);
     // Kişisel içerik: gönderiler yayından kaldırılır, yüklenen fotoğraflar veritabanından silinir.
     await c.query(`UPDATE posts SET is_removed = TRUE WHERE user_id = $1`, [userId]);
+    // (Yöneticinin yüklediği banner / duyuru görselleri uygulamanın içeriğidir; hesapla birlikte silinmez.)
     const gone = await c.query(
-      `DELETE FROM media_files WHERE created_by = $1 AND (kind = 'upload' OR meta->>'purpose' = 'avatar_animated') RETURNING id`,
+      `DELETE FROM media_files WHERE created_by = $1
+         AND ((kind = 'upload' AND COALESCE(meta->>'purpose', '') NOT IN ('banner', 'announcement')) OR meta->>'purpose' = 'avatar_animated')
+       RETURNING id, ext`,
       [userId],
     );
-    for (const row of gone.rows) forgetMedia(row.id); // sunucu önbelleğinden de çıkar
+    // Başkasının odasına / ailesine yüklediği görseller de silindi: oralarda kırık adres kalmasın.
+    await detachUploads(c, gone.rows.map((x) => `/media/${x.id}.${x.ext}`));
+    await c.query(`UPDATE image_moderation SET verdict = 'removed', reason = 'Hesap silindi', reviewed_at = NOW() WHERE user_id = $1 AND verdict = 'pending'`, [userId]);
+    return gone.rows;
   });
+  for (const row of files) forgetMedia(row.id); // sunucu önbelleğinden de çıkar
   await revokeAllSessions(userId, 'deleted');
   hub.disconnectUser(userId, 'deleted');
 }

@@ -6,13 +6,14 @@ import { Router } from 'express';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
-import { fail, uuid, text, httpsUrl } from '../../shared/errors/http.js';
+import { fail, uuid, text } from '../../shared/errors/http.js';
+import { ownUploadUrl } from '../media/images.service.js';
 import crypto from 'node:crypto';
 import { periodBounds, parsePeriodKey } from '../payroll/settlement.service.js';
 import { loadConfig, configJson, hostProgress, hostStatementJson, agencyStatementJson, assistantStatementJson } from '../wallet/payouts.service.js';
 import { estimateHosts, agencyGiftRows, agencyPrimSummary } from '../payroll/agency_metrics.service.js';
 import { salaryStatus } from '../wallet/instant_salary.service.js';
-import { agencyAccess, requireOwner, logTransfer, applyTransfer, notifyTransferResult, ESCALATE_DAYS } from './agency_ops.service.js';
+import { agencyAccess, requireOwner, logTransfer, applyTransfer, lockOpenTransfers, notifyTransferResult, ESCALATE_DAYS } from './agency_ops.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import { openDispute, listMine as listMyDisputes } from './agency_disputes.service.js';
 
@@ -103,7 +104,7 @@ router.patch('/agencies/:agencyId', async (req, res) => {
   requireOwner(acc);
   const sets = []; const values = [];
   if (req.body?.description !== undefined) { values.push(text(req.body.description, 'Açıklama', { max: 500 })); sets.push(`description = $${values.length}`); }
-  if (req.body?.logoUrl !== undefined) { values.push(httpsUrl(req.body.logoUrl, 'Logo adresi')); sets.push(`logo_url = $${values.length}`); }
+  if (req.body?.logoUrl !== undefined) { values.push(await ownUploadUrl(req.body.logoUrl, req.user.id)); sets.push(`logo_url = $${values.length}`); }
   if (!sets.length) throw fail('Değiştirilecek alan yok.');
   values.push(acc.agency.id);
   await query(`UPDATE agencies SET ${sets.join(', ')} WHERE id = $${values.length}`, values);
@@ -245,8 +246,20 @@ router.post('/agency-requests/:requestId/respond', async (req, res) => {
   const cfg = await loadConfig();
   const wait = cfg.settings.transferWaitHours;
   const out = await tx(async (c) => {
-    const q = (await c.query(`SELECT * FROM agency_requests WHERE id = $1 AND status = 'pending' FOR UPDATE`, [requestId])).rows[0];
-    if (!q) throw fail('İstek bulunamadı veya yanıtlanmış.', 404);
+    // Kişinin bekleyen bütün istekleri tek sırada kilitlenir: kabul, diğerlerini de iptal eder. Yalnız kendi satırını
+    // kilitleseydi iki davete aynı anda basınca işlemler birbirini beklerdi (veritabanı 1 sn sonra birini düşürürdü).
+    const q = (await c.query(
+      `SELECT * FROM agency_requests WHERE status = 'pending' AND user_id = (SELECT user_id FROM agency_requests WHERE id = $1)
+        ORDER BY id FOR UPDATE`, [requestId],
+    )).rows.find((x) => x.id === requestId.toLowerCase());
+    if (!q) {
+      // Aynı anda kabul edilen öbür davet bunu iptal etti: nedeni söylensin.
+      if (accept && (await c.query(
+        `SELECT 1 FROM agency_requests q JOIN agency_transfers t ON t.user_id = q.user_id AND t.status IN ('pending_source','pending_platform')
+          WHERE q.id = $1 AND q.user_id = $2 AND q.status = 'cancelled'`, [requestId, req.user.id],
+      )).rowCount) throw fail('Bekleyen bir transfer isteğiniz var; sonuçlanmadan yeni ajansa geçemezsiniz.', 409);
+      throw fail('İstek bulunamadı veya yanıtlanmış.', 404);
+    }
     const agency = (await c.query(`SELECT * FROM agencies WHERE id = $1`, [q.agency_id])).rows[0];
     const allowed = q.direction === 'apply' ? agency.owner_id === req.user.id : q.user_id === req.user.id;
     if (!allowed) throw fail('Bu isteği yanıtlama yetkiniz yok.', 403);
@@ -335,6 +348,7 @@ router.post('/agencies/:agencyId/broadcasters/:userId/remove', async (req, res) 
   requireOwner(acc);
   const userId = uuid(req.params.userId, 'Kullanıcı');
   await tx(async (c) => {
+    await lockOpenTransfers(c, userId);
     const r = await c.query(
       `UPDATE broadcasters SET agency_id = NULL, joined_agency_at = NULL, invited_by = NULL WHERE user_id = $1 AND agency_id = $2 RETURNING user_id`,
       [userId, acc.agency.id],

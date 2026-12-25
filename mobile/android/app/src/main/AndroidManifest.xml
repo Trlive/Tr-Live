@@ -68,8 +68,11 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
-        <!-- Arka planda oda sesi (ön plan servisi): mikrofon ve medya oynatma. -->
-        <service android:name="com.pravera.flutter_foreground_task.service.ForegroundService" android:foregroundServiceType="microphone|mediaPlayback" android:exported="false" tools:replace="android:foregroundServiceType"/>
+        <!-- Arka planda oda sesi (ön plan servisi): mikrofon ve medya oynatma.
+             stopWithTask: uygulama "son uygulamalar"dan kaydırılıp kapatılınca servis de kapanır. Yoksa ses bittiği hâlde
+             "… odasındasınız" bildirimi kalır, servis kendini yeniden başlatırdı. Eklentinin Dart'taki aynı adlı seçeneği
+             KULLANILMAZ: o, uygulama yalnızca arka plana geçince de servisi durdurur (arka planda ses kesilir). -->
+        <service android:name="com.pravera.flutter_foreground_task.service.ForegroundService" android:foregroundServiceType="microphone|mediaPlayback" android:exported="false" android:stopWithTask="true" tools:replace="android:foregroundServiceType"/>
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

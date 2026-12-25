@@ -458,9 +458,28 @@ class _DeviceAudioPageState extends State<DeviceAudioPage> with WidgetsBindingOb
   }
 
   Future<void> _pickManually() async {
-    final added = await LocalMusic.instance.pickToLibrary();
-    if (!mounted) return;
-    if (added.isNotEmpty) toast(context, tx('{length} şarkı eklendi.', {'length': added.length}));
+    final big = <String>[];
+    final added = await LocalMusic.instance.pickToLibrary(tooBig: big);
+    if (mounted) _report(added.length, big, none: null);
+  }
+
+  Future<void> _addDevice(List<DeviceAudio> files) async {
+    final big = <String>[];
+    final n = await LocalMusic.instance.addDevice(files, tooBig: big);
+    if (!mounted || (files.length == 1 && big.isEmpty)) return; // tek şarkıda düğme zaten "Eklendi" olur
+    _report(n, big, none: tx('Hepsi zaten ekli.'));
+  }
+
+  /// Kaç şarkı eklendi, hangileri 25 MB sınırına takıldı (eskiden takılanlar için hiçbir şey denmiyor, "Hepsi zaten ekli"
+  /// yazıyordu).
+  void _report(int added, List<String> big, {required String? none}) {
+    final parts = [
+      if (added > 0) tx('{length} şarkı eklendi.', {'length': added}),
+      if (big.length == 1) tx('"{v1}" 25 MB sınırını aşıyor.', {'v1': big.first}),
+      if (big.length > 1) tx('{n} şarkı 25 MB sınırını aştığı için eklenmedi.', {'n': big.length}),
+    ];
+    if (parts.isEmpty && none != null) parts.add(none);
+    if (parts.isNotEmpty) toast(context, parts.join(' '), error: added == 0 && big.isNotEmpty);
   }
 
   @override
@@ -485,10 +504,7 @@ class _DeviceAudioPageState extends State<DeviceAudioPage> with WidgetsBindingOb
                 Text(tx('{length} şarkı bulundu', {'length': files.length}), style: const TextStyle(color: _sub, fontWeight: FontWeight.w600, fontSize: 14)),
                 const Spacer(),
                 TextButton(
-                  onPressed: () async {
-                    final n = await LocalMusic.instance.addDevice(files);
-                    if (context.mounted) toast(context, n == 0 ? tx('Hepsi zaten ekli.') : tx('{n} şarkı eklendi.', {'n': n}));
-                  },
+                  onPressed: () => _addDevice(files),
                   child: Text(tx('Tümünü ekle'), style: TextStyle(color: _gold, fontWeight: FontWeight.w800)),
                 ),
               ]),
@@ -542,7 +558,7 @@ class _DeviceAudioPageState extends State<DeviceAudioPage> with WidgetsBindingOb
               durationMs: f.durationMs,
               artist: f.artist,
               trailing: GestureDetector(
-                onTap: added ? null : () => LocalMusic.instance.addDevice([f]),
+                onTap: added ? null : () => _addDevice([f]),
                 child: Container(
                   height: 36,
                   padding: const EdgeInsets.symmetric(horizontal: 12),

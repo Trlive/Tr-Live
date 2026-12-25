@@ -8,7 +8,7 @@ yetki her istekte arka uçta denetlenir.
 Kaynak dosyalar:
 - `backend/src/middleware/authentication/auth.js` — `requireRole`, `requireStaff`, `requireSuperAdmin`
 - `backend/src/middleware/authentication/privilege.js` — `requireOwner` (MFA + mali aktör + denetim)
-- `backend/src/modules/shared/rules/staff.rules.js` — `SUPPORT_ROUTES` allowlist, `supportMayCall`
+- `backend/src/shared/rules/staff.rules.js` — `SUPPORT_ROUTES` allowlist, `supportMayCall`
 - `backend/src/modules/admin/admin.routes.js` — ana `/api/admin` yönlendiricisi (default-deny)
 - `backend/src/app.js` — ayrı mount edilen admin yönlendiricileri
 - `web/panel/src/core/layout/panel-shell.tsx` — role göre menü gizleme (`adminOnly` + `isFull`)
@@ -49,13 +49,17 @@ Kaynak dosyalar:
 
 | Uç | Guard | Admin | Yardımcı Admin | Owner |
 |----|-------|:-----:|:--------------:|:-----:|
-| `/api/admin/usd` (Fasulye cüzdanı) | `requireSuperAdmin` | ✅ | ❌ | ✅ |
+| `/api/admin/usd` (Fasulye cüzdanı: görme, çekim reddi) | `requireSuperAdmin` | ✅ | ❌ | ✅ |
+| `/api/admin/usd/withdrawals/:id/pay` (çekimi ödendi yapmak) | `requireOwner` | ❌ | ❌ | ✅ |
 | `/api/admin/usd/adjust` (bakiye düzeltme) | `requireOwner` | ❌ | ❌ | ✅ |
 | `/api/admin/contracts` (sözleşme şablonları) | `requireSuperAdmin` | ✅ | ❌ | ✅ |
 | `/api/admin/payments` (ödeme siparişleri) | `requireSuperAdmin` | ✅ | ❌ | ✅ |
 | `/api/admin/payments/orders/:no/confirm` (havale teyidi) | `requireOwner` | ❌ | ❌ | ✅ |
-| `/api/admin/dealer-shop` (bayi paket/teşvik) | `requireSuperAdmin` | ✅ | ❌ | ✅ |
-| `/api/admin/activities` (etkinlik işlemleri) | `requireSuperAdmin` | ✅ | ❌ | ✅ |
+| `/api/admin/dealer-shop` (bayi paketleri ve ödeme yöntemleri) | okuma `requireSuperAdmin`, yazma `requireOwner` | yalnız görür | ❌ | ✅ |
+| `/api/admin/payments/tiers`, `/campaigns` (kademe, kampanya) | `requireOwner` | yalnız görür | ❌ | ✅ |
+| `/api/admin/lucky-pools/:giftId/seed` (havuza Coin eklemek) | `requireOwner` | ❌ | ❌ | ✅ |
+| `/api/admin/app-config` içinde e-posta sunucusu ve telefon doğrulama (Firebase) projesi | bu alanlar `requireOwner` | yalnız görür | ❌ | ✅ |
+| `/api/admin/activities` (etkinlik işlemleri) | `requireSuperAdmin`; Coin imza anahtarı ve anahtarlı etkinliği açmak `requireOwner` | ✅ (anahtar hariç) | ❌ | ✅ |
 | `/api/admin/plugins` (oyun paketleri) | `requireSuperAdmin` | ✅ | ❌ | ✅ |
 | `/api/admin/mic-skins` | `requireSuperAdmin` | ✅ | ❌ | ✅ |
 | `/api/admin/room-themes` | `requireSuperAdmin` | ✅ | ❌ | ✅ |

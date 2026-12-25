@@ -144,6 +144,8 @@ async function parse(res: Response): Promise<Record<string, unknown>> {
     if (code === "mfa_required" && typeof window !== "undefined") window.dispatchEvent(new Event("trlive-mfa-required"));
     throw new ApiError(msg, res.status, code);
   }
+  // Sunucu isteği ikinci kez yapmadı, ilk denemenin sonucunu döndürdü (yanıtı yolda kaybolan para işlemi).
+  if (res.headers.get("Idempotent-Replay") === "true") return { ...data, replayed: true };
   return data ?? {};
 }
 

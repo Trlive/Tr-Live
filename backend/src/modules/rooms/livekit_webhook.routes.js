@@ -3,7 +3,8 @@
 // Neden: yayın izni LiveKit anahtarının içinde taşınır ve koltuktan indirme / susturma LiveKit'e ayrı bir çağrıyla bildirilir.
 // O çağrı ulaşmazsa ya da değiştirilmiş bir uygulama elindeki anahtarla yeniden bağlanırsa, sunucu bunu hiç bilmiyordu.
 // Artık LiveKit her katılım ve her yeni yayın izinde buraya haber verir; durum veritabanıyla karşılaştırılır:
-//  - participant_joined: odanın üyesi olmayan (atılmış, çıkmış, oda kapanmış) katılımcı çıkarılır.
+//  - participant_joined: odanın üyesi olmayan (atılmış, çıkmış, oda kapanmış) katılımcı çıkarılır. Üyenin elindeki
+//    anahtarın yayın izni güncel koltuk durumuna uymuyorsa izin düzeltilir.
 //  - track_published: koltuk / susturma kuralına (publish_policy.rules.js) aykırı iz için izin yeniden uygulanır;
 //    LiveKit izinsiz kalan izi kendisi yayından kaldırır.
 // Kimlik doğrulama: LiveKit isteği API anahtarıyla imzalar (Authorization: JWT, gövdenin sha256'sı içinde). İmzasız ya da
@@ -12,7 +13,7 @@ import express, { Router } from 'express';
 import { query } from '../../infrastructure/database/database.js';
 import { webhookReceiver, setPublishPermission, removeParticipant } from '../../infrastructure/livekit/livekit.js';
 import { log } from '../../infrastructure/observability/log.js';
-import { publishPolicy, sourceAllowed } from './publish_policy.rules.js';
+import { publishPolicy, samePermission, sourceAllowed } from './publish_policy.rules.js';
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -51,9 +52,15 @@ export async function handleLivekitEvent(ev, deps = defaultDeps) {
     log.warn('livekit_non_member', { roomId, identity, event: ev.event, roomOpen: Boolean(room) });
     return 'removed';
   }
-  if (ev.event === 'participant_joined') return 'ok';
-
   const policy = publishPolicy(room, member);
+  if (ev.event === 'participant_joined') {
+    // Anahtar dinleyiciyken alınıp bağlanana kadar (0,5-2 sn) koltuğa oturulmuşsa, izin çağrısı "katılımcı yok" ile
+    // boşa düşer ve kullanıcı eski izniyle girer: koltukta görünür ama 30 sn'yi aşkın süre kimse onu duymaz.
+    if (samePermission(policy, ev.participant.permission)) return 'ok';
+    await deps.setPermission(roomId, identity, policy);
+    return 'synced';
+  }
+
   if (sourceAllowed(policy, ev.track?.source)) return 'ok';
   await deps.setPermission(roomId, identity, policy);
   log.warn('livekit_unauthorized_publish', { roomId, identity, source: ev.track?.source ?? null, seatIndex: member.seat_index });

@@ -1,8 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import TwoFactor from "@/modules/admin/security/two-factor";
-import { Bug, Lock, ShieldAlert, Trash2 } from "lucide-react";
+import { Activity, Bug, Lock, ShieldAlert, Trash2 } from "lucide-react";
 import { api, fmtDate } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, StatCard, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
@@ -230,6 +230,7 @@ type ClientError = {
 function Errors({ onChanged }: { onChanged: () => void }) {
   const { data, error, loading, reload } = useApi<{
     errors: ClientError[];
+    links?: ClientError[];
     top: { source: string; message: string; count: number; users: number; lastAt: string }[];
     byVersion?: { version: string; activeUsers: number; crashedUsers: number; erroredUsers: number; crashRate: number | null }[];
   }>("/api/admin/client-errors?limit=200");
@@ -297,30 +298,42 @@ function Errors({ onChanged }: { onChanged: () => void }) {
       </Card>
       <Card title="Son hata raporları">
         {data && data.errors.length === 0 && <Empty title="Rapor yok" />}
-        {data && data.errors.length > 0 && (
-          <ul className="space-y-2">
-            {data.errors.map((e) => (
-              <li key={e.id} className="rounded-xl border border-[#262117] bg-[#141210] px-4 py-3">
-                <button type="button" onClick={() => setOpen(open === e.id ? null : e.id)} className="flex w-full items-start gap-3 text-left">
-                  <Bug size={15} className="mt-0.5 shrink-0 text-red-300" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block break-words text-sm text-white">{e.message}</span>
-                    <span className="text-xs text-gray-500">
-                      {e.source} · {e.appVersion ?? "?"} · {e.device ?? "cihaz ?"} · {fmtDate(e.createdAt)}
-                    </span>
-                  </span>
-                </button>
-                {open === e.id && (
-                  <div className="mt-3 space-y-2">
-                    {e.user && <UserLink user={e.user} size={24} />}
-                    {e.stack && <pre className="max-h-64 overflow-auto rounded-lg bg-black/40 p-3 text-[11px] leading-4 text-gray-400">{e.stack}</pre>}
-                  </div>
-                )}
-              </li>
-            ))}
-          </ul>
-        )}
+        {data && data.errors.length > 0 && <Reports list={data.errors} open={open} onOpen={setOpen} icon={<Bug size={15} className="mt-0.5 shrink-0 text-red-300" />} />}
       </Card>
+      {data?.links && data.links.length > 0 && (
+        <Card title="Bağlantı ölçümleri">
+          <p className="mb-2 text-xs text-gray-500">
+            Sesi veya bağlantısı zayıflayan oturumların ölçümü. Uygulama hatası değildir, yukarıdaki sayılara katılmaz.
+          </p>
+          <Reports list={data.links} open={open} onOpen={setOpen} icon={<Activity size={15} className="mt-0.5 shrink-0 text-gray-500" />} />
+        </Card>
+      )}
     </div>
+  );
+}
+
+function Reports({ list, open, onOpen, icon }: { list: ClientError[]; open: string | null; onOpen: (id: string | null) => void; icon: ReactNode }) {
+  return (
+    <ul className="space-y-2">
+      {list.map((e) => (
+        <li key={e.id} className="rounded-xl border border-[#262117] bg-[#141210] px-4 py-3">
+          <button type="button" onClick={() => onOpen(open === e.id ? null : e.id)} className="flex w-full items-start gap-3 text-left">
+            {icon}
+            <span className="min-w-0 flex-1">
+              <span className="block break-words text-sm text-white">{e.message}</span>
+              <span className="text-xs text-gray-500">
+                {e.source} · {e.appVersion ?? "?"} · {e.device ?? "cihaz ?"} · {fmtDate(e.createdAt)}
+              </span>
+            </span>
+          </button>
+          {open === e.id && (
+            <div className="mt-3 space-y-2">
+              {e.user && <UserLink user={e.user} size={24} />}
+              {e.stack && <pre className="max-h-64 overflow-auto rounded-lg bg-black/40 p-3 text-[11px] leading-4 text-gray-400">{e.stack}</pre>}
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -6,6 +6,7 @@ import 'package:in_app_purchase_android/in_app_purchase_android.dart';
 import 'api.dart';
 import '../version.dart';
 import 'error_log.dart';
+import 'session.dart';
 
 /// Uygulamanın dağıtım kanalı (derlemede verilir): `--dart-define=CHANNEL=play` Google Play sürümüdür.
 /// Play sürümünde Coin yalnızca Google Play ödemesiyle satılır; uygulama içinde başka ödeme yoluna (web, PayTR, bayiden
@@ -13,17 +14,24 @@ import 'error_log.dart';
 const String kChannel = kAppChannel;
 bool get isPlayBuild => kChannel == 'play';
 
-/// Google Play ile Coin satışı. Satın alma akışı uygulama boyunca dinlenir: ekran kapansa, uygulama kapanıp açılsa bile
-/// yarım kalan satın alma (ör. ağ koptu) açılışta Google'dan yeniden gelir ve sunucuya gönderilir. Coin'i sunucu yükler
-/// (jeton bir kez işlenir) ve satın almayı Google'da "tüketildi" işaretler.
+/// Google Play ile Coin satışı. Satın alma akışı uygulama boyunca dinlenir. Yarım kalan satın almayı (ağ koptu, uygulama
+/// kapandı, bekleyen ödeme sonradan tamamlandı) Android kendiliğinden yeniden bildirmez: açılışta, öne gelişte ve Coin
+/// ekranı açılınca Google'a sorulur ([resume]) ve sunucuya gönderilir. Coin'i sunucu yükler (jeton bir kez işlenir) ve
+/// satın almayı Google'da "tüketildi" işaretler.
+///
+/// Sunucu Coin'i yüklemediyse satın alma ONAYLANMAZ (acknowledge): Google, onaylanmayan ödemeyi 3 gün içinde kendiliğinden
+/// iade eder. Onaylansaydı kullanıcının parası Coin verilmeden alınmış olarak kalırdı.
 class PlayBilling {
   PlayBilling._();
   static final PlayBilling instance = PlayBilling._();
 
   StreamSubscription<List<PurchaseDetails>>? _sub;
 
-  /// Son olay (ekran gösterir): ok / pending / error + mesaj.
+  /// Son olay (ekran gösterir): ok / pending / error / canceled + mesaj (boş mesaj gösterilmez). Yeni satın alma başlarken null.
   final ValueNotifier<({String kind, String message})?> event = ValueNotifier(null);
+
+  String? _askedFor; // yarım kalan satın almalar hangi hesap için soruldu
+  DateTime? _askedAt;
 
   bool get supported => isPlayBuild && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -40,14 +48,33 @@ class PlayBilling {
     return Api.playCountry;
   }
 
-  /// Oturum açıldıktan sonra bir kez çağrılır.
+  /// Oturum açılınca çağrılır (tekrar çağrılması zararsızdır); hesap değişince yarım kalan satın almalar yeniden sorulur.
   void start() {
-    if (!supported || _sub != null) return;
-    country();
+    if (!supported) return;
+    if (_sub == null) {
+      country();
+      try {
+        _sub = InAppPurchase.instance.purchaseStream.listen(_onPurchases, onError: (Object e) => ErrorLog.add('Google Play', e));
+      } catch (e, s) {
+        ErrorLog.add('Google Play başlatılamadı', e, s);
+      }
+    }
+    if (_askedFor != Session.me.value?['id']?.toString()) resume();
+  }
+
+  /// Google'da bekleyen (Coin'i henüz verilmemiş) satın almaları ister; [purchaseStream]'den "restored" olarak gelirler.
+  /// Uygulama öne geldiğinde ve Coin ekranı açılınca çağrılır, dakikada en çok bir kez sorar.
+  Future<void> resume() async {
+    final me = Session.me.value?['id']?.toString();
+    if (_sub == null || me == null) return;
+    final now = DateTime.now();
+    if (_askedFor == me && _askedAt != null && now.difference(_askedAt!) < const Duration(minutes: 1)) return;
+    _askedFor = me;
+    _askedAt = now;
     try {
-      _sub = InAppPurchase.instance.purchaseStream.listen(_onPurchases, onError: (Object e) => ErrorLog.add('Google Play', e));
-    } catch (e, s) {
-      ErrorLog.add('Google Play başlatılamadı', e, s);
+      await InAppPurchase.instance.restorePurchases();
+    } catch (e) {
+      ErrorLog.add('Google Play bekleyen satın almalar', e);
     }
   }
 
@@ -57,39 +84,42 @@ class PlayBilling {
         case PurchaseStatus.pending:
           event.value = (kind: 'pending', message: tx('Ödeme bekleniyor. Tamamlanınca Coin otomatik yüklenir.'));
         case PurchaseStatus.purchased:
+          await _deliver(p, byUser: true);
         case PurchaseStatus.restored:
-          await _deliver(p);
+          await _deliver(p, byUser: false);
         case PurchaseStatus.error:
           event.value = (kind: 'error', message: p.error?.message ?? tx('Satın alma tamamlanamadı.'));
-          await _finish(p);
         case PurchaseStatus.canceled:
-          event.value = null;
-          await _finish(p);
+          event.value = (kind: 'canceled', message: '');
       }
     }
   }
 
-  Future<void> _deliver(PurchaseDetails p) async {
-    final token = p.verificationData.serverVerificationData;
+  /// Satın almayı sunucuya bildirir. [byUser] false ise ([resume] ile gelen) yalnız başarı gösterilir: kullanıcının o an
+  /// başlatmadığı bir işlemin hatası her açılışta karşısına çıkmasın.
+  Future<void> _deliver(PurchaseDetails p, {required bool byUser}) async {
+    void show(String kind, String message) {
+      if (byUser || kind == 'ok') event.value = (kind: kind, message: message);
+    }
+
     try {
-      final r = await Api.post('/api/billing/play/verify', {'productId': p.productID, 'purchaseToken': token});
+      final r = await Api.post('/api/billing/play/verify', {'productId': p.productID, 'purchaseToken': p.verificationData.serverVerificationData});
       if (r['pending'] == true) {
-        event.value = (kind: 'pending', message: (r['message'] ?? tx('Ödeme bekleniyor.')).toString());
-        return; // tamamlanınca Google yeniden bildirir
+        show('pending', (r['message'] ?? tx('Ödeme bekleniyor.')).toString());
+        return; // tamamlanınca Google bildirir ya da resume() ile gelir
       }
-      event.value = r['already'] == true ? null : (kind: 'ok', message: tx('{v1} Coin hesabına yüklendi.', {'v1': r['coins']}));
+      show('ok', r['already'] == true ? '' : tx('{v1} Coin hesabına yüklendi.', {'v1': r['coins']}));
       await _finish(p);
     } on ApiException catch (e) {
-      // 4xx: bu satın alma geçersiz (iptal / başka hesap) → kapatılır. 5xx / ağ: kapatılmaz; uygulama tekrar açılınca
-      // Google aynı satın almayı yeniden verir ve yeniden denenir (Coin kaybolmaz).
-      final code = e.statusCode ?? 0;
-      event.value = (kind: 'error', message: e.message);
-      if (code >= 400 && code < 500) await _finish(p);
+      // Coin yüklenmedi: satın alma onaylanmaz. Geçici hatada (ağ, 5xx, oturum) sonraki resume() yeniden dener; kalıcı
+      // rette (iptal, başka hesap, satış kapalı) Google parayı iade eder.
+      show('error', e.message);
     } catch (e) {
-      event.value = (kind: 'error', message: tx('Bağlantı hatası. Coin, uygulama yeniden açıldığında yüklenir.'));
+      show('error', tx('Bağlantı hatası. Coin, uygulama yeniden açıldığında yüklenir.'));
     }
   }
 
+  /// Yalnız sunucu Coin'i yükledikten sonra (sınıf açıklamasına bakın).
   Future<void> _finish(PurchaseDetails p) async {
     if (!p.pendingCompletePurchase) return;
     try {

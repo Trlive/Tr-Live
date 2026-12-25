@@ -15,6 +15,7 @@ import { prepareMp4 } from '../media/media_tools.service.js';
 import * as budget from '../media/media_budget.service.js';
 import { applyPackZip, packStatus } from '../assets/asset_packs.service.js';
 import { SERVER_VERSION } from '../system/system.routes.js';
+import { LINK_SQL } from '../system/client_errors.rules.js';
 import { validateAgencyConfig } from '../agencies/agency.constants.js';
 import {
   loadConfig, configJson, closePeriod, hostStatementJson, agencyStatementJson, assistantStatementJson, referralStatementJson,
@@ -32,7 +33,7 @@ import { EVENT_KINDS, EVENT_TITLES, isStar, validateRewards, rewardsView, defaul
 import { cleanPublic } from '../../middleware/security/safe_text.js';
 import { WIP_MIN_LEVEL, WIP_MAX_LEVEL, MAX_LEVEL, expForLevel, levelFromExp, levelExp } from '../users/levels.rules.js';
 import { wipLabel } from '../system/wip.service.js';
-import { dealerSell, setDealerParent } from '../dealers/dealers.service.js';
+import { setDealerParent } from '../dealers/dealers.service.js';
 import { approveTopupRequest, rejectTopupRequest, requestView as topupRequestView } from '../dealers/dealer_topup.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { JACKPOT_OPEN } from '../gifts/lucky.rules.js';
@@ -159,10 +160,7 @@ export const SAMPLE_ITEMS = [
   ['room_card', 'Örnek Oda Kartı', 'room_card.png'],
 ];
 
-export const SAMPLE_DIR = new URL('../samples/', import.meta.url);
-
-// Hazır hediye / çerçeve paketi (TR-Live-paket-N.zip): telefondan doğrudan yüklenir ve hemen uygulanır.
-export let packBusy = false;
+export const SAMPLE_DIR = new URL('../../samples/', import.meta.url);
 
 // Sunucu (Oracle kurulumu): güncelleme / kurulum kayıtları ve "şimdi güncelle" isteği.
 // Kayıtlar sunucudaki /opt/trlive/state klasöründen gelir (compose ile /srv/state'e bağlı); yoksa boş döner.
@@ -199,13 +197,6 @@ export async function autoIcon(animationUrl, userId) {
     return null;
   }
 }
-// Küçük resmi olmayan hediyelere animasyondan otomatik küçük resim yapar.
-// Her çağrıda en fazla 3 hediye (istek kısa sürsün); uygulama "kalan" bitene kadar tekrar çağırır.
-
-// Küçük resmi olmayan hediyelere animasyondan otomatik küçük resim yapar.
-// Her çağrıda en fazla 3 hediye (istek kısa sürsün); uygulama "kalan" bitene kadar tekrar çağırır.
-export let filling = false;
-
 export const STORE_CATS = ['frame', 'chat_bubble', 'entrance_effect', 'mini_card', 'mic_wave', 'vehicle', 'badge', 'room_card'];
 // Yönetimden ayrı ayrı verilebilen WIP öğeleri (kategori → ad eki).
 
@@ -341,7 +332,7 @@ export const DASH_SQL = `
     (SELECT COUNT(*)::int FROM moderation_strikes s, d WHERE s.created_at >= d.start AND s.kind <> 'auto_mute') AS strikes,
     (SELECT COUNT(*)::int FROM moderation_strikes s, d WHERE s.created_at >= d.start AND s.kind = 'auto_mute') AS auto_mutes,
     (SELECT COUNT(*)::int FROM reports WHERE status = 'open') AS open_reports,
-    (SELECT COUNT(*)::int FROM client_errors WHERE created_at > NOW() - INTERVAL '24 hours') AS errors_24h,
+    (SELECT COUNT(*)::int FROM client_errors WHERE created_at > NOW() - INTERVAL '24 hours' AND NOT (${LINK_SQL})) AS errors_24h,
     (SELECT COUNT(*)::int FROM rooms WHERE is_active) AS active_rooms,
     (SELECT COUNT(*)::int FROM rooms WHERE is_active AND room_type = 'video') AS video_rooms,
     (SELECT COUNT(*)::int FROM room_members) AS room_members,
@@ -350,4 +341,4 @@ export const DASH_SQL = `
 
 // Alt rota dosyaları bu modülden tek elden import eder: aynı paketi 11 yerde import etmek yerine
 // ortak kapı. Adlar bölmeden önceki ile birebir aynı.
-export { BADGES, CONFIG_DEFAULTS, SALARY_PAYABLE_SQL, DEFAULT_PAY_LEVELS, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, MAX_LEVEL, MEDIA_MAX_BYTES, OWN_IMAGE_RE, Router, SECRET_MASK, SERVER_VERSION, SPECIAL_ID_RE, TRANSFER_SELECT, USERNAME_RE, WIP_MAX_LEVEL, WIP_MIN_LEVEL, agencyStatementJson, announceUserChange, applyPackZip, applyTransfer, approveTopupRequest, assetUrl, assistantStatementJson, banEnd, banIpPersist, bigAmount, budget, chargeBudget, cleanPublic, closePeriod, closeRoom, compareVersions, config, configJson, creditPeriod, creditStatement, dealerSell, setDealerParent, defaultRules, deleteAccount, detectMedia, ensureAgencyCode, ensureVapc, equipIfNone, expForLevel, express, fail, fs, getConfig, ghostNow, grantBadge, grantSpecialId, hashPassword, hitLimit, hostStatementJson, httpsUrl, hub, idempotent, isStar, isWalletPeriod, hiddenTxTypes, invalidateHidden, leaveRoom, levelExp, levelFromExp, listBans, listBudgets, livekitHealth, loadConfig, logTransfer, mailOn, maskSecrets, mayActOnUser, mediaCacheStats, mimeFor, mountPanelRoutes, net, normalizeEmail, normalizePhone, notifyTransferResult, notifyUser, oneOf, os, packStatus, parsePeriodKey, passwordRules, periodKey, poolStats, positiveInt, prepareMp4, previousPeriod, query, reconcileStatus, redactSecrets, referralStatementJson, refreshGhost, rejectTopupRequest, removeAnimatedAvatar, removeUpload, requireAuth, requireStaff, requireSuperAdmin, revokeAllSessions, rewardsView, runReconciliation, saveConfig, saveUpload, securityStats, sendMail, supportMayCall, text, topupRequestView, transferJson, tx, unbanIp, userLimit, uuid, validateAgencyConfig, validateConfigPatch, validateGrades, validatePayLevels, validateRewards, wipLabel };
+export { BADGES, CONFIG_DEFAULTS, SALARY_PAYABLE_SQL, DEFAULT_PAY_LEVELS, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, MAX_LEVEL, MEDIA_MAX_BYTES, OWN_IMAGE_RE, Router, SECRET_MASK, SERVER_VERSION, SPECIAL_ID_RE, TRANSFER_SELECT, USERNAME_RE, WIP_MAX_LEVEL, WIP_MIN_LEVEL, agencyStatementJson, announceUserChange, applyPackZip, applyTransfer, approveTopupRequest, assetUrl, assistantStatementJson, banEnd, banIpPersist, bigAmount, budget, chargeBudget, cleanPublic, closePeriod, closeRoom, compareVersions, config, configJson, creditPeriod, creditStatement, setDealerParent, defaultRules, deleteAccount, detectMedia, ensureAgencyCode, ensureVapc, equipIfNone, expForLevel, express, fail, fs, getConfig, ghostNow, grantBadge, grantSpecialId, hashPassword, hitLimit, hostStatementJson, httpsUrl, hub, idempotent, isStar, isWalletPeriod, hiddenTxTypes, invalidateHidden, leaveRoom, levelExp, levelFromExp, listBans, listBudgets, livekitHealth, loadConfig, logTransfer, mailOn, maskSecrets, mayActOnUser, mediaCacheStats, mimeFor, mountPanelRoutes, net, normalizeEmail, normalizePhone, notifyTransferResult, notifyUser, oneOf, os, packStatus, parsePeriodKey, passwordRules, periodKey, poolStats, positiveInt, prepareMp4, previousPeriod, query, reconcileStatus, redactSecrets, referralStatementJson, refreshGhost, rejectTopupRequest, removeAnimatedAvatar, removeUpload, requireAuth, requireStaff, requireSuperAdmin, revokeAllSessions, rewardsView, runReconciliation, saveConfig, saveUpload, securityStats, sendMail, supportMayCall, text, topupRequestView, transferJson, tx, unbanIp, userLimit, uuid, validateAgencyConfig, validateConfigPatch, validateGrades, validatePayLevels, validateRewards, wipLabel };

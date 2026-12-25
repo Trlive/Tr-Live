@@ -367,7 +367,12 @@ export async function runUsdtWatcher({ fetchImpl } = {}) {
     )).rows;
     const pick = cand.find((x) => x.status === 'created') ?? (cand.length === 1 ? cand[0] : null);
     if (!pick) {
-      await event(query, null, 'usdt_trc20', cand.length ? 'ambiguous' : 'unmatched', false, { txid: t.txid, from: t.from, amount: microToUsdt(t.micro) });
+      // İzleyici dakikada bir çalışır ve aynı transferi günlerce yeniden görür: yönetime bir kez düşer.
+      const kind = cand.length ? 'ambiguous' : 'unmatched';
+      const known = await query(
+        `SELECT 1 FROM payment_events WHERE provider = 'usdt_trc20' AND kind = $1 AND data->>'txid' = $2 LIMIT 1`, [kind, t.txid],
+      );
+      if (!known.rowCount) await event(query, null, 'usdt_trc20', kind, false, { txid: t.txid, from: t.from, amount: microToUsdt(t.micro) });
       continue;
     }
     try {

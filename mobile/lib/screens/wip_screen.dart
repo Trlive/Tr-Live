@@ -44,14 +44,14 @@ class _WipScreenState extends State<WipScreen> {
     final price = fmtNumber(plan['priceCoins']);
     final extending = current != null && current['level'] == tier['level'];
     final msg = extending
-        ? '${tier['name']} süreniz ${plan['durationDays']} gün uzatılacak. $price Coin harcanacak.'
-        : '${tier['name']} satın alınacak (${plan['durationDays']} gün). $price Coin harcanacak.';
+        ? tx('{v1} süreniz {v2} gün uzatılacak. {v3} Coin harcanacak.', {'v1': tier['name'], 'v2': plan['durationDays'], 'v3': price})
+        : tx('{v1} satın alınacak ({v2} gün). {v3} Coin harcanacak.', {'v1': tier['name'], 'v2': plan['durationDays'], 'v3': price});
     if (!await confirm(context, msg, action: tx('Satın al'))) return;
     if (!mounted) return;
     final r = await guard(context, () => Api.postOnce('/api/wip/purchase', {'planId': plan['id']}));
     if (r == null || !mounted) return;
     Session.setCoins((r['balance'] ?? Session.coins).toString());
-    toast(context, '${wipLabel(wipLevelOf(tier['level']))} etkinleştirildi.');
+    toast(context, tx('{v1} etkinleştirildi.', {'v1': wipLabel(wipLevelOf(tier['level']))}));
     setState(() => _version++);
   }
 
@@ -80,10 +80,10 @@ class _WipScreenState extends State<WipScreen> {
               _perkGrid(tiers, tier, sel),
               _plans(tier, sel, current, currentLevel),
               if (WipStyle.of(sel)!.isSwip) _ghostNote(),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(16, 12, 16, 0),
                 child: Text(
-                  'Ayrıcalıklar birikimlidir: üst kademe alttakilerin hepsini içerir. Takılı bir mağaza çerçeveniz varsa koltukta o görünür.',
+                  tx('Ayrıcalıklar birikimlidir: üst kademe alttakilerin hepsini içerir. Takılı bir mağaza çerçeveniz varsa koltukta o görünür.'),
                   style: TextStyle(color: Colors.white54, fontSize: 12),
                 ),
               ),
@@ -132,16 +132,16 @@ class _WipScreenState extends State<WipScreen> {
     final s = WipStyle.of(sel)!;
     final f = mapOf(tier['features']) ?? const <String, dynamic>{};
     final me =Session.me.value ?? const <String, dynamic>{};
-    final myName = (me['displayName'] ?? 'Sen').toString();
+    final myName = (me['displayName'] ?? tx('Sen')).toString();
     final nameColor = parseColor(f['nameColor'] as String?) ?? s.color;
     String status;
     if (currentLevel == sel) {
       final end = DateTime.tryParse('${current?['expiresAt']}')?.toLocal();
-      status = end == null ? 'Aktif' : 'Aktif · bitiş ${end.day.toString().padLeft(2, '0')}.${end.month.toString().padLeft(2, '0')}.${end.year}';
+      status = end == null ? tx('Aktif') : tx('Aktif · bitiş {v1}.{v2}.{v3}', {'v1': end.day.toString().padLeft(2, '0'), 'v2': end.month.toString().padLeft(2, '0'), 'v3': end.year});
     } else if (currentLevel != null && currentLevel > sel) {
-      status = 'Daha yüksek bir kademedesiniz (${wipLabel(currentLevel)})';
+      status = tx('Daha yüksek bir kademedesiniz ({v1})', {'v1': wipLabel(currentLevel)});
     } else {
-      status = 'Henüz sahip değilsiniz';
+      status = tx('Henüz sahip değilsiniz');
     }
     const avatarR = 30.0;
     return Container(
@@ -186,7 +186,7 @@ class _WipScreenState extends State<WipScreen> {
                 WipChip(level: sel, height: 18),
               ]),
               const SizedBox(height: 4),
-              Text('${s.nameFxText} · ${s.animatedFrame ? 'hareketli çerçeve' : 'çerçeve'}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+              Text('${s.nameFxText} · ${s.animatedFrame ? tx('hareketli çerçeve') : tx('çerçeve')}', style: const TextStyle(color: Colors.white60, fontSize: 12)),
             ]),
           ),
         ]),
@@ -201,7 +201,7 @@ class _WipScreenState extends State<WipScreen> {
               child: WipBubble(
                 level: sel,
                 fallback: const Color(0x8C13285A),
-                child: Text('Merhaba! Bu benim ${s.label} sohbet balonum ${s.emblem}'.trim(), style: const TextStyle(fontSize: 14, color: Colors.white)),
+                child: Text(tx('Merhaba! Bu benim {v1} sohbet balonum {v2}', {'v1': s.label, 'v2': s.emblem}).trim(), style: const TextStyle(fontSize: 14, color: Colors.white)),
               ),
             ),
           ),
@@ -237,12 +237,12 @@ class _WipScreenState extends State<WipScreen> {
     final tiles = <Widget>[
       _perkTile(s, Icons.workspace_premium, '${s.label} rozeti', true, null),
       _perkTile(s, Icons.text_fields, s.nameFxText, true, null),
-      _perkTile(s, Icons.chat_bubble_outline, 'Özel sohbet balonu', true, null),
-      _perkTile(s, Icons.radio_button_checked, s.animatedFrame ? 'Hareketli çerçeve' : 'Avatar çerçevesi', true, null),
-      _perkTile(s, Icons.campaign_outlined, 'Giriş efekti (ad, WIP, seviye)', true, null),
-      _perkTile(s, Icons.meeting_room_outlined, 'Aynı anda ${f['maxRooms'] ?? 1} oda', true, null),
+      _perkTile(s, Icons.chat_bubble_outline, tx('Özel sohbet balonu'), true, null),
+      _perkTile(s, Icons.radio_button_checked, s.animatedFrame ? tx('Hareketli çerçeve') : tx('Avatar çerçevesi'), true, null),
+      _perkTile(s, Icons.campaign_outlined, tx('Giriş efekti (ad, WIP, seviye)'), true, null),
+      _perkTile(s, Icons.meeting_room_outlined, tx('Aynı anda {v1} oda', {'v1': f['maxRooms'] ?? 1}), true, null),
       for (final p in _perks)
-        if (minLevel(p.$1) != null) _perkTile(s, p.$2, p.$3, f[p.$1] == true, minLevel(p.$1)),
+        if (minLevel(p.$1) != null) _perkTile(s, p.$2, tx(p.$3), f[p.$1] == true, minLevel(p.$1)),
     ];
     final unlocked = 6 + _perks.where((p) => f[p.$1] == true).length;
     return Padding(
@@ -250,7 +250,7 @@ class _WipScreenState extends State<WipScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
           padding: const EdgeInsets.only(left: 4, bottom: 8),
-          child: Text('Ayrıcalıklar  $unlocked/${tiles.length}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Colors.white)),
+          child: Text(tx('Ayrıcalıklar  {v1}/{v2}', {'v1': unlocked, 'v2': tiles.length}), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Colors.white)),
         ),
         LayoutBuilder(builder: (context, box) {
           const gap = 8.0;
@@ -312,12 +312,12 @@ class _WipScreenState extends State<WipScreen> {
                   child: Row(children: [
                     Expanded(
                       child: Text(
-                        '${plan['durationDays']} gün · ${fmtNumber(plan['priceCoins'])} Coin',
+                        tx('{v1} gün · {v2} Coin', {'v1': plan['durationDays'], 'v2': fmtNumber(plan['priceCoins'])}),
                         style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15, shadows: [Shadow(color: Colors.black54, blurRadius: 3)]),
                       ),
                     ),
                     Text(
-                      currentLevel == sel ? 'Uzat' : 'Satın al',
+                      currentLevel == sel ? tx('Uzat') : tx('Satın al'),
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, shadows: [Shadow(color: Colors.black54, blurRadius: 3)]),
                     ),
                     const Icon(Icons.chevron_right, color: Colors.white),
@@ -335,10 +335,10 @@ class _WipScreenState extends State<WipScreen> {
       margin: const EdgeInsets.fromLTRB(12, 4, 12, 0),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(color: const Color(0xFF1A1033), borderRadius: BorderRadius.circular(12), border: Border.all(color: const Color(0x66C9B8FF))),
-      child: const Text(
-        '👻 Hayalet mod (yalnızca SWIP): Profil → Ayarlar → "Hayalet mod" ile açıp kapatırsınız. Açıkken odaya girişiniz duyurulmaz, '
+      child: Text(
+        tx('👻 Hayalet mod (yalnızca SWIP): Profil → Ayarlar → "Hayalet mod" ile açıp kapatırsınız. Açıkken odaya girişiniz duyurulmaz, '
         'dinleyici listesinde ve kişi sayısında görünmezsiniz, çevrimiçi görünmezsiniz, ziyaretleriniz iz bırakmaz. '
-        'Mikrofona çıkınca, yazınca veya hediye gönderince görünürsünüz.',
+        'Mikrofona çıkınca, yazınca veya hediye gönderince görünürsünüz.'),
         style: TextStyle(color: Colors.white70, fontSize: 12.5, height: 1.35),
       ),
     );

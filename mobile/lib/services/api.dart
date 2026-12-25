@@ -265,16 +265,55 @@ class Api {
     return List.generate(32, (_) => chars[rnd.nextInt(chars.length)]).join();
   }
 
+  /// Sonucu öğrenilemeyen para istekleri (yanıt hiç gelmedi ya da sunucu o sırada yeniden başlıyordu). Kullanıcı aynı
+  /// işleme tekrar dokununca YENİ değil AYNI anahtar gider: ilk istek sunucuda işlenmişse ikinci kez ödenmez, kayıtlı
+  /// sonucu döner; işlenmemişse şimdi bir kez işlenir.
+  static final Map<String, ({String key, DateTime at})> _unsettled = {};
+  static const _unsettledFor = Duration(minutes: 10);
+
+  /// İlk istek sunucuda hâlâ sürüyor. Kod, mesajın dilinden bağımsızdır; eski sunucu kod göndermez, metne bakılır.
+  static bool _stillRunning(ApiException e) =>
+      e.statusCode == 409 && (e.code == 'idempotency_running' || (e.code == null && e.message.contains('sürüyor')));
+
+  /// İsteği işleme hiç ulaştırmadan geri çeviren yanıtlar: oturum, yetki, sürüm, sözleşme, çok istek.
+  static const _gate = {401, 403, 426, 428, 429};
+
+  /// Sunucu kesin sonuç bildirdi mi? Değilse (ağ hatası, 5xx, "sürüyor", sonucu bilinmeyen kayıt) işlem yapılmış olabilir.
+  /// Kapıdan dönen yanıt ([_gate]) da kesin sayılmaz: yanıtı kaybolan ÖNCEKİ istek hakkında bir şey söylemez. Anahtarı
+  /// tutmanın zararı yoktur; sunucu reddettiği isteğin anahtarını kendisi siler.
+  static bool _isFinal(ApiException e) {
+    final s = e.statusCode;
+    return s != null && s < 500 && !_gate.contains(s) && !_stillRunning(e) && e.code != 'idempotency_unknown';
+  }
+
   /// Para harcayan istek (hediye, satın alma, bozdurma ...). Sunucu aynı anahtarla gelen isteği bir kez işler;
   /// bu yüzden ağ hatası / zaman aşımında aynı anahtarla bir kez kendiliğinden tekrar denenir — iki kez ödenmez.
-  /// [key] verilirse o kullanılır (ör. ağ hatasından sonra kullanıcı aynı işlemi tekrar denediğinde).
+  /// [key] verilirse o kullanılır (anahtarı işleme göre kendi saklayan ekranlar: hediye, özel mesaj); verilmezse sonucu belirsiz kalan
+  /// son aynı isteğin anahtarı ([_unsettled]), o da yoksa yeni anahtar.
   static Future<Map<String, dynamic>> postOnce(String path, Map<String, dynamic> body, {String? key}) async {
-    final k = key ?? newIdempotencyKey();
+    final sig = '$path ${jsonEncode(body)}';
+    final now = DateTime.now();
+    _unsettled.removeWhere((_, v) => now.difference(v.at) > _unsettledFor);
+    final k = key ?? _unsettled[sig]?.key ?? newIdempotencyKey();
+    if (key == null) _unsettled[sig] = (key: k, at: now);
+    try {
+      final r = await _postOnce(path, body, k);
+      _unsettled.remove(sig);
+      return r;
+    } on ApiException catch (e) {
+      if (_isFinal(e)) _unsettled.remove(sig);
+      rethrow;
+    }
+  }
+
+  static Future<Map<String, dynamic>> _postOnce(String path, Map<String, dynamic> body, String k) async {
     Future<http.Response> req() => client.post(_uri(path), headers: {..._headers(), 'Idempotency-Key': k}, body: jsonEncode(body));
     try {
       return await _send(req, mutating: true);
     } on ApiException catch (e) {
-      if (e.statusCode != null) rethrow; // sunucu yanıt verdi: sonuç kesin
+      // Sunucu yanıt verdi: sonuç kesin. 502 / 503 / 504 uygulama sunucusunun yanıtı sayılmaz (yeniden başlıyor ya da
+      // yetişemedi; istek işlenmiş olabilir): ağ hatası gibi aynı anahtarla bir kez daha sorulur.
+      if (e.statusCode != null && !const {502, 503, 504}.contains(e.statusCode)) rethrow;
     }
     // Yanıt gelmedi (yavaş bağlantı): aynı anahtarla tekrar sorulur. İlk istek sunucuda hâlâ sürüyorsa (409)
     // birkaç kez beklenip sonucu alınır; böylece işlem yapıldığı halde hata gösterilmez.
@@ -283,8 +322,7 @@ class Api {
       try {
         return await _send(req, mutating: true);
       } on ApiException catch (e) {
-        final running = e.statusCode == 409 && e.message.contains('sürüyor');
-        if (!running || i >= 5) rethrow;
+        if (!_stillRunning(e) || i >= 5) rethrow;
       }
     }
   }
@@ -303,6 +341,35 @@ class Api {
       _send(() => client.put(_uri(path), headers: _headers(contentType), body: bytes), timeout: const Duration(minutes: 2), mutating: true);
 
   /// Ham dosya gönderimi (POST) — büyük dosyalar için uzun zaman aşımı.
-  static Future<Map<String, dynamic>> postBytes(String path, Uint8List bytes, String contentType, {Map<String, String>? query}) =>
-      _send(() => client.post(_uri(path, query), headers: _headers(contentType), body: bytes), timeout: const Duration(minutes: 6), mutating: true);
+  /// [bytesPerSec] verilirse gövde o hızla yollanır; her parçada yeniden sorulur, null dönerse kalanı tam hızla gider.
+  static Future<Map<String, dynamic>> postBytes(String path, Uint8List bytes, String contentType,
+          {Map<String, String>? query, int? Function()? bytesPerSec}) =>
+      _send(
+          () => bytesPerSec == null
+              ? client.post(_uri(path, query), headers: _headers(contentType), body: bytes)
+              : _postPaced(_uri(path, query), _headers(contentType), bytes, bytesPerSec),
+          timeout: const Duration(minutes: 6),
+          mutating: true);
+
+  static Future<http.Response> _postPaced(Uri uri, Map<String, String> headers, Uint8List bytes, int? Function() rate) async {
+    final rq = http.StreamedRequest('POST', uri)
+      ..headers.addAll(headers)
+      ..contentLength = bytes.length;
+    var open = true;
+    unawaited(() async {
+      const step = 16 * 1024;
+      for (var i = 0; i < bytes.length && open; i += step) {
+        final end = min(i + step, bytes.length);
+        rq.sink.add(Uint8List.sublistView(bytes, i, end));
+        final r = rate();
+        if (r != null) await Future<void>.delayed(Duration(microseconds: (end - i) * 1000000 ~/ r));
+      }
+      unawaited(rq.sink.close());
+    }());
+    try {
+      return await http.Response.fromStream(await client.send(rq));
+    } finally {
+      open = false; // yanıt geldi ya da bağlantı koptu: gövde yollanmaya devam etmesin
+    }
+  }
 }

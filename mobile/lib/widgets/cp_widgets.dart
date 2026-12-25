@@ -16,7 +16,7 @@ const kCpRose = Color(0xFFFF7EB3);
 const kCpMaxLevel = 5;
 const kCpEffectLevel = 5; // odada kalp efekti
 
-String cpRelationLabel(String? r) => switch (r) { 'cp' => 'CP', 'friend' => tx('En İyi Arkadaş'), 'kanka' => 'Kanka', _ => '' };
+String cpRelationLabel(String? r) => switch (r) { 'cp' => 'CP', 'friend' => tx('En İyi Arkadaş'), 'kanka' => tx('Kanka'), _ => '' };
 
 /// İlişki renkleri (profildeki ilişki duvarıyla aynı anlam): CP pembe, En İyi Arkadaş mor, Kanka mavi.
 const kRelPurple = Color(0xFFB36BFF);
@@ -232,7 +232,7 @@ class _CpPanelState extends State<CpPanel> {
   }
 
   Future<void> _end(String relation) async {
-    final ok = await confirm(context, '${cpRelationLabel(relation)} ilişkisi bitirilsin mi? Yakınlık puanınız korunur.', action: tx('Bitir'), destructive: true);
+    final ok = await confirm(context, tx('{v1} ilişkisi bitirilsin mi? Yakınlık puanınız korunur.', {'v1': cpRelationLabel(relation)}), action: tx('Bitir'), destructive: true);
     if (ok) await _post('end', null, tx('İlişki bitirildi.'));
   }
 
@@ -268,25 +268,25 @@ class _CpPanelState extends State<CpPanel> {
     final List<Widget> actions;
     if (req != null && req['fromMe'] != true) {
       actions = [
-        Text('${widget.displayName ?? 'Bu kişi'} seni ${cpRelationLabel(req['kind'] as String?)} olarak seçti', style: const TextStyle(fontWeight: FontWeight.w700)),
+        Text(tx('{v1} seni {v2} olarak seçti', {'v1': widget.displayName ?? tx('Bu kişi'), 'v2': cpRelationLabel(req['kind'] as String?)}), style: const TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),
         Row(children: [
-          btn('Reddet', Icons.close, () => _post('decline', null, tx('İstek reddedildi.')), color: Colors.white70),
+          btn(tx('Reddet'), Icons.close, () => _post('decline', null, tx('İstek reddedildi.')), color: Colors.white70),
           const SizedBox(width: 8),
-          btn('Kabul et', Icons.favorite, () => _post('accept', null, 'Artık ${cpRelationLabel(req['kind'] as String?)}sınız!'), primary: true),
+          btn(tx('Kabul et'), Icons.favorite, () => _post('accept', null, tx('Artık {v1}sınız!', {'v1': cpRelationLabel(req['kind'] as String?)})), primary: true),
         ]),
       ];
     } else if (req != null) {
       actions = [
         Row(children: [
-          Expanded(child: Text('${cpRelationLabel(req['kind'] as String?)} daveti gönderildi, yanıt bekleniyor', style: const TextStyle(color: Colors.white70, fontSize: 13))),
-          TextButton(onPressed: _busy ? null : () => _post('decline', null, 'Davet geri çekildi, Coin iade edildi.'), child: Text(tx('Geri çek'))),
+          Expanded(child: Text(tx('{v1} daveti gönderildi, yanıt bekleniyor', {'v1': cpRelationLabel(req['kind'] as String?)}), style: const TextStyle(color: Colors.white70, fontSize: 13))),
+          TextButton(onPressed: _busy ? null : () => _post('decline', null, tx('Davet geri çekildi, Coin iade edildi.')), child: Text(tx('Geri çek'))),
         ]),
       ];
     } else if (relation != 'none') {
       actions = [
         Row(children: [
-          btn('Değiştir', Icons.swap_horiz, _invite, primary: true),
+          btn(tx('Değiştir'), Icons.swap_horiz, _invite, primary: true),
           const SizedBox(width: 8),
           btn(tx('İlişkiyi bitir'), Icons.heart_broken_outlined, () => _end(relation), color: Colors.white60),
         ]),
@@ -309,8 +309,8 @@ class _CpPanelState extends State<CpPanel> {
         Row(children: [
           const Icon(Icons.favorite, color: kCpPink, size: 18),
           const SizedBox(width: 6),
-          Text(relation == 'none' ? 'Yakınlık' : 'Yakınlık · ${cpRelationLabel(relation)}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-          const Spacer(),
+          Expanded(child: Text(relation == 'none' ? tx('Yakınlık') : tx('Yakınlık · {v1}', {'v1': cpRelationLabel(relation)}), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+          const SizedBox(width: 6),
           CpHearts(level: level, size: 15),
         ]),
         const SizedBox(height: 8),
@@ -320,9 +320,12 @@ class _CpPanelState extends State<CpPanel> {
         ),
         const SizedBox(height: 4),
         Row(children: [
-          Text(level == 0 ? 'Seviye yok' : 'Seviye $level', style: const TextStyle(fontSize: 12, color: Colors.white70, fontWeight: FontWeight.w700)),
-          const Spacer(),
-          Text(maxed ? '${fmtNumber(s['exp'])} exp · en yüksek' : '${fmtNumber(s['exp'])} / ${fmtNumber(s['nextLevelExp'])} exp', style: const TextStyle(fontSize: 12, color: Colors.white70)),
+          Text(level == 0 ? tx('Seviye yok') : tx('Seviye {v1}', {'v1': level}), style: const TextStyle(fontSize: 12, color: Colors.white70, fontWeight: FontWeight.w700)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(maxed ? tx('{v1} exp · en yüksek', {'v1': fmtNumber(s['exp'])}) : '${fmtNumber(s['exp'])} / ${fmtNumber(s['nextLevelExp'])} exp',
+                textAlign: TextAlign.end, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Colors.white70)),
+          ),
         ]),
         const SizedBox(height: 4),
         Text(tx('Günde 10 mesaj 100 puan · hediyeler Coin değeri kadar · CP hediyesi 1,5 kat'), style: TextStyle(fontSize: 11, color: Colors.white54)),

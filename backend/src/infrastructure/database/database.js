@@ -1,6 +1,7 @@
 import pg from 'pg';
 import { config } from '../../config.js';
 import { currentFinanceActor } from './finance_actor.js';
+import { moneyMark, writesLedger } from './money_commit.js';
 import { recordQuery } from '../observability/metrics.js';
 
 const { Pool } = pg;
@@ -131,6 +132,28 @@ export function poolStats() {
   return { total: pool.totalCount, idle: pool.idleCount, waiting: pool.waitingCount, max: POOL_MAX };
 }
 
+// İşlemi kaydeder. İki sessiz tuzak burada kapanır:
+//  - Sunucu COMMIT'e "ROLLBACK" yanıtı verebilir (işlem içinde yutulmuş bir sorgu hatası): hata atılmaz, ama hiçbir şey
+//    kaydedilmemiştir. Çağıran bunu başarı sanmasın.
+//  - COMMIT gönderildikten sonra bağlantı koparsa sonuç BİLİNMEZ (kaydedilmiş olabilir). Para isteğinde işaret 'unknown'
+//    kalır; sunucunun açıkça reddettiği COMMIT (kısıt ihlali gibi SQLSTATE'li hata) ise geri alınmıştır.
+const COMMIT_REJECTED = /^(?!08|53|57|58|XX)[0-9A-Z]{5}$/; // bağlantı / kapanış / iç hata sınıfları "reddedildi" sayılmaz
+async function commit(client, mark) {
+  if (mark && mark.state !== 'committed') mark.state = 'unknown';
+  let done;
+  try {
+    done = await client.query('COMMIT');
+  } catch (error) {
+    if (mark && mark.state === 'unknown' && COMMIT_REJECTED.test(error.code ?? '')) mark.state = null;
+    throw error;
+  }
+  if (done?.command === 'ROLLBACK') {
+    if (mark && mark.state === 'unknown') mark.state = null;
+    throw new Error('İşlem kaydedilemedi: işlem içindeki bir sorgu hata almış ve hata yutulmuş (COMMIT → ROLLBACK).');
+  }
+  if (mark) mark.state = 'committed';
+}
+
 export async function tx(fn) {
   // İşletme sahibi mali isteği (finance_actor) ayrı finans bağlantısından yürür (migration 130 guard'ı yalnızca onu kabul eder).
   const client = await (currentFinanceActor() ? financeDb() : db()).connect();
@@ -145,13 +168,19 @@ export async function tx(fn) {
   const raw = client.query.bind(client);
   // Tüm argümanlar olduğu gibi geçirilir: pg'nin query(text, values, callback) biçimi de
   // çalışsın. Yalnızca metin sorgular ölçülür; nesne/akış biçimleri dokunulmadan geçer.
-  client.query = (...args) => (typeof args[0] === 'string' ? timed(args[0], () => raw(...args)) : raw(...args));
+  const mark = moneyMark(); // tek seferlik anahtarlı para isteği (bkz. money_commit.js)
+  let ledger = false;
+  client.query = (...args) => {
+    if (typeof args[0] !== 'string') return raw(...args);
+    if (mark && !ledger && writesLedger(args[0])) ledger = true;
+    return timed(args[0], () => raw(...args));
+  };
   try {
     await client.query('BEGIN');
     const actor = currentFinanceActor();
     if (actor) await client.query(`SELECT set_config('trlive.finance_actor', $1, true)`, [actor]);
     const result = await fn(client);
-    await client.query('COMMIT');
+    await commit(client, ledger ? mark : null);
     return result;
   } catch (error) {
     try { await client.query('ROLLBACK'); } catch (_) { /* bağlantı zaten kopmuş olabilir */ }

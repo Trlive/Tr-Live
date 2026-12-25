@@ -139,10 +139,10 @@ Ortak koşullar:
 | 42 | `POST /orders/:orderNo/cancel` | — | Yalnız created / expired / failed iptal edilir. **Ödenmiş sipariş iptal edilemez**. Not ≤ 300 | B yönetimi |
 | 43 | `GET /unmatched` | — | Eşleşmeyen USDT girişleri | B yönetimi |
 | 44 | `GET /incentives` | — | Kademe ve kampanyalar | B yönetimi |
-| 45 | `PUT /tiers` | — | En çok 12 kademe | B yönetimi (karar 11.7) |
-| 46 | `POST /campaigns` | — | Kampanya oluşturur | B yönetimi |
-| 47 | `PATCH /campaigns/:id` | — | Kampanya günceller | B yönetimi |
-| 48 | `DELETE /campaigns/:id` | — | Kampanya siler | B yönetimi |
+| 45 | `PUT /tiers` | **owner** (v2.191.0) | En çok 12 kademe | B yönetimi (karar 11.7) |
+| 46 | `POST /campaigns` | **owner** (v2.191.0) | Kampanya oluşturur | B yönetimi |
+| 47 | `PATCH /campaigns/:id` | **owner** (v2.191.0) | Kampanya günceller | B yönetimi |
+| 48 | `DELETE /campaigns/:id` | **owner** (v2.191.0) | Kampanya siler | B yönetimi |
 
 ## 8. G7 ve G8: Bayi ve bayi mağazası yönetimi (`admin_dealers.routes.js`, `dealers.routes.js` shopAdminRouter)
 
@@ -156,10 +156,10 @@ Ortak koşullar:
 | 54 | `POST /api/admin/dealers/:id/coins` | SA + **owner**, idem | **Bayi stoğu üretir** (Coin üretimi). İsteğe bağlı bedel = maliyet | B yönetimi, yalnız owner (karar 11.6) |
 | 55 | `GET /api/admin/dealer-promos` | SA + owner | Ödül listesi | B yönetimi |
 | 56 | `POST /api/admin/dealer-promos` | SA + owner, idem | Tüm bayiler bulunmalı. **Durdurulmuş bayiye ödül verilmez**. Maliyet 0 | B yönetimi, yalnız owner |
-| 57 | `POST /api/admin/dealers/:id/sell` | **yalnız SA** | Yönetici, bir bayinin stoğundan kullanıcıya satış yapar | **Karar 11.1** |
+| 57 | ~~`POST /api/admin/dealers/:id/sell`~~ | — | **Kaldırıldı** (v2.191.0, karar 11.1) | — |
 | 58 | `GET /api/admin/topup-requests` | SA | Durum: pending / approved / rejected | B yönetimi |
 | 59 | `POST /api/admin/topup-requests/:id/review` | SA; **onay için owner** | Onayda stok artar, ret bakiyeye dokunmaz | B yönetimi, yalnız owner |
-| 60–65 | `/api/admin/dealer-shop`: `GET /`, `PUT` ve `DELETE /packages/:code`, `POST /methods`, `PATCH` ve `DELETE /methods/:id` | SA | Stok paketleri ve ödeme yöntemleri (bağlantı şablonu) | B yönetimi |
+| 60–65 | `/api/admin/dealer-shop`: `GET /`, `PUT` ve `DELETE /packages/:code`, `POST /methods`, `PATCH` ve `DELETE /methods/:id` | okuma SA, yazma **owner** (v2.191.0, karar 11.7) | Stok paketleri ve ödeme yöntemleri (bağlantı şablonu) | B yönetimi |
 
 ## 9. G9: Fasulye (dolar) cüzdanı (`usd.routes.js`, `usd_wallet.service.js`)
 
@@ -175,7 +175,7 @@ işlemler bölünür.
 | 70 | `POST /api/usd/dealer-transfers` | 20/saat, idem | Açık olmalı. Tutar ≥ `usdDealerMinCents`. Coin = sent × `usdDealerCoinsPerUsd` / 100 > 0. Kendi bayi hesabına gönderemez. Günlük çıkış sınırı | A: Fasulye − (bekleyen) → B: stok +, `usd_dealer_transfers` → A kesinleşir; hata olursa A iade eder |
 | 71 | `POST /api/usd/coin-exchanges` | 30/saat, idem | Fasulye → Coin (uygulama içi) | A |
 | 72 | `GET /api/admin/usd` | SA | Bekleyen talepler | A + B'den okuma |
-| 73 | `POST /api/admin/usd/withdrawals/:id/pay` | **SA** (owner değil), idem | Pending olmalı. "Ödendi" olur, Fasulye zaten düşmüştür | **B yönetimi + bağımsız onay** (karar 11.4) |
+| 73 | `POST /api/admin/usd/withdrawals/:id/pay` | **owner** (v2.191.0, karar 11.4), idem | Pending olmalı. "Ödendi" olur, Fasulye zaten düşmüştür | **B yönetimi + bağımsız onay** (karar 11.4) |
 | 74 | `POST /api/admin/usd/withdrawals/:id/reject` | SA, idem | Ret nedeni 2–300 karakter. Fasulye iade edilir | B karar → A iade |
 | 75 | `GET /api/admin/usd/users/:userId` | SA | Kullanıcı cüzdanı | A |
 | 76 | `POST /api/admin/usd/adjust` | **owner**, idem | Elle düzeltme, not zorunlu | A |

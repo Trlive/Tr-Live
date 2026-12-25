@@ -4,7 +4,7 @@ import { query } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
 import { fail } from '../../shared/errors/http.js';
 import {
-  EVENT_KINDS, EVENT_TITLES, isStar, weekBounds, ranking, myRank, decorate, rewardsView, defaultRules,
+  EVENT_KINDS, EVENT_TITLES, isStar, weekBounds, liveRanking, myRank, decorate, rewardsView, defaultRules,
 } from './weekly_events.service.js';
 
 export const router = Router();
@@ -30,7 +30,7 @@ router.get('/', async (req, res) => {
   for (const kind of EVENT_KINDS) {
     const c = cfg.get(kind);
     if (!c?.enabled || (isStar(kind) && !c.gift_id)) continue;
-    const top = await decorate(await ranking(kind, start, end, { limit: 1, giftId: c.gift_id }), req.user.id);
+    const top = await decorate((await liveRanking(kind, start, end, { giftId: c.gift_id })).slice(0, 1), req.user.id);
     events.push({ kind, title: EVENT_TITLES[kind], gift: c.gift, leader: top[0] ?? null });
   }
   res.json({ weekStart: start, weekEnd: end, events });
@@ -45,7 +45,7 @@ router.get('/:kind', async (req, res) => {
   const week = String(req.query.week ?? '0') === '-1' ? -1 : 0;
   const side = isStar(kind) && req.query.side === 'receiver' ? 'receiver' : 'sender';
   const { start, end } = await weekBounds(week);
-  const rows = c.enabled ? await ranking(kind, start, end, { limit: 50, giftId: c.gift_id, side }) : [];
+  const rows = c.enabled ? (await liveRanking(kind, start, end, { giftId: c.gift_id, side })).slice(0, 50) : [];
   const me = c.enabled ? await myRank(kind, start, end, req.user.id, c.gift_id, side) : null;
   // Geçen haftanın kazananları (dağıtılmışsa).
   const prev = await weekBounds(-1);

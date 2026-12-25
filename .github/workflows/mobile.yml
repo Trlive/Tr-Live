@@ -52,6 +52,8 @@ jobs:
           echo "Bilgi (info) satırı: $(grep -cE '^\s*info •' analyze.txt)"
           exit $code
       - run: flutter test
+      # Google Play satın alması yalnız mağaza derlemesinde vardır (CHANNEL=play); yukarıdaki koşuda bu dosya atlanır.
+      - run: flutter test --no-pub --dart-define=CHANNEL=play test/play_billing_test.dart
       # Paketli görsel şifreleme (derleme dönüştürücüsü): RFC 8439 test vektörü + gidiş-dönüş.
       - name: Görsel şifreleme aracı testi
         working-directory: mobile/tools/asset_cipher

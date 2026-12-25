@@ -151,8 +151,18 @@ async function grantWipDays(run, userId, level, days) {
 /**
  * Bir hediye işleminin yakıtını ekler. Aynı işlem (txId) ikinci kez sayılmaz.
  * Dönüş: null (kapalı / sayılmış / yakıt yok) ya da { brief, boomed: [...] } — yayınlar çağıran tarafından yapılır.
+ *
+ * Patlamada kazananların bakiye satırları kilitlenir. O anda aynı kişiler arasında hediye gönderiliyorsa PostgreSQL iki
+ * işlemden birini iptal eder (40P01); iptal edilen yakıt işlemi ödülleriyle birlikte kaybolurdu. Geri alınan deneme kayıt
+ * bırakmaz ve yakıt işlem kimliğiyle bir kez sayılır: yeniden denemek güvenlidir.
  */
-export async function addRocketFuel({ roomId, txId, senderId, amount, combo = 1, nowMs = Date.now() }) {
+export async function addRocketFuel(gift) {
+  for (let attempt = 1; ; attempt++) {
+    try { return await fuelOnce(gift); } catch (e) { if (e.code !== '40P01' || attempt >= 3) throw e; }
+  }
+}
+
+async function fuelOnce({ roomId, txId, senderId, amount, combo = 1, nowMs = Date.now() }) {
   const fuel = BigInt(amount ?? 0);
   if (fuel <= 0n) return null;
   const targets = await levelTargets();
@@ -186,6 +196,8 @@ export async function addRocketFuel({ roomId, txId, senderId, amount, combo = 1,
       )).rows.map((r) => ({ userId: r.user_id, fuel: BigInt(r.fuel) }));
       const cfg = rewardCfg[s.level];
       const picks = pickRewards(contribs, targets[s.level], cfg.mvp, cfg.pool);
+      // Ödüller derece sırasıyla yazılır; alıcı satırları önce, hediye gönderme işlemindeki gibi kimlik sırasıyla kilitlenir.
+      if (picks.length) await run(`SELECT id FROM users WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE`, [picks.map((p) => p.userId)]);
       const grants = [];
       for (const p of picks) {
         for (const it of p.items) {

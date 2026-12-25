@@ -19,18 +19,19 @@ import { skinUntil } from './mic_skins.service.js';
 import { refreshGhost } from './ghost.service.js';
 import { loadPublicRow, loadPublicRows, activeEntranceEffect } from '../users/users.service.js';
 import { leaveRoom, leaveOtherRooms, leaveStaleRooms, closeRoom, noteKick, recentlyKicked, SUPPORTED_SEATS } from './rooms.service.js';
-import { openMicSession, closeMicSessions } from './mic.service.js';
+import { roomList } from './room_list.js';
+import { openMicSession, closeMicSessions, unseat } from './mic.service.js';
 import { scoreboardOf, activeSession, startSession, endSession, sessionHistory, sessionView, SCOREBOARD_DURATIONS } from './scoreboard.service.js';
 import { queueOf, broadcastQueue, removeFromQueue, notifyNext, grantMicInvite, hasMicInvite, consumeMicInvite, isQueued } from './micqueue.service.js';
 import { cleanPublic } from '../../middleware/security/safe_text.js';
 import crypto from 'node:crypto';
 import { noteTask } from '../events/daily.service.js';
 import express from 'express';
-import { saveUpload, removeUpload, IMAGE_TYPES } from '../media/images.service.js';
+import { saveUpload, removeUpload, ownUploadUrl, IMAGE_TYPES } from '../media/images.service.js';
 import { newRoomNumber } from '../users/ids.service.js';
 import { isGhost } from './presence.service.js';
 import { notifyFriendsRoomOpen } from '../notifications/notify.service.js';
-import { resolveRoomTheme, CUSTOM_KEY } from './room_themes.service.js';
+import { resolveRoomTheme, localImage, CUSTOM_KEY } from './room_themes.service.js';
 import { KICK_BAN_HOURS, banFromRoom, activeBan, unbanFromRoom, banMessage, logModeration, moderationRows } from './room_bans.service.js';
 import { carryRocketToRoom } from './rocket.service.js';
 
@@ -48,7 +49,7 @@ export const newCode = () => Array.from(crypto.randomBytes(6), (b) => CODE_ALPHA
 export const roomJson = (r, { showCode = false } = {}) => ({
   id: r.id, roomNumber: r.room_number ?? null, announcement: r.announcement ?? '', coverUrl: r.cover_url ?? null, name: r.name, roomType: r.room_type, seatCount: r.seat_count, ownerId: r.owner_id, createdAt: r.created_at,
   layout: r.layout === 'live' ? 'live' : 'grid', tags: r.tags ?? [], locked: Boolean(r.password_hash), chatEnabled: r.chat_enabled !== false,
-  hidden: Boolean(r.is_hidden), theme: r.theme ?? 'default', themeImageUrl: r.theme_image_url ?? null, scoreboardEnabled: r.scoreboard_enabled !== false, lockedSeats: r.locked_seats ?? [], mutedSeats: r.muted_seats ?? [], micRequest: r.mic_request === true,
+  hidden: Boolean(r.is_hidden), theme: r.theme ?? 'default', themeImageUrl: localImage(r.theme_image_url), scoreboardEnabled: r.scoreboard_enabled !== false, lockedSeats: r.locked_seats ?? [], mutedSeats: r.muted_seats ?? [], micRequest: r.mic_request === true,
   micSkin: r.mic_skin ?? null, micSkinText: r.mic_skin_text ?? null,
   ...(showCode && r.join_code ? { joinCode: r.join_code } : {}),
 });
@@ -72,6 +73,7 @@ export async function assertRoomVisible(room, userId) {
 /** Odanın güncel ayarlarını kalıcı oda kaydına yazar (oda kapatılıp açılınca aynı kalsın). */
 
 export async function syncProfile(r, run = query) {
+  roomList.clear();
   await run(
     `UPDATE room_profiles SET name = $3, tags = $4, theme = $5, seat_count = $6, announcement = $7, chat_enabled = $8, theme_image_url = $9,
        scoreboard_enabled = $10, mic_request = $11, locked_seats = $12, password_hash = $13, is_hidden = $14, updated_at = NOW()
@@ -128,7 +130,7 @@ export const ROOM_HOT_COINS = 10000;
 // tek adımda açar; ad ve etiketler yalnızca oda içinden (oda adına dokunarak) değiştirilir.
 export const profileJson = (p) => ({
   roomNumber: p.room_number ?? null, announcement: p.announcement ?? '', coverUrl: p.cover_url ?? null, roomType: p.room_type, name: p.name, tags: p.tags ?? [],
-  seatCount: p.seat_count, theme: p.theme, themeImageUrl: p.theme_image_url ?? null, layout: p.layout === 'live' ? 'live' : 'grid',
+  seatCount: p.seat_count, theme: p.theme, themeImageUrl: localImage(p.theme_image_url), layout: p.layout === 'live' ? 'live' : 'grid',
 });
 
 /** Canlı yayında koltuk sayısı sabittir: yayıncı + 3 konuk penceresi. */
@@ -142,7 +144,7 @@ export async function profileOf(userId, roomType, run = query) {
 /** Profilden oda açar. Aynı türde zaten açık odası varsa onu döndürür (yeni oda açılmaz). */
 
 export async function openFromProfile(userId, profile, hidden) {
-  return tx(async (c) => {
+  const out = await tx(async (c) => {
     await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId]); // eşzamanlı açmayı sıraya sokar
     const existing = (await c.query(`SELECT * FROM rooms WHERE owner_id = $1 AND room_type = $2 AND is_active = TRUE ORDER BY created_at DESC LIMIT 1`, [userId, profile.room_type])).rows[0];
     if (existing) return { room: existing, created: false };
@@ -168,6 +170,8 @@ export async function openFromProfile(userId, profile, hidden) {
     await openMicSession(userId, r.id, (t, p) => c.query(t, p));
     return { room: r, created: true };
   });
+  if (out.created) roomList.clear();
+  return out;
 }
 
 // Kayıtlı odalarım ve şu an açık olanlar.
@@ -182,8 +186,7 @@ export const ACTIVE_ROOM_BY_HOST = `
 export const MIC_EMOJI_COUNT = 24;
 
 export async function releaseSeat(roomId, userId) {
-  await query(`UPDATE room_members SET seat_index = NULL, microphone = FALSE WHERE room_id = $1 AND user_id = $2`, [roomId, userId]);
-  await closeMicSessions(userId, roomId);
+  await unseat(userId, roomId);
   await setCanPublish(roomId, userId, false);
   hub.broadcastRoom(roomId, { type: 'room_seat_changed', roomId, userId, seatIndex: null, microphone: false });
   // Hayalet (SWIP) kullanıcı mikrofondan inince yeniden görünmez olur: diğerlerinin dinleyici listesinden düşer.
@@ -238,4 +241,4 @@ export async function scoreboardManager(roomId, userId) {
 
 // Alt rota dosyaları tek elden import eder: aynı paketi her dosyada ayrı ayrı import etmek yerine
 // ortak kapı. Adlar bölmeden önceki ile birebir aynı.
-export { CUSTOM_KEY, IMAGE_TYPES, KICK_BAN_HOURS, Router, SCOREBOARD_DURATIONS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeSession, banFromRoom, banMessage, broadcastQueue, canManage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, consumeMicInvite, crypto, endSession, express, fail, featuresFor, grantMicInvite, hasMicInvite, hashPassword, hitLimit, hub, isGhost, isQueued, leaveOtherRooms, leaveRoom, leaveStaleRooms, livekitToken, loadPublicRow, loadPublicRows, logModeration, moderationRows, newRoomNumber, noteKick, noteTask, noteViolation, notifyFriendsRoomOpen, notifyNext, oneOf, openMicSession, optionalAuth, publicUser, query, queueOf, recentlyKicked, refreshGhost, removeFromQueue, removeParticipant, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomStaffShield, roomUser, saveUpload, scoreboardOf, sessionHistory, sessionView, setCanPublish, skinUntil, startSession, text, tx, unbanFromRoom, userLimit, uuid };
+export { CUSTOM_KEY, IMAGE_TYPES, KICK_BAN_HOURS, Router, SCOREBOARD_DURATIONS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeSession, banFromRoom, banMessage, broadcastQueue, canManage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, consumeMicInvite, crypto, endSession, express, fail, featuresFor, grantMicInvite, hasMicInvite, hashPassword, hitLimit, hub, isGhost, isQueued, leaveOtherRooms, leaveRoom, leaveStaleRooms, livekitToken, loadPublicRow, loadPublicRows, localImage, logModeration, moderationRows, newRoomNumber, noteKick, noteTask, noteViolation, notifyFriendsRoomOpen, notifyNext, oneOf, openMicSession, optionalAuth, ownUploadUrl, publicUser, query, queueOf, recentlyKicked, refreshGhost, removeFromQueue, removeParticipant, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomStaffShield, roomUser, saveUpload, scoreboardOf, sessionHistory, sessionView, setCanPublish, skinUntil, startSession, text, tx, unbanFromRoom, userLimit, uuid };

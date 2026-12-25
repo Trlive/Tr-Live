@@ -10,6 +10,7 @@ import '../services/push_service.dart';
 import '../services/session.dart';
 import '../services/socket_service.dart';
 import '../widgets/app_theme.dart';
+import '../widgets/chat_merge.dart';
 import '../widgets/common.dart';
 import '../widgets/image_pick.dart';
 import '../widgets/presence_widgets.dart';
@@ -37,7 +38,7 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   static const _mineColor = Color(0xFF22C55E);
   static const _emojis = ['😀', '😂', '🥰', '😍', '😎', '🤩', '😘', '😭', '😡', '👍', '👏', '🙏', '🔥', '💯', '🎉', '❤️', '💎', '🌹', '🎁', '👑', '🎤', '🎶', '😴', '🤔', '😅', '🥳', '😇', '🤗', '😜', '🙌', '💪', '✨'];
 
@@ -69,6 +70,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
     _load();
     PresenceService.watch([_peerId]);
@@ -114,8 +116,16 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  /// Klavye açılırken liste kısalır ama kaydırma yeri aynı kalır: son mesajlar klavyenin altında kalıyordu. En sondaysa
+  /// sonda tutulur; eski mesajları okuyan kişi yerinden oynatılmaz.
+  @override
+  void didChangeMetrics() {
+    if (_scroll.hasClients && _scroll.position.hasContentDimensions && _scroll.position.extentAfter < 80) _toEnd();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _typingTimer?.cancel();
     _ctl.dispose();
@@ -133,28 +143,33 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final r = await Api.get('/api/messages/with/$_peerId');
       if (!mounted) return;
+      final more = r['more'] == true;
+      // Bağlantı her geri geldiğinde de çalışır: yukarı kaydırıp eski mesajları okuyan kişi yerinden oynatılmaz, yüklediği
+      // eski sayfalar silinmez (eskiden liste son 50 mesaja iner ve en alta atlardı).
+      final atEnd = _loading || !_scroll.hasClients || _scroll.position.extentAfter < 80;
+      final merged = mergeDmHistory(_messages, listOf(r['messages']), serverMore: more);
       setState(() {
-        // Gönderilmeyi bekleyen / gönderilemeyen yerel mesajlar yenilemede kaybolmaz.
-        _messages = [...listOf(r['messages']), ..._messages.where((m) => m['pending'] == true || m['failed'] == true)];
-        _more = r['more'] == true;
+        _messages = merged.messages;
+        if (!merged.keptOlder) _more = more;
         _loading = false;
         _error = null;
       });
-      _toEnd();
+      if (atEnd) _toEnd();
       await Inbox.refresh();
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = errorText(e);
+        // Sohbet ekrandayken yenileme başarısızsa mesajlar yerinde kalır; bağlantı gelince yeniden denenir.
+        if (_messages.isEmpty) _error = errorText(e);
       });
     }
   }
 
   Future<void> _post(Map<String, dynamic> body) async {
-    final r = await guard(context, () => Api.post('/api/messages/with/$_peerId', body));
+    final r = await guard(context, () => Api.postOnce('/api/messages/with/$_peerId', body));
     final m = mapOf(r?['message']);
-    if (m != null && mounted) {
+    if (m != null && mounted && !_messages.any((x) => x['id'] == m['id'])) {
       setState(() => _messages.add(m));
       _toEnd();
     }
@@ -173,6 +188,7 @@ class _ChatScreenState extends State<ChatScreen> {
       'text': text,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
       'pending': true,
+      'key': Api.newIdempotencyKey(), // "tekrar dene" aynı anahtarla gider: sunucu yazdıysa ikinci kez yazmaz
     };
     _ctl.clear();
     setState(() {
@@ -185,20 +201,24 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _deliver(Map<String, dynamic> local) async {
     try {
-      final r = await Api.post('/api/messages/with/$_peerId', {'text': local['text']});
+      final r = await Api.postOnce('/api/messages/with/$_peerId', {'text': local['text']}, key: local['key'] as String?);
       final m = mapOf(r['message']);
       if (!mounted) return;
       setState(() {
         final i = _messages.indexWhere((x) => identical(x, local));
         if (i >= 0) {
-          if (m != null) {
-            _messages[i] = m;
-          } else {
+          if (m == null) {
             local.remove('pending');
+          } else if (_messages.any((x) => x['id'] == m['id'])) {
+            _messages.removeAt(i); // bağlantı yenilenince geçmişle birlikte zaten gelmiş
+          } else {
+            _messages[i] = m;
           }
         }
       });
     } catch (e) {
+      // Sunucu bu anahtarı yarıda kalmış sayıyor (o an yeniden başlamış): sonraki deneme yeni anahtarla gider.
+      if (e is ApiException && e.code == 'idempotency_running') local['key'] = Api.newIdempotencyKey();
       if (!mounted) return;
       setState(() {
         local.remove('pending');
@@ -301,11 +321,11 @@ class _ChatScreenState extends State<ChatScreen> {
           if (text.isNotEmpty)
             ListTile(
               leading: const Icon(Icons.copy),
-              title: const Text('Kopyala'),
+              title: Text(tx('Kopyala')),
               onTap: () {
                 Navigator.pop(c);
                 Clipboard.setData(ClipboardData(text: text));
-                toast(context, 'Kopyalandı.');
+                toast(context, tx('Kopyalandı.'));
               },
             ),
           if (!mine)
@@ -458,7 +478,7 @@ class _ChatScreenState extends State<ChatScreen> {
               ),
             ),
             const SizedBox(width: 4),
-            icon(Icons.send_rounded, 'Gönder', _hasText && !_sending ? _send : null, color: _mineColor),
+            icon(Icons.send_rounded, tx('Gönder'), _hasText && !_sending ? _send : null, color: _mineColor),
           ]),
         ),
       ),
@@ -502,7 +522,7 @@ class _ChatScreenState extends State<ChatScreen> {
             tooltip: tx('Diğer'),
             onSelected: (a) async {
               if (a == 'block') {
-                if (await blockUserDialog(context, _peerId, (peer['displayName'] ?? 'Kullanıcı').toString()) && context.mounted) Navigator.pop(context);
+                if (await blockUserDialog(context, _peerId, (peer['displayName'] ?? tx('Kullanıcı')).toString()) && context.mounted) Navigator.pop(context);
               }
               if (a == 'report' && _messages.isNotEmpty) {
                 final last = _messages.lastWhere((m) => m['senderId'] == _peerId, orElse: () => _messages.last);
@@ -511,7 +531,7 @@ class _ChatScreenState extends State<ChatScreen> {
             },
             itemBuilder: (_) => [
               PopupMenuItem(value: 'report', child: Text(tx('Şikâyet et'))),
-              PopupMenuItem(value: 'block', child: Text('Engelle')),
+              PopupMenuItem(value: 'block', child: Text(tx('Engelle'))),
             ],
           ),
         ],

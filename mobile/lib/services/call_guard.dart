@@ -4,9 +4,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'room_audio.dart';
 
-/// Telefon araması (ya da WhatsApp gibi bir arama) gelince Android, uygulamaya "sesi geçici olarak bırak" der.
-/// Bu sınıf o sinyali dinler: [inCall] true olunca oda sesi ve mikrofon kapatılır, arama bitince geri açılır.
-/// (Oda müziği çalar zaten aynı sinyalle kendiliğinden durup devam eder.)
+/// Telefon araması: [inCall] true olunca oda sesi ve mikrofon kapatılır, arama bitince geri açılır.
+/// Yalnız operatör aramaları anlaşılır. WhatsApp gibi uygulamaların aramaları odayla aynı ses kipini ("görüşme") kullandığı
+/// için buradan ayırt edilemez: o sırada mikrofonu kimin aldığına Android karar verir (gerçek telefonda denenmeli).
 class CallGuard {
   CallGuard._();
   static final CallGuard instance = CallGuard._();

@@ -42,7 +42,7 @@ Widget _catBar(List<List<String>> cats, String sel, int labelIndex, ValueChanged
               padding: const EdgeInsets.symmetric(horizontal: 14),
               alignment: Alignment.center,
               decoration: BoxDecoration(color: sel == c[0] ? Pal.cyan : Colors.transparent, borderRadius: BorderRadius.circular(18)),
-              child: Text(c[labelIndex], style: TextStyle(fontWeight: FontWeight.w700, color: sel == c[0] ? Pal.onBright : Pal.textDim)),
+              child: Text(tx(c[labelIndex]), style: TextStyle(fontWeight: FontWeight.w700, color: sel == c[0] ? Pal.onBright : Pal.textDim)),
             ),
           ),
         ),
@@ -112,7 +112,9 @@ class _Tile extends StatelessWidget {
         Row(children: [
           const Icon(Icons.schedule, size: 11, color: Pal.textDim),
           const SizedBox(width: 2),
-          Expanded(child: Text(topLeft, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 10, color: Pal.textDim))),
+          // Büyük yazı ayarında "30 gün" yerine "3…" görünüyordu: sığmazsa küçülür.
+          Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text(topLeft, maxLines: 1, style: const TextStyle(fontSize: 10, color: Pal.textDim)))),
+          const SizedBox(width: 4),
           InkWell(onTap: () => _preview(context, category, name, url, art: previewArt), child: Text(tx('Önizleme'), style: TextStyle(fontSize: 10, color: Colors.greenAccent, fontWeight: FontWeight.w700))),
         ]),
         Expanded(child: Padding(padding: const EdgeInsets.all(4), child: art ?? _itemImage(url, category))),
@@ -150,12 +152,12 @@ class _StoreScreenState extends State<StoreScreen> {
 
   Future<void> _buy(Map<String, dynamic> item, {String? toUserId, String? toName}) async {
     final price = fmtNumber(item['priceCoins']);
-    final who = toName == null ? '' : '\n$toName adlı arkadaşına hediye edilecek.';
-    if (!await confirm(context, '"${item['name']}" ${item['durationDays']} gün için $price coin karşılığında alınsın mı?$who', action: toUserId == null ? 'Satın al' : 'Gönder')) return;
+    final who = toName == null ? '' : tx('\n{v1} adlı arkadaşına hediye edilecek.', {'v1': toName});
+    if (!await confirm(context, tx('"{v1}" {v2} gün için {v3} coin karşılığında alınsın mı?{v4}', {'v1': item['name'], 'v2': item['durationDays'], 'v3': price, 'v4': who}), action: toUserId == null ? tx('Satın al') : tx('Gönder'))) return;
     if (!mounted) return;
     final r = await guard(context, () => Api.postOnce('/api/store/buy', {'itemId': item['id'], if (toUserId != null) 'toUserId': toUserId}));
     if (r == null || !mounted) return;
-    toast(context, toUserId == null ? 'Satın alındı. Görünüm sayfasından etkinleştirebilirsin.' : 'Hediye gönderildi.');
+    toast(context, toUserId == null ? tx('Satın alındı. Görünüm sayfasından etkinleştirebilirsin.') : tx('Hediye gönderildi.'));
     // Yeni bakiye yanıtta gelir (tüm profili yeniden okumaya gerek yok).
     if (r['balance'] != null) {
       Session.setCoins(r['balance'].toString());
@@ -169,7 +171,7 @@ class _StoreScreenState extends State<StoreScreen> {
     final friends = await guard(context, () => Api.get('/api/friends'));
     if (friends == null || !mounted) return;
     final list = listOf(friends['users']);
-    if (list.isEmpty) return toast(context, 'Önce arkadaş eklemelisin.', error: true);
+    if (list.isEmpty) return toast(context, tx('Önce arkadaş eklemelisin.'), error: true);
     final picked = await showModalBottomSheet<Map<String, dynamic>>(
       context: context,
       showDragHandle: true,
@@ -210,9 +212,9 @@ class _StoreScreenState extends State<StoreScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
           child: Row(children: [
-            _toggle('Coins Mağazası', !_points, () => setState(() => _points = false)),
+            _toggle(tx('Coins Mağazası'), !_points, () => setState(() => _points = false)),
             const SizedBox(width: 10),
-            _toggle('Puan Mağazası', _points, () => setState(() => _points = true)),
+            _toggle(tx('Puan Mağazası'), _points, () => setState(() => _points = true)),
           ]),
         ),
         Expanded(
@@ -235,13 +237,13 @@ class _StoreScreenState extends State<StoreScreen> {
                                 category: _cat,
                                 url: it['imageUrl'] as String?,
                                 name: (it['name'] ?? '').toString(),
-                                topLeft: '${it['durationDays']} gün',
+                                topLeft: tx('{n} gün', {'n': it['durationDays']}),
                                 middle: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                                   const Icon(Icons.monetization_on, color: Colors.amber, size: 15),
                                   const SizedBox(width: 3),
                                   Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(fmtNumber(it['priceCoins']), style: const TextStyle(fontWeight: FontWeight.w800)))),
                                 ]),
-                                buttons: Row(children: [_greenBtn('Satın al', () => _buy(it)), const SizedBox(width: 4), _greenBtn('Gönder', () => _send(it), outline: true)]),
+                                buttons: Row(children: [_greenBtn(tx('Satın al'), () => _buy(it)), const SizedBox(width: 4), _greenBtn(tx('Gönder'), () => _send(it), outline: true)]),
                               );
                             },
                           ),
@@ -324,7 +326,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(_cat == 'colored_id' ? 'Renkli ID\'n yok. Renkli ID yönetim tarafından verilir.' : 'Bu kategoride ürünün yok.', textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)),
+                      Text(_cat == 'colored_id' ? tx('Renkli ID\'n yok. Renkli ID yönetim tarafından verilir.') : tx('Bu kategoride ürünün yok.'), textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)),
                       if (_cat != 'colored_id' && _cat != 'badge') ...[
                         const SizedBox(height: 10),
                         FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreScreen())), icon: const Icon(Icons.storefront), label: Text(tx('Mağazaya git'))),
@@ -367,9 +369,9 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                                       : ClipRect(child: SizedBox(width: 260, height: 260, child: WipVehicleDrive(key: UniqueKey(), level: wipLvl))))
                                   : FittedBox(child: wipItemArt(_cat, wipLvl, 200)),
                           name: (it['itemName'] ?? '').toString(),
-                          topLeft: it['membership'] == true ? 'WIP üyeliği' : (it['expiresAt'] == null ? 'Süresiz' : 'Son tarih'),
+                          topLeft: it['membership'] == true ? tx('WIP üyeliği') : (it['expiresAt'] == null ? tx('Süresiz') : tx('Son tarih')),
                           middle: Text(it['expiresAt'] == null ? '' : _fmtDate(it['expiresAt']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9.5, color: Pal.textDim)),
-                          buttons: Row(children: [_greenBtn(on ? 'Kaldır' : 'Etkinleştir', () => _toggle(it), color: on ? Colors.black : const Color(0xFF12C84A))]),
+                          buttons: Row(children: [_greenBtn(on ? tx('Kaldır') : tx('Etkinleştir'), () => _toggle(it), color: on ? Colors.black : const Color(0xFF12C84A))]),
                         ),
                       ),
                       if (on) const Positioned(left: 6, top: 22, child: Icon(Icons.check_circle, color: Colors.greenAccent, size: 18)),

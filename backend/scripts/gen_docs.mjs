@@ -48,6 +48,10 @@ const getT = (n) => {
 };
 for (const f of migFiles) {
   const sql = stripComments(read(join(migDir, f)));
+  // Sonradan kaldırılan tablo belgede kalmasın (ör. coin_issuances).
+  for (const m of sql.matchAll(/DROP TABLE(?:\s+IF EXISTS)?\s+([^;]+);/gi)) {
+    for (const n of m[1].split(',')) tables.delete(n.trim().split(/\s+/)[0].toLowerCase());
+  }
   for (const m of sql.matchAll(/CREATE TABLE IF NOT EXISTS\s+([a-z_]+)\s*\(/gi)) {
     const t = getT(m[1].toLowerCase());
     t.created ??= f;
@@ -72,7 +76,7 @@ for (const f of migFiles) {
   }
 }
 const real = [...tables.entries()].filter(([, t]) => t.created).sort(([a], [b]) => a.localeCompare(b));
-let db = `# Veritabanı şeması\n\n${stamp}\n**${real.length} tablo**, ${migFiles.length} migration dosyası (PostgreSQL 16).\n\n`;
+let db = `# Veritabanı şeması\n\n${stamp}\n**${real.length} tablo** (ve migration kaydını tutan \`schema_migrations\`), ${migFiles.length} migration dosyası.\n\n`;
 db += real.map(([n]) => `[${n}](#${n})`).join(' · ') + '\n\n';
 for (const [n, t] of real) {
   db += `## ${n}\n\nOluşturan: \`${t.created}\`\n\n| Sütun | Tür / kural | Ekleyen |\n|---|---|---|\n`;
@@ -104,6 +108,9 @@ const importsOf = new Map();       // relFile → Map(localName → {file, orig}
 const routesByHolder = new Map();  // `${relFile}::${holder}` → [{method, path, auth, limits, note}]
 const subUses = new Map();         // `${relFile}::${parentHolder}` → [{local, path}]
 const fileOfHolders = new Map();   // relFile → Set(holder)
+const gateOf = new Map();          // `${relFile}::${holder}` → kapı düzeyi (alt yönlendirici ebeveynininkini devralır)
+const GATES = ['açık', '🔒', '🛠', '👑', '🔑'];
+const gateLevel = (text) => (/\brequireOwner\b/.test(text) ? 4 : /\brequireSuperAdmin\b/.test(text) ? 3 : /\brequireStaff\b/.test(text) ? 2 : /\brequireAuth\b/.test(text) ? 1 : 0);
 
 for (const p of jsFiles) {
   const rel = relOf(p);
@@ -119,17 +126,16 @@ for (const p of jsFiles) {
     }
   }
   importsOf.set(rel, imap);
-  // Dosya genelinde kimlik ara katmanı (router.use(requireAuth[, requireStaff])).
-  const globalAuth = /\brouter\.use\(\s*requireAuth\b/.test(code);
-  const staffAll = /\brouter\.use\(\s*(?:requireAuth\s*,\s*)?requireStaff\b/.test(code);
+  // Yönlendiricinin tamamına konan kapı: holder.use(requireAuth[, requireStaff | requireSuperAdmin | requireOwner]).
+  for (const m of code.matchAll(/\b(\w+)\.use\(([^\n]*)/g)) {
+    const level = gateLevel(m[2].split('=>')[0]);
+    if (/router$/i.test(m[1]) && level > 0) gateOf.set(`${rel}::${m[1]}`, Math.max(level, gateOf.get(`${rel}::${m[1]}`) ?? 0));
+  }
   const holders = new Set();
   for (const m of code.matchAll(/\b(\w+)\.(get|post|put|patch|delete|all)\(\s*'([^']*)'([^\n]*)/g)) {
     const [, holder, method, path, tail] = m;
     if (!/router$/i.test(holder)) continue;
-    const auth = /requireSuperAdmin/.test(tail) ? '👑'
-      : (staffAll ? '🛠'
-        : ((globalAuth || /requireAuth/.test(tail)) ? '🔒'
-          : (/optionalAuth/.test(tail) ? '(isteğe bağlı)' : 'açık')));
+    const level = gateLevel(tail); const optional = /optionalAuth/.test(tail);
     const limits = [...tail.matchAll(/(?:userLimit|ipLimit)\('([a-z_0-9]+)'/g)].map((x) => x[1]);
     // Uçtan hemen önceki yorum satırı açıklama olarak alınır.
     const before = code.slice(0, m.index).split('\n');
@@ -141,7 +147,7 @@ for (const p of jsFiles) {
     }
     const key = `${rel}::${holder}`;
     if (!routesByHolder.has(key)) routesByHolder.set(key, []);
-    routesByHolder.get(key).push({ method: method.toUpperCase(), path, auth, limits, note });
+    routesByHolder.get(key).push({ method: method.toUpperCase(), path, level, optional, limits, note });
     holders.add(holder);
   }
   // Alt router bağlamaları: parentRouter.use([ '/x', ] subRouter)
@@ -183,6 +189,7 @@ while (changed) {
       const childKey = `${imp.file}::${imp.orig}`;
       const childPrefix = (parentPrefix + s.path).replace(/\/+$/, '') || parentPrefix;
       if (!prefixOf.has(childKey)) { prefixOf.set(childKey, childPrefix); changed = true; }
+      if ((gateOf.get(key) ?? 0) > (gateOf.get(childKey) ?? 0)) { gateOf.set(childKey, gateOf.get(key)); changed = true; }
     }
   }
 }
@@ -201,11 +208,13 @@ for (const [key, routes] of [...routesByHolder.entries()].sort(([a], [b]) => a.l
   if (!byFile.has(rel)) byFile.set(rel, []);
   for (const r of routes) {
     const full = prefix == null ? `(?) ${r.path}` : `${prefix}${r.path === '/' ? '' : r.path}`.replace(/\/\//g, '/');
-    byFile.get(rel).push(`| ${r.method} | \`${full}\` | ${r.auth} | ${r.limits.join(', ')} | ${r.note.replace(/\|/g, '/')} | \`${holder}\` |`);
+    const level = Math.max(r.level, gateOf.get(key) ?? 0);
+    const auth = level === 0 && r.optional ? '(isteğe bağlı)' : GATES[level];
+    byFile.get(rel).push(`| ${r.method} | \`${full}\` | ${auth} | ${r.limits.join(', ')} | ${r.note.replace(/\|/g, '/')} | \`${holder}\` |`);
     total += 1;
   }
 }
-let api = `# API uçları\n\n${stamp}\nKimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yönetici + yardımcı admin (destek) · **⏱** hız sınırı adı. (?) = ön eki çözülemeyen (dinamik bağlanan) router.\n\n`;
+let api = `# API uçları\n\n${stamp}\nKimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek) · **👑** yalnızca yönetici · **🔑** yalnızca işletme sahibi (2FA) · açık: kapı uçun içinde denetlenir ya da herkese açıktır · **⏱** hız sınırı adı. (?) = ön eki çözülemeyen (dinamik bağlanan) router.\n\n`;
 api += `**Toplam ${total} uç** (${byFile.size} dosya).\n\n`;
 for (const [rel, rows] of [...byFile.entries()].sort(([a], [b]) => a.localeCompare(b))) {
   sections.push(`## ${rel}\n\n| Yöntem | Yol | Kimlik | ⏱ | Not | Router |\n|---|---|---|---|---|---|\n${rows.join('\n')}\n`);

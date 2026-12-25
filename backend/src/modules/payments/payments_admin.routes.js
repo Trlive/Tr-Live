@@ -112,6 +112,7 @@ router.get('/unmatched', async (req, res) => {
 });
 
 // ---------------------------------------------------------------- Teşvik
+// Ek Coin oranı gelirden verilir: kademe ve kampanyayı yalnız işletme sahibi değiştirir (karar 11.7); okumak her yöneticiye açık.
 router.get('/incentives', async (req, res) => {
   const camps = (await query(`SELECT * FROM dealer_campaigns ORDER BY starts_at DESC LIMIT 100`)).rows;
   res.json({
@@ -122,7 +123,7 @@ router.get('/incentives', async (req, res) => {
 });
 
 /** Kademeleri topluca değiştirir (sıra: eşik). Eşik 0 olan bir taban kademe zorunlu değil. */
-router.put('/tiers', async (req, res) => {
+router.put('/tiers', requireOwner, async (req, res) => {
   const list = Array.isArray(req.body?.tiers) ? req.body.tiers : null;
   if (!list || list.length > 12) throw fail('En fazla 12 kademe.');
   const clean = list.map((t, i) => {
@@ -169,7 +170,7 @@ function campaignBody(b, partial = false) {
   return out;
 }
 
-router.post('/campaigns', async (req, res) => {
+router.post('/campaigns', requireOwner, async (req, res) => {
   const v = campaignBody(req.body ?? {});
   const r = await query(
     `INSERT INTO dealer_campaigns(title, applies_to, bonus_bps, min_price_try, starts_at, ends_at, active) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
@@ -180,7 +181,7 @@ router.post('/campaigns', async (req, res) => {
   res.status(201).json({ id: r.rows[0].id });
 });
 
-router.patch('/campaigns/:id', async (req, res) => {
+router.patch('/campaigns/:id', requireOwner, async (req, res) => {
   const id = uuid(req.params.id, 'Kampanya');
   const v = campaignBody(req.body ?? {}, true);
   const cols = Object.keys(v);
@@ -195,8 +196,12 @@ router.patch('/campaigns/:id', async (req, res) => {
   res.json({ ok: true });
 });
 
-router.delete('/campaigns/:id', async (req, res) => {
+router.delete('/campaigns/:id', requireOwner, async (req, res) => {
   const id = uuid(req.params.id, 'Kampanya');
-  await query(`UPDATE dealer_campaigns SET active = FALSE WHERE id = $1`, [id]);
+  const r = await query(`UPDATE dealer_campaigns SET active = FALSE WHERE id = $1 AND active RETURNING id`, [id]);
+  if (r.rowCount) {
+    await query(`INSERT INTO financial_audit_logs(admin_id, action, reference_type, reference_id, metadata) VALUES($1,'dealer_campaign_close','dealer_campaign',$2,'{}')`,
+      [req.user.id, id]);
+  }
   res.json({ ok: true });
 });

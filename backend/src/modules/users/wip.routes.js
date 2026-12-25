@@ -35,7 +35,7 @@ router.get('/', async (req, res) => {
 
 // Satın alma kuralları: aynı seviye = süre uzatır, yüksek seviye = yükseltir (kalan süre yeni paketle değişir),
 // düşük seviye aktifken satın alınamaz.
-router.post('/purchase', userLimit('wip_buy', 10, 3600e3), idempotent('wip_purchase'), async (req, res) => {
+router.post('/purchase', idempotent('wip_purchase'), userLimit('wip_buy', 10, 3600e3), async (req, res) => {
   const planId = uuid(req.body?.planId, 'Paket');
   const wasGhost = await ghostNow(req.user.id);
   const result = await tx(async (c) => {
@@ -77,6 +77,10 @@ router.post('/purchase', userLimit('wip_buy', 10, 3600e3), idempotent('wip_purch
     return { wip, balance: after.toString() };
   });
   await refreshGhost(req.user.id, wasGhost); // SWIP'e geçişte önceki hayalet tercihi yeniden etkinleşebilir
-  res.json({ wip: await activeWip(req.user.id), balance: result.balance });
+  // Satın alma kaydedildi: ayrıntı okunamazsa da yanıt başarılıdır (hata, kullanıcıya ikinci kez aldırtırdı).
+  const wip = await activeWip(req.user.id).catch(() => ({
+    level: result.wip.level, startsAt: result.wip.starts_at, expiresAt: result.wip.expires_at, features: { ...BASE_FEATURES },
+  }));
+  res.json({ wip, balance: result.balance });
   announceUserChange(req.user.id); // WIP çerçevesi / isim rengi odada hemen değişsin
 });

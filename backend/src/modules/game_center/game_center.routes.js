@@ -235,7 +235,7 @@ const bearerOf = (req) => {
 async function gameAuth(req) {
   const t = readGameToken(bearerOf(req));
   if (!t) {
-    await sessions.recordEvent(query, { source: 'security', type: 'token.invalid', payload: { path: req.path } }).catch(() => {});
+    await sessions.recordSecurity('token.invalid', { path: req.path });
     throw fail('Oyun bileti geçersiz.', 401);
   }
   return t;
@@ -244,7 +244,7 @@ async function gameAuth(req) {
 playRouter.post('/exchange', ipLimit('gc_exchange', 30, 60e3), async (req, res) => {
   const out = await sessions.exchange(req.body?.code);
   if (!out) {
-    await sessions.recordEvent(query, { source: 'security', type: 'code.rejected' }).catch(() => {});
+    await sessions.recordSecurity('code.rejected');
     throw fail('Açılış kodu geçersiz, süresi dolmuş ya da kullanılmış.', 401);
   }
   res.json(out);
@@ -297,7 +297,7 @@ providerRouter.post('/:providerId/result', ipLimit('gc_provider', 120, 60e3), as
   const b = req.body ?? {};
   const p = (await query(`SELECT * FROM gc_providers WHERE id = $1 AND enabled AND kind = 'external'`, [providerId])).rows[0];
   const secret = p?.secret_env ? process.env[p.secret_env] : null;
-  const security = (type, payload) => sessions.recordEvent(query, { source: 'security', type, payload: { providerId, ...payload } }).catch(() => {});
+  const security = (type, payload) => sessions.recordSecurity(type, { providerId, ...payload });
   if (!p || !secret) { await security('provider.unknown'); throw fail('Sağlayıcı tanımlı değil.', 404); }
   const sessionId = uuid(b.sessionId, 'Oturum');
   const eventId = text(b.eventId, 'Olay', { required: true, max: 80 });
@@ -327,7 +327,7 @@ providerRouter.post('/:providerId/ops', ipLimit('gc_provider_ops', 600, 60e3), a
   const b = req.body ?? {};
   const p = (await query(`SELECT * FROM gc_providers WHERE id = $1 AND enabled AND kind = 'external'`, [providerId])).rows[0];
   const secret = p?.secret_env ? process.env[p.secret_env] : null;
-  const security = (type, payload) => sessions.recordEvent(query, { source: 'security', type, payload: { providerId, ...payload } }).catch(() => {});
+  const security = (type, payload) => sessions.recordSecurity(type, { providerId, ...payload });
   if (!p || !secret) { await security('provider.unknown'); throw fail('Sağlayıcı tanımlı değil.', 404); }
   const op = oneOf(b.op, OPS, 'İşlem');
   const sessionId = uuid(b.sessionId, 'Oturum');

@@ -1,15 +1,15 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Ban, BadgeCheck, Coins, Crown, Gift, Hash, ImageOff, KeyRound, LogOut, MessageSquareOff, PenLine, ShieldCheck, Trash2, TrendingUp, Undo2, UserCog, Video } from "lucide-react";
 import { api, fmtNumber } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Card, inputCls } from "@/shared/components/ui";
 import type { Detail } from "./user-detail";
-import { ActionMsg, Field, btnDanger, btnDangerOutline, btnGhost, btnOk, mayAct, newKey, selectCls, useAction } from "@/shared/components/kit";
+import { ActionMsg, Field, btnDanger, btnDangerOutline, btnGhost, btnOk, mayAct, selectCls, useAction, useMoneyPost } from "@/shared/components/kit";
 import { confirmTyped } from "@/modules/admin/shared/confirm-typed";
 
-type Run = (label: string, fn: () => Promise<void | false>) => Promise<void>;
+type Run = (label: string, fn: () => Promise<void | false | string>) => Promise<void>;
 
 /** Kendi meşgul / mesaj durumu olan işlem kartı. */
 function ActionCard({ title, icon, tone = "gold", children }: { title: string; icon: ReactNode; tone?: "gold" | "red"; children: (run: Run, busy: boolean) => ReactNode }) {
@@ -302,8 +302,7 @@ function CoinCard({ data, onChanged }: { data: Detail; onChanged: () => void }) 
   const budgets = useApi<{ budgets: { key: string; name: string; enabled: boolean; left: string | null }[] }>(
     full ? "/api/admin/finance/budgets" : null,
   );
-  // Tekrar koruması: aynı giriş için aynı anahtar (cevap kaybolup yeniden denenirse Coin iki kez eklenmez); başarıdan sonra yenilenir.
-  const key = useRef(newKey());
+  const send = useMoneyPost();
   return (
     <ActionCard title={full ? `Coin ekle / düş · bakiye ${fmtNumber(u.coins)}` : "Coin yükle (en fazla 100.000)"} icon={<Coins size={16} />}>
       {(run, busy) => (
@@ -311,10 +310,7 @@ function CoinCard({ data, onChanged }: { data: Detail; onChanged: () => void }) 
           <div className="grid gap-2 sm:grid-cols-[160px_minmax(0,1fr)]">
             <input
               value={amount}
-              onChange={(e) => {
-                setAmount(e.target.value);
-                key.current = newKey();
-              }}
+              onChange={(e) => setAmount(e.target.value)}
               inputMode="numeric"
               placeholder={full ? "1000 ya da -500" : "ör. 5000"}
               className={inputCls}
@@ -326,10 +322,7 @@ function CoinCard({ data, onChanged }: { data: Detail; onChanged: () => void }) 
             <div className="mt-2">
               <select
                 value={budgetKey}
-                onChange={(e) => {
-                  setBudgetKey(e.target.value);
-                  key.current = newKey();
-                }}
+                onChange={(e) => setBudgetKey(e.target.value)}
                 className={selectCls}
                 aria-label="Basım bütçesi"
               >
@@ -355,16 +348,16 @@ function CoinCard({ data, onChanged }: { data: Detail; onChanged: () => void }) 
                 if (!/^-?\d{1,12}$/.test(a) || /^-?0+$/.test(a)) throw new Error("Geçerli bir Coin miktarı girin (düşmek için eksi).");
                 if (!full && (a.startsWith("-") || Number(a) > 100000)) throw new Error("Yardımcı admin tek seferde 1 ile 100.000 arası Coin yükleyebilir; düşemez.");
                 if (!window.confirm(`${u.displayName || u.username} hesabına ${fmtNumber(a)} Coin ${a.startsWith("-") ? "düşülecek" : "eklenecek"}. Onaylıyor musunuz?`)) return false;
-                await api(`/api/admin/users/${u.id}/coins`, {
-                  method: "POST",
-                  body: { amount: a, reason: reason.trim() || "Web paneli düzenlemesi", ...(budgetKey ? { budgetKey } : {}) },
-                  headers: { "Idempotency-Key": key.current },
-                });
-                key.current = newKey();
+                const again = await send(
+                  `/api/admin/users/${u.id}/coins`,
+                  { amount: a, reason: reason.trim() || "Web paneli düzenlemesi", ...(budgetKey ? { budgetKey } : {}) },
+                  [a, budgetKey],
+                );
                 setAmount("");
                 setReason("");
                 budgets.reload();
                 onChanged();
+                return again;
               })
             }
           >

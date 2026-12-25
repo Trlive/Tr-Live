@@ -105,7 +105,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
     final d = mapOf(n['data']) ?? {};
     final roomId = d['roomId']?.toString();
     if (roomId != null) {
-      openRoom(context, RoomRequest(roomId: roomId, name: (d['roomName'] ?? 'Oda').toString()));
+      openRoom(context, RoomRequest(roomId: roomId, name: (d['roomName'] ?? tx('Oda')).toString()));
       return;
     }
     Widget? page;

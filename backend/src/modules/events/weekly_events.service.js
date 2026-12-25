@@ -7,6 +7,7 @@ import { loadPublicRows, equipIfNone, announceUserChange } from '../users/users.
 import { wipLabel } from '../system/wip.service.js';
 import { pushToAll, pushToUsers } from '../notifications/fcm.service.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
+import { shortCache } from '../../shared/utils/load_guard.js';
 
 export const EVENT_KINDS = ['couple', 'king', 'queen', 'star1', 'star2', 'star3', 'star4'];
 export const isStar = (kind) => kind.startsWith('star');
@@ -105,9 +106,22 @@ export async function ranking(kind, start, end, { limit = 50, giftId = null, run
   return r.rows;
 }
 
+// Ana sayfa ve etkinlik sayfası bu sıralamayı her açılışta ister; hesap haftanın BÜTÜN hediyelerini toplar. Sonuç 30 sn
+// bellekte tutulur, aynı anda gelen istekler tek sorguyu paylaşır. Ödül dağıtımı (settleWeek) her zaman doğrudan hesaplar.
+const RANK_ROWS = 1000;
+const rankCache = shortCache(30e3);
+
+export function liveRanking(kind, start, end, { giftId = null, side = 'sender' } = {}, now = Date.now()) {
+  return rankCache.get(`${kind}|${start.getTime()}|${giftId ?? ''}|${side}`, () => ranking(kind, start, end, { limit: RANK_ROWS, giftId, side }), now);
+}
+
 /** Kullanıcının sırası ve puanı (çiftte iki taraftan biri olması yeter). Listede yoksa null. */
 export async function myRank(kind, start, end, userId, giftId = null, side = 'sender') {
   if (isStar(kind) && !giftId) return null;
+  const top = await liveRanking(kind, start, end, { giftId, side });
+  const i = top.findIndex((x) => x.user_id === userId || x.partner_id === userId);
+  if (i >= 0) return { rank: i + 1, score: String(top[i].score) };
+  if (top.length < RANK_ROWS) return null;
   const r = await query(
     `SELECT rank, score::text, user_id, partner_id FROM (
        SELECT t.*, ROW_NUMBER() OVER (ORDER BY score DESC, user_id) AS rank FROM (${rankingSql(kind, side)}) t

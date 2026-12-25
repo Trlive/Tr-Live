@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Günlük veritabanı yedeği: /opt/trlive/backups (son 7 gün). Panelde uzak hedef (S3 uyumlu depolama) girilirse aynı yedek oraya da
+# Günlük veritabanı yedeği: /opt/trlive/backups (son 7 gün; sürüm öncesi yedeklerin son 7'si ayrıca). Panelde uzak hedef (S3 uyumlu depolama) girilirse aynı yedek oraya da
 # kopyalanır ve orada 30 gün saklanır; böylece sunucu kaybolsa da veri kaybolmaz (rapor K-07).
 # Çıkış kodları: 0 tamam, 1 yerel yedek başarısız, 3 yerel yedek tamam ama uzak kopya başarısız (systemd "failed" gösterir).
 set -euo pipefail
@@ -21,6 +21,11 @@ env_get() {   # $1 = anahtar, $2 = extra.env yolu → değer (tırnaksız; yoksa
 # </backup-helpers>
 
 mkdir -p "$ROOT/backups" "$ROOT/state"
+# Günlük yedekler ile sürüm öncesi yedekler ayrı sayılır: bir günde 7 sürüm çıkınca geçen günlerin yedekleri silinmesin.
+rotate() {   # $1 = uzantı
+  find "$ROOT/backups" -maxdepth 1 -name "trlive-????-??-??.$1" -printf '%T@ %p\n' | sort -rn | tail -n +8 | cut -d' ' -f2- | xargs -r rm -f
+  find "$ROOT/backups" -maxdepth 1 -name "trlive-*-pre-*.$1" -printf '%T@ %p\n' | sort -rn | tail -n +8 | cut -d' ' -f2- | xargs -r rm -f
+}
 status() { printf '%s %s\n' "$(date '+%F %T')" "$*" > "$ROOT/state/backup.status" 2>/dev/null || true; }
 trap 'rc=$?; rm -f "$ROOT/state/backup-request"; [ $rc -ne 0 ] && status "HATA (kod $rc) — ayrıntı: journalctl -u trlive-backup"' EXIT
 
@@ -91,13 +96,14 @@ if [ "$ENC_REQUIRED" = 1 ]; then
   W=$(openssl pkeyutl -encrypt -pubin -inkey "$PUB" -pkeyopt rsa_padding_mode:oaep -pkeyopt rsa_oaep_md:sha256 \
       -pkeyopt rsa_mgf1_md:sha256 -in "$T/k" | base64 -w0)
   [ -n "$W" ] || { cleanup; log "HATA: yedek anahtarı kilitlenemedi (açık anahtar)."; exit 1; }
-  { printf 'TRLB2\n%s\n' "$W"; cat "$E.body"; } > "$E.tmp" && mv "$E.tmp" "$E"
+  if ! { { printf 'TRLB2\n%s\n' "$W" && cat "$E.body"; } > "$E.tmp" && mv "$E.tmp" "$E"; }; then
+    cleanup; log "HATA: yedek dosyası yazılamadı (disk dolu olabilir)."; exit 1
+  fi
   cleanup
   # Geri yükleme provasında karşılaştırmak için özet (gizli değil: sayılar ve toplamlar).
   $SUMQ "SELECT 'users='||count(*)||' coins='||coalesce(sum(coins),0)||' diamonds='||coalesce(sum(diamonds),0)||' usd_cents='||coalesce(sum(usd_cents),0) FROM users" > "$M" 2>/dev/null || true
   log "Şifreli yedek tamam (TRLB2): $E ($SIZE bayt)"
-  ls -1t "$ROOT"/backups/trlive-*.sql.gz.enc 2>/dev/null | tail -n +8 | xargs -r rm -f
-  ls -1t "$ROOT"/backups/trlive-*.manifest 2>/dev/null | tail -n +8 | xargs -r rm -f
+  rotate sql.gz.enc; rotate manifest
   if [ "$DRILL_OK" = 1 ]; then
     # Prova başarılı: şifresiz eski yedekler artık gerekmez.
     rm -f "$ROOT"/backups/trlive-*.sql.gz
@@ -125,7 +131,7 @@ mv "$F.tmp" "$F"
 log "Yerel yedek tamam: $F ($SIZE bayt)"
 log "UYARI: yedek ŞİFRESİZ (şifreleme henüz kurulmadı). Sunucu panelinden yedek şifreleme anahtarını oluşturun."
 status "UYARI: yedek ŞİFRESİZ — şifreleme kurulmadı $(basename "$F")"
-ls -1t "$ROOT"/backups/trlive-*.sql.gz | tail -n +8 | xargs -r rm -f
+rotate sql.gz
 SUFFIX=".sql.gz"
 fi
 

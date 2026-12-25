@@ -14,22 +14,24 @@ router.post('/:roomId/mic/take', requireAuth, userLimit('mic', 60, 60e3), async 
   const member = await memberOf(roomId, userId);
   if (!member) throw fail('Önce odaya girin.', 403);
   if (liveBanned(req.user)) throw fail(liveBanText(req.user.live_banned_until), 403);
-  // İstek modu ve canlı (tekli) görüntülü yayın: yetkili olmayanlar koltuğa yalnızca davetle (yetkili onayı) çıkar.
   const live = room.layout === 'live';
-  if ((room.mic_request || live) && member.seat_index === null && !SEAT_MANAGERS.includes(member.role) && !hasMicInvite(roomId, userId)) {
-    throw fail(live ? 'Konuk olmak için alttaki ∞ düğmesinden yayıncıya istek gönderin.' : 'Bu odada mikrofona çıkmak için istek göndermelisiniz.', 409);
-  }
-
-  const wasSeated = member.seat_index !== null;
-  const seatIndex = await tx(async (c) => {
+  const { seatIndex, wasSeated } = await tx(async (c) => {
     await c.query(`SELECT id FROM rooms WHERE id = $1 FOR UPDATE`, [roomId]); // koltuk atamalarını sıraya sokar
+    // Üyelik kilitlenip yeniden okunur: istek yoldayken odadan çıkan / atılan kişiye oturum açılırsa odada olmadığı hâlde
+    // maaş saati sayılır; bu arada koltuktan indirilen kişi de eski durumuna dayanarak izinsiz geri çıkamaz.
+    const mine = (await c.query(`SELECT seat_index FROM room_members WHERE room_id = $1 AND user_id = $2 FOR UPDATE`, [roomId, userId])).rows[0];
+    if (!mine) throw fail('Önce odaya girin.', 403);
+    // İstek modu ve canlı (tekli) görüntülü yayın: yetkili olmayanlar koltuğa yalnızca davetle (yetkili onayı) çıkar.
+    if ((room.mic_request || live) && mine.seat_index === null && !SEAT_MANAGERS.includes(member.role) && !hasMicInvite(roomId, userId)) {
+      throw fail(live ? 'Konuk olmak için alttaki ∞ düğmesinden yayıncıya istek gönderin.' : 'Bu odada mikrofona çıkmak için istek göndermelisiniz.', 409);
+    }
     const others = (await c.query(
       `SELECT seat_index FROM room_members WHERE room_id = $1 AND seat_index IS NOT NULL AND user_id <> $2`, [roomId, userId],
     )).rows;
     const taken = new Set(others.map((x) => x.seat_index));
     let target = req.body?.seatIndex;
     if (target === undefined || target === null) {
-      if (member.seat_index !== null) return member.seat_index;
+      if (mine.seat_index !== null) return { seatIndex: mine.seat_index, wasSeated: true };
       const first = member.role === 'owner' ? 0 : 1;
       target = undefined;
       const lockedNow = SEAT_MANAGERS.includes(member.role) ? [] : (room.locked_seats ?? []);
@@ -42,14 +44,14 @@ router.post('/:roomId/mic/take', requireAuth, userLimit('mic', 60, 60e3), async 
       if (taken.has(target)) throw fail('Koltuk dolu.', 409);
       // Susturulan kişi başka koltuğa geçerek susturmadan kurtulamaz (yetkililer hariç).
       const mutedNow = room.muted_seats ?? [];
-      if (member.seat_index !== null && mutedNow.includes(member.seat_index) && !mutedNow.includes(target) && !SEAT_MANAGERS.includes(member.role)) {
+      if (mine.seat_index !== null && mutedNow.includes(mine.seat_index) && !mutedNow.includes(target) && !SEAT_MANAGERS.includes(member.role)) {
         throw fail('Koltuğun susturuldu; başka koltuğa geçemezsin.', 403);
       }
       if ((room.locked_seats ?? []).includes(target) && !SEAT_MANAGERS.includes(member.role)) throw fail('Bu koltuk kilitli.', 403);
     }
     await c.query(`UPDATE room_members SET seat_index = $3, microphone = TRUE WHERE room_id = $1 AND user_id = $2`, [roomId, userId, target]);
-    if (!wasSeated) await openMicSession(userId, roomId, (t, p) => c.query(t, p));
-    return target;
+    if (mine.seat_index === null) await openMicSession(userId, roomId, (t, p) => c.query(t, p));
+    return { seatIndex: target, wasSeated: mine.seat_index !== null };
   });
   // Mikten mike geçiş hızlı: kişi zaten mikrofondaysa yayın izni ve mikrofon süresi zaten açık; yalnızca koltuk değişir
   // ve herkese hemen duyurulur.

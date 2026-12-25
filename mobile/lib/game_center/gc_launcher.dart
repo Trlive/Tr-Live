@@ -5,6 +5,7 @@ import 'package:webview_flutter/webview_flutter.dart';
 import '../hybrid/webview/webview_release.dart';
 import '../l10n/l10n.dart';
 import '../services/api.dart' show ApiException;
+import '../services/session.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/external_webview.dart' show openActivity;
@@ -74,7 +75,9 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
     WidgetsBinding.instance.removeObserver(this);
     _readyTimeout?.cancel();
     _progress.dispose();
-    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    // Uygulama dikey kilitlidir (main.dart). Buraya bütün yönler yazılınca, bir kez oyun açıp kapatan kişide kilit
+    // kalkıyor, oda ve sohbet ekranları telefon yan yatınca dönüyordu.
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     // Oyun sayfası hemen boşaltılır: oyun sesi ve zamanlayıcıları oda sesinin üstünde sürmesin.
     unawaited(releaseWebView(_wv, channels: const ['TRGameCenter']));
     super.dispose();
@@ -154,8 +157,9 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
       if (!ok) return;
     }
     _closing = true;
+    // Bağlantı yoksa pencere 20 sn kapanmıyordu: en çok 1,5 sn beklenir, istek arkada sürer.
     try {
-      await GcApi.leave(s.id);
+      await GcApi.leave(s.id).timeout(const Duration(milliseconds: 1500));
     } catch (_) {/* sunucu zamanlayıcısı süre sonunda kurala göre kapatır */}
     if (mounted) Navigator.of(context).pop();
   }
@@ -239,12 +243,27 @@ Future<void> openGcActivity(BuildContext context, GcGame game, {String? roomId})
 
 /// Masasız oyunu (King, Kedi) açar: odadaysa alttan pencere (oda sesi sürer), değilse tam ekran.
 /// Masa, giriş seçimi ve Coin onayı yoktur; giriş oyun içinde tura katılınca sunucuda düşer.
-/// Bu çalıştırmada onay verilen sağlayıcı sonuçlu oyunlar (uygulama yeniden açılınca yeniden sorulur).
+/// Bu çalıştırmada onay verilen sağlayıcı sonuçlu oyunlar (uygulama yeniden açılınca yeniden sorulur). Onay hesaba aittir:
+/// aynı telefonda başka hesapla girilirse yeniden sorulur.
 final Set<String> _outcomeConsent = {};
 
+/// Yavaş bağlantıda düğmeye iki kez dokunulursa ikinci oyun penceresi açılmasın.
+bool _directOpening = false;
+
 Future<void> openGcDirect(BuildContext context, GcGame game, {required bool inRoom, VoidCallback? onAccessLost}) async {
+  if (_directOpening) return;
+  _directOpening = true;
+  try {
+    await _openGcDirect(context, game, inRoom: inRoom, onAccessLost: onAccessLost);
+  } finally {
+    _directOpening = false;
+  }
+}
+
+Future<void> _openGcDirect(BuildContext context, GcGame game, {required bool inRoom, VoidCallback? onAccessLost}) async {
+  final consent = '${Session.id}:${game.id}';
   // Sağlayıcı sonuçlu oyun: oyun içindeki her tur Coin bakiyesinden harcanır. Oyuncu bunu açıkça onaylamadan oyun açılmaz.
-  if (game.outcome && !_outcomeConsent.contains(game.id)) {
+  if (game.outcome && !_outcomeConsent.contains(consent)) {
     final range = game.spendMin.isNotEmpty && game.spendMax.isNotEmpty
         ? tx('Tur başına harcama {a}–{b} Coin.', {'a': gcCoins(game.spendMin), 'b': gcCoins(game.spendMax)})
         : '';
@@ -255,7 +274,7 @@ Future<void> openGcDirect(BuildContext context, GcGame game, {required bool inRo
       action: tx('Anladım, aç'),
     );
     if (!ok || !context.mounted) return;
-    _outcomeConsent.add(game.id);
+    _outcomeConsent.add(consent);
   }
   try {
     final o = await GcApi.open(game.id);

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../data/countries.dart';
@@ -48,7 +49,8 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
     if (img == null || !mounted) return;
     setState(() => _uploading = true);
     final r = await guard(context, () => Api.putBytes('/api/me/avatar', img.bytes, img.mime));
-    if (r != null) await Session.refresh();
+    // Fotoğraf yüklendi: profil yenilenemezse (bağlantı koptu) düğme "yükleniyor"da takılı kalmasın.
+    if (r != null) await Session.refresh().catchError((_) {});
     if (mounted) setState(() => _uploading = false);
   }
 
@@ -115,8 +117,11 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
       setState(() => _busy = false);
       return;
     }
-    await Session.refresh();
-    if (mounted) Navigator.of(context).pop(true);
+    // Kayıt sunucuda bitti, yanıttaki profil yeterli. Eskiden profil ayrıca isteniyordu; o istek başarısız olursa
+    // sayfa sonsuza dek dönen simgeyle kalıyordu (bu sayfanın geri tuşu yok).
+    Session.me.value = {...?Session.me.value, ...?mapOf(r['user']), 'setupDone': true};
+    unawaited(Session.refresh().catchError((_) {}));
+    Navigator.of(context).pop(true);
   }
 
   // ---------------- görünüm ----------------

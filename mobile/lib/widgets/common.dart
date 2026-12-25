@@ -148,7 +148,7 @@ Future<bool> confirm(BuildContext context, String message, {String action = 'Ona
         FilledButton(
           style: destructive ? FilledButton.styleFrom(backgroundColor: Pal.red, foregroundColor: Colors.white) : null,
           onPressed: () => Navigator.pop(c, true),
-          child: Text(action),
+          child: Text(tx(action)),
         ),
       ],
     ),
@@ -175,9 +175,12 @@ Future<String?> askText(BuildContext context, String title, {String? hint, bool 
       ],
     ),
   );
-  controller.dispose();
+  disposeAfterDialog(controller);
   return (r == null || r.isEmpty) ? null : r;
 }
+
+/// Pencere kapanırken (animasyon sürerken) yazı kutusu hâlâ çizilir: denetleyicisi hemen bırakılırsa çizim hata verir.
+void disposeAfterDialog(ChangeNotifier c) => Timer(const Duration(seconds: 1), c.dispose);
 
 Color? parseColor(String? hex) {
   if (hex == null || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(hex)) return null;
@@ -243,7 +246,7 @@ String fmtDuration(num seconds) {
   final s = seconds.toInt();
   final h = s ~/ 3600;
   final m = (s % 3600) ~/ 60;
-  return h > 0 ? '$h sa $m dk' : '$m dk';
+  return h > 0 ? tx('{v1} sa {v2} dk', {'v1': h, 'v2': m}) : tx('{n} dk', {'n': m});
 }
 
 class UserAvatar extends StatelessWidget {
@@ -628,7 +631,7 @@ class LoadError extends StatelessWidget {
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            FilledButton(onPressed: onRetry, child: const Text('Tekrar dene')),
+            FilledButton(onPressed: onRetry, child: Text(tx('Tekrar dene'))),
           ]),
         ),
       );
@@ -705,7 +708,7 @@ class _AsyncBodyState<T> extends State<AsyncBody<T>> {
   @override
   Widget build(BuildContext context) {
     if (!_loading && _loaded) return widget.builder(context, _data as T, _reload);
-    final Widget child = _loading ? const Center(child: CircularProgressIndicator()) : LoadError(message: _error ?? 'Yüklenemedi.', onRetry: _reload);
+    final Widget child = _loading ? const Center(child: CircularProgressIndicator()) : LoadError(message: _error ?? tx('Yüklenemedi.'), onRetry: _reload);
     return widget.shell?.call(context, child) ?? child;
   }
 }
@@ -715,6 +718,7 @@ Future<Map<String, dynamic>?> pickUser(BuildContext context, {bool admin = false
   final controller = TextEditingController();
   List<Map<String, dynamic>> results = [];
   String? error;
+  Timer? wait;
   final r = await showDialog<Map<String, dynamic>>(
     context: context,
     builder: (c) => StatefulBuilder(
@@ -726,20 +730,33 @@ Future<Map<String, dynamic>?> pickUser(BuildContext context, {bool admin = false
             TextField(
               controller: controller,
               autofocus: true,
-              decoration: InputDecoration(hintText: admin ? 'ID, kullanıcı adı veya ad' : 'ID veya kullanıcı adı'),
-              onChanged: (v) async {
-                if (v.trim().length < 2) return;
-                try {
-                  final res = await Api.get(admin ? '/api/admin/users' : '/api/users/search', query: {'q': v.trim()});
-                  if (!c.mounted) return;
+              decoration: InputDecoration(hintText: admin ? tx('ID, kullanıcı adı veya ad') : tx('ID veya kullanıcı adı')),
+              onChanged: (v) {
+                wait?.cancel();
+                final q = v.trim();
+                if (q.length < 2) {
                   setS(() {
-                    results = listOf(res['users']);
+                    results = [];
                     error = null;
                   });
-                } catch (e) {
-                  if (!c.mounted) return;
-                  setS(() => error = errorText(e));
+                  return;
                 }
+                // Her harfte istek gitmez; geç gelen eski yanıt listeyi değiştirmez (Coin gönderilecek kişi bu listeden
+                // seçiliyor: tam dokunurken başka biri gelmemeli).
+                wait = Timer(const Duration(milliseconds: 350), () async {
+                  bool stale() => !c.mounted || controller.text.trim() != q;
+                  try {
+                    final res = await Api.get(admin ? '/api/admin/users' : '/api/users/search', query: {'q': q});
+                    if (stale()) return;
+                    setS(() {
+                      results = listOf(res['users']);
+                      error = null;
+                    });
+                  } catch (e) {
+                    if (stale()) return;
+                    setS(() => error = errorText(e));
+                  }
+                });
               },
             ),
             if (error != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(error!, style: const TextStyle(color: Colors.redAccent))),
@@ -760,7 +777,8 @@ Future<Map<String, dynamic>?> pickUser(BuildContext context, {bool admin = false
       ),
     ),
   );
-  controller.dispose();
+  wait?.cancel();
+  disposeAfterDialog(controller);
   return r;
 }
 
@@ -783,9 +801,7 @@ Future<Map<String, String>?> formDialog(BuildContext context, String title, List
     ),
   );
   final values = {for (final l in labels) l: controllers[l]!.text.trim()};
-  for (final c in controllers.values) {
-    c.dispose();
-  }
+  controllers.values.forEach(disposeAfterDialog);
   return ok == true ? values : null;
 }
 

@@ -1,6 +1,9 @@
 import { query, tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
+import { log } from '../../infrastructure/observability/log.js';
 import { suspendUser } from '../users/ban.service.js';
+import { banFromRoom, logModeration } from '../rooms/room_bans.service.js';
+import { removeFromRoom } from '../rooms/rooms.shared.js';
 
 /// Moderasyon kuyruğu: tek ekranda, aciliyet sırasına göre.
 ///
@@ -137,7 +140,8 @@ export async function act({ moderatorId, moderatorRole = 'admin', targetUserId, 
     });
   }
 
-  return tx(async (c) => {
+  let bannedFrom = null; // room_ban: yasağın bağlandığı kalıcı oda
+  const result = await tx(async (c) => {
     const detail = { days, roomId };
 
     switch (action) {
@@ -148,11 +152,12 @@ export async function act({ moderatorId, moderatorRole = 'admin', targetUserId, 
         break;
       case 'room_ban': {
         if (!roomId) throw fail('Oda seçilmedi.');
-        await c.query(
-          `INSERT INTO room_bans(room_id, user_id, banned_by, reason) VALUES($1,$2,$3,$4)
-           ON CONFLICT DO NOTHING`,
-          [roomId, targetUserId, moderatorId, note],
-        );
+        const room = (await c.query(`SELECT id, owner_id, room_type FROM rooms WHERE id = $1`, [roomId])).rows[0];
+        if (!room) throw fail('Oda bulunamadı.', 404);
+        if (room.owner_id === targetUserId) throw fail('Oda sahibi kendi odasından yasaklanamaz.', 409);
+        // Oda yöneticisinin "engelle"siyle aynı süresiz yasak: kalıcı odaya bağlıdır, oda kapanıp açılsa da sürer.
+        await banFromRoom(room, targetUserId, 'block', moderatorId, (s, p) => c.query(s, p));
+        bannedFrom = room;
         break;
       }
       case 'delete_messages': {
@@ -200,6 +205,21 @@ export async function act({ moderatorId, moderatorRole = 'admin', targetUserId, 
 
     return { action, reportsClosed: closed.rowCount, detail };
   });
+
+  if (bannedFrom) {
+    await logModeration(bannedFrom, moderatorId, targetUserId, 'block', { by: 'staff' });
+    // Kişi o an odadaysa çıkarılır (oda kapanıp yeniden açılmış olabilir: kalıcı odanın açık olan oturumuna bakılır).
+    const inside = (await query(
+      `SELECT rm.room_id FROM room_members rm JOIN rooms r ON r.id = rm.room_id
+        WHERE rm.user_id = $1 AND r.owner_id = $2 AND r.room_type = $3 AND r.is_active = TRUE`,
+      [targetUserId, bannedFrom.owner_id, bannedFrom.room_type],
+    )).rows;
+    for (const x of inside) {
+      await removeFromRoom(x.room_id, targetUserId, 'room_blocked')
+        .catch((e) => log.error('queue_room_ban_remove_failed', { roomId: x.room_id, message: e.message }));
+    }
+  }
+  return result;
 }
 
 /// Kuyruk özeti: panel başlığındaki sayaç ve "en eski bekleyen" uyarısı.

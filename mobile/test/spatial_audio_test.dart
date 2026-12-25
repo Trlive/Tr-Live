@@ -74,6 +74,41 @@ void main() {
       expect(seated[2].azimuth.abs(), greaterThan(90), reason: 'alt sıra arkada');
     });
 
+    test('kulaklık takılınca oda kısılmaz: ortak kazanç uzaklık kaybını geri verir, koltuklar arası fark korunur', () {
+      for (final n in const [2, 5, 8, 9, 12, 15, 20]) {
+        for (final me in <int?>[null, 0, n - 1]) {
+          final s = SpatialAudio.sourcesFor(SpatialScene(
+            seatCount: n,
+            seatOf: {for (var i = 0; i < n; i++) 'u$i': i},
+            mySeat: me,
+            remotes: [
+              for (var i = 0; i < n; i++)
+                if (i != me) SpatialRemote(trackId: 't$i', identity: 'u$i'),
+            ],
+          ));
+          // Motorun yasası: düzey = kazanç × 1/uzaklık. Bütün koltukların ortalama enerjisi WebRTC çıkışıyla (1) aynı olmalı.
+          final levels = [for (final x in s) x.gain / x.distance];
+          final energy = levels.fold(0.0, (a, b) => a + b * b) / levels.length;
+          expect(energy, closeTo(1, 0.03), reason: '$n koltuk, dinleyici ${me ?? 'izleyici'}');
+          expect(s.map((x) => x.gain).toSet().length, 1, reason: 'kazanç herkese eşit: yakın koltuk yakın kalır');
+          expect(s.first.gain, inInclusiveRange(1, 2));
+        }
+      }
+      expect(SpatialAudio.sceneGain(const []), 1);
+      expect(SpatialAudio.sceneGain(const [50]), 2, reason: 'motorun üst sınırı');
+    });
+
+    test('kimin konuştuğu ya da oturduğu ötekilerin düzeyini değiştirmez', () {
+      SpatialScene scene(List<String> who) => SpatialScene(
+            seatCount: 15,
+            seatOf: {for (var i = 0; i < who.length; i++) who[i]: i},
+            remotes: [for (final w in who) SpatialRemote(trackId: w, identity: w)],
+          );
+      final one = SpatialAudio.sourcesFor(scene(['a'])).first;
+      final many = SpatialAudio.sourcesFor(scene(['a', 'b', 'c', 'd'])).first;
+      expect(one, many);
+    });
+
     test('koltuğu bilinmeyen konuşmacı sahnenin önünde; duyulurluk aynen taşınır', () {
       final s = SpatialAudio.sourcesFor(const SpatialScene(
         seatCount: 8,

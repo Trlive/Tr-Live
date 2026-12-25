@@ -126,11 +126,11 @@ class Verify {
     // Asıl neden kayda yazılır (Hata kayıtları) — SMS gelmediğinde nedeni buradan görülür.
     ErrorLog.add('SMS doğrulaması', '$code $raw');
     // Firebase'in en sık kurulum hataları: plan, SHA parmak izi, telefon girişi kapalı.
-    if (raw.contains('BILLING_NOT_ENABLED')) return 'SMS gönderilemedi: Firebase projesi Blaze planında değil.';
+    if (raw.contains('BILLING_NOT_ENABLED')) return tx('SMS gönderilemedi: Firebase projesi Blaze planında değil.');
     if (raw.contains('SHA') || raw.contains('play_integrity') || code == 'app-not-authorized') {
-      return 'SMS gönderilemedi: uygulamanın SHA parmak izi Firebase\'e eklenmemiş.';
+      return tx('SMS gönderilemedi: uygulamanın SHA parmak izi Firebase\'e eklenmemiş.');
     }
-    if (code == 'operation-not-allowed') return 'SMS gönderilemedi: Firebase\'te telefon girişi kapalı.';
+    if (code == 'operation-not-allowed') return tx('SMS gönderilemedi: Firebase\'te telefon girişi kapalı.');
     return switch (code) {
       'invalid-verification-code' => tx('Kod hatalı. Tekrar dene.'),
       'session-expired' || 'code-expired' => tx('Kodun süresi doldu. Yeni kod iste.'),

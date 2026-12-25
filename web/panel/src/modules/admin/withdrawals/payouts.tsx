@@ -184,12 +184,12 @@ function PayoutDetailView({ id }: { id: string }) {
 
   const payAll = () =>
     bulk.run("Toplu ödeme işlendi.", async () => {
-      if (!window.confirm("Bu türdeki tüm bekleyen özetler 'ödendi' olarak işaretlensin mi? (Kimlik onayı olmayan yayıncılar atlanır.)")) return false;
+      if (!window.confirm("Bu türdeki tüm bekleyen özetler 'ödendi' olarak işaretlensin mi? (Sözleşmesini onaylamayan ya da ödemesi incelemede olan hesaplar atlanır, özetleri bekler.)")) return false;
       const note = window.prompt("Ödeme notu (dekont no vb., isteğe bağlı)");
       if (note === null) return false;
       const r = await api<{ paid: number; skipped: number }>(`/api/admin/payouts/${data.period.id}/pay-all`, { method: "POST", body: { kind, note: note.trim() || null } });
       reload();
-      bulk.setMsg({ tone: "ok", text: r.skipped ? `${r.paid} özet ödendi; ${r.skipped} özet kimlik onayı olmadığı için atlandı.` : `${r.paid} özet ödendi olarak işaretlendi.` });
+      bulk.setMsg({ tone: "ok", text: r.skipped ? `${r.paid} özet ödendi; ${r.skipped} özet bekliyor (sözleşme onayı yok ya da ödeme incelemede).` : `${r.paid} özet ödendi olarak işaretlendi.` });
       return false;
     });
 

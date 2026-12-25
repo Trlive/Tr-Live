@@ -28,6 +28,19 @@ export function sourceAllowed(policy, source) {
   return !policy.sources || policy.sources.includes(source);
 }
 
+/**
+ * Ses sunucusundaki izin (livekit ParticipantPermission) kurala uyuyor mu? İzin bilgisi gelmediyse karşılaştırılacak bir şey
+ * yoktur (true). canPublishSources boş dizi = kısıt yok.
+ */
+export function samePermission(policy, permission) {
+  if (!permission) return true;
+  if (Boolean(permission.canPublish) !== policy.canPublish) return false;
+  if (!policy.canPublish) return true;
+  const a = [...(policy.sources ?? [])].sort();
+  const b = [...(permission.canPublishSources ?? [])].sort();
+  return a.length === b.length && a.every((x, i) => x === b[i]);
+}
+
 /** Kural ihlali nedeniyle yayın yasağı sürüyor mu? x: users satırı ya da live_banned_until taşıyan üye kaydı. */
 export function liveBanned(x, now = Date.now()) {
   return Boolean(x?.live_banned_until && new Date(x.live_banned_until).getTime() > now);

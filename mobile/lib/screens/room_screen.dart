@@ -10,6 +10,7 @@ import '../services/screen_guard.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../widgets/anim_asset.dart';
+import '../widgets/image_pick.dart';
 import '../widgets/app_webview_modal.dart';
 import '../widgets/room_tek_dock.dart';
 import '../widgets/room_rocket.dart';
@@ -26,6 +27,7 @@ import '../widgets/room_sheets.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import '../services/api.dart';
+import '../services/app_permission.dart';
 import '../services/background_service.dart';
 import '../services/beauty.dart';
 import '../services/call_guard.dart';
@@ -46,6 +48,7 @@ import '../services/room_playlist.dart';
 import '../services/headset_audio.dart';
 import '../services/denoiser.dart';
 import '../services/spatial_audio.dart';
+import '../services/media_cache.dart';
 import '../services/media_stats.dart';
 import '../services/audio_profile.dart';
 import '../services/room_dock.dart';
@@ -93,6 +96,10 @@ part 'room/room_bars.dart';
 
 Map<String, String> get _roleLabels => {'owner': tx('Oda sahibi'), 'cohost': tx('Yardımcı sahip'), 'moderator': tx('Moderatör'), 'user': tx('Üye')};
 const _roleLevel = {'user': 1, 'moderator': 2, 'cohost': 3, 'owner': 4};
+
+/// Ses sunucusu bağlantısı; testler taklidini verir.
+@visibleForTesting
+lk.Room Function({lk.RoomOptions roomOptions}) newLiveKitRoom = lk.Room.new;
 
 class RoomScreen extends StatefulWidget {
   final String roomId;
@@ -179,6 +186,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   bool? _lkCanPublish; // son görülen yayın izni (izin sonradan gelirse mikrofon o an açılır)
   DateTime? _lkPermFixAt; // yayın izni uyuşmazlığında bağlantı en son ne zaman yenilendi
   bool _syncing = false; // yayın eşitlemesi sürüyor
+  bool _permissionAsked = false; // "izin kapalı, ayarları aç" sorusu bu odada bir kez çıkar
+  String? _permissionWait; // kalıcı kapalı görülen izin ('mic' / 'camera'): ayarlardan açılıp dönülünce yayına girilir
   bool _syncAgain = false; // eşitleme sürerken yeni istek geldi
   Timer? _lkTick; // LiveKit değişikliklerinde tüm odayı saniyede onlarca kez yeniden çizmemek için
   String? _lkSig; // son çizilen LiveKit durumu (bkz. _lkSignature)
@@ -260,7 +269,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     CallGuard.instance.start();
     WidgetsBinding.instance.addObserver(this);
     FxLoad.pressure.addListener(_onMemoryPressure);
-    AssetPrefetch.run(); // varlık listesi (bayrak kapalıysa eski warmGifts yolu)
+    AssetPrefetch.run(); // inmemiş hediye / giriş efekti kaldıysa (ana sayfada başlamış olabilir)
+    _mediaStats.snapshot.addListener(_onMediaHealth);
     _enter();
   }
 
@@ -311,6 +321,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
     if (state != AppLifecycleState.resumed || !_joined || _closing || !mounted) return;
     _resumeVideo();
+    unawaited(_retryAfterPermission());
     _resync();
   }
 
@@ -372,9 +383,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     RoomAudio.systemSilent.removeListener(_applyRoomSound);
     CallGuard.instance.stop();
     HeadsetAudio.instance.stop();
-    RoomAudio.leave();
+    if (_audioEntered) RoomAudio.leave();
     if (_denoiseStarted) unawaited(Denoiser.roomStopped());
     unawaited(SpatialAudio.unbind()); // 3D ses: WebRTC çıkışı geri verilir, kancalar sökülür
+    MediaCache.hold = false;
     _mediaStats.dispose();
     _liveGuard.stop();
     EffectPrefs.roomMuted.value = false;
@@ -418,6 +430,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           } catch (_) {/* iz zaten kapanmış */}
         }
       }
+      // Kendi mikrofonum da hemen susar: ses sunucusu yanıt vermezse bağlantının kapanması 10 sn sürebiliyor.
+      for (final pub in room.localParticipant?.audioTrackPublications ?? const <lk.LocalTrackPublication<lk.LocalAudioTrack>>[]) {
+        try {
+          pub.track?.mediaStreamTrack.enabled = false;
+        } catch (_) {/* iz zaten kapanmış */}
+      }
+      // Kamera da (aynı neden): çıktıktan sonra ışığı yanık kalmasın.
+      for (final pub in room.localParticipant?.videoTrackPublications ?? const <lk.LocalTrackPublication<lk.LocalVideoTrack>>[]) {
+        unawaited(pub.track?.stop().catchError((_) => false));
+      }
       room.disconnect().whenComplete(() => room.dispose()).catchError((_) {});
     }
     super.dispose();
@@ -436,8 +458,22 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           return;
         }
       }
+      Future<Map<String, dynamic>> join() =>
+          Api.post('/api/rooms/${widget.roomId}/join', {if (password != null) 'password': password, if (widget.code != null) 'code': widget.code});
+      Map<String, dynamic> r;
+      try {
+        r = await join();
+      } on ApiException catch (e) {
+        // Bildirimden, davet kodundan ya da aile listesinden açılınca odanın şifreli olduğu bilinmez; sunucu söyler.
+        if (e.code != 'room_password' || password != null || !mounted) rethrow;
+        password = await askText(context, tx('Oda şifresi'), obscure: true);
+        if (password == null) {
+          if (mounted) RoomDock.closeIf(_dockSerial);
+          return;
+        }
+        r = await join();
+      }
       _password = password;
-      final r = await Api.post('/api/rooms/${widget.roomId}/join', {if (password != null) 'password': password, if (widget.code != null) 'code': widget.code});
       if (!mounted) {
         Api.post('/api/rooms/${widget.roomId}/leave').catchError((_) => <String, dynamic>{});
         return;
@@ -823,11 +859,19 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   /// Varsayılan KAPALI; kalıcıdır (oda değişse, uygulama kapanıp açılsa da korunur). Merkezî tanım: [AudioProfiles].
   static bool aiNoise = false;
   bool _denoiseStarted = false; // bu oda için yapay zekâ gürültü azaltma bağlandı mı
+  bool _audioEntered = false; // bu ekran RoomAudio'ya girdi mi (çıkışta bir kez bırakılır)
   lk.EventsListener<lk.RoomEvent>? _lkListener;
   // Yalnızca okuma: ses/video kalite ölçümü (getStats). Sorunlu oturumun sayısal özeti oda kapanınca mevcut hata kaydına
   // (Profil > Hata kaydı ve panel) yazılır; ses içeriği yoktur.
   final LiveGuard _liveGuard = LiveGuard(); // görüntülü yayında müstehcenlik denetimi karesi
   final MediaStats _mediaStats = MediaStats(report: (s) => ErrorLog.add('Bağlantı · medya kalitesi', s));
+
+  /// Ses zayıfken odadaki arka plan indirmeleri tamamen bekler. Bağlantı yeniden kurulurken ölçüm yoktur (null): son karar
+  /// korunur, yoksa indirmeler tam da zayıf bağlantı toparlanırken başlıyordu. Odadan çıkışta dispose sıfırlar.
+  void _onMediaHealth() {
+    final s = _mediaStats.snapshot.value;
+    if (s != null) MediaCache.hold = s.health == MediaHealth.poor;
+  }
 
   static bool _noiseLoaded = false;
 
@@ -957,7 +1001,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       child: ListTile(
                         dense: true,
                         leading: const Icon(Icons.error_outline),
-                        title: Text(tx('Ses/görüntü bağlanamadı: {lkError}', {'lkError': _lkError}), style: const TextStyle(fontSize: 12)),
+                        title: Text(tx('Ses/görüntü bağlanamadı: {lkError}', {'lkError': _lkError}), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12)),
                         trailing: TextButton(onPressed: _retryAudioNow, child: Text(tx('Tekrar'))),
                       ),
                     ),

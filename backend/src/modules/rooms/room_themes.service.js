@@ -17,6 +17,12 @@ export const CUSTOM_KEY = 'custom';
 export const DEFAULT_KEY = 'default';
 const KEY_RE = /^[a-z][a-z0-9_]{1,19}$/;
 
+/**
+ * Oda arka planı yalnız bizim sunucumuzdaki dosyadır. Eski sürümlerin yazdırdığı dış adres (https://…) gösterilmez:
+ * denetimden geçmemiştir ve bakan herkesin IP adresini o siteye verir.
+ */
+export const localImage = (u) => (typeof u === 'string' && u.startsWith('/') ? u : null);
+
 export const isThemeKey = (k) => typeof k === 'string' && KEY_RE.test(k) && k !== CUSTOM_KEY;
 
 export const themeView = (t, until = null, { admin = false } = {}) => ({
@@ -238,7 +244,7 @@ export async function resolveRoomTheme(ownerId, key, q = query, { preferImage = 
 // Oda ayarı yayını (rooms.js'teki room_settings ile aynı alanlar).
 const settingsEvent = (r) => ({
   type: 'room_settings', roomId: r.id, name: r.name, tags: r.tags, locked: Boolean(r.password_hash), chatEnabled: r.chat_enabled,
-  theme: r.theme, themeImageUrl: r.theme_image_url, scoreboardEnabled: r.scoreboard_enabled, hidden: r.is_hidden,
+  theme: r.theme, themeImageUrl: localImage(r.theme_image_url), scoreboardEnabled: r.scoreboard_enabled, hidden: r.is_hidden,
   seatCount: r.seat_count, lockedSeats: r.locked_seats ?? [], announcement: r.announcement ?? '', coverUrl: r.cover_url ?? null,
   micRequest: r.mic_request === true, micSkin: r.mic_skin ?? null, micSkinText: r.mic_skin_text ?? null,
 });
@@ -284,7 +290,7 @@ export function startThemeSweeper() {
  * katalog temalarına yükler. Yöneticinin sildiği (is_deleted) ya da kendi görselini koyduğu tema değişmez.
  */
 export async function seedThemeImages() {
-  const dir = new URL('../samples/themes/', import.meta.url);
+  const dir = new URL('../../samples/themes/', import.meta.url);
   let files;
   try { files = fs.readdirSync(dir); } catch { return 0; }
   const rows = (await query(`SELECT key FROM room_themes WHERE image_url IS NULL AND is_deleted = FALSE`)).rows;

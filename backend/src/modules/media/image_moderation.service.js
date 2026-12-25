@@ -1,7 +1,7 @@
 // Kullanıcı görsellerinde müstehcenlik denetimi (profil/kapak fotoğrafı, hareketli profil fotoğrafı, oda kapağı,
 // an paylaşımı, aile logosu, özel mesaj görseli). Tamamen kendi sunucumuzda çalışır; görsel dışarı gönderilmez.
 //
-// Akış: ffmpeg görseli 224x224 RGB karelere çevirir (hareketli görselde en fazla 4 kare) → ayrı iş parçacığındaki
+// Akış: ffmpeg görseli 224x224 RGB karelere çevirir (hareketli görselde tamamına yayılmış en çok 8 kare; moderation_frames.js) → ayrı iş parçacığındaki
 // MobileNetV2 modeli her kareye 5 sınıf olasılığı verir → en kötü kareye göre karar:
 //   * reject  — açık müstehcen: görsel SAKLANMAZ, kullanıcıya "uygun değil" denir, deneme kaydedilir.
 //   * review  — emin olunamayan: görsel saklanır ama yalnız yükleyen kişi ve yetkililer görür (media_files.meta.mod =
@@ -11,13 +11,12 @@
 // Model kişinin yaşını anlayamaz; "reşit olmayan" şikâyetleri insan incelemesinde kalır.
 import { Worker } from 'node:worker_threads';
 import { fileURLToPath } from 'node:url';
-import { run } from './media_tools.service.js';
+import { light } from './media_tools.service.js';
+import { decodeFrames } from './moderation_frames.js';
 import { query } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
 import { log } from '../../infrastructure/observability/log.js';
 
-const SIZE = 224;
-const MAX_FRAMES = 4;
 const SCAN_TIMEOUT_MS = 15000;
 export const STRIKE_LIMIT = 3;
 // Yetkililerin yüklediği duyuru görselleri denetlenmez.
@@ -43,17 +42,6 @@ export function verdictFor(frames) {
 /** En kötü karenin puanları (kayıt ve panel için). */
 export function worstFrame(frames) {
   return frames.reduce((a, f) => (((f.porn ?? 0) + (f.hentai ?? 0) + (f.sexy ?? 0) / 2) > ((a.porn ?? 0) + (a.hentai ?? 0) + (a.sexy ?? 0) / 2) ? f : a), frames[0] ?? {});
-}
-
-// ---- Görseli karelere çevir (ffmpeg) ----
-export async function decodeFrames(buf) {
-  const raw = await run('ffmpeg', ['-v', 'error', '-i', 'pipe:0',
-    '-vf', `select='eq(n\\,0)+not(mod(n\\,15))',scale=${SIZE}:${SIZE}:flags=bilinear`, '-vsync', '0',
-    '-frames:v', String(MAX_FRAMES), '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { input: buf, timeoutMs: SCAN_TIMEOUT_MS });
-  const per = SIZE * SIZE * 3;
-  const n = Math.floor(raw.length / per);
-  if (n < 1) throw new Error('görsel çözülemedi');
-  return { frames: raw.subarray(0, n * per), n };
 }
 
 // ---- Sınıflandırıcı iş parçacığı ----
@@ -101,11 +89,16 @@ const mark = (ok, reason = null) => { scannerState = { ok, reason, at: new Date(
 let testScorer = null;
 export function setScorerForTest(fn) { testScorer = fn; }
 
+/** Çöz + sınıflandır. Aynı anda en çok birkaç görsel işlenir (light); sıra dolmuşsa 429. */
+const scanFrames = (buf) => light(async () => {
+  const { frames, n } = await decodeFrames(buf);
+  return classifyFrames(frames, n);
+});
+
 /** Görselin en kötü karesinin puanları (veritabanına yazmaz; canlı yayın karesi için). Çözülemezse hata fırlatır. */
 export async function scoreImage(buf) {
   if (testScorer) return worstFrame(await testScorer(buf));
-  const { frames, n } = await decodeFrames(buf);
-  const scores = worstFrame(await classifyFrames(frames, n));
+  const scores = worstFrame(await scanFrames(buf));
   mark(true);
   return scores;
 }
@@ -125,11 +118,11 @@ export async function screenImage(buf, { userId, purpose }) {
   try {
     if (testScorer) scores = await testScorer(buf);
     else {
-      const { frames, n } = await decodeFrames(buf);
-      scores = await classifyFrames(frames, n);
+      scores = await scanFrames(buf);
       mark(true);
     }
   } catch (e) {
+    if (e?.status) throw e; // sıra dolu: görsel saklanmaz, kullanıcı birazdan yeniden dener
     if (!testScorer) mark(false, e?.code === 'ENOENT' ? 'ffmpeg_missing' : 'scan_failed');
     if (e?.code === 'ENOENT') {
       // Sunucuda ffmpeg yoksa denetim yapılamaz; her fotoğrafı gizlemek uygulamayı kullanılmaz yapardı.

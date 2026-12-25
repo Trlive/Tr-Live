@@ -14,7 +14,7 @@ ROOT=/opt/trlive
 SRC=$ROOT/src
 ENVD=$ROOT/env
 STATE=$ROOT/state
-REPO=${TRLIVE_REPO:-https://github.com/Merdo2134/Tr-Live.git}
+REPO=${TRLIVE_REPO:-https://github.com/Trlive/Tr-Live.git}
 BRANCH=${TRLIVE_BRANCH:-main}
 MODE=${1:-install}
 PLACEHOLDER='BURAYA-EN-AZ-10-KARAKTER-SIFRE'
@@ -70,6 +70,10 @@ if [ "$MODE" = install ]; then
 fi
 
 # ---------- 2) Kaynak kod ----------
+# GitHub hesabının adı değişti: eski adresle kurulmuş sunucu da kodu bugünkü adresten indirsin (yönlendirmeye güvenilmez).
+case "$(git -C "$SRC" remote get-url origin 2>/dev/null || true)" in
+  https://github.com/Merdo2134/*) git -C "$SRC" remote set-url origin "$REPO"; log "Kod adresi güncellendi: $REPO" ;;
+esac
 if [ "$MODE" = install ] || [ ! -d "$SRC/.git" ]; then
   if [ -d "$SRC/.git" ]; then
     git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" && git -C "$SRC" reset -q --hard "origin/$BRANCH"
@@ -246,7 +250,7 @@ chmod 600 "$ENVD"/*.env
 # Sunucunun genel IP'si (sslip adından): LiveKit telefonlara bu adresi bildirir. Dış IP'yi her açılışta STUN ile
 # aramak yerine sabit yazmak, "Ses/görüntü bağlanamadı (Timeout)" hatasının sık bir sebebini ortadan kaldırır.
 PUBIP=$(echo "$SSLIP" | sed -e 's/\.sslip\.io$//' -e 's/-/./g')
-LK_OLD=$(md5sum "$ENVD/livekit.yaml" 2>/dev/null | cut -d' ' -f1)
+LK_OLD=$(md5sum "$ENVD/livekit.yaml" 2>/dev/null | cut -d' ' -f1 || true)   # yeni makinede dosya yoktur: kurulum durmasın
 cat > "$ENVD/livekit.yaml" <<EOF
 port: 7880
 bind_addresses: ["0.0.0.0"]
@@ -387,8 +391,9 @@ if grep -qE "^BACKUP_REMOTE=.+" "$ENVD/extra.env" 2>/dev/null && ! command -v rc
 fi
 
 # ---------- TURN (varsayılan AÇIK; kapatmak için extra.env'e TURN_ENABLED=0) ----------
-# Bazı Wi-Fi ve operatör ağları ses/görüntünün kullandığı UDP kapısını (7882) keser. TURN, medyayı TLS ile sarılı ek bir
-# yoldan (5349/tcp; yedek olarak 3478/udp) geçirir. Panelde ayar YOKTUR; sertifika alınabiliyorsa kendiliğinden devreye girer.
+# Bazı Wi-Fi ve operatör ağları ses/görüntünün kullandığı UDP kapısını (7882) keser. TURN, medyayı 3478/udp'den geçirir.
+# TLS'li yol (5349/tcp) yazılır ama telefonlar ona ulaşamaz: LiveKit adresi hep 443 olarak verir, orada Caddy vardır (KURULUM.md 6).
+# Panelde ayar YOKTUR; sertifika alınabiliyorsa kendiliğinden devreye girer.
 # Ad: turn.<ip-tireli>.sslip.io. sslip.io joker adı sunucunun IP'sine kendiliğinden çözüldüğü için, kendi alan adın olsun
 # olmasın ek DNS kaydı GEREKMEZ. Sertifikayı Caddy alır; LiveKit onu salt okunur bağlanmış Caddy veri klasöründen okur.
 # Güvence: sertifika yoksa TURN yazılmaz; TURN'lü ayarla ses sunucusu açılmazsa TURN'süz ayara dönülür ve (sonsuz yeniden
@@ -419,7 +424,7 @@ if turn_requested "$ENVD/extra.env"; then
     TURN_ON=1
   fi
 else
-  rm -f "$STATE/turn-failed" "$STATE/turn-cert.md5"
+  rm -f "$STATE/turn-failed"
 fi
 [ "$LK_EXTERNAL" = 1 ] && TURN_ON=0   # ayrı medya sunucusunda TURN orada kurulur (deploy/livekit-sfu)
 cp "$ENVD/livekit.yaml" "$ENVD/livekit.yaml.noturn"   # geri dönüş kopyası: TURN'süz ayar
@@ -454,6 +459,14 @@ else
   tail -n 5 "$STATE/caddy-validate.log" 2>/dev/null | sed 's/^/    /' || true
   [ -f "$ENVD/Caddyfile.ok" ] && cp "$ENVD/Caddyfile.ok" "$ENVD/Caddyfile"
 fi
+# <udp-buffer>
+# Ses ve görüntünün tamamı tek UDP soketinden geçer. Linux'un varsayılan tamponu (208 KB) sunucu bir an meşgulken dolar,
+# paketler düşer ve herkesin sesi aynı anda kesilir. LiveKit en az 5 MB ister; soket açılırken okunur (LiveKit'ten ÖNCE).
+if [ "$(sysctl -n net.core.rmem_max 2>/dev/null || echo 0)" -lt 5000000 ]; then
+  printf 'net.core.rmem_max=5000000\nnet.core.wmem_max=5000000\n' > "${SYSCTL_CONF:=/etc/sysctl.d/99-trlive-media.conf}" \
+    && sysctl -q -p "$SYSCTL_CONF" || log "UYARI: ses tamponu büyütülemedi (yoğun anda ses kesilebilir)"
+fi
+# </udp-buffer>
 log "Servisler derleniyor ve başlatılıyor (ilk seferde birkaç dakika sürer)"
 $COMPOSE up -d --build --remove-orphans
 if [ "$LK_EXTERNAL" = 1 ]; then
@@ -513,16 +526,9 @@ if [ "$TURN_ON" = 1 ] && [ "$TURN_ACTIVE" = 0 ]; then
     fi
   fi
 fi
-# Sertifika yenilenince (Caddy yaklaşık 60 günde bir) LiveKit eskisini bellekte tutar: değiştiyse yeniden başlat.
-if [ "$TURN_ACTIVE" = 1 ] && [ "$LK_RESTARTED" = 0 ] && [ -n "$CERT" ]; then
-  CRT_MD5=$(md5sum "$(caddy_vol)${CERT#/caddy-data}" 2>/dev/null | cut -d' ' -f1 || true)
-  if [ -n "$CRT_MD5" ] && [ -f "$STATE/turn-cert.md5" ] && [ "$(cat "$STATE/turn-cert.md5")" != "$CRT_MD5" ]; then
-    log "TURN sertifikası yenilendi; ses sunucusu yeniden başlatılıyor"
-    $COMPOSE restart livekit
-    LK_RESTARTED=1
-  fi
-  if [ -n "$CRT_MD5" ]; then echo "$CRT_MD5" > "$STATE/turn-cert.md5"; echo "$(caddy_vol)${CERT#/caddy-data}" > "$STATE/turn-cert.host"; fi
-fi
+# Sertifika yenilenince ses sunucusu YENİDEN BAŞLATILMAZ: açık odaların hepsinde ses kesilirdi, oysa TLS'li TURN yolunu
+# bugün hiçbir telefon kullanamaz (KURULUM.md 6). Yeni sertifika, sunucu başka bir nedenle açıldığında okunur.
+rm -f "$STATE/turn-cert.md5" "$STATE/turn-cert.host"
 # Güvence: TURN'lü ayarla ses sunucusu açılmadıysa TURN'süz ayara dön (ses/görüntü kesintide kalmasın).
 if [ "$TURN_ACTIVE" = 1 ] && [ "$LK_RESTARTED" = 1 ]; then
   sleep 10

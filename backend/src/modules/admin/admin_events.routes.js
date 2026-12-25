@@ -5,7 +5,7 @@ import { transferPeriod } from '../wallet/salary_transfer.service.js';
 import { salaryStatus } from '../wallet/instant_salary.service.js';
 import { BROADCASTER_CONTRACT_SQL, agencyContractSql } from '../contracts/contracts.rules.js';
 import { PAYOUT_HELD_SQL } from '../finance/disputes.service.js';
-import { SALARY_PAYABLE_SQL, STATEMENT_TABLES, agencyStatementJson, announceUserChange, normalizePhone, assistantStatementJson, closePeriod, creditPeriod, creditStatement, fail, hostStatementJson, isWalletPeriod, loadConfig, notifyUser, oneOf, parsePeriodKey, periodKey, previousPeriod, query, referralStatementJson, requireSuperAdmin, text, tx, uuid } from './admin.shared.js';
+import { SALARY_PAYABLE_SQL, STATEMENT_TABLES, agencyStatementJson, announceUserChange, assertUser, mayActOnUser, normalizePhone, assistantStatementJson, closePeriod, creditPeriod, creditStatement, fail, hostStatementJson, isWalletPeriod, loadConfig, notifyUser, oneOf, parsePeriodKey, periodKey, previousPeriod, query, referralStatementJson, requireSuperAdmin, text, tx, uuid } from './admin.shared.js';
 import { assertFinanceOpen, statementOp } from '../finance/finance_lock.service.js';
 
 export const router = Router();
@@ -195,9 +195,8 @@ router.post('/statements/:kind/:id/pay', requireSuperAdmin, async (req, res) => 
   res.json({ ok: true });
 });
 
-// Toplu "ödendi": dönemin bekleyen özetleri (yayıncıda KYC onayı olmayanlar atlanır).
-
-// Toplu "ödendi": dönemin bekleyen özetleri (yayıncıda KYC onayı olmayanlar atlanır).
+// Toplu "ödendi": dönemin bekleyen özetleri. Sözleşmesini onaylamayan ya da ödemesi incelemede olan alıcının özeti
+// atlanır, 'pending' kalır ve engel kalkınca sonraki ödemede yatar.
 router.post('/payouts/:id/pay-all', requireSuperAdmin, async (req, res) => {
   const periodId = uuid(req.params.id, 'Dönem');
   const kind = oneOf(req.body?.kind, Object.keys(STATEMENT_TABLES), 'Tür');
@@ -205,22 +204,20 @@ router.post('/payouts/:id/pay-all', requireSuperAdmin, async (req, res) => {
   const t = STATEMENT_TABLES[kind];
   await assertFinanceOpen(statementOp(kind)); // beta / acil kilit: toplu "ödendi" yapılamaz
   const out = await tx(async (c) => {
-    // Cüzdan döneminde tutarlar önce cüzdanlara yatırılır (telefonu doğrulanmamış yayıncılar atlanır,
-    // özetleri 'pending' kalır ve sonraki çalışmada ödenir); kalan sıfır tutarlı özetler aşağıda kapanır.
+    // Cüzdan döneminde tutarları yalnız creditPeriod yatırır ve yatırdığını kapatır. Aşağıdaki sorgu o dönemde SADECE tutarı
+    // sıfır olan özetleri kapatır: tutarı olup yatmayan özet "ödendi" olursa hakediş sessizce kaybolurdu (denetim F-02).
     const walletOut = (await isWalletPeriod(c, periodId)) ? await creditPeriod(c, periodId, req.user.id, { kinds: [kind], note: note || 'Dolar cüzdanına yatırıldı' }) : null;
-    const r = kind === 'host'
-      ? await c.query(
-          `UPDATE host_statements h SET status = 'paid', paid_at = NOW(), paid_by = $2, pay_note = $3 FROM users u
-           -- Koşul creditPeriod ile AYNI kaynaktan: ayrışırsa özet "ödendi" olur ama para yatmaz.
-           WHERE h.period_id = $1 AND h.status = 'pending' AND u.id = h.user_id AND (h.salary_cents = 0 OR (${SALARY_PAYABLE_SQL}))
-             AND NOT ${PAYOUT_HELD_SQL('h.user_id')}
-           RETURNING h.id, h.salary_cents AS amount`, [periodId, req.user.id, note],
-        )
-      : await c.query(
-          `UPDATE ${t.table} s SET status = 'paid', paid_at = NOW(), paid_by = $2, pay_note = $3 WHERE s.period_id = $1 AND s.status = 'pending'
-             AND NOT ${PAYOUT_HELD_SQL(kind === 'assistant' ? 's.user_id' : '(SELECT a.owner_id FROM agencies a WHERE a.id = s.agency_id)')}
-           RETURNING s.id, s.${t.amount} AS amount`, [periodId, req.user.id, note],
-        );
+    const agencyOwner = '(SELECT a.owner_id FROM agencies a WHERE a.id = s.agency_id)';
+    const payee = kind === 'host' || kind === 'assistant' ? 's.user_id' : agencyOwner;
+    // Elden ödenen (cüzdansız) dönem: tek tek ödemeyle aynı sözleşme kapısı.
+    const contract = kind === 'host' ? `EXISTS (SELECT 1 FROM users u WHERE u.id = s.user_id AND ${SALARY_PAYABLE_SQL})`
+      : kind === 'assistant' ? 'TRUE' : agencyContractSql(agencyOwner);
+    const r = await c.query(
+      `UPDATE ${t.table} s SET status = 'paid', paid_at = NOW(), paid_by = $2, pay_note = $3
+       WHERE s.period_id = $1 AND s.status = 'pending' AND (COALESCE(s.${t.amount}, 0) = 0${walletOut ? '' : ` OR ${contract}`})
+         AND NOT ${PAYOUT_HELD_SQL(payee)}
+       RETURNING s.id, s.${t.amount} AS amount`, [periodId, req.user.id, note],
+    );
     const left = (await c.query(`SELECT COUNT(*)::int AS n FROM ${t.table} WHERE period_id = $1 AND status = 'pending'`, [periodId])).rows[0].n;
     const total = r.rows.reduce((s, x) => s + BigInt(x.amount ?? 0), 0n) + (walletOut?.cents ?? 0n);
     const paid = r.rowCount + (walletOut?.count ?? 0);
@@ -232,8 +229,6 @@ router.post('/payouts/:id/pay-all', requireSuperAdmin, async (req, res) => {
   });
   res.json({ ok: true, ...out });
 });
-
-// Özeti iptal et (hatalı / şüpheli). Yöntem 2 ile maaşa çevrilen elmaslar yayıncıya iade edilir.
 
 // Özeti iptal et (hatalı / şüpheli). Yöntem 2 ile maaşa çevrilen elmaslar yayıncıya iade edilir.
 router.post('/statements/:kind/:id/void', requireSuperAdmin, async (req, res) => {
@@ -283,6 +278,10 @@ router.post('/users/:userId/kyc', requireSuperAdmin, async (req, res) => {
 // Maaş şartı (SALARY_PAYABLE_SQL) doğrulanmış telefon istiyor: Firebase ayarı yoksa yayıncı kendi başına doğrulayamaz.
 router.post('/users/:userId/phone-verify', requireSuperAdmin, async (req, res) => {
   const userId = uuid(req.params.userId, 'Kullanıcı');
+  // Telefon, şifre sıfırlamanın anahtarıdır: `/credentials` ile aynı kural (başka yöneticinin hesabına yazılamaz).
+  const target = await assertUser(userId);
+  if (target.account_status === 'deleted') throw fail('Silinmiş hesap değiştirilemez.', 409);
+  if (!mayActOnUser(req.user.system_role, target.system_role, userId === req.user.id)) throw fail('Bu hesap üzerinde işlem yetkiniz yok.', 403);
   const verified = req.body?.verified !== false;
   const phone = req.body?.phone ? normalizePhone(req.body.phone) : undefined;
   if (req.body?.phone && !phone) throw fail('Telefon numarası geçersiz (ör. +905xxxxxxxxx).');

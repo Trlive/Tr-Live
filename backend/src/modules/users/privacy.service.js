@@ -35,14 +35,20 @@ export async function sweepPrivacy(run = query) {
 
 /**
  * Saklama süresi dolan teknik kayıtları siler (Gizlilik Politikası → Saklama süreleri): 2 yılı geçen güvenlik/giriş
- * olayları ve 2 yıldan uzun süre önce kapanmış ya da süresi dolmuş oturum kayıtları (IP, cihaz bilgisi).
+ * olayları, 2 yıldan uzun süre önce kapanmış ya da süresi dolmuş oturum kayıtları (IP, cihaz bilgisi) ve 30 günü geçen
+ * geçersiz oyun isteği kayıtları.
  */
 export async function purgeExpiredRecords(run = query) {
   const ev = await run(`DELETE FROM security_events WHERE created_at < NOW() - INTERVAL '2 years'`);
   const ss = await run(
     `DELETE FROM user_sessions WHERE COALESCE(revoked_at, expires_at) < NOW() - INTERVAL '2 years'`,
   );
-  return ev.rowCount + ss.rowCount;
+  // Oyun Merkezi'ne kimliksiz gelen geçersiz isteklerin kaydı (oyuna, oturuma ve Coin çakışmasına ait kayıtlar kalır).
+  const gc = await run(
+    `DELETE FROM gc_events WHERE source = 'security' AND game_id IS NULL AND session_id IS NULL
+        AND type NOT LIKE '%tx_conflict' AND created_at < NOW() - INTERVAL '30 days'`,
+  );
+  return ev.rowCount + ss.rowCount + gc.rowCount;
 }
 
 /** Açılışta ve 5 dakikada bir (eski kayıt temizliği günde bir). */

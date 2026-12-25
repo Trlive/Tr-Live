@@ -1,5 +1,6 @@
 import 'dart:async';
 import '../data/world_countries.dart';
+import '../hybrid/asset_manager/asset_prefetch.dart';
 import '../hybrid/sdui/resolver/sdui_action.dart';
 import '../hybrid/sdui/renderer/sdui_sections.dart';
 import '../hybrid/sdui/engine/sdui_engine.dart';
@@ -106,13 +107,19 @@ class _HomeScreenState extends State<HomeScreen> {
         BackgroundService.instance.ensurePermissions((msg, action) => confirm(context, msg, action: action));
       }
     });
+    // Hediye / giriş efektleri Wi-Fi'de odaya girmeden inmeye başlar (odadayken indirme yavaşlar, ses kesilmesin).
+    Future.delayed(const Duration(seconds: 10), () {
+      if (mounted) unawaited(AssetPrefetch.run());
+    });
     // CP sistemi: biri seni Arkadaş / CP olarak seçince kısa bildirim (yanıt: Mesajlar → Arkadaşlık isteği ya da profil kartı).
     // Telefon bildirimine dokununca: arkadaş oda açtı → odaya gir; istek / takip → kişinin profili.
-    PushService.onOpen = (kind, data) {
+    PushService.onOpen = _pushOpen = (kind, data) {
       if (!mounted) return;
       final roomId = data['roomId']?.toString();
       final userId = data['userId']?.toString();
       if (kind == 'room_open' && roomId != null) {
+        // Kayıt ya da sözleşme ekranı açıkken oda açılmaz (openRoom üstteki sayfaları kapatır; o ekranlar atlanamaz).
+        if (_setupOpen || TermsGate.needed(Session.me.value)) return;
         openRoom(context, RoomRequest(roomId: roomId, name: (data['roomName'] ?? tx('Oda')).toString()));
       } else if (kind == 'announce') {
         final ch = data['channel']?.toString();
@@ -180,8 +187,12 @@ class _HomeScreenState extends State<HomeScreen> {
     await openRoom(context, RoomRequest(roomId: r['roomId'].toString(), name: (r['name'] ?? tx('Oda')).toString(), code: code.trim().toUpperCase()));
   }
 
+  void Function(String kind, Map<String, dynamic> data)? _pushOpen;
+
   @override
   void dispose() {
+    // Dil değişince yeni ana sayfa eskisinden önce kurulur: yalnız kendi bağımız kaldırılır.
+    if (identical(PushService.onOpen, _pushOpen)) PushService.onOpen = null;
     Session.me.removeListener(_checkTerms);
     Session.me.removeListener(_onboard);
     _cpSub?.cancel();
@@ -392,7 +403,15 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           // Yoho'da ayrı üst çubuk yok: her sekme kendi başlığını çizer (Sesli/Görüntülü: sekmeler + taç + oda aç).
           Expanded(
-            child: SafeArea(
+            child: ValueListenableBuilder<int>(
+              valueListenable: SduiEngine.revision,
+              // Yukarıdaki bölümler çiziliyorsa durum çubuğu boşluğunu onlar bıraktı: sekmeler ikinci kez bırakmaz.
+              builder: (context, _, tabs) => MediaQuery.removePadding(
+                context: context,
+                removeTop: SduiEngine.layout('home')?.sections.isNotEmpty ?? false,
+                child: tabs!,
+              ),
+              child: SafeArea(
               bottom: false,
               child: GiftRibbonOverlay(
               // Görünmeyen sekmelerin animasyonları durur (TickerMode); yalnızca açık sekme çalışır.
@@ -403,6 +422,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 TickerMode(enabled: _index == 3, child: const MessagesScreen()),
                 TickerMode(enabled: _index == 4, child: const ProfileScreen()),
               ]),
+            ),
             ),
             ),
           ),
@@ -418,8 +438,16 @@ class _HomeScreenState extends State<HomeScreen> {
 /// Odayı dock'ta açar. Bir kişi aynı anda tek odada bulunur (Yoho): başka odaya geçince önceki odadan çıkar.
 /// Oda sahibi kendi odasından ayrılacağı için önce sorulur ([confirmed]: soru zaten soruldu).
 Future<void> openRoom(BuildContext context, RoomRequest req, {bool confirmed = false}) async {
+  final nav = Navigator.of(context, rootNavigator: true);
   if (!confirmed && !await confirmLeaveCurrentRoom(context, req.roomId)) return;
+  _showHome(nav);
   RoomDock.open(req);
+}
+
+/// Oda ekranı ana sayfanın içinde yaşar. Üstte başka sayfa (arkadaşlar, bildirimler, Game Center) açıkken oda onun altında,
+/// GÖRÜNMEDEN açılıyordu: ses ve mikrofon çalışıyor, ekranda eski sayfa duruyordu. Önce o sayfalar kapanır.
+void _showHome(NavigatorState nav) {
+  if (nav.mounted) nav.popUntil((r) => r.isFirst);
 }
 
 /// Kendi odanı aç. Sesli oda bir kez kurulur: kayıtlıysa doğrudan odana girersin. Görüntülü yayın açık değilse her seferinde
@@ -433,6 +461,7 @@ Future<void> createOwnRoom(BuildContext context, String roomType) async {
   final activeId = profile?['activeRoomId']?.toString();
   // Zaten kendi açık odandaysan (küçültülmüş) yalnızca büyütülür.
   if (activeId != null && RoomDock.request.value?.roomId == activeId) {
+    _showHome(Navigator.of(context, rootNavigator: true));
     RoomDock.expand();
     return;
   }
@@ -506,6 +535,7 @@ class RoomsTabState extends State<RoomsTab> {
   bool _searching = false;
 
   void toggleSearch() => setState(() {
+        _debounce?.cancel(); // yazar yazmaz kapatılırsa bekleyen arama, kapalı kutuyla gizli süzgeç bırakmasın
         _searching = !_searching;
         if (!_searching && _q.isNotEmpty) {
           _q = '';
@@ -586,7 +616,7 @@ class RoomsTabState extends State<RoomsTab> {
     if (id == _region) return;
     setState(() {
       _region = id;
-      _loading = _rooms.isEmpty;
+      _resetList();
     });
     refresh();
     SharedPreferences.getInstance().then((p) => p.setString(_regionKey, id)).catchError((_) => false);
@@ -640,6 +670,13 @@ class RoomsTabState extends State<RoomsTab> {
         ),
       );
 
+  /// Sekme / ülke değişti: önceki listenin odaları yenisininmiş gibi görünmesin (yüklenemezse hata ve "tekrar dene" çıkar).
+  void _resetList() {
+    _rooms = [];
+    _error = null;
+    _loading = true;
+  }
+
   Future<void> refresh() async {
     final my = ++_seq;
     try {
@@ -677,7 +714,10 @@ class RoomsTabState extends State<RoomsTab> {
       behavior: HitTestBehavior.opaque,
       onTap: () {
         if (_mode == id) return;
-        setState(() => _mode = id);
+        setState(() {
+          _mode = id;
+          _resetList();
+        });
         refresh();
       },
       // Yoho ölçüsü: yazı merkezi durum çubuğunun 21 dp altında, çizgi 39 dp'de; seçili 23 sp kalın, diğerleri 18 sp.

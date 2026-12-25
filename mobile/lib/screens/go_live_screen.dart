@@ -1,8 +1,10 @@
+import 'dart:async';
 import 'dart:math' as math;
 import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import '../services/api.dart';
+import '../services/app_permission.dart';
 import '../services/beauty.dart';
 import '../services/session.dart';
 import '../widgets/app_theme.dart';
@@ -55,6 +57,11 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
   lk.LocalVideoTrack? _cam;
   bool _camStarting = false;
   bool _camFailed = false;
+  bool _camBlocked = false; // kamera izni kalıcı kapalı: Android sormuyor, yalnız telefon ayarlarından açılır
+
+  /// Kalıcı kapalı izin telefon ayarlarından açılıp ekrana dönülünce kamera kendiliğinden denenir. İzin hâlâ kapalıysa
+  /// denenmez: Android'in izin penceresi açılıp hemen kapanır, ekran yeniden öne gelir ve deneme hiç durmazdı.
+  late final AppLifecycleListener _life;
 
   bool get _voice => _mode == LiveMode.voice;
 
@@ -83,6 +90,10 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
       _coverUrlV = v['coverUrl'] as String?;
     }
     _mode = widget.initialType == 'audio' ? LiveMode.voice : (v?['layout'] == 'live' ? LiveMode.live : LiveMode.multi);
+    _life = AppLifecycleListener(onResume: () async {
+      if (!_camBlocked || _voice || await AppPermission.blocked('camera')) return;
+      if (mounted && !_voice) unawaited(_startCam());
+    });
     if (!_voice) _startCam();
     // Micolive gibi: yayın ekranı açılınca kurallar hatırlatılır.
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -124,6 +135,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
     _titleV.dispose();
     _annA.dispose();
     final t = _cam;
+    _life.dispose();
     _cam = null;
     if (t != null) _release(t);
     super.dispose();
@@ -133,20 +145,29 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
   Future<void> _startCam() async {
     if (_cam != null || _camStarting) return;
     _camStarting = true;
-    if (_camFailed && mounted) setState(() => _camFailed = false);
+    if (_camFailed && mounted) setState(() => _camFailed = _camBlocked = false);
     try {
       final t = await lk.LocalVideoTrack.createCameraTrack(const lk.CameraCaptureOptions(cameraPosition: lk.CameraPosition.front));
       if (!mounted || _voice || _cam != null) {
         await _release(t);
-        return;
+      } else {
+        setState(() => _cam = t);
+        Beauty.attach(t); // kayıtlı güzellik ayarları önizlemede de uygulanır
       }
-      setState(() => _cam = t);
-      Beauty.attach(t); // kayıtlı güzellik ayarları önizlemede de uygulanır
     } catch (_) {
-      if (mounted) setState(() => _camFailed = true);
+      final blocked = await AppPermission.blocked('camera');
+      if (mounted) {
+        setState(() {
+          _camFailed = true;
+          _camBlocked = blocked;
+        });
+      }
     } finally {
       _camStarting = false;
     }
+    // Önceki kamera kapanırken yeniden görüntülü sekmeye geçildiyse o istek yukarıda geri çevrilmişti: şimdi açılır
+    // (yoksa önizleme dönen simgede kalıyordu).
+    if (mounted && !_voice && _cam == null && !_camFailed) unawaited(_startCam());
   }
 
   static Future<void> _release(lk.LocalVideoTrack t) async {
@@ -389,7 +410,13 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
             ? Column(mainAxisSize: MainAxisSize.min, children: [
                 const Icon(Icons.videocam_off, color: Colors.white54, size: 48),
                 const SizedBox(height: 10),
-                Text(tx('Kamera açılamadı. Kamera iznini kontrol et.'), style: TextStyle(color: Colors.white70)),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text(_camBlocked ? tx('Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.') : tx('Kamera açılamadı. Kamera iznini kontrol et.'),
+                      textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                ),
+                if (_camBlocked) TextButton(onPressed: AppPermission.openSettings, child: Text(tx('Ayarları aç'))),
+                // İlk izin penceresi yanıtlanmadan kapatıldıysa Android yeniden sorar ama izin yine "kapalı" görünür.
                 TextButton(onPressed: _startCam, child: Text(tx('Tekrar dene'))),
               ])
             : const CircularProgressIndicator(),

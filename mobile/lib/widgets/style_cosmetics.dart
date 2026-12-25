@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../services/fx_load.dart';
+import '../l10n/l10n.dart';
 
 // Kodla çizilen kozmetikler: sunucuda image_url = 'style:<anahtar>' (migration 160). Görsel dosyası yoktur: APK'ya resim
 // eklenmez, indirme yapılmaz; her çizim ekran ölçüsüne göre keskin kalır. Animasyonlar "hareketi azalt" açıkken durur.
@@ -529,7 +530,7 @@ class HourlyTopRibbon extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Icon(Icons.emoji_events_rounded, size: height * 0.78, color: const Color(0xFF5A3300)),
         SizedBox(width: height * 0.15),
-        Text('Saatlik 1', style: TextStyle(color: const Color(0xFF3D2200), fontSize: height * 0.62, height: 1, fontWeight: FontWeight.w900)),
+        Text(tx('Saatlik 1'), style: TextStyle(color: const Color(0xFF3D2200), fontSize: height * 0.62, height: 1, fontWeight: FontWeight.w900)),
       ]),
     );
   }
@@ -558,7 +559,7 @@ class StylePreview extends StatelessWidget {
           StyleFrame(url: url, avatarRadius: s * 0.3),
         ]);
       } else if (key.startsWith('bubble_')) {
-        child = Center(child: StyleBubble(url: url, child: Text('Merhaba', style: TextStyle(color: Colors.white, fontSize: s * 0.14, fontWeight: FontWeight.w700))));
+        child = Center(child: StyleBubble(url: url, child: Text(tx('Merhaba'), style: TextStyle(color: Colors.white, fontSize: s * 0.14, fontWeight: FontWeight.w700))));
       } else if (key.startsWith('badge_')) {
         child = CustomPaint(painter: _BadgePainter(stylePaletteOf(key)));
       } else if (key.startsWith('card_')) {

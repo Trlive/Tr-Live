@@ -2,6 +2,7 @@
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
 import { queue as moderationQueue, dossier as moderationDossier, act as moderationAct, summary as queueSummary } from '../moderation/queue.service.js';
+import { assertMayActOn } from '../../middleware/authentication/privilege.js';
 import { fail, oneOf, query, text, uuid } from './admin.shared.js';
 
 export const router = Router();
@@ -76,11 +77,16 @@ router.get('/moderation/queue/:userId', async (req, res, next) => {
 
 router.post('/moderation/queue/:userId/act', async (req, res, next) => {
   try {
+    const targetUserId = uuid(req.params.userId, 'Kullanıcı');
+    const action = String(req.body?.action || '');
+    // Hedef burada yolun `/users/` bölümünde değil: işletme sahibi / personel koruması ayrıca denetlenir. "Sorun yok"
+    // kararı hesaba dokunmaz; silinmiş hesabın şikâyet edilen mesajı yine silinebilir.
+    if (action !== 'dismiss') await assertMayActOn(req, targetUserId, { allowDeleted: action === 'delete_messages' });
     res.json(await moderationAct({
       moderatorId: req.user.id,
       moderatorRole: req.user.system_role,
-      targetUserId: uuid(req.params.userId, 'Kullanıcı'),
-      action: String(req.body?.action || ''),
+      targetUserId,
+      action,
       reason: req.body?.reason,
       days: req.body?.days,
       roomId: req.body?.roomId ? uuid(req.body.roomId, 'Oda') : null,

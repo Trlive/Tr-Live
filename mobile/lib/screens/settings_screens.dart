@@ -162,16 +162,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context: context,
       backgroundColor: Pal.surface,
       showDragHandle: true,
+      isScrollControlled: true, // kısa ekranda liste kayar (alttaki diller ekran dışında kalıyordu)
       builder: (c) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(tx('Dil'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-          for (final code in L10n.supported)
-            ListTile(
-              leading: Text(L10n.flags[code]!, style: const TextStyle(fontSize: 22)),
-              title: Text(L10n.names[code]!, style: const TextStyle(fontWeight: FontWeight.w700)),
-              trailing: L10n.lang.value == code ? const Icon(Icons.check_circle, color: Pal.cyan) : null,
-              onTap: () => Navigator.pop(c, code),
-            ),
+          Flexible(
+            child: ListView(shrinkWrap: true, children: [
+              for (final code in L10n.supported)
+                ListTile(
+                  leading: Text(L10n.flags[code]!, style: const TextStyle(fontSize: 22)),
+                  title: Text(L10n.names[code]!, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  trailing: L10n.lang.value == code ? const Icon(Icons.check_circle, color: Pal.cyan) : null,
+                  onTap: () => Navigator.pop(c, code),
+                ),
+            ]),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
             child: Text(tx('Dil seçmezsen telefonunun dili kullanılır; uygulamada yoksa bölgenin dili.'), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
@@ -389,10 +394,10 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
                 Text('${sec.$3}/3', style: const TextStyle(color: Pal.textDim, fontWeight: FontWeight.w700)),
               ]),
             ),
-            _check(hasPassword, 'Şifre', hasPassword ? tx('Belirlendi') : tx('Belirlenmedi (Google/Facebook hesabı)'), action: hasPassword ? null : tx('Belirle'), onAction: widget.onChangePassword),
+            _check(hasPassword, tx('Şifre'), hasPassword ? tx('Belirlendi') : tx('Belirlenmedi (Google/Facebook hesabı)'), action: hasPassword ? null : tx('Belirle'), onAction: widget.onChangePassword),
             _check(
               phone.isNotEmpty && phoneVerified,
-              'Telefon numarası',
+              tx('Telefon numarası'),
               phone.isEmpty ? tx('Bağlı değil') : (phoneVerified ? masked : '$masked · ${tx('Doğrulanmadı')}'),
               action: _phoneOn && (phone.isEmpty || !phoneVerified) ? (phone.isEmpty ? tx('Bağla') : tx('Doğrula')) : (_phoneOn && phone.isNotEmpty ? tx('Değiştir') : null),
               onAction: _linkPhone,
@@ -404,7 +409,7 @@ class _AccountSecurityScreenState extends State<AccountSecurityScreen> {
               action: _emailOn ? (email.isEmpty ? tx('Ekle') : (emailVerified ? tx('Değiştir') : tx('Doğrula'))) : null,
               onAction: _email,
             ),
-            _check(kyc == 'approved', 'Kimlik doğrulama', tx(kycText[kyc] ?? kyc), action: kyc == 'none' || kyc == 'rejected' ? tx('Başvur') : null, onAction: _kyc),
+            _check(kyc == 'approved', tx('Kimlik doğrulama'), tx(kycText[kyc] ?? kyc), action: kyc == 'none' || kyc == 'rejected' ? tx('Başvur') : null, onAction: _kyc),
             const SizedBox(height: 6),
           ]),
         ),

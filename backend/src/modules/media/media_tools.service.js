@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { vapcInfo } from './media.service.js';
+import { fail } from '../../shared/errors/http.js';
 
 // Yüklenen videolar için otomatik işlemler (sunucuda ffmpeg varsa):
 //  - Yan yana şeffaf mp4 (VAP) mi, düz video mu anlaşılır; VAP ise şeffaflık yarısı (sol/sağ) bulunur.
@@ -196,6 +197,25 @@ export function heavy(fn) {
   chain = p.catch(() => {});
   return p;
 }
+// Kullanıcıların yüklediği görseller için ayrı, küçük bir sıra: her yükleme kendi ffmpeg'ini başlatınca birkaç dev görsel
+// sunucunun belleğini doldurabiliyordu. En çok LIGHT_MAX iş çalışır, LIGHT_WAIT iş bekler; fazlası 429 ile geri çevrilir.
+const LIGHT_MAX = 2;
+const LIGHT_WAIT = 50;
+let lightActive = 0;
+const lightQueue = [];
+export async function light(fn) {
+  if (lightActive < LIGHT_MAX) lightActive += 1;
+  else {
+    if (lightQueue.length >= LIGHT_WAIT) throw fail('Sunucu şu anda yoğun. Lütfen birazdan tekrar deneyin.', 429);
+    await new Promise((r) => { lightQueue.push(r); }); // biten iş yerini sıradakine devreder
+  }
+  try {
+    return await fn();
+  } finally {
+    const next = lightQueue.shift();
+    if (next) next(); else lightActive -= 1;
+  }
+}
 export function prepareMp4(buf, alpha = 'auto', opts = {}) {
   return heavy(() => prepare(buf, alpha, opts));
 }
@@ -259,13 +279,14 @@ async function prepare(buf, alpha, { frame = false, iconOnly = false } = {}) {
  */
 export async function fitImage(buf, w, h, { quality = 82 } = {}) {
   if (!(await ffmpegAvailable())) return null;
-  return withTemp(buf, 'img', async (file) => {
+  const src = ['-v', 'error', '-threads', '1', '-max_pixels', '25000000'];
+  return light(() => withTemp(buf, 'img', async (file) => {
     const vf = `scale=${w}:${h}:force_original_aspect_ratio=increase:flags=lanczos,crop=${w}:${h}`;
     try {
-      const out = await run('ffmpeg', ['-v', 'error', '-i', file, '-vf', vf, '-frames:v', '1', '-c:v', 'libwebp', '-quality', String(quality), '-f', 'webp', 'pipe:1'], { timeoutMs: 60000 });
+      const out = await run('ffmpeg', [...src, '-i', file, '-vf', vf, '-frames:v', '1', '-c:v', 'libwebp', '-quality', String(quality), '-f', 'webp', 'pipe:1'], { timeoutMs: 60000 });
       if (out.length) return { buf: out, mime: 'image/webp', ext: 'webp' };
     } catch { /* libwebp yoksa jpeg */ }
-    const out = await run('ffmpeg', ['-v', 'error', '-i', file, '-vf', vf, '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '3', '-f', 'image2pipe', 'pipe:1'], { timeoutMs: 60000 });
+    const out = await run('ffmpeg', [...src, '-i', file, '-vf', vf, '-frames:v', '1', '-c:v', 'mjpeg', '-q:v', '3', '-f', 'image2pipe', 'pipe:1'], { timeoutMs: 60000 });
     return out.length ? { buf: out, mime: 'image/jpeg', ext: 'jpg' } : null;
-  });
+  }));
 }

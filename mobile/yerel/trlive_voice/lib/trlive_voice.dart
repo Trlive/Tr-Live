@@ -249,6 +249,11 @@ class MethodChannelVoiceEngine implements VoiceEnginePlatform {
   Future<VoiceEngineStats> stats() async =>
       VoiceEngineStats.fromMap(await _ch.invokeMethod<Map<dynamic, dynamic>>('stats'));
 
+  /// Yerel kamera izinden küçük bir kare (JPEG, dik, [width] px genişlik). Kare alınamazsa null. Yayın etkilenmez: kamera
+  /// iş parçacığında yalnız küçültülmüş kopya alınır (yerel: FrameGrabber).
+  Future<Uint8List?> grabFrame(String trackId, {int width = 224}) =>
+      _ch.invokeMethod<Uint8List>('grabFrame', {'track': trackId, 'width': width});
+
   /// Akıllı müzik koruma: true = otomatik (sahne sınıflandırıcı), false = kapalı (önceki davranışla aynı).
   /// Eklentide saklanır: motor sonradan başlasa da uygulanır.
   Future<bool> setMusicMode(bool auto) async => await _ch.invokeMethod<dynamic>('setMusicMode', {'mode': auto ? 1 : 0}) == true;

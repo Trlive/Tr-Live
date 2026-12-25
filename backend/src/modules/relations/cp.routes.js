@@ -247,7 +247,8 @@ async function relationList(userId, viewerId, kind, limit) {
     [userId, kind, limit],
   );
   return r.rows.map((x) => ({
-    user: publicUser(x, viewerId, { reveal: true }),
+    // Gerçek ad yalnız duvarın sahibine ve o kişinin kendisine; başkasının duvarı herkese açık bir listedir.
+    user: publicUser(x, viewerId, { reveal: viewerId === userId || x.id === viewerId }),
     level: cpLevelFor(x.pair_exp),
     exp: String(x.pair_exp),
     since: x.relation_since,

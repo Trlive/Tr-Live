@@ -221,7 +221,7 @@ class _AppWebViewModalState extends State<AppWebViewModal> {
                   const SizedBox(height: 8),
                   Text(tx('Sayfa yüklenemedi.'), style: TextStyle(color: Pal.textDim)),
                   const SizedBox(height: 10),
-                  FilledButton(onPressed: _load, child: const Text('Tekrar dene')),
+                  FilledButton(onPressed: _load, child: Text(tx('Tekrar dene'))),
                 ]),
               )
             : WebViewWidget(controller: _controller),

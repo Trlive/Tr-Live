@@ -18,6 +18,7 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { fail } from '../../shared/errors/http.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
+import { SlidingWindowLimiter } from '../../middleware/security/firewall_core.js';
 import { loadPublicRows } from '../users/users.service.js';
 import { roomUser } from '../../shared/utils/views.js';
 import * as games from '../games/games.service.js';
@@ -119,6 +120,17 @@ async function event(run, { gameId = null, sessionId = null, userId = null, sour
   return r.rowCount > 0;
 }
 export { event as recordEvent };
+
+/**
+ * Kimliği doğrulanmamış isteğin (geçersiz bilet, bilinmeyen sağlayıcı, hatalı imza) güvenlik kaydı. Her tür için dakikada
+ * en çok 10 satır yazılır: bu istekleri herkes gönderebilir, sınırsız kayıt sunucunun diskini doldururdu. 30 günü geçenler
+ * silinir (users/privacy.service.js). İmzası doğru istekteki Coin çakışması (*.tx_conflict) buradan geçmez, hep yazılır.
+ */
+const securityLimiter = new SlidingWindowLimiter();
+export async function recordSecurity(type, payload = null) {
+  if (!securityLimiter.hit(type, 10, 60e3).allowed) return false;
+  return event(query, { source: 'security', type, payload }).catch(() => false);
+}
 
 /**
  * Oyuncu satırını işlemin EN BAŞINDA kilitler (salt okuma kilidi; bakiye yazılmaz). Neden: gc_sessions.host_id ve
@@ -895,14 +907,20 @@ export async function sweep() {
     `UPDATE gc_invites i SET status = 'expired', responded_at = NOW()
       WHERE i.status = 'pending' AND (i.expires_at <= NOW() OR NOT EXISTS (SELECT 1 FROM gc_sessions s WHERE s.id = i.session_id AND s.status = 'waiting'))`,
   );
+  // Yalnız işi olan masalar seçilir (sweepOne ile aynı şart): 200'den çok açık masa varken, seçilen ilk 200'ün hepsi "yapılacak
+  // iş yok" çıkıp süresi dolan masa hiç sıraya giremiyordu. Yeni süresi dolan önce: kapanamayan eski masa yeniyi bekletmez.
   const due = (await query(
-    `SELECT s.id, s.status, s.mode, s.engine_ref, s.room_id, s.expires_at < NOW() AS expired,
-            (s.room_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.id = s.room_id AND r.is_active)) AS room_gone,
-            (SELECT g.status FROM room_games g WHERE g.id = s.engine_ref) AS engine_status
-       FROM gc_sessions s
-      WHERE s.status IN ('waiting','playing')
-        AND (s.expires_at < NOW() OR s.engine_ref IS NOT NULL OR s.room_id IS NOT NULL)
-      LIMIT 200`,
+    `SELECT * FROM (
+       SELECT s.id, s.status, s.mode, s.engine_ref, s.room_id, s.expires_at, s.expires_at < NOW() AS expired,
+              (s.room_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.id = s.room_id AND r.is_active)) AS room_gone,
+              (SELECT g.status FROM room_games g WHERE g.id = s.engine_ref) AS engine_status
+         FROM gc_sessions s
+        WHERE s.status IN ('waiting','playing')
+          AND (s.expires_at < NOW() OR s.engine_ref IS NOT NULL OR s.room_id IS NOT NULL)
+     ) d
+     WHERE CASE WHEN d.engine_ref IS NULL THEN d.expired OR d.room_gone
+                ELSE d.engine_status IS NULL OR d.engine_status IN ('finished','cancelled') END
+     ORDER BY d.expires_at DESC LIMIT 200`,
   )).rows;
   for (const d of due) {
     try {

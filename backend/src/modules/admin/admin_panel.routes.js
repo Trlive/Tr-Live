@@ -10,6 +10,7 @@ import { fail, uuid, oneOf, text } from '../../shared/errors/http.js';
 import { normalizePhone } from '../auth/auth.routes.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { closeRoom, leaveRoom } from '../rooms/rooms.service.js';
+import { LINK_SQL } from '../system/client_errors.rules.js';
 import { roomStaffShield } from '../../shared/rules/staff.rules.js';
 import { adminLedgerText, adminAuditMeta } from '../../shared/legacy_terms.js';
 
@@ -532,7 +533,7 @@ export function mountPanelRoutes(router) {
               (SELECT COUNT(*)::int FROM agency_disputes WHERE status = 'open') AS disputes,
               (SELECT COUNT(*)::int FROM agency_applications WHERE status = 'pending') AS applications,
               (SELECT COUNT(*)::int FROM broadcasters WHERE status = 'pending') AS broadcasters,
-              (SELECT COUNT(*)::int FROM client_errors WHERE created_at > NOW() - INTERVAL '24 hours') AS errors`,
+              (SELECT COUNT(*)::int FROM client_errors WHERE created_at > NOW() - INTERVAL '24 hours' AND NOT (${LINK_SQL})) AS errors`,
     )).rows[0];
     res.json({ support, ...r });
   });

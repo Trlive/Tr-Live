@@ -459,7 +459,7 @@ class _ThemePickerState extends State<ThemePicker> {
         final selected = widget.value == kCustomThemeKey ? RoomThemes.selectedKey(widget.value, widget.imageUrl) : widget.value;
         final items = <(String, String, String?, List<Color>)>[
           for (final c in customs) (customKeyOf(c), tx('Özel tema'), c.imageUrl, const [Color(0xFF17130C), Color(0xFF221B10)]),
-          for (final t in RoomThemes.all.where((t) => t.usable)) (t.key, t.label, t.thumbUrl, t.colors),
+          for (final t in RoomThemes.all.where((t) => t.usable)) (t.key, tx(t.label), t.thumbUrl, t.colors),
         ];
         final dpr = MediaQuery.devicePixelRatioOf(context);
         return Wrap(spacing: 8, runSpacing: 10, children: [

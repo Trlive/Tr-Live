@@ -5,12 +5,13 @@
 //
 // Alt dosyalar: rooms_mic.routes.js, rooms_moderation.routes.js, rooms_scoreboard.routes.js, rooms_media.routes.js
 import { Router } from 'express';
-import { ACTIVE_ROOM_BY_HOST, CUSTOM_KEY, IMAGE_TYPES, LIVE_SEATS, ROOM_HOT_COINS, SEAT_MANAGERS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeRoom, assertRoomVisible, banMessage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, express, fail, featuresFor, hashPassword, hitLimit, hub, isGhost, leaveOtherRooms, leaveRoom, leaveStaleRooms, loadPublicRow, loadPublicRows, memberOf, newRoomNumber, noteTask, noteViolation, notifyFriendsRoomOpen, openFromProfile, optionalAuth, ownerFamily, ownerPublic, profileJson, profileOf, publicUser, query, recentlyKicked, refreshGhost, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomDiamonds, roomJson, roomUser, saveUpload, setCanPublish, skinUntil, syncProfile, text, tx, uniqueCode, userLimit, uuid } from './rooms.shared.js';
+import { ACTIVE_ROOM_BY_HOST, CUSTOM_KEY, IMAGE_TYPES, LIVE_SEATS, ROOM_HOT_COINS, SEAT_MANAGERS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeRoom, assertRoomVisible, banMessage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, express, fail, featuresFor, hashPassword, hitLimit, hub, isGhost, leaveOtherRooms, leaveRoom, leaveStaleRooms, loadPublicRow, loadPublicRows, localImage, memberOf, newRoomNumber, noteTask, noteViolation, notifyFriendsRoomOpen, openFromProfile, optionalAuth, ownUploadUrl, ownerFamily, ownerPublic, profileJson, profileOf, publicUser, query, recentlyKicked, refreshGhost, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomDiamonds, roomJson, roomUser, saveUpload, setCanPublish, skinUntil, syncProfile, text, tx, uniqueCode, userLimit, uuid } from './rooms.shared.js';
 import { router as micRouter } from './rooms_mic.routes.js';
 import { router as moderationRouter } from './rooms_moderation.routes.js';
 import { router as scoreboardRouter } from './rooms_scoreboard.routes.js';
 import { router as mediaRouter } from './rooms_media.routes.js';
 import { hourlyPinnedHost } from './hourly_pin.service.js';
+import { roomList } from './room_list.js';
 import { liveBanText, liveBanned } from './publish_policy.rules.js';
 
 export const router = Router();
@@ -41,8 +42,12 @@ router.get('/', optionalAuth, async (req, res) => {
   if ((region === 'friends' || region === 'near') && !req.user) throw fail('Arkadaşları görmek için giriş yapın.', 401);
   // "Yeni yayıncı" süzgeci (Yoho): hesabı son 30 günde açılmış kişilerin odaları.
   const fresh = req.query.fresh === '1' || req.query.fresh === 'true';
-  const r = await query(
-    `SELECT r.id AS room_id, r.room_number, r.cover_url, r.announcement, r.theme_image_url,
+  // Arama, "arkadaşlar" ve "yakındakiler" kişiye özeldir. Diğer listeler herkese aynıdır ve her telefon 20 sn'de bir ister:
+  // satırlar 2 sn bellekte durur (roomList). Ortak listede gizli odalar da vardır; kimin göreceği aşağıda süzülür.
+  const personal = Boolean(like) || region === 'friends' || region === 'near';
+  const viewer = req.user?.id ?? null;
+  const load = (who, everyHidden) => query(
+    `SELECT r.id AS room_id, r.is_hidden AS room_hidden, r.room_number, r.cover_url, r.announcement, r.theme_image_url,
        (SELECT COUNT(*)::int FROM lucky_bags lb WHERE lb.room_id = r.id AND lb.status = 'open' AND lb.expires_at > NOW()) AS bag_count, r.name AS room_name, r.room_type, r.layout AS room_layout, r.seat_count, r.owner_id, r.created_at AS room_created_at, r.tags,
        (r.password_hash IS NOT NULL) AS locked, r.theme, ${USER_PUBLIC_COLUMNS},
        -- Hayalet (SWIP) dinleyiciler sayılmaz; mikrofona çıkınca görünür olurlar.
@@ -61,7 +66,7 @@ router.get('/', optionalAuth, async (req, res) => {
           ORDER BY rm2.microphone DESC, rm2.joined_at LIMIT 8) a) AS avatars
      FROM rooms r JOIN users u ON u.id = r.owner_id ${USER_PUBLIC_JOINS}
      WHERE r.is_active = TRUE AND ($1::text IS NULL OR r.room_type = $1) AND ($2::text IS NULL OR $2 = ANY(r.tags))
-       AND (r.is_hidden = FALSE OR r.owner_id = $3::uuid OR EXISTS (SELECT 1 FROM room_members hm WHERE hm.room_id = r.id AND hm.user_id = $3::uuid))
+       AND ($9::boolean OR r.is_hidden = FALSE OR r.owner_id = $3::uuid OR EXISTS (SELECT 1 FROM room_members hm WHERE hm.room_id = r.id AND hm.user_id = $3::uuid))
        -- Gizli sahibin adıyla odası bulunmaz (gizli kimlik adla eşleşmesin).
        AND ($4::text IS NULL OR lower(r.name) LIKE $4 ESCAPE '\\' OR (u.is_hidden = FALSE AND (lower(u.display_name) LIKE $4 ESCAPE '\\' OR lower(u.username) LIKE $4 ESCAPE '\\'))
             OR EXISTS (SELECT 1 FROM unnest(r.tags) t WHERE lower(t) LIKE $4 ESCAPE '\\')
@@ -78,11 +83,18 @@ router.get('/', optionalAuth, async (req, res) => {
        AND ($6::boolean IS FALSE OR u.created_at > NOW() - INTERVAL '30 days')
        AND ($8::text IS NULL OR upper(COALESCE(u.country_code, '')) = $8)
      ORDER BY member_count DESC, r.created_at DESC LIMIT 300`,
-    [type, tag, req.user?.id ?? null, like, region, fresh, idq, country],
+    [type, tag, who, like, region, fresh, idq, country, everyHidden],
   );
+  const r = personal ? await load(viewer, false) : await roomList.get(JSON.stringify([type, tag, region, fresh, country]), () => load(null, true));
+  let visible = r.rows;
+  if (!personal && visible.some((x) => x.room_hidden)) {
+    // Gizli odayı yalnız sahibi ve o an içinde olanlar görür.
+    const inside = new Set(viewer ? (await query(`SELECT room_id FROM room_members WHERE user_id = $1`, [viewer])).rows.map((x) => x.room_id) : []);
+    visible = visible.filter((x) => !x.room_hidden || x.owner_id === viewer || inside.has(x.room_id));
+  }
   // Odalar puana göre sıralanır: kişi sayısı, mikrofondakiler, son 30 dakikadaki hediyeler ve PK; son 5 dakikada büyük
   // hediye atılan oda "yükseliyor" olur ve anında en üste çıkar.
-  const scored = r.rows.map((x) => {
+  const scored = visible.map((x) => {
     const g30 = Number(x.gifts_30m ?? 0);
     const hot = Number(x.gifts_5m ?? 0) >= ROOM_HOT_COINS;
     const score = x.member_count * 10 + x.mic_count * 4 + Math.min(g30 / 500, 400) + (x.in_pk ? 60 : 0) + (hot ? 1000 : 0);
@@ -99,13 +111,13 @@ router.get('/', optionalAuth, async (req, res) => {
   res.json({
     rooms: scored.slice(0, 100).map(({ x, hot, hourlyTop }) => ({
       id: x.room_id, roomNumber: x.room_number ?? null, coverUrl: x.cover_url ?? null, bagCount: x.bag_count, name: x.room_name, roomType: x.room_type, layout: x.room_layout === 'live' ? 'live' : 'grid', seatCount: x.seat_count, ownerId: x.owner_id, createdAt: x.room_created_at,
-      memberCount: x.member_count, micCount: x.mic_count, tags: x.tags ?? [], locked: x.locked, theme: x.theme ?? 'default', themeImageUrl: x.theme_image_url ?? null,
+      memberCount: x.member_count, micCount: x.mic_count, tags: x.tags ?? [], locked: x.locked, theme: x.theme ?? 'default', themeImageUrl: localImage(x.theme_image_url),
       avatars: Array.isArray(x.avatars) ? x.avatars : [],
       inPk: x.in_pk === true, hot, recentGiftCoins: String(x.gifts_30m ?? 0),
       // Saatlik 1: sabitleme bitiş zamanı (yalnız sabitlenen odada).
       hourlyTopUntil: hourlyTop ?? undefined,
       // Oda kartı oda bağlamıdır: gizli sahip "Gizli Kullanıcı" görünür.
-      owner: roomUser(x, req.user?.id ?? null),
+      owner: roomUser(x, viewer),
     })),
   });
 });
@@ -268,7 +280,7 @@ router.get('/:roomId', requireAuth, async (req, res) => {
     room: {
       id: r.room_id, roomNumber: r.room_number ?? null, coverUrl: r.cover_url ?? null, announcement: r.announcement ?? '', name: r.room_name, roomType: r.room_type, seatCount: r.seat_count, ownerId: r.owner_id, createdAt: r.room_created_at,
       tags: r.tags ?? [], locked: r.locked, chatEnabled: r.chat_enabled !== false,
-      hidden: r.room_hidden, theme: r.theme, themeImageUrl: r.theme_image_url, scoreboardEnabled: r.scoreboard_enabled, lockedSeats: r.locked_seats ?? [], mutedSeats: r.muted_seats ?? [], micRequest: r.mic_request === true,
+      hidden: r.room_hidden, theme: r.theme, themeImageUrl: localImage(r.theme_image_url), scoreboardEnabled: r.scoreboard_enabled, lockedSeats: r.locked_seats ?? [], mutedSeats: r.muted_seats ?? [], micRequest: r.mic_request === true,
       micSkin: r.mic_skin ?? null, micSkinText: r.mic_skin_text ?? null,
       ...(canSeeCode && r.join_code ? { joinCode: r.join_code } : {}),
       owner: roomUser(r, req.user.id), ownerFamily: await ownerFamily(r.owner_id),
@@ -311,12 +323,14 @@ router.post('/:roomId/join', requireAuth, userLimit('room_join', 40, 60e3), asyn
 
   // Şifreli oda: zaten üye olanlar (yeniden bağlanma) ve oda sahibi şifre girmeden geçer.
   if (room.password_hash && room.owner_id !== userId && !(await memberOf(roomId, userId))) {
+    const pw = String(req.body?.password ?? '');
+    // Şifre hiç gönderilmedi (bildirimden / davet kodundan açılan oda): deneme sayılmaz, uygulama şifreyi sorar.
+    if (!pw) throw Object.assign(fail('Bu oda şifreli; oda şifresi gerekli.', 403), { appCode: 'room_password' });
     if (!hitLimit(`roompw:${roomId}:${userId}`, 5, 10 * 60e3).allowed) {
       noteViolation(clientIp(req), 'room_password_bruteforce', { userId, weight: 3 });
       throw fail('Çok fazla hatalı şifre denemesi. Biraz sonra tekrar deneyin.', 429);
     }
-    const pw = String(req.body?.password ?? '');
-    if (!pw || !(await checkPassword(pw, room.password_hash))) throw fail('Oda şifresi hatalı.', 403);
+    if (!(await checkPassword(pw, room.password_hash))) throw fail('Oda şifresi hatalı.', 403);
   }
 
   // Tek oda kuralı (Yoho): yeni odaya giren kişi önceki odalarından çıkar; sahibi olduğu oda, içeride yönetici yoksa kapanır.
@@ -435,7 +449,7 @@ router.patch('/:roomId', requireAuth, userLimit('room_settings', 20, 60e3), asyn
     else if (before.theme === CUSTOM_KEY) themeImg = null; // özel temadan çıkınca özel görsel kalkar
   }
   // Ayar penceresi mevcut görseli geri gönderebilir: değişmemişse yok sayılır; özel temada görseli tema belirler.
-  if (b.themeImageUrl !== undefined && (themeImg !== undefined || (b.themeImageUrl ?? null) === (before.theme_image_url ?? null))) delete b.themeImageUrl;
+  if (b.themeImageUrl !== undefined && (themeImg !== undefined || (b.themeImageUrl || null) === localImage(before.theme_image_url))) delete b.themeImageUrl;
   if (b.micRequest !== undefined) { if (typeof b.micRequest !== 'boolean') throw fail('micRequest true/false olmalı.'); set('mic_request', b.micRequest); }
   let newSeats = null;
   if (b.seatCount !== undefined) {
@@ -480,9 +494,7 @@ router.patch('/:roomId', requireAuth, userLimit('room_settings', 20, 60e3), asyn
   if (b.themeImageUrl !== undefined) {
     if (b.themeImageUrl !== null && b.themeImageUrl !== '') {
       await requireFeature(req.user.id, 'customRoomTheme', 'Özel tema görseli');
-      const u = String(b.themeImageUrl);
-      if (u.length > 500 || !/^https:\/\//.test(u)) throw fail('Tema görseli https adresi olmalı.');
-      set('theme_image_url', u);
+      set('theme_image_url', await ownUploadUrl(b.themeImageUrl, req.user.id)); // PUT /:roomId/background ile yüklenen görsel
     } else set('theme_image_url', null);
   }
   if (themeImg !== undefined) set('theme_image_url', themeImg);
@@ -518,14 +530,18 @@ router.patch('/:roomId', requireAuth, userLimit('room_settings', 20, 60e3), asyn
   });
   // Kalıcı oda bilgisi: oda içindeki tüm ayarlar bir sonraki açılış için saklanır.
   await syncProfile(r);
+  if (before.theme_image_url && before.theme_image_url !== r.theme_image_url) await removeUpload(before.theme_image_url, null, 'room_background');
   // Koltuk sayısı azaldıysa taşan koltuklardakiler dinleyiciye iner (mikrofonları kapanır).
   if (newSeats !== null && newSeats < before.seat_count) {
-    const gone = (await query(
-      `UPDATE room_members SET seat_index = NULL, microphone = FALSE WHERE room_id = $1 AND seat_index >= $2 RETURNING user_id`,
-      [roomId, newSeats],
-    )).rows;
+    const gone = await tx(async (c) => {
+      const rows = (await c.query(
+        `UPDATE room_members SET seat_index = NULL, microphone = FALSE WHERE room_id = $1 AND seat_index >= $2 RETURNING user_id`,
+        [roomId, newSeats],
+      )).rows;
+      for (const g of rows) await closeMicSessions(g.user_id, roomId, (t, p) => c.query(t, p));
+      return rows;
+    });
     for (const g of gone) {
-      await closeMicSessions(g.user_id, roomId);
       await setCanPublish(roomId, g.user_id, false);
       hub.broadcastRoom(roomId, { type: 'room_seat_changed', roomId, userId: g.user_id, seatIndex: null, microphone: false });
       if (await isGhost(g.user_id)) hub.broadcastRoom(roomId, { type: 'room_member_left', roomId, userId: g.user_id, ghost: true });
@@ -533,7 +549,7 @@ router.patch('/:roomId', requireAuth, userLimit('room_settings', 20, 60e3), asyn
   }
   hub.broadcastRoom(roomId, {
     type: 'room_settings', roomId, name: r.name, tags: r.tags, locked: Boolean(r.password_hash), chatEnabled: r.chat_enabled,
-    theme: r.theme, themeImageUrl: r.theme_image_url, scoreboardEnabled: r.scoreboard_enabled, hidden: r.is_hidden,
+    theme: r.theme, themeImageUrl: localImage(r.theme_image_url), scoreboardEnabled: r.scoreboard_enabled, hidden: r.is_hidden,
     seatCount: r.seat_count, lockedSeats: r.locked_seats ?? [], announcement: r.announcement ?? '', coverUrl: r.cover_url ?? null, micRequest: r.mic_request === true,
     micSkin: r.mic_skin ?? null, micSkinText: r.mic_skin_text ?? null,
   });
@@ -558,12 +574,23 @@ router.put('/:roomId/cover', requireAuth, userLimit('room_cover', 10, 10 * 60e3)
   await query(`UPDATE room_profiles SET cover_url = $3, updated_at = NOW() WHERE owner_id = $1 AND room_type = $2`, [before.owner_id, before.room_type, url]);
   await removeUpload(before.cover_url);
   hub.broadcastRoom(roomId, { type: 'room_settings', roomId, name: before.name, tags: before.tags, locked: Boolean(before.password_hash), chatEnabled: before.chat_enabled,
-    theme: before.theme, themeImageUrl: before.theme_image_url, scoreboardEnabled: before.scoreboard_enabled, hidden: before.is_hidden,
+    theme: before.theme, themeImageUrl: localImage(before.theme_image_url), scoreboardEnabled: before.scoreboard_enabled, hidden: before.is_hidden,
     seatCount: before.seat_count, lockedSeats: before.locked_seats ?? [], announcement: before.announcement ?? '', coverUrl: url, micRequest: before.mic_request === true });
   res.json({ url });
 });
 
-// Yönetici silme: odada olmasa da kalıcı yönetici listesinden çıkarır (yalnızca oda sahibi).
+// Özel arka plan görseli (WIP hakkı): yüklenir, müstehcenlik denetiminden geçer ve adresi döner. Oda ayarı kaydedilince
+// (PATCH themeImageUrl) uygulanır; adres yalnız yükleyenin kendi görseli olabilir.
+router.put('/:roomId/background', requireAuth, userLimit('room_background', 10, 3600e3), async (req, _res, next) => {
+  const roomId = uuid(req.params.roomId, 'Oda');
+  await activeRoom(roomId);
+  const me = await memberOf(roomId, req.user.id);
+  if (!me || !['owner', 'cohost'].includes(me.role)) throw fail('Bu işlem için yetkiniz yok.', 403);
+  await requireFeature(req.user.id, 'customRoomTheme', 'Özel tema görseli');
+  next();
+}, express.raw({ type: Object.keys(IMAGE_TYPES), limit: '3mb' }), async (req, res) => {
+  res.json({ url: await saveUpload(req, 'room_background') });
+});
 
 // Yönetici silme: odada olmasa da kalıcı yönetici listesinden çıkarır (yalnızca oda sahibi).
 router.delete('/:roomId/staff/:userId', requireAuth, userLimit('moderate', 60, 60e3), async (req, res) => {

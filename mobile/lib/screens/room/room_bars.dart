@@ -146,7 +146,7 @@ extension _RoomBars on _RoomScreenState {
     var target = recipientId ??
         (members.firstWhere((m) => m['role'] == 'owner', orElse: () => members.isNotEmpty ? members.first : <String, dynamic>{})['userId'] as String?);
     if (_isVideo && target == Session.id) target = null;
-    showGiftSheet(context, roomId: widget.roomId, members: members, recipientId: target);
+    showGiftSheet(context, roomId: widget.roomId, members: members, recipientId: target, chosen: recipientId != null);
   }
 
   Widget _roomHeader(double w) {
@@ -744,7 +744,7 @@ extension _RoomBars on _RoomScreenState {
                   const SizedBox(width: 10),
                   const Icon(Icons.chat_bubble_outline, size: 22),
                   const SizedBox(width: 8),
-                  Expanded(child: Text(_chatOpen ? 'Selam...' : tx('Sohbet kapalı'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+                  Expanded(child: Text(_chatOpen ? tx('Selam...') : tx('Sohbet kapalı'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
                 ]),
               ),
             ),

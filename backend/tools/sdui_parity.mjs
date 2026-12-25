@@ -70,6 +70,23 @@ for (const name of Object.keys(schema.API_ACTIONS)) {
     bad++;
   }
 }
+// Ad eşleşmesi yetmez: uygulamadaki ADRES sunucuda yoksa düğme herkese "Adres bulunamadı" der. (2.191.0'a kadar dokuz
+// işlemin dokuzu da böyleydi ve bu araç yeşildi.)
+const { routeMap } = await import(new URL('./route_map.mjs', import.meta.url).href);
+const api = routeMap();
+const mounts = api.mounts.map((m) => m.split(' -> ')[0]).sort((a, b) => b.length - a.length);
+const shape = (p) => p.replace(/ {2}×\d+$/, '').replace(/:[^/]+|\{[^/]+\}/g, ':x');
+const shapes = new Set(api.routes.map(shape));
+for (const m of actions.matchAll(/'([A-Za-z_]\w*)'\s*:\s*\(path:\s*'([^']+)',\s*method:\s*'([A-Z]+)'/g)) {
+  const [, name, path, method] = m;
+  if (!Object.hasOwn(schema.API_ACTIONS, name)) { console.log(`işlem "${name}": uygulamada var, şemada YOK → kaydedilemez, ölü kod`); bad++; }
+  const mount = mounts.find((b) => path === b || path.startsWith(`${b}/`));
+  const rest = mount ? path.slice(mount.length) || '/' : null;
+  if (!mount || !shapes.has(shape(`${method} ${rest}`))) {
+    console.log(`işlem "${name}": ${method} ${path} sunucuda YOK → düğme "Adres bulunamadı" der`);
+    bad++;
+  }
+}
 const appSources = keysOf(sources);
 for (const name of schema.SOURCES) {
   if (!appSources.has(name)) {

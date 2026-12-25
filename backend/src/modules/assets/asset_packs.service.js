@@ -9,7 +9,7 @@ import { ensureVapc } from '../media/media.service.js';
 //  2) Yönetim panelinden yüklenen TR-Live-paket-N.zip dosyaları (anında uygulanır, GitHub gerekmez).
 // N = sürüm. Her öğenin kurulu sürümü asset_items tablosunda tutulur; daha yeni sürüm gelince yalnızca görüntü
 // dosyaları yenilenir (ad, fiyat, sekme ve geçmiş kayıtlar korunur). Yöneticinin sildiği öğe yeniden eklenmez.
-const SAMPLES = new URL('./samples/', import.meta.url);
+const SAMPLES = new URL('../../samples/', import.meta.url);
 const FRAME_PRICE = 5000;
 const FRAME_DAYS = 30;
 // Alıcının mikindeki dairede oynayanlar.
