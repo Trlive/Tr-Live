@@ -368,7 +368,7 @@ router.post('/kyc/request', async (req, res) => {
 
 // Elmas bozdurma: 5 Elmas = 1 Coin. Onaylı yayıncılar maaş sistemiyle ödendiği için bozduramaz.
 export const DIAMONDS_PER_COIN = 5n;
-router.post('/diamonds/exchange', userLimit('diamond_exchange', 20, 10 * 60e3), idempotent('diamond_exchange'), async (req, res) => {
+router.post('/diamonds/exchange', idempotent('diamond_exchange'), userLimit('diamond_exchange', 20, 10 * 60e3), async (req, res) => {
   const raw = req.body?.diamonds;
   if (!/^\d{1,12}$/.test(String(raw ?? ''))) throw fail('Geçerli bir elmas miktarı girin.');
   const diamonds = BigInt(raw);

@@ -39,7 +39,7 @@ router.get('/', async (req, res) => {
   res.json({ themes: themes.map((t) => themeView(t, owned[t.key] ?? null)), custom: custom.map(customView), self });
 });
 
-router.post('/:key/buy', userLimit('room_theme_buy', 20, 3600e3), idempotent('room_theme_buy'), async (req, res) => {
+router.post('/:key/buy', idempotent('room_theme_buy'), userLimit('room_theme_buy', 20, 3600e3), async (req, res) => {
   const key = text(req.params.key, 'Tema', { required: true, max: 20 });
   res.json({ ok: true, ...(await tx((c) => buyTheme(c, { userId: req.user.id, key }))) });
 });

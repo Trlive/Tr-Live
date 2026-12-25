@@ -30,7 +30,9 @@ function digest(req) {
  *    "Sunucu hatası" yerine işlemin kaydedildiği söylenir (kod: idempotency_committed).
  * Yanıtlardaki `code` alanı uygulamanın dilinden bağımsızdır; mesaj metni çevrilir, kod değişmez.
  * Başlık yoksa davranış eskisi gibidir (eski uygulama sürümleri).
- * requireAuth'tan SONRA kullanılır.
+ * requireAuth'tan SONRA, userLimit'ten ÖNCE kullanılır: yanıtı yolda kaybolmuş işlemin tekrarı sınıra takılsa da saklanan
+ * yanıtı almalı. 429 alan eski uygulama anahtarını bırakıyor, sonraki dokunuşta ikinci kez ödetiyordu. (Hediye ve özel mesaj
+ * çok sık geldiği için sınır önde durur; uygulama bu ikisinde anahtarı kendisi saklar.)
  */
 export function idempotent(endpoint) {
   return async (req, res, next) => {

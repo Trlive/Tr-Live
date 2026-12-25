@@ -110,6 +110,34 @@ describe('Kayıttan sonraki hata ikinci kez ödetmez (PostgreSQL + HTTP)', { ski
     assert.equal(1000000n - BigInt((await wallet()).coins), BigInt(t.total));
   });
 
+  // Sınır tekrar korumasından önce duruyordu: 6. çantanın yanıtı yolda kaybolursa tekrarı 429 alıyor, 2.190 ve öncesi uygulama
+  // anahtarı bırakıyor, sonraki dokunuşta ikinci çanta ödeniyordu.
+  test('sınıra takılan tekrar kaydedilmiş işlemin yanıtını alır; yeni işlem yine sınırda kalır', async () => {
+    const id = await t.mkUser();
+    const token = await t.tokenFor(id);
+    await q(`UPDATE users SET coins = 100000000 WHERE id = $1`, [id]);
+    const room = (await one(`INSERT INTO rooms(owner_id, name) VALUES($1,'Sınır') RETURNING id`, [id])).id;
+    await q(`INSERT INTO room_members(room_id, user_id) VALUES($1,$2)`, [room, id]);
+    const { BAG_TIERS } = await import('../src/modules/system/rewards_config.service.js');
+    const [tier, bag] = Object.entries(BAG_TIERS).find(([, x]) => x.kind !== 'super');
+    const send = (k) => t.call('POST', `/api/rooms/${room}/lucky-bags`, { token, body: { tier }, headers: { 'Idempotency-Key': k } });
+    const keys = Array.from({ length: 6 }, key);
+    const seventh = key();
+    const { config } = await import('../src/config.js');
+    config.firewall.enabled = true;   // sıklık sınırı testlerde kapalıdır; yalnız burada açılır
+    try {
+      for (const k of keys) assert.equal((await send(k)).status, 201);
+      const again = await send(keys[5]);
+      assert.deepEqual([again.status, again.headers.get('idempotent-replay')], [201, 'true']);
+      assert.equal((await send(seventh)).status, 429);
+    } finally {
+      config.firewall.enabled = false;
+    }
+    assert.equal((await one(`SELECT COUNT(*)::int AS n FROM lucky_bags WHERE sender_id = $1`, [id])).n, 6);
+    assert.equal((await one(`SELECT coins::text FROM users WHERE id = $1`, [id])).coins, String(100000000n - 6n * BigInt(bag.total)));
+    assert.equal((await one(`SELECT COUNT(*)::int AS n FROM idempotency_keys WHERE user_id = $1 AND key = $2`, [id, seventh])).n, 0, 'reddedilen anahtar kalmaz');
+  });
+
   test('WIP satın alma: tek ödeme; üyelik yanıtta', async () => {
     const plan = await one(`SELECT id, level, price_coins::text AS price FROM wip_plans WHERE is_active ORDER BY price_coins LIMIT 1`);
     await q(`UPDATE users SET coins = 100000000 WHERE id = $1`, [U.user]);

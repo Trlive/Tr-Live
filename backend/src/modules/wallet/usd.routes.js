@@ -27,7 +27,7 @@ router.get('/dealers', async (req, res) => { res.json({ dealers: await transferD
 
 // Admin'e gönderim: { amountCents, method, account }. Ödeme bilgisi (IBAN / cüzdan adresi vb.) yanıtlarda maskelidir;
 // tam hali yalnız tam yetkili admin'e, kayıt altına alınan ayrı uçtan (/api/admin/usd/withdrawals/:id/account) verilir.
-router.post('/withdrawals', userLimit('usd_withdraw', 20, 3600e3), idempotent('usd_withdraw'), async (req, res) => {
+router.post('/withdrawals', idempotent('usd_withdraw'), userLimit('usd_withdraw', 20, 3600e3), async (req, res) => {
   const cents = centsOf(req.body?.amountCents);
   const method = text(req.body?.method, 'Ödeme yöntemi', { min: 2, max: 60, required: true });
   const account = text(req.body?.account, 'Ödeme bilgisi', { min: 4, max: 300, required: true });
@@ -42,14 +42,14 @@ router.post('/withdrawals/:id/cancel', userLimit('usd_cancel', 20, 3600e3), asyn
 });
 
 // Bayiye gönderim: { dealerId, amountCents }. Anında işlenir ve geri alınamaz.
-router.post('/dealer-transfers', userLimit('usd_dealer', 20, 3600e3), idempotent('usd_dealer'), async (req, res) => {
+router.post('/dealer-transfers', idempotent('usd_dealer'), userLimit('usd_dealer', 20, 3600e3), async (req, res) => {
   const out = await transferToDealer(req.user.id, { dealerId: uuid(req.body?.dealerId, 'Bayi'), cents: centsOf(req.body?.amountCents) });
   res.status(201).json({ transfer: out, wallet: await walletAfter(req.user.id) });
 });
 
 // Fasulyeyi Coin'e çevirme: { amountCents, targetUserId? }. targetUserId yoksa Coin kendine, varsa o kullanıcıya yüklenir.
 // Anında işlenir ve geri alınamaz.
-router.post('/coin-exchanges', userLimit('usd_exchange', 30, 3600e3), idempotent('usd_exchange'), async (req, res) => {
+router.post('/coin-exchanges', idempotent('usd_exchange'), userLimit('usd_exchange', 30, 3600e3), async (req, res) => {
   const target = req.body?.targetUserId;
   const targetUserId = target === undefined || target === null || target === '' ? null : uuid(target, 'Kullanıcı');
   const out = await exchangeToCoins(req.user.id, { cents: centsOf(req.body?.amountCents), targetUserId });

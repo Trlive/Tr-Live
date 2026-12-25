@@ -120,7 +120,7 @@ router.get('/lookup', userLimit('dealer_lookup', 120, 60e3), async (req, res) =>
 });
 
 // Bayi kendi bakiyesinden kullanıcıya Coin satar. Alıcı kullanıcı adı veya kimlik ile bulunur.
-router.post('/sell', userLimit('dealer_sell', 60, 3600e3), idempotent('dealer_sell'), async (req, res) => {
+router.post('/sell', idempotent('dealer_sell'), userLimit('dealer_sell', 60, 3600e3), async (req, res) => {
   const d = await myDealer(req.user.id);
   const coins = bigAmount(req.body?.amount, 'Satış Coin miktarı');
   let userId;
@@ -149,7 +149,7 @@ router.post('/sell', userLimit('dealer_sell', 60, 3600e3), idempotent('dealer_se
 });
 
 // Kendine yükle (Yoho "Kendine yükle"): bayi stokundan kendi kullanıcı hesabına, anında.
-router.post('/self', userLimit('dealer_self', 30, 3600e3), idempotent('dealer_self'), async (req, res) => {
+router.post('/self', idempotent('dealer_self'), userLimit('dealer_self', 30, 3600e3), async (req, res) => {
   const d = await myDealer(req.user.id);
   const coins = bigAmount(req.body?.amount, 'Coin miktarı');
   const result = await tx((c) => dealerSell(c, { dealerId: d.id, userId: req.user.id, coins, actorId: req.user.id, description: 'Bayi kendine yükleme' }));
@@ -196,7 +196,7 @@ router.get('/subs', async (req, res) => {
 ///
 /// `idempotent`: ağ koptuğunda uygulama isteği tekrarlayabilir. Para hareketinde tekrar,
 /// iki kez aktarım demektir; aynı anahtarla gelen ikinci istek ilkinin sonucunu döndürür.
-router.post('/subs/:subId/transfer', userLimit('dealer_sub_transfer', 60, 3600e3), idempotent('dealer_sub_transfer'), async (req, res) => {
+router.post('/subs/:subId/transfer', idempotent('dealer_sub_transfer'), userLimit('dealer_sub_transfer', 60, 3600e3), async (req, res) => {
   const d = await myDealer(req.user.id);
   const subId = uuid(req.params.subId, 'Alt bayi');
   const coins = bigAmount(req.body?.coins, 'Coin');
@@ -287,7 +287,7 @@ router.get('/topup-packages', noPlayPurchase, async (req, res) => {
 });
 
 // Yeni talep oluştur.
-router.post('/topup-requests', noPlayPurchase, userLimit('dealer_topup', 30, 3600e3), idempotent('dealer_topup'), async (req, res) => {
+router.post('/topup-requests', noPlayPurchase, idempotent('dealer_topup'), userLimit('dealer_topup', 30, 3600e3), async (req, res) => {
   const d = await myDealer(req.user.id);
   const packageCode = text(req.body?.packageCode, 'Paket', { required: true, max: 40 });
   const referenceNote = text(req.body?.referenceNote, 'Referans notu', { max: 500 });

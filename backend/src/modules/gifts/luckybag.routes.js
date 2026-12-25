@@ -82,7 +82,7 @@ router.get('/rooms/:roomId/lucky-bags', async (req, res) => {
   res.json({ bags });
 });
 
-router.post('/rooms/:roomId/lucky-bags', userLimit('lucky_send', 6, 10 * 60e3), idempotent('lucky_bag_send'), async (req, res) => {
+router.post('/rooms/:roomId/lucky-bags', idempotent('lucky_bag_send'), userLimit('lucky_send', 6, 10 * 60e3), async (req, res) => {
   const roomId = uuid(req.params.roomId, 'Oda');
   const tierKey = String(req.body?.tier ?? '');
   const tier = Object.hasOwn(BAG_TIERS, tierKey) ? BAG_TIERS[tierKey] : null;

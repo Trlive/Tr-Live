@@ -35,7 +35,7 @@ router.get('/', async (req, res) => {
 
 // Satın alma kuralları: aynı seviye = süre uzatır, yüksek seviye = yükseltir (kalan süre yeni paketle değişir),
 // düşük seviye aktifken satın alınamaz.
-router.post('/purchase', userLimit('wip_buy', 10, 3600e3), idempotent('wip_purchase'), async (req, res) => {
+router.post('/purchase', idempotent('wip_purchase'), userLimit('wip_buy', 10, 3600e3), async (req, res) => {
   const planId = uuid(req.body?.planId, 'Paket');
   const wasGhost = await ghostNow(req.user.id);
   const result = await tx(async (c) => {
