@@ -105,9 +105,30 @@ export async function ranking(kind, start, end, { limit = 50, giftId = null, run
   return r.rows;
 }
 
+// Ana sayfa ve etkinlik sayfası bu sıralamayı her açılışta ister; hesap haftanın BÜTÜN hediyelerini toplar. Sonuç 30 sn
+// bellekte tutulur, aynı anda gelen istekler tek sorguyu paylaşır. Ödül dağıtımı (settleWeek) her zaman doğrudan hesaplar.
+const RANK_TTL_MS = 30e3;
+const RANK_ROWS = 1000;
+const rankCache = new Map(); // anahtar -> { at, rows: Promise }
+
+export function liveRanking(kind, start, end, { giftId = null, side = 'sender' } = {}, now = Date.now()) {
+  const key = `${kind}|${start.getTime()}|${giftId ?? ''}|${side}`;
+  const hit = rankCache.get(key);
+  if (hit && now - hit.at < RANK_TTL_MS) return hit.rows;
+  for (const [k, v] of rankCache) if (now - v.at >= RANK_TTL_MS) rankCache.delete(k);
+  const entry = { at: now, rows: ranking(kind, start, end, { limit: RANK_ROWS, giftId, side }) };
+  entry.rows.catch(() => { if (rankCache.get(key) === entry) rankCache.delete(key); }); // hata saklanmaz
+  rankCache.set(key, entry);
+  return entry.rows;
+}
+
 /** Kullanıcının sırası ve puanı (çiftte iki taraftan biri olması yeter). Listede yoksa null. */
 export async function myRank(kind, start, end, userId, giftId = null, side = 'sender') {
   if (isStar(kind) && !giftId) return null;
+  const top = await liveRanking(kind, start, end, { giftId, side });
+  const i = top.findIndex((x) => x.user_id === userId || x.partner_id === userId);
+  if (i >= 0) return { rank: i + 1, score: String(top[i].score) };
+  if (top.length < RANK_ROWS) return null;
   const r = await query(
     `SELECT rank, score::text, user_id, partner_id FROM (
        SELECT t.*, ROW_NUMBER() OVER (ORDER BY score DESC, user_id) AS rank FROM (${rankingSql(kind, side)}) t

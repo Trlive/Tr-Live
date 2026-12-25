@@ -313,6 +313,9 @@ const PG_ERRORS = {
   '22P02': [400, 'Geçersiz değer gönderildi.'],
   '22001': [400, 'Bir alan izin verilen uzunluğu aşıyor.'],
   '22003': [400, 'Sayısal değer izin verilen aralığın dışında.'],
+  '22007': [400, 'Geçersiz değer gönderildi.'], // tarih biçimi
+  '22008': [400, 'Geçersiz değer gönderildi.'], // olmayan tarih
+  '22021': [400, 'Geçersiz değer gönderildi.'], // metinde NUL karakteri
   '23505': [409, 'Bu kayıt zaten mevcut.'],
   '23503': [400, 'İlişkili kayıt bulunamadı.'],
   '23514': [400, 'Değer kurallara uymuyor.'],

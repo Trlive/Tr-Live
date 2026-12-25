@@ -5,6 +5,8 @@
 //  O4 Fasulye çekimini "ödendi" yapmak: yalnız sahip; ret her yöneticiye açık
 //  O5 bayi paketi, ödeme yöntemi, kademe, kampanya: yalnız sahip; eski ve yeni değer kayda geçer
 //  O6 yöneticinin bayi stoğundan satış ucu yok
+//  O7 Coin ödüllü roket seviyesinin hedefi de yalnız sahibin; Coin'siz seviyeyi yönetici ayarlar
+//  O8 mutabakat özeti panelin okuduğu alan adlarıyla gelir ("Fark var" yalnız gerçekten fark varsa)
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { skipPg, startPgApp, rnd } from './pg_app.js';
@@ -131,5 +133,34 @@ describe('Mali yetki yalnız işletme sahibinde (PostgreSQL + HTTP)', { skip: sk
     const d = await app.one(`INSERT INTO dealer_accounts(name, owner_user_id) VALUES('Bayi', $1) RETURNING id`, [await app.mkUser()]);
     assert.equal((await adm('POST', `/api/admin/dealers/${d.id}/sell`, { userId: u, amount: '10' })).status, 404);
     assert.equal((await own('POST', `/api/admin/dealers/${d.id}/sell`, { userId: u, amount: '10' })).status, 404);
+  });
+
+  test('O7 roket hedefi', async () => {
+    const sent = (r) => (r.kind === 'coin' ? { kind: 'coin', coins: r.coins } : r.kind === 'wip' ? { kind: 'wip', wipLevel: r.wipLevel, days: r.days } : { storeItemId: r.storeItemId, days: r.days });
+    const get = async () => (await own('GET', '/api/admin/rocket/config')).body.levels
+      .map((l) => ({ level: l.level, target: l.target, mvp: l.rewards.mvp.map(sent), pool: l.rewards.pool.map(sent) }));
+    const body = (l, target, extra = []) => ({ levels: [{ level: l.level, target, mvp: l.mvp, pool: [...l.pool, ...extra] }] });
+    const plain = (await get()).find((l) => ![...l.mvp, ...l.pool].some((r) => r.kind === 'coin'));
+    assert.ok(plain, 'varsayılan ayarda Coin ödülsüz seviye var');
+    const t = Number(plain.target);
+    const okAdmin = await adm('PUT', '/api/admin/rocket/config', body(plain, t + 1000));
+    assert.equal(okAdmin.status, 200, JSON.stringify(okAdmin.body)); // Coin ödülü yok: yönetici işi
+    const coin = [{ kind: 'coin', coins: 500 }];
+    await denied(await adm('PUT', '/api/admin/rocket/config', body(plain, t + 1000, coin)), 'Coin ödülü eklemek');
+    assert.equal((await own('PUT', '/api/admin/rocket/config', body(plain, t + 1000, coin))).status, 200);
+    const now = (await get()).find((l) => l.level === plain.level);
+    await denied(await adm('PUT', '/api/admin/rocket/config', body(now, 1000)), 'Coin ödüllü seviyenin hedefini düşürmek');
+    assert.equal(Number((await get()).find((l) => l.level === plain.level).target), t + 1000);
+    assert.equal((await adm('PUT', '/api/admin/rocket/config', body(now, t + 1000))).status, 200, 'aynı hedefle kaydetmek serbest');
+    assert.equal((await own('PUT', '/api/admin/rocket/config', body(now, t))).status, 200);
+  });
+
+  test('O8 mutabakat özeti', async () => {
+    assert.equal((await own('POST', '/api/admin/finance/reconcile/run', {})).status, 200);
+    const r = (await own('GET', '/api/admin/finance/reconcile')).body;
+    for (const row of [r.last, r.runs[0]]) {
+      assert.deepEqual([typeof row.usersChecked, Number(row.mismatches), Number(row.dealerMismatches)], ['number', 0, 0], JSON.stringify(row));
+      assert.ok(row.finishedAt && !Object.keys(row).some((k) => k.includes('_')), JSON.stringify(row));
+    }
   });
 });

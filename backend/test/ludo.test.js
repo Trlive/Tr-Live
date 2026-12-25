@@ -195,6 +195,15 @@ test('forfeit: iki kişiden biri çıkarsa diğeri kazanır', () => {
   assert.equal(s3.deadline, 5 + TURN_MS);
 });
 
+test('forfeit: ayrılanın bekleyen 6\'sı sıradaki oyuncuya geçmez', () => {
+  const st = newGame(['a', 'b', 'c'], 0);
+  st.pending = [6]; // a 6 attı, bir kez daha atacakken oyundan çıktı
+  const s = forfeit(st, 'a', 5);
+  assert.deepEqual([s.turn, s.pending], [1, []]);
+  const r = roll(s, 1, () => 0.4, 10); // 3
+  assert.deepEqual([r.skipped, r.pending ?? []], [true, []], '3 atan yeni oyuncu evden çıkamaz, 6 ile çıkmış gibi oynayamaz');
+});
+
 test('pickAuto bitirmeyi yakalamaya, yakalamayı çıkışa tercih eder', () => {
   const st = newGame(['a', 'b'], 0);
   st.tokens[0] = [52, 10, -1, -1]; st.dice = 4;

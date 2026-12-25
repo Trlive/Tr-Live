@@ -2,7 +2,7 @@
 // Yönetici paneli — katalog ve mağaza.
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
-import { COLORED_IDS, GIFT_TABS, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, ensureVapc, equipIfNone, express, fail, filling, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packBusy, packStatus, positiveInt, prepareMp4, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel } from './admin.shared.js';
+import { COLORED_IDS, GIFT_TABS, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, ensureVapc, equipIfNone, express, fail, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packStatus, positiveInt, prepareMp4, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { topDownloaders } from '../media/media_access.service.js';
 import { getConfig } from '../system/app_config.service.js';
@@ -211,6 +211,7 @@ router.post('/store/samples', requireSuperAdmin, async (req, res) => {
 
 // Hazır hediye / çerçeve paketi (TR-Live-paket-N.zip): telefondan doğrudan yüklenir ve hemen uygulanır.
 
+let packBusy = false;
 router.post('/asset-pack', requireSuperAdmin, express.raw({ type: () => true, limit: MEDIA_MAX_BYTES }), async (req, res) => {
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || !buf.length) throw fail('Dosya gönderilmedi.');
@@ -376,6 +377,7 @@ router.post('/media-budget/cleanup', requireSuperAdmin, async (req, res) => {
 });
 // İkon verilmediyse animasyondan otomatik: görsel dosyada kendisi, yüklenmiş mp4'te ortalardaki kare.
 
+let filling = false;
 router.post('/gifts/fill-icons', requireSuperAdmin, async (req, res) => {
   if (filling) throw fail('Küçük resimler zaten hazırlanıyor, biraz bekleyin.', 409);
   filling = true;

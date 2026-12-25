@@ -107,7 +107,7 @@ router.get('/with/:userId', async (req, res) => {
   const peerId = uuid(req.params.userId, 'Kullanıcı');
   const limit = req.query.limit ? positiveInt(req.query.limit, 'Limit', 100) : 50;
   // Eski mesajlar (yukarı kaydırınca): ?before=<en eski mesajın zamanı>. Bu durumda okundu işareti yapılmaz.
-  const before = typeof req.query.before === 'string' && !Number.isNaN(Date.parse(req.query.before)) ? req.query.before : null;
+  const before = typeof req.query.before === 'string' && !Number.isNaN(Date.parse(req.query.before)) ? new Date(req.query.before).toISOString() : null;
   const r = await query(
     `SELECT * FROM direct_messages WHERE ((sender_id = $1 AND receiver_id = $2) OR (sender_id = $2 AND receiver_id = $1))
        AND ${visibleTo('$1', '$2')} AND ($4::timestamptz IS NULL OR created_at < $4::timestamptz)

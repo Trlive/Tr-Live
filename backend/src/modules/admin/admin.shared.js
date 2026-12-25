@@ -160,10 +160,7 @@ export const SAMPLE_ITEMS = [
   ['room_card', 'Örnek Oda Kartı', 'room_card.png'],
 ];
 
-export const SAMPLE_DIR = new URL('../samples/', import.meta.url);
-
-// Hazır hediye / çerçeve paketi (TR-Live-paket-N.zip): telefondan doğrudan yüklenir ve hemen uygulanır.
-export let packBusy = false;
+export const SAMPLE_DIR = new URL('../../samples/', import.meta.url);
 
 // Sunucu (Oracle kurulumu): güncelleme / kurulum kayıtları ve "şimdi güncelle" isteği.
 // Kayıtlar sunucudaki /opt/trlive/state klasöründen gelir (compose ile /srv/state'e bağlı); yoksa boş döner.
@@ -200,13 +197,6 @@ export async function autoIcon(animationUrl, userId) {
     return null;
   }
 }
-// Küçük resmi olmayan hediyelere animasyondan otomatik küçük resim yapar.
-// Her çağrıda en fazla 3 hediye (istek kısa sürsün); uygulama "kalan" bitene kadar tekrar çağırır.
-
-// Küçük resmi olmayan hediyelere animasyondan otomatik küçük resim yapar.
-// Her çağrıda en fazla 3 hediye (istek kısa sürsün); uygulama "kalan" bitene kadar tekrar çağırır.
-export let filling = false;
-
 export const STORE_CATS = ['frame', 'chat_bubble', 'entrance_effect', 'mini_card', 'mic_wave', 'vehicle', 'badge', 'room_card'];
 // Yönetimden ayrı ayrı verilebilen WIP öğeleri (kategori → ad eki).
 

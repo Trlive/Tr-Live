@@ -18,6 +18,7 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { fail } from '../../shared/errors/http.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
+import { SlidingWindowLimiter } from '../../middleware/security/firewall_core.js';
 import { loadPublicRows } from '../users/users.service.js';
 import { roomUser } from '../../shared/utils/views.js';
 import * as games from '../games/games.service.js';
@@ -119,6 +120,17 @@ async function event(run, { gameId = null, sessionId = null, userId = null, sour
   return r.rowCount > 0;
 }
 export { event as recordEvent };
+
+/**
+ * Kimliği doğrulanmamış isteğin (geçersiz bilet, bilinmeyen sağlayıcı, hatalı imza) güvenlik kaydı. Her tür için dakikada
+ * en çok 10 satır yazılır: bu istekleri herkes gönderebilir, sınırsız kayıt sunucunun diskini doldururdu. 30 günü geçenler
+ * silinir (users/privacy.service.js). İmzası doğru istekteki Coin çakışması (*.tx_conflict) buradan geçmez, hep yazılır.
+ */
+const securityLimiter = new SlidingWindowLimiter();
+export async function recordSecurity(type, payload = null) {
+  if (!securityLimiter.hit(type, 10, 60e3).allowed) return false;
+  return event(query, { source: 'security', type, payload }).catch(() => false);
+}
 
 /**
  * Oyuncu satırını işlemin EN BAŞINDA kilitler (salt okuma kilidi; bakiye yazılmaz). Neden: gc_sessions.host_id ve

@@ -111,8 +111,19 @@ function markClosed(userId) {
 
 const HB_MSG = JSON.stringify({ type: 'hb' });
 
+// Gelen veriyi okumayan (donmuş ya da kötü niyetli) bağlantı: gönderilemeyen mesajlar sunucu belleğinde sınırsız
+// birikip bütün sunucuyu düşürebilirdi. Bu kadar geride kalan bağlantı kesilir; uygulama yeniden bağlanıp güncel durumu alır.
+const STUCK_LIMIT = 2 * 1024 * 1024;
+
+function writable(ws) {
+  if (ws.readyState !== OPEN) return false;
+  if (!(ws.bufferedAmount > STUCK_LIMIT)) return true;
+  ws.terminate();
+  return false;
+}
+
 function safeSend(ws, payload) {
-  if (ws.readyState !== OPEN) return;
+  if (!writable(ws)) return;
   try { ws.send(JSON.stringify(payload)); } catch (_) { /* yoksay */ }
 }
 
@@ -125,7 +136,7 @@ function sendMany(targets, payload) {
   let text = null;
   const decorative = DECORATIVE.has(payload?.type);
   for (const ws of targets) {
-    if (ws.readyState !== OPEN) continue;
+    if (!writable(ws)) continue;
     if (decorative && ws.bufferedAmount > BACKLOG_LIMIT) continue;
     try {
       text ??= JSON.stringify(payload);
@@ -289,6 +300,7 @@ export function attachRealtime(server, {
   async function handleMessage(ws, raw) {
     let data;
     try { data = JSON.parse(String(raw)); } catch { return; }
+    if (!data || typeof data !== 'object') return; // "null", sayı, metin: geçerli JSON ama mesaj değil
     if (data.type === 'ping') return safeSend(ws, { type: 'pong' });
     if (data.type === 'room_unsubscribe') { ws.subSeq = (ws.subSeq ?? 0) + 1; setRoom(ws, null); return; }
     // Ekranda görünen kişilerin çevrimiçi durumunu izleme (sohbet listesi, DM, profil). Liste her seferinde yenilenir.

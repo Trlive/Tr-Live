@@ -366,6 +366,7 @@ export function forfeit(st0, userId, now = Date.now()) {
     st.deadline = null;
     return st;
   }
-  if (wasTurn) { st.turn = next; st.dice = null; st.sixes = 0; st.deadline = now + TURN_MS; }
+  // Ayrılanın oynamadığı zarlar (ör. 6) sıradaki oyuncuya geçmez.
+  if (wasTurn) { st.turn = next; st.dice = null; st.pending = []; st.sixes = 0; st.deadline = now + TURN_MS; }
   return st;
 }
