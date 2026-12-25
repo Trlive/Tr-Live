@@ -14,5 +14,6 @@ cc="${CC:-cc}"
   -o "$out/libtrlive_voice.so" "$plugin/android/src/main/cpp/tv_jni.c" "$build/libtv_core.a" -lm
 src="$plugin/android/src/main/java/com/trlive/trlive_voice"
 javac -nowarn -d "$out/classes" $(find "$here/stubs" -name '*.java') \
-  "$src/VoiceEngine.java" "$src/SpatialPlayer.java" "$src/WebRtcLookup.java" "$here/SpatialJniTest.java"
+  "$src/VoiceEngine.java" "$src/SpatialPlayer.java" "$src/WebRtcLookup.java" "$src/FrameGrabber.java" "$here/SpatialJniTest.java" "$here/FrameGrabberTest.java"
+java -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -cp "$out/classes" com.trlive.trlive_voice.FrameGrabberTest
 java -Xcheck:jni -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 -Djava.library.path="$out" -cp "$out/classes" com.trlive.trlive_voice.SpatialJniTest "$model"

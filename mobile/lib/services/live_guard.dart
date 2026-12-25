@@ -1,12 +1,9 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math';
-import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
-import 'package:path_provider/path_provider.dart';
+import 'package:trlive_voice/trlive_voice.dart';
 
 import 'api.dart';
 
@@ -51,9 +48,9 @@ class LiveGuard {
         final pub = _room?.call()?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.camera);
         final track = pub?.track;
         if (track is lk.LocalVideoTrack && !(pub?.muted ?? true)) {
-          final png = await _smallFrame(track);
-          if (png != null && _roomId == roomId) {
-            final r = await Api.postBytes('/api/live-moderation/frame', png, 'image/png', query: {'roomId': roomId});
+          final jpeg = await smallFrame(track.mediaStreamTrack.id);
+          if (jpeg != null && _roomId == roomId) {
+            final r = await Api.postBytes('/api/live-moderation/frame', jpeg, 'image/jpeg', query: {'roomId': roomId});
             if (r['recheck'] == true) next = const Duration(seconds: 3);
           }
         }
@@ -66,29 +63,15 @@ class LiveGuard {
     if (_roomId == roomId) _schedule(next);
   }
 
-  static Future<void> _dropTempFrame() async {
-    try {
-      final f = File('${(await getTemporaryDirectory()).path}/captureFrame.png');
-      if (await f.exists()) await f.delete();
-    } catch (_) {
-      // önbellek erişilemiyorsa bir sonraki kare aynı dosyanın üstüne yazar
-    }
-  }
+  @visibleForTesting
+  static MethodChannelVoiceEngine frames = MethodChannelVoiceEngine();
 
-  /// Kameradan bir kare alır, 224 px genişliğe küçültür (model 224×224 girdi kullanır) ve PNG olarak döner.
-  static Future<Uint8List?> _smallFrame(lk.LocalVideoTrack track) async {
-    final ByteBuffer raw;
-    try {
-      raw = await track.mediaStreamTrack.captureFrame();
-    } finally {
-      // flutter_webrtc tam boy kareyi uygulamanın önbelleğine yazar; okunduktan sonra cihazda kalmasın.
-      unawaited(_dropTempFrame());
-    }
-    final codec = await ui.instantiateImageCodec(raw.asUint8List(), targetWidth: 224);
-    final frame = await codec.getNextFrame();
-    final data = await frame.image.toByteData(format: ui.ImageByteFormat.png);
-    frame.image.dispose();
-    codec.dispose();
-    return data?.buffer.asUint8List();
+  /// Kameradan 224 px genişlikte bir kare (model 224×224 girdi kullanır). Kendi eklentimiz alır: flutter_webrtc'nin
+  /// `captureFrame`'i tam boy kareyi kamera iş parçacığında iki kez JPEG'e sıkıştırıyor, bu sürede yayının görüntüsü ve
+  /// sesi duruyordu. Kare gelmezse (kamera o anda kapandı) süre sınırı turu bitirir; denetim durmaz, sonraki tur sürer.
+  @visibleForTesting
+  static Future<Uint8List?> smallFrame(String? trackId) async {
+    if (trackId == null || trackId.isEmpty || kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    return frames.grabFrame(trackId).timeout(const Duration(seconds: 5), onTimeout: () => null);
   }
 }

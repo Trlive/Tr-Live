@@ -7,8 +7,10 @@ import android.os.Looper;
 import androidx.annotation.NonNull;
 
 import com.cloudwebrtc.webrtc.FlutterWebRTCPlugin;
+import com.cloudwebrtc.webrtc.LocalTrack;
 import com.cloudwebrtc.webrtc.audio.AudioProcessingController;
 
+import org.webrtc.VideoTrack;
 import org.webrtc.audio.JavaAudioDeviceModule;
 
 import java.io.ByteArrayOutputStream;
@@ -45,6 +47,7 @@ import io.flutter.plugin.common.MethodChannel;
  *   <li>{@code platformAudio}: telefonun yerleşik işleme durumu (AEC/NS/AGC: var mı, istendi mi, etkin mi).</li>
  *   <li>{@code spatialSet {enabled, sources:[{track, az, dist, gain, audible}]}}: 3D uzamsal ses (bkz.
  *       {@link SpatialPlayer}); yalnız kablolu/USB kulaklıkta devreye girer. {@code spatialStats}: durum ve sayaçlar.</li>
+ *   <li>{@code grabFrame {track, width}}: yerel kamera izinden küçük bir kare (JPEG) ya da null (bkz. {@link FrameGrabber}).</li>
  * </ul>
  *
  * <p>Eşzamanlılık: start/setEnabled/stop tek iş parçacıklı bir kuyrukta SIRAYLA çalışır (başlat bitmeden durdur gelse
@@ -222,6 +225,17 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
         case "spatialStats":
           result.success(spatial != null ? spatial.status() : spatialIdle());
           return;
+        case "grabFrame": {
+          FlutterWebRTCPlugin p = WebRtcLookup.of(flutterEngine);
+          LocalTrack t = p == null ? null : p.getLocalTrack(call.argument("track"));
+          if (t == null || !(t.track instanceof VideoTrack)) {
+            result.success(null); // kamera bu arada kapatılmış
+            return;
+          }
+          Integer w = call.argument("width");
+          FrameGrabber.grab((VideoTrack) t.track, w == null ? 224 : w, main, worker, result::success);
+          return;
+        }
         default:
           result.notImplemented();
       }
