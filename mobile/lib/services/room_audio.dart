@@ -103,6 +103,8 @@ class RoomAudio {
   /// Oturum adımları sırayla çalışır: eski odanın kapanışı ile yeni odanın açılışı iç içe geçip birbirini ezmesin.
   /// Takılan bir adım ses sunucusuna bağlanmayı en çok 5 sn bekletir.
   static Future<void> _chain = Future<void>.value();
+  @visibleForTesting
+  static void debugReset() => _chain = Future<void>.value(); // her test kendi (sahte) saatinde başlar
   static Future<void> _inOrder(Future<void> Function() step) =>
       _chain = _chain.then((_) => step()).timeout(const Duration(seconds: 5), onTimeout: () {}).catchError((_) {});
 

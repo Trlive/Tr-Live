@@ -97,6 +97,10 @@ part 'room/room_bars.dart';
 Map<String, String> get _roleLabels => {'owner': tx('Oda sahibi'), 'cohost': tx('Yardımcı sahip'), 'moderator': tx('Moderatör'), 'user': tx('Üye')};
 const _roleLevel = {'user': 1, 'moderator': 2, 'cohost': 3, 'owner': 4};
 
+/// Ses sunucusu bağlantısı; testler taklidini verir.
+@visibleForTesting
+lk.Room Function({lk.RoomOptions roomOptions}) newLiveKitRoom = lk.Room.new;
+
 class RoomScreen extends StatefulWidget {
   final String roomId;
   final String initialName;

@@ -153,7 +153,7 @@ extension _RoomLivekit on _RoomScreenState {
       }
       final saver = EffectPrefs.powerSave.value;
       final video = _videoSetup();
-      room = lk.Room(roomOptions: lk.RoomOptions(
+      room = newLiveKitRoom(roomOptions: lk.RoomOptions(
         adaptiveStream: true,
         dynacast: true,
         defaultAudioCaptureOptions: _RoomScreenState._audioOptions,
