@@ -38,7 +38,7 @@ class ChatScreen extends StatefulWidget {
   State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   static const _mineColor = Color(0xFF22C55E);
   static const _emojis = ['😀', '😂', '🥰', '😍', '😎', '🤩', '😘', '😭', '😡', '👍', '👏', '🙏', '🔥', '💯', '🎉', '❤️', '💎', '🌹', '🎁', '👑', '🎤', '🎶', '😴', '🤔', '😅', '🥳', '😇', '🤗', '😜', '🙌', '💪', '✨'];
 
@@ -70,6 +70,7 @@ class _ChatScreenState extends State<ChatScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _scroll.addListener(_onScroll);
     _load();
     PresenceService.watch([_peerId]);
@@ -115,8 +116,16 @@ class _ChatScreenState extends State<ChatScreen> {
     });
   }
 
+  /// Klavye açılırken liste kısalır ama kaydırma yeri aynı kalır: son mesajlar klavyenin altında kalıyordu. En sondaysa
+  /// sonda tutulur; eski mesajları okuyan kişi yerinden oynatılmaz.
+  @override
+  void didChangeMetrics() {
+    if (_scroll.hasClients && _scroll.position.hasContentDimensions && _scroll.position.extentAfter < 80) _toEnd();
+  }
+
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     _typingTimer?.cancel();
     _ctl.dispose();
@@ -158,9 +167,9 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _post(Map<String, dynamic> body) async {
-    final r = await guard(context, () => Api.post('/api/messages/with/$_peerId', body));
+    final r = await guard(context, () => Api.postOnce('/api/messages/with/$_peerId', body));
     final m = mapOf(r?['message']);
-    if (m != null && mounted) {
+    if (m != null && mounted && !_messages.any((x) => x['id'] == m['id'])) {
       setState(() => _messages.add(m));
       _toEnd();
     }
@@ -179,6 +188,7 @@ class _ChatScreenState extends State<ChatScreen> {
       'text': text,
       'createdAt': DateTime.now().toUtc().toIso8601String(),
       'pending': true,
+      'key': Api.newIdempotencyKey(), // "tekrar dene" aynı anahtarla gider: sunucu yazdıysa ikinci kez yazmaz
     };
     _ctl.clear();
     setState(() {
@@ -191,20 +201,24 @@ class _ChatScreenState extends State<ChatScreen> {
 
   Future<void> _deliver(Map<String, dynamic> local) async {
     try {
-      final r = await Api.post('/api/messages/with/$_peerId', {'text': local['text']});
+      final r = await Api.postOnce('/api/messages/with/$_peerId', {'text': local['text']}, key: local['key'] as String?);
       final m = mapOf(r['message']);
       if (!mounted) return;
       setState(() {
         final i = _messages.indexWhere((x) => identical(x, local));
         if (i >= 0) {
-          if (m != null) {
-            _messages[i] = m;
-          } else {
+          if (m == null) {
             local.remove('pending');
+          } else if (_messages.any((x) => x['id'] == m['id'])) {
+            _messages.removeAt(i); // bağlantı yenilenince geçmişle birlikte zaten gelmiş
+          } else {
+            _messages[i] = m;
           }
         }
       });
     } catch (e) {
+      // Sunucu bu anahtarı yarıda kalmış sayıyor (o an yeniden başlamış): sonraki deneme yeni anahtarla gider.
+      if (e is ApiException && e.code == 'idempotency_running') local['key'] = Api.newIdempotencyKey();
       if (!mounted) return;
       setState(() {
         local.remove('pending');

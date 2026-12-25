@@ -5,6 +5,7 @@ import { query } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
 import { fail, uuid, positiveInt } from '../../shared/errors/http.js';
 import { userLimit } from '../../middleware/security/firewall.js';
+import { idempotent } from '../../middleware/validation/idempotency.js';
 import { pushDm } from '../notifications/notify.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { cleanMultiline } from '../../middleware/security/text_safety.js';
@@ -147,7 +148,9 @@ router.put('/image', userLimit('dm_image', 30, 3600e3), express.raw({ type: Obje
   res.json({ url: await saveUpload(req, 'dm') });
 });
 
-router.post('/with/:userId', userLimit('dm10s', 6, 10e3), userLimit('dm1h', 200, 3600e3), async (req, res) => {
+// Uygulama her mesaja bir anahtar verir: yanıtı kaybolan mesaj "tekrar dene" ile ikinci kez yazılmaz (sonuç bir gün saklanır;
+// mesajın kendisi zaten direct_messages'ta durur). Anahtar göndermeyen eski uygulamalar eskisi gibi çalışır.
+router.post('/with/:userId', userLimit('dm10s', 6, 10e3), userLimit('dm1h', 200, 3600e3), idempotent('dm'), async (req, res) => {
   const peerId = uuid(req.params.userId, 'Kullanıcı');
   if (peerId === req.user.id) throw fail('Kendinize mesaj gönderemezsiniz.');
   const body = cleanMultiline(req.body?.text ?? '', 1000) ?? '';

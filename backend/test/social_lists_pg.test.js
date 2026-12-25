@@ -3,6 +3,7 @@
 //  L2 sohbet listesi 50 kişide kesilmez; çok eski ama okunmamış sohbet de görünür; engelli kişi görünmez
 //  L3 şifreli oda: şifresiz istek "room_password" koduyla döner ve deneme sayılmaz; yanlış şifre 5 denemede kilitlenir
 //  L4 şans kesesi: gönderen ve açan yeni bakiyeyi hem yanıtta hem anlık bildirimde alır; bitmeyen kese iadesi de bildirilir
+//  L5 özel mesaj: yanıtı kaybolup aynı anahtarla yeniden gönderilen mesaj bir kez yazılır, karşıya bir kez bildirilir
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { skipPg, startPgApp } from './pg_app.js';
@@ -100,5 +101,28 @@ describe('Sosyal listeler ve şifreli oda (PostgreSQL + HTTP)', { skip: skipPg, 
     const n = wallets(a).length;
     await expireBags();
     assert.equal(wallets(a).length, n, 'iade bir kez yapılır');
+  });
+
+  test('L5 yanıtı kaybolan özel mesaj iki kez yazılmaz', async () => {
+    const a = await app.mkUser(); const b = await app.mkUser();
+    await app.q(`INSERT INTO friend_requests(requester_id, target_id, status) VALUES($1,$2,'accepted')`, [a, b]);
+    const token = await app.tokenFor(a);
+    const send = (body, key) => fetch(`${app.base}/api/messages/with/${b}`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...(key ? { 'Idempotency-Key': key } : {}) },
+      body: JSON.stringify(body),
+    }).then(async (r) => ({ status: r.status, body: await r.json() }));
+    const rows = async () => Number((await app.one(`SELECT COUNT(*) n FROM direct_messages WHERE sender_id = $1`, [a])).n);
+    const key = 'mesaj-anahtari-0001';
+    const first = await send({ text: 'selam' }, key);
+    assert.equal(first.status, 201, JSON.stringify(first.body));
+    const again = await send({ text: 'selam' }, key);
+    assert.deepEqual([again.status, again.body.message.id], [201, first.body.message.id]);
+    assert.equal(await rows(), 1);
+    assert.equal(sent.filter(([u, p]) => u === b && p.type === 'dm').length, 1, 'karşıya bir kez bildirilir');
+    // Yeni anahtar = yeni mesaj; anahtarsız (eski uygulama) da eskisi gibi.
+    assert.notEqual((await send({ text: 'selam' }, 'mesaj-anahtari-0002')).body.message.id, first.body.message.id);
+    assert.equal((await send({ text: 'selam' })).status, 201);
+    assert.equal(await rows(), 3);
   });
 });
