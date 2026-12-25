@@ -7,6 +7,7 @@
 //  O6 yöneticinin bayi stoğundan satış ucu yok
 //  O7 Coin ödüllü roket seviyesinin hedefi de yalnız sahibin; Coin'siz seviyeyi yönetici ayarlar
 //  O8 mutabakat özeti panelin okuduğu alan adlarıyla gelir ("Fark var" yalnız gerçekten fark varsa)
+//  O9 şifre sıfırlamayı taşıyan kanallar (e-posta sunucusu, telefon doğrulama projesi) yalnız sahibin
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { skipPg, startPgApp, rnd } from './pg_app.js';
@@ -162,5 +163,22 @@ describe('Mali yetki yalnız işletme sahibinde (PostgreSQL + HTTP)', { skip: sk
       assert.deepEqual([typeof row.usersChecked, Number(row.mismatches), Number(row.dealerMismatches)], ['number', 0, 0], JSON.stringify(row));
       assert.ok(row.finishedAt && !Object.keys(row).some((k) => k.includes('_')), JSON.stringify(row));
     }
+  });
+
+  test('O9 e-posta sunucusunu ve telefon doğrulama projesini yönetici değiştiremez', async () => {
+    const set = { smtpHost: 'smtp.sahip.example', smtpUser: 'sahip', smtpPass: 'gizli-deger', smtpFrom: 'TR Live <bilgi@sahip.example>', firebaseProjectId: 'trlive-sahip' };
+    const ok = await own('PUT', '/api/admin/app-config', set);
+    assert.equal(ok.status, 200, JSON.stringify(ok.body));
+    for (const patch of [{ smtpHost: 'smtp.baska.example' }, { smtpPass: 'baska' }, { smtpFrom: 'x@baska.example' }, { firebaseProjectId: 'baska-proje' }, { smtpHost: '' }]) {
+      await denied(await adm('PUT', '/api/admin/app-config', patch), JSON.stringify(Object.keys(patch)));
+    }
+    // Panel bütün ayarları birlikte gönderir: değişmeyen (ve maskeli gelen) alanlar yöneticinin başka ayarı kaydetmesini engellemez.
+    const all = (await adm('GET', '/api/admin/app-config')).body.config;
+    assert.notEqual(all.smtpPass, 'gizli-deger');
+    const mixed = await adm('PUT', '/api/admin/app-config', { smtpHost: all.smtpHost, smtpPort: all.smtpPort, smtpPass: all.smtpPass, firebaseProjectId: all.firebaseProjectId, brandIntroSeconds: 3 });
+    assert.equal(mixed.status, 200, JSON.stringify(mixed.body));
+    assert.equal(mixed.body.config.brandIntroSeconds, 3);
+    const now = Object.fromEntries((await app.q(`SELECT key, value FROM app_config WHERE key IN ('smtpHost','smtpPass','firebaseProjectId')`)).rows.map((x) => [x.key, x.value]));
+    assert.deepEqual(now, { smtpHost: 'smtp.sahip.example', smtpPass: 'gizli-deger', firebaseProjectId: 'trlive-sahip' });
   });
 });

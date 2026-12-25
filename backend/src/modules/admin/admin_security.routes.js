@@ -370,6 +370,12 @@ export const OWNER_CONFIG_KEYS = new Set([
   'payPaytrEnabled', 'payUsdtEnabled', 'payBankEnabled', 'payWebTopupEnabled', 'payUsdtRateKurus', 'payOrderTtlMin', 'payBankInfo',
   'altBillingEnabled', 'altBillingCountries', 'storePlayMarkupBps', 'storeAppleMarkupBps',
 ]);
+/** Kimlik kanalları: şifre sıfırlama kodunu taşıyan e-posta sunucusu ve telefon doğrulamasını imzalayan Firebase projesi.
+ *  Bunları kendi sunucusuna / projesine çeviren yönetici istediği hesabın şifresini sıfırlayabilirdi: yalnız işletme sahibi. */
+const OWNER_IDENTITY_KEYS = new Set([
+  'smtpHost', 'smtpPort', 'smtpSecure', 'smtpUser', 'smtpPass', 'smtpFrom',
+  'firebaseProjectId', 'firebaseApiKey', 'firebaseAppId', 'firebaseSenderId',
+]);
 
 router.put('/app-config', requireSuperAdmin, async (req, res) => {
   // Maskeli SMTP şifresi geri geldiyse şifre değiştirilmez.
@@ -382,7 +388,7 @@ router.put('/app-config', requireSuperAdmin, async (req, res) => {
   // aittir. Yalnızca DEĞİŞEN anahtarlar denetlenir (panel tüm ayarları birlikte gönderebilir).
   if (!req.user.is_owner) {
     const cur = await getConfig();
-    const touched = Object.keys(patch).filter((k) => OWNER_CONFIG_KEYS.has(k) && JSON.stringify(patch[k]) !== JSON.stringify(cur[k]));
+    const touched = Object.keys(patch).filter((k) => (OWNER_CONFIG_KEYS.has(k) || OWNER_IDENTITY_KEYS.has(k)) && JSON.stringify(patch[k]) !== JSON.stringify(cur[k]));
     if (touched.length) {
       await auditDenied(req, 'owner_config_denied', { keys: touched });
       throw fail(OWNER_ONLY_MESSAGE, 403);
