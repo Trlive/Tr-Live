@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { verdictFor, worstFrame, classifyFrames } from '../src/modules/media/image_moderation.service.js';
-import { decodeFrames, gifFrameCount, webpFrames, spread, SIZE, SAMPLES } from '../src/modules/media/moderation_frames.js';
+import { decodeFrames, gifFrameCount, isAnimatedPng, webpFrames, spread, SIZE, SAMPLES } from '../src/modules/media/moderation_frames.js';
 import { assertImagePixels } from '../src/modules/media/images.service.js';
 import { light } from '../src/modules/media/media_tools.service.js';
 import zlib from 'node:zlib';
@@ -101,6 +101,22 @@ const png = (w, h) => {
   const ihdr = Buffer.alloc(13); ihdr.writeUInt32BE(w, 0); ihdr.writeUInt32BE(h, 4); ihdr[8] = 1;
   return Buffer.concat([Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', ihdr), chunk('IDAT', zlib.deflateSync(Buffer.alloc((Math.ceil(w / 8) + 1) * h))), chunk('IEND', Buffer.alloc(0))]);
 };
+
+test('hareketli PNG: yalnız ilk karesi denetlenip kabul edilmez, insan incelemesine düşer', { skip: !hasFfmpeg && 'ffmpeg yok' }, async () => {
+  const u32 = (...v) => { const b = Buffer.alloc(v.length * 4); v.forEach((x, i) => b.writeUInt32BE(x, i * 4)); return b; };
+  const chunk = (t, d) => { const c = Buffer.concat([Buffer.from(t), d]); return Buffer.concat([u32(d.length), c, u32(zlib.crc32(c))]); };
+  const px = (r, g, b) => zlib.deflateSync(Buffer.concat(Array.from({ length: 64 }, () => Buffer.concat([Buffer.alloc(1), Buffer.alloc(64 * 3, Buffer.from([r, g, b]))]))));
+  const control = (seq) => chunk('fcTL', Buffer.concat([u32(seq, 64, 64, 0, 0), Buffer.from([0, 1, 0, 10, 0, 0])]));
+  const head = [Buffer.from('89504e470d0a1a0a', 'hex'), chunk('IHDR', Buffer.concat([u32(64, 64), Buffer.from([8, 2, 0, 0, 0])]))];
+  // Animasyon parçasından önce uzun açıklama: ffmpeg dosyayı sıradan PNG sanıp yalnız ilk (yeşil) kareyi verir.
+  const note = chunk('tEXt', Buffer.concat([Buffer.from('Comment\0'), Buffer.alloc(200000, 'x')]));
+  const still = Buffer.concat([...head, note, chunk('IDAT', px(0, 128, 0)), chunk('IEND', Buffer.alloc(0))]);
+  const anim = Buffer.concat([...head, note, chunk('acTL', u32(2, 0)), control(0), chunk('IDAT', px(0, 128, 0)),
+    control(1), chunk('fdAT', Buffer.concat([u32(2), px(255, 0, 0)])), chunk('IEND', Buffer.alloc(0))]);
+  assert.equal((await decodeFrames(still)).n, 1, 'açıklaması uzun olan durağan PNG çözülür');
+  assert.deepEqual([isAnimatedPng(still), isAnimatedPng(anim)], [false, true]);
+  await assert.rejects(decodeFrames(anim), /hareketli png/);
+});
 
 test('küçük dosyalı dev görsel alınmaz ve çözülmez', async () => {
   const bomb = png(16000, 16000);

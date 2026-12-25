@@ -28,6 +28,17 @@ export function gifFrameCount(b) {
   return n;
 }
 
+/** Hareketli PNG (APNG) mi: görüntü verisinden (IDAT) önce animasyon parçası (acTL) var mı? Telefonlar da buna bakar. */
+export function isAnimatedPng(b) {
+  if (b.length < 8 || b.readUInt32BE(0) !== 0x89504e47) return false;
+  for (let o = 8; o + 8 <= b.length; o += 12 + b.readUInt32BE(o)) {
+    const id = b.toString('latin1', o + 4, o + 8);
+    if (id === 'acTL') return true;
+    if (id === 'IDAT') return false;
+  }
+  return false;
+}
+
 /** Hareketli WebP → { W, H, frames: [{ x, y, w, h, blend, clear, still }] }; still: tek başına açılabilen WebP. */
 export function webpFrames(b) {
   const chunk = (id, data) => {
@@ -93,6 +104,8 @@ async function decodeWebpAnim(buf) {
 export async function decodeFrames(buf) {
   const anim = isAnimatedImage(buf);
   if (anim === 'webp') return decodeWebpAnim(buf);
+  // ffmpeg bazı APNG'lerin yalnız ilk karesini veriyor; gerisi denetimsiz kalırdı. Çözülemedi sayılır: insan inceler.
+  if (isAnimatedPng(buf)) throw new Error('hareketli png');
   const total = anim === 'gif' ? gifFrameCount(buf) : 1;
   if (!total) throw new Error('görsel çözülemedi');
   const pick = spread(total);
