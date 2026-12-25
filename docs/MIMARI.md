@@ -1,34 +1,36 @@
 # Mimari
 
+Son güncelleme: 2.191.0 (sayılar koddan alındı; tam listeler `generated/` altında).
+
 ## Bileşenler
 
 ```
- Android uygulaması (Flutter)
-   │  HTTPS  /api/*          JSON, Bearer token
-   │  WSS    /ws?token=...   oda ve kişi olayları
-   │  WebRTC (LiveKit)       ses / görüntü
-   ▼
- Node.js 20 + Express 5  (backend/src/server.js, tek süreç)
-   ├─ firewall ─ helmet ─ cors ─ json(100 KB) ─ bodyGuard
-   ├─ 23 router  →  /api/...
-   ├─ ws hub (realtime.js)  →  /ws
-   ├─ /media/:id   (veritabanındaki tüm görseller ve animasyonlar, bellek önbellekli)
-   ├─ /uploads/*   (yalnızca 12 saatlik geçici oda müzikleri + eski dosyalar)
-   └─ zamanlayıcılar (ticker.js ile üst üste binmez)
-   ▼
- PostgreSQL 16  (75 tablo, 29 migration)
- LiveKit Cloud / kendi LiveKit sunucusu (ses-görüntü yönlendirme)
+ Android uygulaması (Flutter 3.50.3)          Web paneli (Next.js, /yonetim)     Bayi / ödeme sayfaları (/pay, /dealer-api)
+   │ HTTPS /api/*   JSON, Bearer token              │ HTTPS /api/admin/* ...               │
+   │ WSS   /ws      oda ve kişi olayları            │                                      │
+   │ WebRTC         ses / görüntü                   │                                      │
+   ▼                                                ▼                                      ▼
+ ───────────────────────── tek Oracle ARM sunucu · Docker Compose (deploy/oracle/compose.yml) ─────────────────────────
+ caddy (443)      sertifika, yönlendirme: alan adı → backend / web / panel / LiveKit
+ backend          Node.js 22 + Express 5, TEK süreç (src/server.js): API + WebSocket + zamanlayıcılar
+ postgres         PostgreSQL 18 · 206 tablo · 164 migration (dış ağa kapalı)
+ livekit          LiveKit SFU 1.13.11 (host ağı: 7880 WebSocket · 7881 TCP · 7882 UDP): ses ve görüntü paketleri yalnız buradan geçer
+ web              tanıtım sitesi + yönetim/ajans/bayi paneli (statik dosyalar, veritabanına erişmez)
+ panel            sunucu paneli (/panel): kurulum, ayar, yedek, güncelleme durumu
+ zamanlı işler    5 dakikada bir main dalını kontrol edip günceller (sağlık kontrolü + geri dönüş) · 04:30 şifreli yedek
 ```
 
-| Katman | Teknoloji | Neden |
+Ses ve görüntü backend'den **geçmez**: uygulama odaya girince backend yetkili bir LiveKit anahtarı üretir, medya doğrudan
+telefon ↔ LiveKit arasında akar. Backend odayı LiveKit webhook'ları ve kendi WebSocket'iyle izler.
+
+| Katman | Teknoloji | Not |
 |---|---|---|
-| Mobil | Flutter (Dart 3.8+), yalnızca Android | Tek kod tabanı, akıcı animasyon |
-| Ses/görüntü | `livekit_client` 2.x | SFU; 30 koltuğa kadar ses, video odası |
-| Hediye animasyonu | Lottie, VAP (şeffaf mp4), kendi SVGA oynatıcımız, webp/gif | Yoho/Bigo varlıklarıyla uyum |
-| API | Express 5 | Async hatalar otomatik `next(err)`'e gider |
-| Veritabanı | PostgreSQL, ham SQL | Para işlemleri için satır kilidi (`FOR UPDATE`) ve kısıtlar |
+| Mobil | Flutter, yalnızca Android (`com.trlive.tr_live`) | `livekit_client`, `flutter_webrtc`; yerel eklentiler: `mobile/yerel/trlive_voice` (RNNoise, uzamsal ses), `trlive_capture` (ekran görüntüsü engeli), `flutter_vap_kit` (şeffaf mp4 hediye) |
+| Ses/görüntü | LiveKit SFU | Opus 64 kbps'ye kadar, DTX, FEC, RED; koltuk sayıları 2, 4, 5, 6, 8, 9, 12, 15, 20, 25, 30 |
+| API | Express 5 | Async hatalar otomatik `next(err)`'e gider · 729 uç (74 dosya), kimlik kapısı her uçta `generated/api.md`'de yazılı |
+| Veritabanı | PostgreSQL, ham SQL | Para işlemleri için satır kilidi (`FOR UPDATE`) ve kısıtlar; üretimde ayrı roller (uygulama, finans, migration, salt okunur) |
 | Gerçek zamanlı | `ws` (Socket.IO yok) | Hafif; istemci yeniden bağlanmayı kendisi yönetir |
-| Dağıtım | Render (web servisi + PostgreSQL) | Basit; `deploy/` klasöründe kendi sunucu (docker, nginx, ufw, fail2ban) seçeneği de var |
+| Medya dosyaları | PostgreSQL, isteğe bağlı Cloudflare R2 | Hediye / çerçeve / efekt dosyaları imzalı ve süreli adresle verilir |
 
 ## İstek akışı
 
@@ -42,46 +44,38 @@
 
 ## Gerçek zamanlı katman
 
-* Bağlantı: `wss://SUNUCU/ws?token=JWT[&roomId=...]`. Kullanıcı başına en fazla 5, IP başına 30 bağlantı; 10 sn'de 40 mesaj sınırı.
+* Bağlantı: `wss://SUNUCU/ws?token=JWT[&roomId=...]`. Kullanıcı başına en fazla 5, IP başına 300 bağlantı (mobil operatörlerde binlerce kişi aynı IP'yi paylaşır); 10 sn'de 40 mesaj sınırı.
 * İstemci `room_subscribe` ile odaya abone olur; sunucu üyeliği doğrular.
 * "Yazıyor...": istemci `typing {to}` gönderir (en fazla 2,5 sn'de bir); sunucu yalnızca arkadaş, engelsiz ve DM'i açık kişiye `typing` iletir.
 * Çevrimiçi durumu: istemci ekranda gördüğü kişileri `presence_watch` ile bildirir; sunucu anlık durumu (`presence_state`) ve değişiklikleri (`presence`) gönderir. Son bağlantı kapanınca 20 sn tolerans vardır (ağ geçişlerinde durum titremesin); sonra `users.last_seen_at` yazılır.
 * Sunucu olayları: `hub.sendToUser`, `hub.broadcastRoom`, `hub.broadcastGlobal` (tam liste: [generated/realtime.md](generated/realtime.md)).
 * Sunucu 30 sn'de bir ping atar; mobil istemci 70 sn sessizlikte bağlantıyı yarı açık sayıp yeniden kurar.
-* **Sınır:** hub bellek içidir; birden fazla sunucu örneği çalıştırılacaksa Redis pub/sub gerekir (yol haritasında).
+* **Sınır:** hub bellek içidir; backend tek süreç çalışır. İkinci backend örneği için ortak yayın kanalı (ör. Redis) gerekir. İkinci **medya** sunucusu backend'i etkilemez (`IKI_SUNUCU_NIHAI_MIMARI.md`).
 
 ## Zamanlayıcılar (backend)
 
-| Ad | Görev |
+Hepsi `src/server.js`'te başlar; üst üste binebilecek olanlar `nonOverlapping` ile korunur.
+
+| Sıklık | İş |
 |---|---|
-| room sweeper | Kalp atışı kesilen üyeleri odadan çıkarır, boş odayı kapatır |
-| music ticker | Oda müzik sırasını ilerletir, süresi dolan geçici parçaları siler |
-| bag ticker | Şanslı çanta geri sayımı / bitişi, kalan iadesi |
-| avatar sweeper | WIP süresi biten (hareketli profil fotoğrafı ayrıcalığı kalmayan) kullanıcının hareketli fotoğrafını sabit fotoğrafa döndürür |
-| pk ticker | PK süresi bitince kazananı belirler |
-| game ticker | Oyun zaman aşımları |
-| firewall janitor | Süresi dolan IP yasaklarını ve sayaçları temizler |
+| 2 sn | oda müzik sırası · PK bitişi · oda içi oyunlar |
+| 5–15 sn | Game Center oturumları · şanslı çanta · puan tablosu · bayi teslimatları |
+| 30–60 sn | sinyali 3 dakikadır gelmeyen üyeyi odadan çıkarma · WIP biten hareketli fotoğraf · mikrofon görünümü ve oda teması süresi · ödeme siparişleri · saatlik sıralama · medya indirme sayaçları |
+| 3–10 dk | Fasulye maaşı (kota dolunca) · dönem kapanışı · uyarılar · ilişki daveti iadesi · koruyucu puanı · ajans transferi · haftalık etkinlikler · gizlilik · medyayı R2'ye taşıma |
+| 1 saat | kur · maaş aktarımı · Google Play iade denetimi · süresi dolan yasaklar, tek seferlik istek anahtarları (24 saat) |
+| günde bir | bakiye ↔ defter mutabakatı · finans denetimi · bildirim ve aile temizliği |
 
 ## Mobil uygulama yapısı
 
 ```
 mobile/lib/
-  main.dart                 tema, Türkçe yerelleştirme, hata ekranı, kaydırma davranışı
-  services/
-    api.dart                HTTP istemcisi (zaman aşımı, Türkçe hata, token yenileme, zorunlu güncelleme)
-    auth_service.dart       giriş/çıkış, token ve yenileme token'ı saklama, eski oturum yükseltme
-    device_info.dart        cihaz adı/modeli, kuruluma özel cihaz kimliği
-    presence_service.dart   çevrimiçi durumu (izleme + canlı güncelleme)
-    socket_service.dart     WebSocket, yeniden bağlanma, yarı açık bağlantı tespiti
-    session.dart            oturum durumu
-    room_dock.dart          oda küçültme (mini baloncuk)
-    music_service.dart      oda içi müzik çalar (just_audio)
-    background_service.dart ön plan servisi (odada iken ses kesilmesin)
-    inbox_service.dart      okunmamış sayaçları
-    media_cache.dart        animasyon/görsel önbelleği
-    error_log.dart          yakalanan hatalar (Profil > Hata kaydı + sunucuya gönderim)
-  screens/                  25 ekran (oda, ana sayfa, profil, mesajlar, yönetim, ajans, aile ...)
-  widgets/                  ortak bileşenler: tema (Pal/Gap/Rad), koltuk düzeni, hediye şeridi, SVGA ...
+  main.dart            tema, dil, hata ekranı, kaydırma davranışı
+  screens/             ekranlar; oda ekranı `room_screen.dart` + `room/` (sahne, koltuklar, LiveKit, sohbet, üyeler, PK, roket)
+  widgets/             ortak bileşenler: tema (Pal/Gap/Rad), koltuk düzeni, hediye şeridi, SVGA/VAP oynatıcı ...
+  services/            api · oturum · WebSocket · müzik · ön plan servisi · bildirim · önbellek · gürültü engelleme · uzamsal ses · yayın koruması
+  game_center/         oyun merkezi, açılış ve oyun penceresi (WebView)
+  hybrid/              sunucudan yönetilen ekranlar (SDUI), özellik anahtarları, WebView köprüsü
+  l10n/                9 dil: metinler Türkçe yazılır, `tx('…')` ile çevrilir; dilde yoksa İngilizcesi gösterilir
 ```
 
 Tasarım ölçüleri: `widgets/app_theme.dart` (renk `Pal`, boşluk `Gap`, köşe `Rad`), koltuk yerleşimi `widgets/seat_picker.dart` (`seatLayouts`, ekran genişliğine oranlı).
@@ -116,23 +110,25 @@ Sunucu: görüntülü odalarda `rooms.layout` = `grid` (çoklu) | `live` (canlı
 
 ```
 backend/
-  src/server.js            uygulama, ara katmanlar, router bağlama, kapanış
-  src/realtime.js          WebSocket hub
-  src/firewall*.js         IP sınırı, WAF, yasak
-  src/auth.js              JWT, şifre, rol kontrolleri
-  src/*_logic.js           saf (veritabanısız, test edilebilir) iş kuralları
-  src/routes/*.js          REST uçları (23 dosya)
-  src/services/*.js        veritabanı kullanan yardımcılar
-  src/migrations/*.sql     sıralı şema değişiklikleri (geri alınmaz, yalnızca ileri)
-  scripts/check.mjs        tüm dosyalarda sözdizimi denetimi
+  src/server.js            açılış, zamanlayıcılar, kapanış
+  src/app.js               ara katmanlar, yönlendirici bağlama, hata yanıtları
+  src/modules/<ad>/        28 modül: *.routes.js (uçlar), *.service.js (veritabanı), *.rules.js (saf iş kuralları)
+  src/middleware/          kimlik, yetki, güvenlik duvarı, tek seferlik istek, ölçüm
+  src/infrastructure/      veritabanı, WebSocket, LiveKit, depolama, şifreleme, sunucular arası iç API
+  src/shared/              hata, çeviri, ortak kurallar
+  src/migrations/*.sql     sıralı şema değişiklikleri; geri alma betikleri `tools/sql/geri_al_*.sql`
+  scripts/check.mjs        söz dizimi, tanımsız ad, SQL, sözleşme ve sayfa denetimleri
   scripts/gen_docs.mjs     docs/generated/* üretir
-  test/                    birim testleri (node --test)
+  tools/yuk_testi.mjs      yük testi (yalnız yerel, geçici veritabanında)
+  test/                    birim ve PostgreSQL testleri (node --test)
   e2e/                     uçtan uca API testleri (gerçek PostgreSQL ister)
 ```
 
+Modüller arası bağımlılıklar: [MODUL_BAGIMLILIK_HARITASI.md](MODUL_BAGIMLILIK_HARITASI.md).
+
 ## Dağıtım
 
-* GitHub Actions: `backend.yml` (sözdizimi + test), `mobile.yml` (flutter analyze), `apk_build.yml` (APK; derleme hatasında erken durur ve hatayı özet sayfasına yazar), `db_tasi.yml` (elle: veritabanını başka sağlayıcıya birebir kopyalar).
-* Render: `npm run migrate && npm start`. Migration'lar her açılışta sırayla ve bir kez uygulanır.
-* Uzaktan ayarlar (`app_config` tablosu, Panel > Uygulama ayarları): en düşük/güncel sürüm, indirme bağlantısı, moderasyon kuralları, şanslı hediye oranları — APK yayınlamadan değişir.
-* Ortam değişkenleri: `DATABASE_URL` (sağlayıcı seçimi: [VERITABANI.md](VERITABANI.md)), `DATABASE_SSL`, `DATABASE_CA`, `ADMIN_USERNAMES`, `JWT_SECRET` (≥32 karakter), `LIVEKIT_URL/API_KEY/API_SECRET`, `TRUST_PROXY`, `CORS_ORIGIN`, `BANNED_WORDS`, `FIREWALL_*`, `GLOBAL_GIFT_MIN_COINS`.
+* GitHub Actions: `backend.yml` (denetim, birim, PostgreSQL ve uçtan uca testler), `mobile.yml` (analiz + test), `panel.yml`, `voice_engine.yml` (yerel ses kodu), `apk_build.yml` (imzalı APK / Play paketi).
+* Sunucu: main dalına birleştirilen sürüm 5 dakika içinde kendiliğinden kurulur (`deploy/oracle/update.sh`): önce yedek, sonra migration ve sağlık kontrolü, sorun olursa çalışan son sürüme dönüş. Kurulum: `deploy/oracle/KURULUM.md`.
+* Uzaktan ayarlar (`app_config` tablosu, Panel > Uygulama ayarları): en düşük/güncel sürüm, indirme bağlantısı, moderasyon kuralları, şanslı hediye oranları — yeni APK yayınlamadan değişir.
+* Ortam değişkenlerinin listesi: `backend/.env.example`; üretimde sunucu panelinden girilir, depoda tutulmaz.

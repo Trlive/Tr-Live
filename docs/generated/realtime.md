@@ -12,7 +12,7 @@ Bağlantı: `wss://SUNUCU/ws?token=JWT`. Mesajlar JSON, her mesajda `type` alan�
 - `typing`
 - `room_subscribe`
 
-## Sunucudan istemciye (56 tür)
+## Sunucudan istemciye (66 tür)
 
 | Tür | Kime | Gönderen dosya |
 |---|---|---|
@@ -32,7 +32,14 @@ Bağlantı: `wss://SUNUCU/ws?token=JWT`. Mesajlar JSON, her mesajda `type` alan�
 | `family_chat` | kişiye | modules/families/families.routes.js |
 | `family_request` | kişiye | modules/families/families.routes.js |
 | `friend_update` | kişiye | modules/messaging/friends.routes.js, modules/store/store.routes.js |
+| `gc_invite` | kişiye | modules/game_center/sessions.service.js |
+| `gc_invite_declined` | kişiye | modules/game_center/sessions.service.js |
+| `gc_kicked` | kişiye | modules/game_center/sessions.service.js |
+| `gc_result` | odaya | modules/game_center/sessions.service.js |
+| `gc_session` | odaya, kişiye | modules/game_center/sessions.service.js |
+| `hourly_rank_reward` | kişiye | modules/analytics/hourly_rank.service.js |
 | `inbox_update` | herkese | modules/admin/admin_security.routes.js |
+| `live_violation` | kişiye | modules/moderation/live_moderation.service.js |
 | `lucky_bag_claimed` | odaya | modules/gifts/luckybag.routes.js |
 | `lucky_bag_ended` | odaya | modules/gifts/luckybag.routes.js |
 | `lucky_bag_global` | herkese | modules/gifts/luckybag.routes.js |
@@ -47,6 +54,7 @@ Bağlantı: `wss://SUNUCU/ws?token=JWT`. Mesajlar JSON, her mesajda `type` alan�
 | `presence` | izleyenlere | infrastructure/websocket/realtime.js |
 | `presence_state` | bağlantıya | infrastructure/websocket/realtime.js |
 | `push` | herkese | modules/admin/admin_security.routes.js |
+| `rocket_boom_global` | herkese | modules/rooms/rocket.service.js |
 | `room_chat_cleared` | odaya | modules/messaging/chat.routes.js |
 | `room_chat_muted` | kişiye | modules/messaging/chat.routes.js |
 | `room_closed` | odaya | modules/rooms/rooms.service.js |
@@ -61,6 +69,8 @@ Bağlantı: `wss://SUNUCU/ws?token=JWT`. Mesajlar JSON, her mesajda `type` alan�
 | `room_music_state` | odaya | modules/music/music.service.js |
 | `room_pk_state` | odaya | modules/rooms/room_pk.service.js |
 | `room_pk_tick` | odaya | modules/rooms/room_pk.service.js |
+| `room_rocket` | odaya | modules/rooms/rocket.service.js |
+| `room_rocket_boom` | odaya | modules/rooms/rocket.service.js |
 | `room_role_changed` | odaya | modules/rooms/rooms.routes.js, modules/rooms/rooms_moderation.routes.js |
 | `room_scoreboard` | odaya | modules/gifts/gifts.routes.js, modules/rooms/rooms_scoreboard.routes.js, modules/rooms/scoreboard.service.js |
 | `room_seat_changed` | odaya | modules/rooms/rooms.routes.js, modules/rooms/rooms.shared.js, modules/rooms/rooms_mic.routes.js |
@@ -71,4 +81,4 @@ Bağlantı: `wss://SUNUCU/ws?token=JWT`. Mesajlar JSON, her mesajda `type` alan�
 | `scoreboard_session` | odaya | modules/rooms/scoreboard.service.js |
 | `support_message` | kişiye | modules/admin/admin_support.routes.js |
 | `typing` | kişiye | infrastructure/websocket/realtime.js |
-| `wallet` | kişiye | modules/dealers/dealer_api.routes.js, modules/dealers/dealers.routes.js, modules/games/activities.routes.js, modules/games/activity_coins.service.js, modules/games/games.service.js, modules/payments/payments.service.js, modules/payments/play_billing.service.js |
+| `wallet` | kişiye | modules/dealers/dealer_api.routes.js, modules/dealers/dealers.routes.js, modules/game_center/coin_adapter.js, modules/games/activities.routes.js, modules/games/activity_coins.service.js, modules/games/games.service.js, modules/gifts/luckybag.routes.js, modules/payments/payments.service.js, modules/payments/play_billing.service.js |

@@ -50,7 +50,7 @@ Tarih: 2026-12-19 · Bağlı belge: `docs/FINANCIAL_DECISIONS.md` (G1–G8) · Y
 | R-20 | PayTR %3,5 ve Play %15 komisyon oranları senaryoda VARSAYIM; diğer işletme gideri 0 alındı | `USD_KUR_SENARYOLARI.md` marjları kesin değil | DOĞRULANMADI |
 | R-21 | `chargeback_reversal` / `refund_reversal` / borç mahsup türleri `finance_guard` tetikleyicisiyle korunmuyor; koruma yalnız owner+MFA uç kontrolünde | Uygulama sunucusu ele geçirilirse bu türlerle bakiye değiştirilebilir | Bilinen sınır; DB korumasına alma ayrı karar |
 | R-22 | Play iadesinde bakiyeyi aşan kısım artık Coin borcu olur (önceden sessizce kayboluyordu) | Davranış değişikliği: borç sonraki yüklemelerden mahsup edilir | Bilerek; G4 |
-| R-23 | `agency_transfer_dispute` T5 (eşzamanlı iki davet kabulü) CI'da bir kez düştü, tekrarında geçti | Finansla ilgisiz, mevcut eşzamanlılık testi | İzleniyor (kararsız test) |
+| R-23 | `agency_transfer_dispute` T5 (eşzamanlı iki davet kabulü) CI'da bir kez düştü, tekrarında geçti | Finansla ilgisiz, mevcut eşzamanlılık testi | ÇÖZÜLDÜ (2.191.0): iki kabul birbirinin kilidini bekliyordu; kilit sırası düzeltildi, 40 denemede 0 kilitlenme (önceden 39) |
 | R-24 | Çekim ödenirken TL kuru / TL tutarı kaydedilmiyor (R-18) | Kur farkı raporu eksik | BEKLİYOR (PR-U1) |
 | R-25 | G1-a çelişki inceleme kuyruğu yok (beyan ülkesi ≠ ödeme ülkesi) | Rapor ikisini ayrı gösterir, kuyruk oluşmaz | BEKLİYOR (PR-4 kalanı) |
 | R-26 | Panel ekranı otomatik test edilmedi (yalnız tsc + eslint + build) | Arayüz hataları canlı öncesi elle denenmeli | BEKLİYOR (test ortamında elle deneme) |

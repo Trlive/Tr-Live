@@ -2,9 +2,9 @@
 
 > Otomatik üretildi: `node backend/scripts/gen_docs.mjs`. Elle düzenlemeyin.
 
-Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yönetici + yardımcı admin (destek) · **⏱** hız sınırı adı. (?) = ön eki çözülemeyen (dinamik bağlanan) router.
+Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek) · **👑** yalnızca yönetici · **🔑** yalnızca işletme sahibi (2FA) · açık: kapı uçun içinde denetlenir ya da herkese açıktır · **⏱** hız sınırı adı. (?) = ön eki çözülemeyen (dinamik bağlanan) router.
 
-**Toplam 597 uç** (68 dosya).
+**Toplam 729 uç** (74 dosya).
 
 ## modules/admin/admin_activity.routes.js
 
@@ -19,21 +19,26 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/agencies` | açık |  | ---------------- Ajans ve yayıncı ---------------- | `router` |
+| GET | `/api/admin/agencies` | 🛠 |  | ---------------- Ajans ve yayıncı ---------------- | `router` |
 | POST | `/api/admin/agencies` | 👑 |  | Yönetici bir kullanıcıyı (ID / kullanıcı adı ile seçilir) ajans sahibi yapar; ajans doğrudan aktif açılır. | `router` |
 | POST | `/api/admin/agencies/:agencyId/referrer` | 👑 |  | Davet eden ajans (Davet Merkezi primi) sonradan ayarlanır / kaldırılır. | `router` |
 | POST | `/api/admin/agencies/:agencyId/status` | 👑 |  | Komisyon para etkisi taşıdığı için yalnızca yönetici. | `router` |
-| GET | `/api/admin/broadcasters` | açık |  |  | `router` |
-| POST | `/api/admin/broadcasters/:userId/status` | açık |  |  | `router` |
-| GET | `/api/admin/agency-config` | açık |  | ---------------- Ajans ayarları ve maaş tablosu ---------------- | `router` |
+| GET | `/api/admin/broadcasters` | 🛠 |  |  | `router` |
+| POST | `/api/admin/broadcasters/:userId/status` | 🛠 |  |  | `router` |
+| GET | `/api/admin/agency-config` | 🛠 |  | ---------------- Ajans ayarları ve maaş tablosu ---------------- | `router` |
 | PUT | `/api/admin/agency-config` | 👑 |  |  | `router` |
-| PUT | `/api/admin/pay-levels` | 👑 |  | kind: 'audio' (sesli oda tablosu) / 'video' (görüntülü yayın tablosu). | `router` |
-| POST | `/api/admin/pay-levels/reset` | 👑 |  |  | `router` |
+| PUT | `/api/admin/pay-levels` | 🔑 |  | kind: 'audio' (sesli oda tablosu) / 'video' (görüntülü yayın tablosu). | `router` |
+| GET | `/api/admin/pay-levels/previous` | 👑 |  | Son kayıttan (ya da varsayılana dönüşten) önceki tablo. YALNIZ OKUR: panel düzenleyiciyi doldurur, kayıt yine owner + 2FA. | `router` |
+| POST | `/api/admin/pay-levels/preview` | 👑 |  |  | `router` |
+| GET | `/api/admin/pay-levels/presets` | 👑 |  | YALNIZ OKUR: panel düzenleyiciyi doldurur, kayıt yine owner + 2FA ile PUT /pay-levels'tan yapılır. | `router` |
+| POST | `/api/admin/pay-levels/reset` | 🔑 |  |  | `router` |
 | POST | `/api/admin/agencies/:agencyId/commission-override` | 👑 |  |  | `router` |
 | POST | `/api/admin/broadcasters/:userId/contract` | 👑 |  | / kullanılmadığı sürece kimsenin dikkatini çekmemişti. | `router` |
-| GET | `/api/admin/agency-transfers` | açık |  | ---------------- Transferler (platform incelemesi) ---------------- | `router` |
+| GET | `/api/admin/agency-transfers` | 🛠 |  | ---------------- Transferler (platform incelemesi) ---------------- | `router` |
 | POST | `/api/admin/agency-transfers/:id/decide` | 👑 |  |  | `router` |
-| GET | `/api/admin/agency-applications` | açık |  | ---------------- Ajans başvuruları (Davet Merkezi önerileri) ---------------- | `router` |
+| GET | `/api/admin/agency-disputes` | 🛠 |  | Kayıt ve takip; karar yalnız yazılı sonuçtur (otomatik para / ajans hareketi yok). Karar denetim kaydına yazılır. | `router` |
+| POST | `/api/admin/agency-disputes/:id/decide` | 👑 |  |  | `router` |
+| GET | `/api/admin/agency-applications` | 🛠 |  | ---------------- Ajans başvuruları (Davet Merkezi önerileri) ---------------- | `router` |
 | POST | `/api/admin/agency-applications/:id/decide` | 👑 |  |  | `router` |
 
 ## modules/admin/admin_catalog.routes.js
@@ -41,25 +46,26 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
 | GET | `/api/admin/coin-packages` | 👑 |  | ---------------- Coin paketleri (yönetici) ---------------- | `router` |
-| POST | `/api/admin/coin-packages` | 👑 |  |  | `router` |
-| POST | `/api/admin/coin-packages/:id/play` | 👑 |  | Google Play ürün kimliği (Play Console'daki "uygulama içi ürün" kimliğiyle aynı) ve ek Coin. Boş kimlik = Play'de satılmaz. | `router` |
-| POST | `/api/admin/coin-packages/:id/active` | 👑 |  |  | `router` |
-| GET | `/api/admin/grantables` | açık |  | Yönetici "öğe ver" listesi: kategoriye göre tüm katalog öğeleri. | `router` |
-| POST | `/api/admin/users/:userId/grant` | açık |  | Seçilen katalog öğesini kullanıcıya ver. days boş/0 = süresiz. | `router` |
+| POST | `/api/admin/coin-packages` | 🔑 |  |  | `router` |
+| POST | `/api/admin/coin-packages/:id/play` | 🔑 |  | Google Play ürün kimliği (Play Console'daki "uygulama içi ürün" kimliğiyle aynı) ve ek Coin. Boş kimlik = Play'de satılmaz. | `router` |
+| POST | `/api/admin/coin-packages/:id/active` | 🔑 |  |  | `router` |
+| GET | `/api/admin/grantables` | 🛠 |  | Yönetici "öğe ver" listesi: kategoriye göre tüm katalog öğeleri. | `router` |
+| POST | `/api/admin/users/:userId/grant` | 🛠 |  | Seçilen katalog öğesini kullanıcıya ver. days boş/0 = süresiz. | `router` |
 | POST | `/api/admin/store/samples` | 👑 |  | 30 günlüğüne verip takar. Odaya girince araç, sohbette balon, mikrofonda dalga, profil/oda kartı denenebilir. | `router` |
-| POST | `/api/admin/asset-pack` | 👑 |  | Hazır hediye / çerçeve paketi (TR-Live-paket-N.zip): telefondan doğrudan yüklenir ve hemen uygulanır. | `router` |
+| POST | `/api/admin/asset-pack` | 👑 |  |  | `router` |
 | GET | `/api/admin/server/status` | 👑 |  | Kayıtlar sunucudaki /opt/trlive/state klasöründen gelir (compose ile /srv/state'e bağlı); yoksa boş döner. | `router` |
 | POST | `/api/admin/server/git-token` | 👑 |  | Anahtar yalnızca sunucuya yazılır; geri okunamaz (dosya yalnız yazılabilir). Boş gönderilirse silinir. | `router` |
 | POST | `/api/admin/server/update` | 👑 |  |  | `router` |
 | GET | `/api/admin/asset-pack/status` | 👑 |  |  | `router` |
 | POST | `/api/admin/media` | 👑 |  |  | `router` |
-| GET | `/api/admin/media-budget` | 👑 |  | Medya bütçesi: dosya boyutu / çözünürlük sınırları, otomatik küçültme, geri alma, sınır dışı hediyeler. | `router` |
+| GET | `/api/admin/media-access` | 👑 |  | Korumalı medya (hediye/çerçeve/efekt) indirme sayaçları: toplu çekme girişimleri burada görünür. | `router` |
+| GET | `/api/admin/media-budget` | 👑 |  |  | `router` |
 | POST | `/api/admin/media-budget/run` | 👑 |  | Sıradaki dosyayı denetler / küçültür (her çağrıda bir dosya; uygulama "left" bitene kadar tekrar çağırır). | `router` |
 | POST | `/api/admin/media-budget/optimize/:id` | 👑 |  |  | `router` |
 | POST | `/api/admin/media-budget/revert/:id` | 👑 |  |  | `router` |
 | POST | `/api/admin/media-budget/exempt` | 👑 |  |  | `router` |
 | POST | `/api/admin/media-budget/cleanup` | 👑 |  |  | `router` |
-| POST | `/api/admin/gifts/fill-icons` | 👑 |  | İkon verilmediyse animasyondan otomatik: görsel dosyada kendisi, yüklenmiş mp4'te ortalardaki kare. | `router` |
+| POST | `/api/admin/gifts/fill-icons` | 👑 |  |  | `router` |
 | POST | `/api/admin/gifts` | 👑 |  |  | `router` |
 | POST | `/api/admin/frames` | 👑 |  |  | `router` |
 | POST | `/api/admin/entrance-effects` | 👑 |  |  | `router` |
@@ -81,7 +87,7 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| POST | `/api/admin/users/:userId/coins` | açık |  | admin bu ucu kullanamaz; denemeleri denetim kaydına yazılır (requireOwner). | `router` |
+| POST | `/api/admin/users/:userId/coins` | 🔑 |  | admin bu ucu kullanamaz; denemeleri denetim kaydına yazılır (requireOwner). | `router` |
 
 ## modules/admin/admin_dealers.routes.js
 
@@ -92,35 +98,69 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | GET | `/api/admin/dealers` | 👑 |  |  | `router` |
 | POST | `/api/admin/dealers/:dealerId/parent` | 👑 |  | / En fazla iki kat kuralı setDealerParent içinde zorlanır. | `router` |
 | POST | `/api/admin/dealers` | 👑 |  |  | `router` |
-| POST | `/api/admin/dealers/:dealerId/coins` | 👑 |  | Bayi stoğunu elle yükleme yalnızca işletme sahibine aittir (Paket 1). | `router` |
-| GET | `/api/admin/dealer-promos` | 👑 |  | ve mutabakat buna bağlıdır, ama bayinin hareketlerinde, gelir-giderinde ve paneldeki bayi hareketlerinde görünmez. | `router` |
-| POST | `/api/admin/dealer-promos` | 👑 |  | Hepsi ya da hiçbiri: bir ID bulunamazsa ya da sınır aşılırsa hiçbir bayiye yüklenmez. | `router` |
+| POST | `/api/admin/dealers/:dealerId/coins` | 🔑 |  | Bayi stoğunu elle yükleme yalnızca işletme sahibine aittir (Paket 1). | `router` |
+| GET | `/api/admin/dealer-promos` | 🔑 |  | ve mutabakat buna bağlıdır, ama bayinin hareketlerinde, gelir-giderinde ve paneldeki bayi hareketlerinde görünmez. | `router` |
+| POST | `/api/admin/dealer-promos` | 🔑 |  | Hepsi ya da hiçbiri: bir ID bulunamazsa ya da sınır aşılırsa hiçbir bayiye yüklenmez. | `router` |
 | POST | `/api/admin/dealers/:dealerId/update` | 👑 |  | Bayi adını değiştir / bayiyi durdur-aç (pasif bayi satış yapamaz, panelden giremez; bakiyesi korunur). | `router` |
 | GET | `/api/admin/dealers/:dealerId/transactions` | 👑 |  | Bayinin hareketleri (sayfalı). | `router` |
-| POST | `/api/admin/dealers/:dealerId/sell` | 👑 |  |  | `router` |
 | GET | `/api/admin/topup-requests` | 👑 |  | Bekleyen (varsayılan) veya belirli durumdaki talepler. Onayda bayi bakiyesi artar; red bakiyeyi değiştirmez. | `router` |
-| POST | `/api/admin/topup-requests/:id/review` | 👑 |  | Talebi onayla (approve) veya reddet (reject). | `router` |
+| POST | `/api/admin/topup-requests/:id/review` | 🔑 |  | Talebi onayla (approve) veya reddet (reject). | `router` |
 
 ## modules/admin/admin_events.routes.js
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| POST | `/api/admin/events` | açık |  | ---------------- Resmi etkinlikler, dönem kapatma, KYC ---------------- | `router` |
-| GET | `/api/admin/events` | açık |  |  | `router` |
-| POST | `/api/admin/events/:id/attendance` | açık |  |  | `router` |
-| GET | `/api/admin/payouts/salary-status/:userId` | açık |  | Bir yayıncının maaşı neden yatmıyor: yayıncının gördüğü teşhisin aynısı (destek ekibi için). | `router` |
+| POST | `/api/admin/events` | 🛠 |  | ---------------- Resmi etkinlikler, dönem kapatma, KYC ---------------- | `router` |
+| GET | `/api/admin/events` | 🛠 |  |  | `router` |
+| POST | `/api/admin/events/:id/attendance` | 🛠 |  |  | `router` |
+| GET | `/api/admin/payouts/salary-status/:userId` | 🛠 |  | Bir yayıncının maaşı neden yatmıyor: yayıncının gördüğü teşhisin aynısı (destek ekibi için). | `router` |
 | POST | `/api/admin/payouts/close` | 👑 |  |  | `router` |
 | GET | `/api/admin/salary-transfers` | 👑 |  | / atlananların sayısı, telefonunu doğrulamamış yayıncıları gösteriyor. | `router` |
 | POST | `/api/admin/salary-transfers/:periodKey` | 👑 |  | / yapılmaz ve `already: true` döner. Bu uca iki kez basmak kimseye iki kez para yazdırmaz. | `router` |
-| GET | `/api/admin/payouts` | açık |  |  | `router` |
-| GET | `/api/admin/payouts/:id` | açık |  |  | `router` |
+| GET | `/api/admin/payouts` | 🛠 |  |  | `router` |
+| GET | `/api/admin/payouts/:id` | 🛠 |  |  | `router` |
 | POST | `/api/admin/statements/:kind/:id/pay` | 👑 |  | Yayıncı maaşı için KYC onayı şarttır. | `router` |
-| POST | `/api/admin/payouts/:id/pay-all` | 👑 |  | Toplu "ödendi": dönemin bekleyen özetleri (yayıncıda KYC onayı olmayanlar atlanır). | `router` |
+| POST | `/api/admin/payouts/:id/pay-all` | 👑 |  | atlanır, 'pending' kalır ve engel kalkınca sonraki ödemede yatar. | `router` |
 | POST | `/api/admin/statements/:kind/:id/void` | 👑 |  | Özeti iptal et (hatalı / şüpheli). Yöntem 2 ile maaşa çevrilen elmaslar yayıncıya iade edilir. | `router` |
-| GET | `/api/admin/kyc` | açık |  |  | `router` |
+| GET | `/api/admin/kyc` | 🛠 |  |  | `router` |
 | POST | `/api/admin/users/:userId/kyc` | 👑 |  |  | `router` |
 | POST | `/api/admin/users/:userId/phone-verify` | 👑 |  | Maaş şartı (SALARY_PAYABLE_SQL) doğrulanmış telefon istiyor: Firebase ayarı yoksa yayıncı kendi başına doğrulayamaz. | `router` |
 | GET | `/api/admin/finance/audit` | 👑 |  |  | `router` |
+
+## modules/admin/admin_fin_ops.routes.js
+
+| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
+|---|---|---|---|---|---|
+| GET | `/api/admin/fin/status` | 👑 |  | ---------------- Durum özeti ---------------- | `router` |
+| GET | `/api/admin/fin/fx` | 👑 |  | ---------------- Kur (F1) ---------------- | `router` |
+| POST | `/api/admin/fin/fx/manual` | 🔑 |  |  | `router` |
+| POST | `/api/admin/fin/fx/:id/approve` | 🔑 |  |  | `router` |
+| POST | `/api/admin/fin/fx/:id/reject` | 🔑 |  |  | `router` |
+| PUT | `/api/admin/fin/switches/:key` | 🔑 |  | ---------------- Finans anahtarları ---------------- | `router` |
+| GET | `/api/admin/fin/lock` | 🔑 |  | Tamamı owner + 2FA'lı oturum. Kilitleme anında; açılış önizleme kodu + engelleyici kontrol yoksa. | `router` |
+| POST | `/api/admin/fin/lock/engage` | 🔑 |  |  | `router` |
+| POST | `/api/admin/fin/lock/open` | 🔑 |  |  | `router` |
+| GET | `/api/admin/fin/kyc/:userId` | 👑 |  | ---------------- Kimlik doğrulama (G7) ---------------- | `router` |
+| GET | `/api/admin/fin/kyc/:userId/reveal` | 🔑 |  | Tam yasal ad yalnız owner'a, ayrı ve kayıt altına alınan bir istekle. | `router` |
+| POST | `/api/admin/fin/kyc/:userId/approve` | 🔑 |  |  | `router` |
+| POST | `/api/admin/fin/kyc/:userId/revoke` | 🔑 |  |  | `router` |
+| GET | `/api/admin/fin/payout-accounts` | 👑 |  | ---------------- Ödeme alıcısı hesapları ---------------- | `router` |
+| POST | `/api/admin/fin/payout-accounts/:id/approve` | 🔑 |  |  | `router` |
+| POST | `/api/admin/fin/payout-accounts/:id/reject` | 🔑 |  |  | `router` |
+| POST | `/api/admin/fin/payout-accounts/:id/revoke` | 🔑 |  |  | `router` |
+| GET | `/api/admin/fin/disputes` | 👑 |  | ---------------- İade / ters ibraz (G4) ---------------- | `router` |
+| POST | `/api/admin/fin/disputes` | 🔑 |  |  | `router` |
+| POST | `/api/admin/fin/disputes/:id/decide` | 🔑 |  |  | `router` |
+| GET | `/api/admin/fin/debts` | 👑 |  |  | `router` |
+| POST | `/api/admin/fin/debts/:id/waive` | 🔑 |  |  | `router` |
+| GET | `/api/admin/fin/restrictions` | 👑 |  |  | `router` |
+| POST | `/api/admin/fin/restrictions` | 🔑 |  |  | `router` |
+| POST | `/api/admin/fin/restrictions/:id/lift` | 🔑 |  |  | `router` |
+| GET | `/api/admin/fin/device-review` | 👑 |  |  | `router` |
+| POST | `/api/admin/fin/device-review/:id` | 🔑 |  |  | `router` |
+| GET | `/api/admin/fin/checks` | 👑 |  | ---------------- Mutabakat, muhasebe görünümü, rapor (F5) ---------------- | `router` |
+| GET | `/api/admin/fin/journal` | 👑 |  |  | `router` |
+| GET | `/api/admin/fin/report` | 👑 |  |  | `router` |
 
 ## modules/admin/admin_finance.routes.js
 
@@ -128,31 +168,32 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 |---|---|---|---|---|---|
 | GET | `/api/admin/finance/budgets` | 👑 |  | ---------------- Basım bütçeleri (sıfırdan üretilen Coin) ---------------- | `router` |
 | PUT | `/api/admin/finance/budgets/:key` | 👑 |  |  | `router` |
-| GET | `/api/admin/finance/reconcile` | 👑 |  | ---------------- Mutabakat (bakiye ↔ işlem defteri) ---------------- | `router` |
+| GET | `/api/admin/finance/reconcile` | 👑 |  |  | `router` |
 | POST | `/api/admin/finance/reconcile/run` | 👑 |  |  | `router` |
 | POST | `/api/admin/finance/reconcile/items/:id/resolve` | 👑 |  |  | `router` |
+| POST | `/api/admin/finance/reconcile/dealer-items/:id/resolve` | 👑 |  |  | `router` |
 
 ## modules/admin/admin_flags.routes.js
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/flags` | açık |  |  | `router` |
-| PUT | `/api/admin/flags/:key` | açık |  |  | `router` |
-| GET | `/api/admin/flags/audit` | açık |  |  | `router` |
-| GET | `/api/admin/flags/:key/check` | açık |  | / neden. Kovasını da gösterir, çünkü "%10'a çıkardım ama hâlâ görmüyor" durumunda cevap kovadadır. | `router` |
-| GET | `/api/admin/storage/status` | açık |  | --------------------------------------------------------------------------- | `router` |
-| POST | `/api/admin/storage/offload` | açık |  |  | `router` |
-| POST | `/api/admin/storage/drop-db-copies` | açık |  | / `storage_key` temizlenip eski davranışa dönülebilsin diye bir süre iki kopya birden durur. | `router` |
+| GET | `/api/admin/flags` | 🛠 |  |  | `router` |
+| PUT | `/api/admin/flags/:key` | 🛠 |  |  | `router` |
+| GET | `/api/admin/flags/audit` | 🛠 |  |  | `router` |
+| GET | `/api/admin/flags/:key/check` | 🛠 |  | / neden. Kovasını da gösterir, çünkü "%10'a çıkardım ama hâlâ görmüyor" durumunda cevap kovadadır. | `router` |
+| GET | `/api/admin/storage/status` | 🛠 |  | --------------------------------------------------------------------------- | `router` |
+| POST | `/api/admin/storage/offload` | 🛠 |  |  | `router` |
+| POST | `/api/admin/storage/drop-db-copies` | 🛠 |  | / `storage_key` temizlenip eski davranışa dönülebilsin diye bir süre iki kopya birden durur. | `router` |
 
 ## modules/admin/admin_moderation.routes.js
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/reports` | açık |  | ---------------- Şikâyetler (admin + support) ---------------- | `router` |
-| POST | `/api/admin/reports/:id/resolve` | açık |  |  | `router` |
-| GET | `/api/admin/moderation/queue` | açık |  | aynı kişiyle ilgili sekiz şikâyet sekiz ayrı karar gerektirmez. | `router` |
-| GET | `/api/admin/moderation/queue/:userId` | açık |  |  | `router` |
-| POST | `/api/admin/moderation/queue/:userId/act` | açık |  |  | `router` |
+| GET | `/api/admin/reports` | 🛠 |  | ---------------- Şikâyetler (admin + support) ---------------- | `router` |
+| POST | `/api/admin/reports/:id/resolve` | 🛠 |  |  | `router` |
+| GET | `/api/admin/moderation/queue` | 🛠 |  | aynı kişiyle ilgili sekiz şikâyet sekiz ayrı karar gerektirmez. | `router` |
+| GET | `/api/admin/moderation/queue/:userId` | 🛠 |  |  | `router` |
+| POST | `/api/admin/moderation/queue/:userId/act` | 🛠 |  |  | `router` |
 
 ## modules/admin/admin_observability.routes.js
 
@@ -191,16 +232,19 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | DELETE | `/api/admin/security/blocks/:ip` | 👑 |  |  | `router` |
 | GET | `/api/admin/weekly-events` | 👑 |  | ---------- Haftalık etkinlikler (Çift, Kral/Kraliçe, Yıldız): açık/kapalı, yıldız hediyesi, ödüller, kurallar ---------- | `router` |
 | PUT | `/api/admin/weekly-events/:kind` | 👑 |  |  | `router` |
-| GET | `/api/admin/banners` | açık |  | ---------- Banner ve duyuru yönetimi (yalnızca yönetici) ---------- | `router` |
-| PUT | `/api/admin/banners/image` | açık |  |  | `router` |
-| POST | `/api/admin/banners` | açık |  |  | `router` |
-| PATCH | `/api/admin/banners/:id` | açık |  |  | `router` |
-| DELETE | `/api/admin/banners/:id` | açık |  |  | `router` |
-| PUT | `/api/admin/announcements/image` | açık |  | Duyuru kartı görseli (Mesajlar > Ekip / Etkinlik / Ödül). | `router` |
-| GET | `/api/admin/push` | 👑 |  | uygulama açılınca telefon bildirimi olarak düşer. | `router` |
+| GET | `/api/admin/hourly-ranking` | 👑 |  | değiştirir; yazım mali işlem işaretiyle yapılır (veritabanında da korunur, migration 160 hourly_coin_guard). | `router` |
+| PUT | `/api/admin/hourly-ranking` | 👑 |  |  | `router` |
+| GET | `/api/admin/hourly-ranking/results` | 👑 |  |  | `router` |
+| GET | `/api/admin/banners` | 🛠 |  | ---------- Banner ve duyuru yönetimi (yalnızca yönetici) ---------- | `router` |
+| PUT | `/api/admin/banners/image` | 🛠 |  |  | `router` |
+| POST | `/api/admin/banners` | 🛠 |  |  | `router` |
+| PATCH | `/api/admin/banners/:id` | 🛠 |  |  | `router` |
+| DELETE | `/api/admin/banners/:id` | 🛠 |  |  | `router` |
+| PUT | `/api/admin/announcements/image` | 🛠 |  | Duyuru kartı görseli (Mesajlar > Ekip / Etkinlik / Ödül). | `router` |
+| GET | `/api/admin/push` | 👑 |  | (ayarlı değilse uygulama açılınca) düşer. | `router` |
 | POST | `/api/admin/push` | 👑 | admin_push |  | `router` |
-| POST | `/api/admin/announcements` | açık |  |  | `router` |
-| DELETE | `/api/admin/announcements/:id` | açık |  |  | `router` |
+| POST | `/api/admin/announcements` | 🛠 |  |  | `router` |
+| DELETE | `/api/admin/announcements/:id` | 🛠 |  |  | `router` |
 | GET | `/api/admin/dashboard` | 👑 |  | ================= Canlı panel, hata kayıtları, işlem kaydı, uzaktan ayarlar, moderasyon ================= | `router` |
 | GET | `/api/admin/client-errors` | 👑 |  |  | `router` |
 | DELETE | `/api/admin/client-errors` | 👑 |  |  | `router` |
@@ -208,10 +252,10 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | GET | `/api/admin/app-config` | 👑 |  |  | `router` |
 | PUT | `/api/admin/app-config` | 👑 |  |  | `router` |
 | GET | `/api/admin/lucky-pools` | 👑 |  | Şanslı hediye havuzları: her şanslı hediyenin ana / büyük ödül havuzu, giren / çıkan ve gerçekleşen geri dönüş. | `router` |
-| POST | `/api/admin/lucky-pools/:giftId/seed` | 👑 |  | ayrı tutulur ve denetim kaydına yazılır. | `router` |
+| POST | `/api/admin/lucky-pools/:giftId/seed` | 🔑 |  | Havuzdaki Coin oyunculara ödül olarak çıkar: Coin üretimidir, yalnız işletme sahibine aittir (karar 11.6). | `router` |
 | POST | `/api/admin/app-config/test-mail` | 👑 |  | SMTP ayarlarını denemek için yöneticinin yazdığı adrese deneme e-postası (kaydedilmiş ayarlarla). | `router` |
 | GET | `/api/admin/moderation/strikes` | 👑 |  |  | `router` |
-| POST | `/api/admin/users/:userId/chat-restriction` | açık |  | Sohbet kısıtı: dakika (0 = kaldır). Yardımcı admin de kullanabilir (yalnızca normal kullanıcılara). | `router` |
+| POST | `/api/admin/users/:userId/chat-restriction` | 🛠 |  | Sohbet kısıtı: dakika (0 = kaldır). Yardımcı admin de kullanabilir (yalnızca normal kullanıcılara). | `router` |
 | GET | `/api/admin/users/:userId/devices` | 👑 |  | Cihazlar: kullanıcının oturumları ve aynı cihazı kullanan diğer hesaplar (çoklu hesap / hile tespiti). | `router` |
 | GET | `/api/admin/users/:userId/credentials` | 👑 |  | Kullanıcı adı, telefon ve şifre. Şifre hiçbir zaman gösterilmez; yalnızca yenisi verilebilir. | `router` |
 | POST | `/api/admin/users/:userId/credentials` | 👑 |  | Şifre değişince kullanıcının tüm oturumları kapanır (yeni şifreyle yeniden giriş yapar). | `router` |
@@ -221,25 +265,25 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/support/threads` | açık |  | ---------------- Müşteri hizmetleri (admin + yardımcı admin) ---------------- | `router` |
-| GET | `/api/admin/support/:userId` | açık |  |  | `router` |
-| POST | `/api/admin/support/:userId/reply` | açık |  |  | `router` |
+| GET | `/api/admin/support/threads` | 🛠 |  | ---------------- Müşteri hizmetleri (admin + yardımcı admin) ---------------- | `router` |
+| GET | `/api/admin/support/:userId` | 🛠 |  |  | `router` |
+| POST | `/api/admin/support/:userId/reply` | 🛠 |  |  | `router` |
 
 ## modules/admin/admin_users.routes.js
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/users` | açık |  | ---------------- Kullanıcı arama ve durum ---------------- | `router` |
-| POST | `/api/admin/users/:userId/ban` | açık |  | Süreli veya süresiz ban. hours yoksa/0 ise süresiz. | `router` |
+| GET | `/api/admin/users` | 🛠 |  | ---------------- Kullanıcı arama ve durum ---------------- | `router` |
+| POST | `/api/admin/users/:userId/ban` | 🛠 |  | Süreli veya süresiz ban. hours yoksa/0 ise süresiz. | `router` |
 | POST | `/api/admin/users/:userId/delete` | 👑 |  | Kişinin kendi silmesiyle aynı işlem yapılır; gerekçe kayıt altına alınır. | `router` |
-| POST | `/api/admin/users/:userId/unban` | açık |  |  | `router` |
-| POST | `/api/admin/users/:userId/display-name` | açık |  | Kullanıcının görünen adını (nick) değiştirir. Yasaklı kelime denetimi uygulanmaz (yetkili işlemi) ama uzunluk denetlenir. | `router` |
-| POST | `/api/admin/users/:userId/avatar` | açık |  | Profil fotoğrafını kaldırır (avatarUrl boş) veya https adresiyle değiştirir. | `router` |
+| POST | `/api/admin/users/:userId/unban` | 🛠 |  |  | `router` |
+| POST | `/api/admin/users/:userId/display-name` | 🛠 |  | Kullanıcının görünen adını (nick) değiştirir. Yasaklı kelime denetimi uygulanmaz (yetkili işlemi) ama uzunluk denetlenir. | `router` |
+| POST | `/api/admin/users/:userId/avatar` | 🛠 |  | Profil fotoğrafını kaldırır (avatarUrl boş) veya https adresiyle değiştirir. | `router` |
 | POST | `/api/admin/users/:userId/staff-role` | 👑 |  | Yardımcı admin atama/alma: yalnızca yönetici, admin panelinden. | `router` |
 | GET | `/api/admin/staff` | 👑 |  |  | `router` |
-| POST | `/api/admin/users/:userId/level` | açık |  | Yönetici: 1-300 arası her seviye (düşürebilir de). Yardımcı admin: yalnızca normal kullanıcıya, en fazla 100. seviye ve yalnızca yükseltir. | `router` |
-| POST | `/api/admin/users/:userId/inventory` | açık |  | ---------------- Envanter ---------------- | `router` |
-| GET | `/api/admin/users/:userId/marks` | açık |  | ---------------- Özel ID ve yayıncı rozeti ---------------- | `router` |
+| POST | `/api/admin/users/:userId/level` | 🛠 |  | Yönetici: 1-300 arası her seviye (düşürebilir de). Yardımcı admin: yalnızca normal kullanıcıya, en fazla 100. seviye ve yalnızca yükseltir. | `router` |
+| POST | `/api/admin/users/:userId/inventory` | 🛠 |  | ---------------- Envanter ---------------- | `router` |
+| GET | `/api/admin/users/:userId/marks` | 🛠 |  | ---------------- Özel ID ve yayıncı rozeti ---------------- | `router` |
 | POST | `/api/admin/users/:userId/special-id` | 👑 |  |  | `router` |
 | DELETE | `/api/admin/users/:userId/special-id` | 👑 |  |  | `router` |
 | POST | `/api/admin/users/:userId/host-badge` | 👑 |  |  | `router` |
@@ -249,8 +293,8 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| POST | `/api/admin/users/:userId/wip` | açık |  | ---------------- WIP ---------------- | `router` |
-| DELETE | `/api/admin/users/:userId/wip` | açık |  |  | `router` |
+| POST | `/api/admin/users/:userId/wip` | 🛠 |  | ---------------- WIP ---------------- | `router` |
+| DELETE | `/api/admin/users/:userId/wip` | 🛠 |  |  | `router` |
 | PATCH | `/api/admin/wip/tiers/:level` | 👑 |  |  | `router` |
 | POST | `/api/admin/wip/plans` | 👑 |  |  | `router` |
 
@@ -287,6 +331,8 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | POST | `/api/broadcaster/leave-agency` | 🔒 |  | Ajanstan ayrılma: bekleme süresi varsa ajans onayı (ya da süre dolunca otomatik) gerekir. | `router` |
 | POST | `/api/agency-transfers/:id/respond` | 🔒 |  | Kaynak ajans sahibi bekleyen transferi onaylar / reddeder. | `router` |
 | POST | `/api/agency-transfers/:id/escalate` | 🔒 |  | Reddedilen transferi yayıncı platform (yönetim) incelemesine taşır. | `router` |
+| POST | `/api/agency-disputes` | 🔒 |  | Yetki ve ilişki kontrolü sunucuda (agency_disputes.service.js); hiçbir para/ajans hareketi yapmaz. | `router` |
+| GET | `/api/agency-disputes/mine` | 🔒 |  |  | `router` |
 | POST | `/api/agency-transfers/:id/cancel` | 🔒 |  |  | `router` |
 
 ## modules/agencies/agency_center.routes.js
@@ -318,13 +364,18 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
+| GET | `/api/leaderboards/hourly` | 🔒 |  | saat bitince ödül alan ilk 10'dur. | `router` |
+| GET | `/api/leaderboards/hourly/results` | 🔒 |  | Kapanmış saatlerin sonuçları (varsayılan: son kapanan saat) + seçilebilir son 24 saat. | `router` |
+| GET | `/api/leaderboards/hourly/my-rewards` | 🔒 |  | Benim saatlik ödül geçmişim. | `router` |
 | GET | `/api/leaderboards` | 🔒 |  | Kendine gönderilen hediyeler sıralamaya dahil edilmez (kendi kendine puan basmayı önlemek için). | `router` |
 
 ## modules/assets/assets.routes.js
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/assets/manifest` | (isteğe bağlı) |  | / Yani her açılışta sorulması bedava. | `router` |
+| GET | `/api/assets/manifest` | 🔒 |  | / Yani her açılışta sorulması bedava. | `router` |
+| POST | `/api/media/session` | 🔒 |  | / (HttpOnly) çerez. Başka siteden gelen istekte gönderilmez (SameSite=Strict). | `router` |
+| DELETE | `/api/media/session` | 🔒 |  | Çıkışta çerez silinir. Token ister: sonraki yönlendiricilerin ortak oturum duvarı zaten bunu istiyor; açıkça yazıldı. | `router` |
 
 ## modules/auth/auth_social.routes.js
 
@@ -355,10 +406,10 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/contracts/templates` | 🔒 |  |  | `adminRouter` |
-| POST | `/api/admin/contracts/templates` | 🔒 | contract_publish |  | `adminRouter` |
-| GET | `/api/admin/contracts/acceptances` | 🔒 |  |  | `adminRouter` |
-| GET | `/api/admin/contracts/pending` | 🔒 |  |  | `adminRouter` |
+| GET | `/api/admin/contracts/templates` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/contracts/templates` | 👑 | contract_publish |  | `adminRouter` |
+| GET | `/api/admin/contracts/acceptances` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/contracts/pending` | 👑 |  |  | `adminRouter` |
 | GET | `/api/contracts` | 🔒 |  |  | `router` |
 | GET | `/api/contracts/acceptances` | 🔒 |  |  | `router` |
 | GET | `/api/contracts/:kind` | 🔒 |  |  | `router` |
@@ -406,12 +457,13 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | GET | `/api/dealer/api-keys` | 🔒 |  |  | `router` |
 | POST | `/api/dealer/api-keys` | 🔒 | dealer_api_key |  | `router` |
 | DELETE | `/api/dealer/api-keys/:id` | 🔒 |  |  | `router` |
-| GET | `/api/admin/dealer-shop` | 🔒 |  |  | `shopAdminRouter` |
-| PUT | `/api/admin/dealer-shop/packages/:code` | 🔒 |  |  | `shopAdminRouter` |
-| DELETE | `/api/admin/dealer-shop/packages/:code` | 🔒 |  |  | `shopAdminRouter` |
-| POST | `/api/admin/dealer-shop/methods` | 🔒 |  |  | `shopAdminRouter` |
-| PATCH | `/api/admin/dealer-shop/methods/:id` | 🔒 |  |  | `shopAdminRouter` |
-| DELETE | `/api/admin/dealer-shop/methods/:id` | 🔒 |  |  | `shopAdminRouter` |
+| GET | `/api/admin/dealer-shop` | 👑 |  |  | `shopAdminRouter` |
+| PUT | `/api/admin/dealer-shop/packages/:code` | 🔑 |  |  | `shopAdminRouter` |
+| POST | `/api/admin/dealer-shop/discount` | 🔑 |  | olmayan paket atlanır. Eski fiyatlar denetim kaydına yazılır (geri dönmek için aynı ekrandan eski oran girilir). | `shopAdminRouter` |
+| DELETE | `/api/admin/dealer-shop/packages/:code` | 🔑 |  |  | `shopAdminRouter` |
+| POST | `/api/admin/dealer-shop/methods` | 🔑 |  |  | `shopAdminRouter` |
+| PATCH | `/api/admin/dealer-shop/methods/:id` | 🔑 |  |  | `shopAdminRouter` |
+| DELETE | `/api/admin/dealer-shop/methods/:id` | 🔑 |  |  | `shopAdminRouter` |
 
 ## modules/events/events.routes.js
 
@@ -451,19 +503,97 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | POST | `/api/families/:familyId/chat/seen` | 🔒 |  |  | `router` |
 | POST | `/api/families/:familyId/notice` | 🔒 | family_notice | Sahibin açık bir odası varsa bildirime eklenir: dokunan üye odaya girer. | `router` |
 
+## modules/game_center/game_center.routes.js
+
+| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
+|---|---|---|---|---|---|
+| GET | `/api/admin/game-center/games` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/game-center/games` | 👑 |  |  | `adminRouter` |
+| PATCH | `/api/admin/game-center/games/:id` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/game-center/games/:id/status` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/game-center/games/:id/maintenance` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/games/:id/versions` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/game-center/games/:id/publish` | 🔑 |  |  | `adminRouter` |
+| POST | `/api/admin/game-center/games/:id/rollback` | 🔑 |  |  | `adminRouter` |
+| PUT | `/api/admin/game-center/games/:id/compliance` | 🔑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/games/:id/access` | 👑 |  | Yönetici acil durumda oyunu yine "Kapalı" durumuna alabilir (POST /games/:id/status). | `adminRouter` |
+| PUT | `/api/admin/game-center/games/:id/access` | 🔑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/games/:id/access/history` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/users/lookup` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/categories` | 👑 |  |  | `adminRouter` |
+| PUT | `/api/admin/game-center/categories` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/providers` | 👑 |  |  | `adminRouter` |
+| PUT | `/api/admin/game-center/providers` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/providers/contract` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/game-center/providers/:id/health` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/game-center/providers/:id/catalog/validate` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/status` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/reports` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/reconcile` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/sessions` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/sessions/:id` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/game-center/sessions/:id/cancel` | 🔑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/ledger` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/game-center/events` | 👑 |  |  | `adminRouter` |
+| POST | `/api/game-center/play/exchange` | açık | gc_exchange |  | `playRouter` |
+| GET | `/api/game-center/play/me` | açık | gc_play_me |  | `playRouter` |
+| POST | `/api/game-center/play/event` | açık | gc_play_event |  | `playRouter` |
+| POST | `/api/game-center/play/end` | açık | gc_play_end |  | `playRouter` |
+| POST | `/api/game-center/providers/:providerId/result` | açık | gc_provider |  | `providerRouter` |
+| POST | `/api/game-center/providers/:providerId/ops` | açık | gc_provider_ops |  | `providerRouter` |
+| GET | `/api/game-center/status` | 🔒 |  |  | `router` |
+| GET | `/api/game-center/catalog` | 🔒 | gc_catalog |  | `router` |
+| GET | `/api/game-center/live` | 🔒 | gc_live | Ana ekran: oyun oynanan herkese açık odalar + oyun başına oynayan sayısı (yalnız okuma, 10 sn önbellek). | `router` |
+| GET | `/api/game-center/activities` | 🔒 | gc_acts |  | `router` |
+| POST | `/api/game-center/activities/:id/launch` | 🔒 | gc_act_launch |  | `router` |
+| GET | `/api/game-center/games/:id` | 🔒 |  |  | `router` |
+| PUT | `/api/game-center/favorites/:id` | 🔒 | gc_fav |  | `router` |
+| POST | `/api/game-center/sessions` | 🔒 | gc_create |  | `router` |
+| POST | `/api/game-center/match` | 🔒 | gc_match |  | `router` |
+| POST | `/api/game-center/open` | 🔒 | gc_open | Masasız oyun: dokununca doğrudan açılır (ziyaret oturumu + tek kullanımlık açılış). Bu adımda Coin hareketi yok. | `router` |
+| GET | `/api/game-center/sessions/:id` | 🔒 | gc_session_view | ?rev=N: oturum o sürümden beri değişmediyse yalnız { unchanged: true, rev } döner (yoklama trafiği azalır). | `router` |
+| GET | `/api/game-center/rooms/:roomId/session` | 🔒 |  |  | `router` |
+| POST | `/api/game-center/sessions/:id/join` | 🔒 | gc_join |  | `router` |
+| POST | `/api/game-center/sessions/:id/leave` | 🔒 | gc_leave |  | `router` |
+| POST | `/api/game-center/sessions/:id/start` | 🔒 | gc_start | Gövde (isteğe bağlı; eski uygulama göndermez → anında başlar): { countdownSec: 0–10, requireReady: bool } | `router` |
+| POST | `/api/game-center/sessions/:id/countdown/cancel` | 🔒 | gc_start |  | `router` |
+| POST | `/api/game-center/sessions/:id/ready` | 🔒 | gc_ready |  | `router` |
+| POST | `/api/game-center/sessions/:id/kick` | 🔒 | gc_kick |  | `router` |
+| POST | `/api/game-center/sessions/:id/launch` | 🔒 | gc_launch |  | `router` |
+| POST | `/api/game-center/sessions/:id/invite` | 🔒 | gc_invite |  | `router` |
+| GET | `/api/game-center/invites` | 🔒 | gc_invites |  | `router` |
+| POST | `/api/game-center/invites/:id/accept` | 🔒 | gc_join |  | `router` |
+| POST | `/api/game-center/invites/:id/decline` | 🔒 | gc_invite_reply |  | `router` |
+| GET | `/api/game-center/history` | 🔒 |  |  | `router` |
+| GET | `/api/game-center/leaderboard` | 🔒 |  |  | `router` |
+
+## modules/game_center/wallet_gateway/routes.js
+
+| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
+|---|---|---|---|---|---|
+| GET | `(?) /wallet/contract` | açık |  |  | `adminRouter` |
+| GET | `(?) /wallet/summary` | açık |  |  | `adminRouter` |
+| GET | `(?) /wallet/tx` | açık |  |  | `adminRouter` |
+| GET | `(?) /wallet/alerts` | açık |  |  | `adminRouter` |
+| GET | `(?) /wallet/reconcile` | açık |  |  | `adminRouter` |
+| POST | `(?) /wallet/reconcile/provider` | 🔑 |  |  | `adminRouter` |
+| POST | `(?) /wallet/adjust` | 🔑 |  |  | `adminRouter` |
+| POST | `(?) /providers/:id/wallet` | 🔑 |  |  | `adminRouter` |
+| POST | `/api/game-center/wallet/:providerId/v2/:op` | açık | gc_wallet |  | `walletRouter` |
+
 ## modules/games/activities.routes.js
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/activities/access` | açık |  | İzinli kişiler: ID (public_id) ya da kullanıcı adıyla ekle, listele, kaldır. | `adminRouter` |
-| POST | `/api/admin/activities/access` | açık |  |  | `adminRouter` |
-| DELETE | `/api/admin/activities/access/:userId` | açık |  |  | `adminRouter` |
-| GET | `/api/admin/activities` | açık |  |  | `adminRouter` |
-| POST | `/api/admin/activities` | açık |  |  | `adminRouter` |
-| PATCH | `/api/admin/activities/:id` | açık |  |  | `adminRouter` |
-| POST | `/api/admin/activities/:id/game` | açık |  | Oyun zip'i yükle: sunucu güvenle açar, /games/<id>/v<N>/ altında yayınlar, bağlantıyı kendisi yazar. | `adminRouter` |
-| DELETE | `/api/admin/activities/:id/game` | açık |  |  | `adminRouter` |
-| DELETE | `/api/admin/activities/:id` | açık |  |  | `adminRouter` |
+| GET | `/api/admin/activities/access` | 👑 |  | İzinli kişiler: ID (public_id) ya da kullanıcı adıyla ekle, listele, kaldır. | `adminRouter` |
+| POST | `/api/admin/activities/access` | 👑 |  |  | `adminRouter` |
+| DELETE | `/api/admin/activities/access/:userId` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/activities` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/activities` | 👑 |  |  | `adminRouter` |
+| PATCH | `/api/admin/activities/:id` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/activities/:id/game` | 👑 |  | Oyun zip'i yükle: sunucu güvenle açar, /games/<id>/v<N>/ altında yayınlar, bağlantıyı kendisi yazar. | `adminRouter` |
+| DELETE | `/api/admin/activities/:id/game` | 👑 |  |  | `adminRouter` |
+| DELETE | `/api/admin/activities/:id` | 👑 |  |  | `adminRouter` |
 | GET | `/games/_sdk.js` | açık |  |  | `hostedGamesRouter` |
 | GET | `/games/:id/:ver` | açık | game_files |  | `hostedGamesRouter` |
 | GET | `/games/:id/:ver/*path` | açık | game_files |  | `hostedGamesRouter` |
@@ -497,13 +627,13 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/plugins` | açık |  |  | `pluginAdminRouter` |
-| POST | `/api/admin/plugins/upload` | açık |  |  | `pluginAdminRouter` |
-| PATCH | `/api/admin/plugins/:id` | açık |  |  | `pluginAdminRouter` |
-| POST | `/api/admin/plugins/:id/trust` | açık |  | Üçüncü taraf bir paket için ASLA açılmamalı. | `pluginAdminRouter` |
-| POST | `/api/admin/plugins/:id/restart` | açık |  |  | `pluginAdminRouter` |
-| DELETE | `/api/admin/plugins/:id` | açık |  |  | `pluginAdminRouter` |
-| GET | `/api/admin/plugins/audit` | açık |  |  | `pluginAdminRouter` |
+| GET | `/api/admin/plugins` | 👑 |  |  | `pluginAdminRouter` |
+| POST | `/api/admin/plugins/upload` | 👑 |  |  | `pluginAdminRouter` |
+| PATCH | `/api/admin/plugins/:id` | 👑 |  |  | `pluginAdminRouter` |
+| POST | `/api/admin/plugins/:id/trust` | 👑 |  | iki adımlı doğrulamadan sonra 409 ile reddedilir (sözleşme: yetkisiz 403, 2FA'sız 403, olmayan paket 404). | `pluginAdminRouter` |
+| POST | `/api/admin/plugins/:id/restart` | 👑 |  |  | `pluginAdminRouter` |
+| DELETE | `/api/admin/plugins/:id` | 👑 |  |  | `pluginAdminRouter` |
+| GET | `/api/admin/plugins/audit` | 👑 |  |  | `pluginAdminRouter` |
 
 ## modules/gifts/gifts.routes.js
 
@@ -555,7 +685,26 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | POST | `/api/messages/with/:userId/read` | 🔒 |  | Sohbet açıkken gelen mesajlar: yalnızca okundu işareti (geçmiş yeniden indirilmez). | `router` |
 | DELETE | `/api/messages/with/:userId` | 🔒 |  | Konuşmayı sil: yalnızca benim tarafımda; o ana kadarki mesajlar bana görünmez (karşı taraf görmeye devam eder). | `router` |
 | PUT | `/api/messages/image` | 🔒 | dm_image | Sohbete fotoğraf: önce yüklenir, dönen adres mesajla gönderilir. | `router` |
-| POST | `/api/messages/with/:userId` | 🔒 | dm10s, dm1h |  | `router` |
+| POST | `/api/messages/with/:userId` | 🔒 | dm10s, dm1h | mesajın kendisi zaten direct_messages'ta durur). Anahtar göndermeyen eski uygulamalar eskisi gibi çalışır. | `router` |
+
+## modules/moderation/image_review.routes.js
+
+| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
+|---|---|---|---|---|---|
+| GET | `/api/admin/image-review` | 🛠 |  |  | `router` |
+| POST | `/api/admin/image-review/:id/approve` | 🛠 |  |  | `router` |
+| POST | `/api/admin/image-review/:id/remove` | 🛠 |  |  | `router` |
+
+## modules/moderation/live_moderation.routes.js
+
+| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
+|---|---|---|---|---|---|
+| GET | `/api/admin/live-violations` | 🛠 |  |  | `adminRouter` |
+| POST | `/api/admin/live-violations` | 🛠 |  |  | `adminRouter` |
+| POST | `/api/admin/live-violations/reports/:id/dismiss` | 🛠 |  |  | `adminRouter` |
+| POST | `/api/admin/live-violations/:id/revoke` | 🛠 |  |  | `adminRouter` |
+| POST | `/api/live-moderation/frame` | 🔒 | live_frame |  | `router` |
+| GET | `/api/live-moderation/me` | 🔒 |  |  | `router` |
 
 ## modules/moderation/safety.routes.js
 
@@ -570,7 +719,7 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/screenshots` | 🔒 |  |  | `adminRouter` |
+| GET | `/api/admin/screenshots` | 🛠 |  |  | `adminRouter` |
 | POST | `/api/screenshots` | 🔒 | screenshot |  | `router` |
 
 ## modules/moderation/support.routes.js
@@ -595,7 +744,7 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | DELETE | `/api/posts/:id` | 🔒 |  |  | `router` |
 | POST | `/api/posts/:id/like` | 🔒 | post_like |  | `router` |
 | DELETE | `/api/posts/:id/like` | 🔒 |  |  | `router` |
-| GET | `/api/posts/:id/comments` | (isteğe bağlı) |  |  | `router` |
+| GET | `/api/posts/:id/comments` | (isteğe bağlı) |  | En yeni 200 yorum, eskiden yeniye (200'ü geçen gönderide yeni yorumlar da görünsün). | `router` |
 | POST | `/api/posts/:id/comments` | 🔒 | post_comment |  | `router` |
 
 ## modules/music/music.routes.js
@@ -629,18 +778,18 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/payments/status` | 🔒 |  |  | `router` |
-| GET | `/api/admin/payments/summary` | 🔒 |  |  | `router` |
-| GET | `/api/admin/payments/orders` | 🔒 |  |  | `router` |
-| GET | `/api/admin/payments/orders/:orderNo/events` | 🔒 |  |  | `router` |
-| POST | `/api/admin/payments/orders/:orderNo/confirm` | 🔒 | pay_confirm | Ödemeyi elle onaylamak Coin / bayi stoğu yazar: yalnızca işletme sahibi (Paket 1). Otomatik onaylar (PayTR, USDT) etkilenmez. | `router` |
-| POST | `/api/admin/payments/orders/:orderNo/cancel` | 🔒 |  |  | `router` |
-| GET | `/api/admin/payments/unmatched` | 🔒 |  |  | `router` |
-| GET | `/api/admin/payments/incentives` | 🔒 |  | ---------------------------------------------------------------- Teşvik | `router` |
-| PUT | `/api/admin/payments/tiers` | 🔒 |  |  | `router` |
-| POST | `/api/admin/payments/campaigns` | 🔒 |  |  | `router` |
-| PATCH | `/api/admin/payments/campaigns/:id` | 🔒 |  |  | `router` |
-| DELETE | `/api/admin/payments/campaigns/:id` | 🔒 |  |  | `router` |
+| GET | `/api/admin/payments/status` | 👑 |  |  | `router` |
+| GET | `/api/admin/payments/summary` | 👑 |  |  | `router` |
+| GET | `/api/admin/payments/orders` | 👑 |  |  | `router` |
+| GET | `/api/admin/payments/orders/:orderNo/events` | 👑 |  |  | `router` |
+| POST | `/api/admin/payments/orders/:orderNo/confirm` | 🔑 | pay_confirm | Ödemeyi elle onaylamak Coin / bayi stoğu yazar: yalnızca işletme sahibi (Paket 1). Otomatik onaylar (PayTR, USDT) etkilenmez. | `router` |
+| POST | `/api/admin/payments/orders/:orderNo/cancel` | 👑 |  |  | `router` |
+| GET | `/api/admin/payments/unmatched` | 👑 |  |  | `router` |
+| GET | `/api/admin/payments/incentives` | 👑 |  | Ek Coin oranı gelirden verilir: kademe ve kampanyayı yalnız işletme sahibi değiştirir (karar 11.7); okumak her yöneticiye açık. | `router` |
+| PUT | `/api/admin/payments/tiers` | 🔑 |  |  | `router` |
+| POST | `/api/admin/payments/campaigns` | 🔑 |  |  | `router` |
+| PATCH | `/api/admin/payments/campaigns/:id` | 🔑 |  |  | `router` |
+| DELETE | `/api/admin/payments/campaigns/:id` | 🔑 |  |  | `router` |
 
 ## modules/payments/play.routes.js
 
@@ -672,7 +821,7 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| POST | `/api/admin/mic-skins/gift` | 🔒 |  |  | `adminRouter` |
+| POST | `/api/admin/mic-skins/gift` | 👑 |  |  | `adminRouter` |
 | GET | `/api/mic-skins` | 🔒 |  | Tasarım listesi + kullanıcının hakkının bitiş zamanı. | `router` |
 | POST | `/api/mic-skins/:key/buy` | 🔒 | mic_skin_buy | Coin ile satın al (varsa süre uzar). | `router` |
 
@@ -691,6 +840,16 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | POST | `/api/room-pk/:id/end` | 🔒 | pk |  | `router` |
 | GET | `/api/rooms/:roomId/room-pk` | 🔒 |  |  | `router` |
 
+## modules/rooms/rocket.routes.js
+
+| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
+|---|---|---|---|---|---|
+| GET | `/api/admin/rocket/config` | 👑 |  |  | `adminRouter` |
+| PUT | `/api/admin/rocket/config` | 👑 |  |  | `adminRouter` |
+| PUT | `/api/admin/rocket/self-fuel` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/rocket/explosions` | 👑 |  |  | `adminRouter` |
+| GET | `/api/rooms/:roomId/rocket` | 🔒 |  |  | `router` |
+
 ## modules/rooms/room_activities.routes.js
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
@@ -707,16 +866,16 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/room-themes` | 🔒 |  |  | `adminRouter` |
-| PUT | `/api/admin/room-themes/image` | 🔒 |  | Görsel yükle → otomatik boyutlandırılmış tam ekran + küçük resim adresleri (sonra oluştur/düzenle ile kaydedilir). | `adminRouter` |
-| POST | `/api/admin/room-themes` | 🔒 |  |  | `adminRouter` |
-| PATCH | `/api/admin/room-themes/:key` | 🔒 |  |  | `adminRouter` |
-| DELETE | `/api/admin/room-themes/:key` | 🔒 |  | Sil: katalogdan kalkar, açılışta yeniden eklenmez; kullanan odalar varsayılana döner. | `adminRouter` |
-| POST | `/api/admin/room-themes/gift` | 🔒 |  | Ödül: katalog teması hediye et (süre verilmezse temanın kendi süresi). | `adminRouter` |
-| POST | `/api/admin/room-themes/custom/grant` | 🔒 |  | Ödül: özel tema hakkı (kullanıcı kendi görselini yükler, onaydan sonra [days] gün kullanır). | `adminRouter` |
-| GET | `/api/admin/room-themes/custom` | 🔒 |  |  | `adminRouter` |
-| POST | `/api/admin/room-themes/custom/:id/approve` | 🔒 |  |  | `adminRouter` |
-| POST | `/api/admin/room-themes/custom/:id/reject` | 🔒 |  |  | `adminRouter` |
+| GET | `/api/admin/room-themes` | 👑 |  |  | `adminRouter` |
+| PUT | `/api/admin/room-themes/image` | 👑 |  | Görsel yükle → otomatik boyutlandırılmış tam ekran + küçük resim adresleri (sonra oluştur/düzenle ile kaydedilir). | `adminRouter` |
+| POST | `/api/admin/room-themes` | 👑 |  |  | `adminRouter` |
+| PATCH | `/api/admin/room-themes/:key` | 👑 |  |  | `adminRouter` |
+| DELETE | `/api/admin/room-themes/:key` | 👑 |  | Sil: katalogdan kalkar, açılışta yeniden eklenmez; kullanan odalar varsayılana döner. | `adminRouter` |
+| POST | `/api/admin/room-themes/gift` | 👑 |  | Ödül: katalog teması hediye et (süre verilmezse temanın kendi süresi). | `adminRouter` |
+| POST | `/api/admin/room-themes/custom/grant` | 👑 |  | Ödül: özel tema hakkı (kullanıcı kendi görselini yükler, onaydan sonra [days] gün kullanır). | `adminRouter` |
+| GET | `/api/admin/room-themes/custom` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/room-themes/custom/:id/approve` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/room-themes/custom/:id/reject` | 👑 |  |  | `adminRouter` |
 | GET | `/api/room-themes` | 🔒 |  | yardımcı sahibiyse haklar ODA SAHİBİNE göre hesaplanır (tema hakları odanın sahibine aittir). | `router` |
 | POST | `/api/room-themes/:key/buy` | 🔒 | room_theme_buy |  | `router` |
 | PUT | `/api/room-themes/custom/:id/image` | 🔒 | custom_theme_upload | Özel tema görseli (uygulama 9:16 kırpar; sunucu yine de 1080x1920'ye getirir). Sonra yönetim incelemesine girer. | `router` |
@@ -782,6 +941,7 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | POST | `/api/rooms/:roomId/join` | 🔒 | room_join |  | `router` |
 | PATCH | `/api/rooms/:roomId` | 🔒 | room_settings | Oda ayarları: ad, etiketler, şifre, sohbet açık/kapalı (oda sahibi ve yardımcı sahip). | `router` |
 | PUT | `/api/rooms/:roomId/cover` | 🔒 | room_cover | Oda kapak fotoğrafı (oda sahibi / yardımcı sahip). | `router` |
+| PUT | `/api/rooms/:roomId/background` | 🔒 | room_background | (PATCH themeImageUrl) uygulanır; adres yalnız yükleyenin kendi görseli olabilir. | `router` |
 | DELETE | `/api/rooms/:roomId/staff/:userId` | 🔒 | moderate | Yönetici silme: odada olmasa da kalıcı yönetici listesinden çıkarır (yalnızca oda sahibi). | `router` |
 | GET | `/api/rooms/:roomId/contributions` | 🔒 |  | (oda kapanıp açılınca liste sıfırlanmaz). | `router` |
 | POST | `/api/rooms/:roomId/leave` | 🔒 |  |  | `router` |
@@ -794,11 +954,11 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/sdui/options` | açık |  | / yazmak yerine sunucudan okunur: iki liste birbirinden ayrı düşmez. | `adminRouter` |
-| GET | `/api/admin/sdui/:screen` | açık |  |  | `adminRouter` |
-| PUT | `/api/admin/sdui/:screen` | açık |  |  | `adminRouter` |
-| POST | `/api/admin/sdui/:screen/enabled` | açık |  | / önce kapatılır ve uygulama yerleşik düzenine döner. | `adminRouter` |
-| POST | `/api/admin/sdui/:screen/rollback` | açık |  |  | `adminRouter` |
+| GET | `/api/admin/sdui/options` | 🛠 |  | / yazmak yerine sunucudan okunur: iki liste birbirinden ayrı düşmez. | `adminRouter` |
+| GET | `/api/admin/sdui/:screen` | 🛠 |  |  | `adminRouter` |
+| PUT | `/api/admin/sdui/:screen` | 🛠 |  |  | `adminRouter` |
+| POST | `/api/admin/sdui/:screen/enabled` | 🛠 |  | / önce kapatılır ve uygulama yerleşik düzenine döner. | `adminRouter` |
+| POST | `/api/admin/sdui/:screen/rollback` | 🛠 |  |  | `adminRouter` |
 | GET | `/api/sdui/:screen` | (isteğe bağlı) |  | / Sürüm ETag olarak gönderilir: düzen değişmediyse gövde hiç inmez. | `router` |
 
 ## modules/sdui/v2/sdui_v2.routes.js
@@ -876,6 +1036,7 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 | GET | `/api/me/notifications` | 🔒 |  | Mesajlar → Bildirimler: son 7 günün bildirimleri, en yeni en üstte (sayfalı). | `router` |
 | GET | `/api/me/notifications/unread` | 🔒 |  | Okunmamış bildirim sayısı (Mesajlar'daki rozet). | `router` |
 | POST | `/api/me/notifications/seen` | 🔒 |  |  | `router` |
+| POST | `/api/me/push-token` | 🔒 | push_token | Telefon bildirimi jetonu (uygulama kapalıyken bildirim). Cihaz oturumu olmayan eski giriş kaydedilmez. | `router` |
 | GET | `/api/me/notify-prefs` | 🔒 |  |  | `router` |
 | PUT | `/api/me/notify-prefs` | 🔒 |  |  | `router` |
 | PUT | `/api/me/avatar` | 🔒 | avatar_upload |  | `router` |
@@ -931,14 +1092,15 @@ Kimlik: **🔒** giriş gerekli · **👑** yalnızca yönetici · **🛠** yön
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/admin/usd` | 🔒 |  |  | `adminRouter` |
-| POST | `/api/admin/usd/withdrawals/:id/pay` | 🔒 |  |  | `adminRouter` |
-| POST | `/api/admin/usd/withdrawals/:id/reject` | 🔒 |  |  | `adminRouter` |
-| GET | `/api/admin/usd/users/:userId` | 🔒 |  |  | `adminRouter` |
-| POST | `/api/admin/usd/adjust` | 🔒 |  | Fasulye (dolar yükümlülüğü) elle düzeltme yalnızca işletme sahibine aittir (Paket 1). | `adminRouter` |
+| GET | `/api/admin/usd` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/usd/withdrawals/:id/pay` | 🔑 |  | Gerçek para çıkışı: yalnız işletme sahibi (karar 11.4). Ret, parayı kullanıcıya geri verir; her yöneticiye açıktır. | `adminRouter` |
+| POST | `/api/admin/usd/withdrawals/:id/reject` | 👑 |  |  | `adminRouter` |
+| GET | `/api/admin/usd/withdrawals/:id/account` | 👑 | usd_account_view | Tam ödeme bilgisi (IBAN / adres): listelerde maskelidir; ödeme anında ayrı istenir ve her görüntüleme denetim kaydına yazılır. | `adminRouter` |
+| GET | `/api/admin/usd/users/:userId` | 👑 |  |  | `adminRouter` |
+| POST | `/api/admin/usd/adjust` | 🔑 |  | Fasulye (dolar yükümlülüğü) elle düzeltme yalnızca işletme sahibine aittir (Paket 1). | `adminRouter` |
 | GET | `/api/usd/me` | 🔒 |  |  | `router` |
 | GET | `/api/usd/dealers` | 🔒 |  |  | `router` |
-| POST | `/api/usd/withdrawals` | 🔒 | usd_withdraw | Admin'e gönderim: { amountCents, method, account }. Ödeme bilgisi (IBAN / cüzdan adresi vb.) yalnızca admin'e görünür. | `router` |
+| POST | `/api/usd/withdrawals` | 🔒 | usd_withdraw | tam hali yalnız tam yetkili admin'e, kayıt altına alınan ayrı uçtan (/api/admin/usd/withdrawals/:id/account) verilir. | `router` |
 | POST | `/api/usd/withdrawals/:id/cancel` | 🔒 | usd_cancel |  | `router` |
 | POST | `/api/usd/dealer-transfers` | 🔒 | usd_dealer | Bayiye gönderim: { dealerId, amountCents }. Anında işlenir ve geri alınamaz. | `router` |
 | POST | `/api/usd/coin-exchanges` | 🔒 | usd_exchange | Anında işlenir ve geri alınamaz. | `router` |
