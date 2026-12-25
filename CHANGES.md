@@ -1,3 +1,36 @@
+## 2.191.0 — Bütün sistem denetimi: para güvenliği, ses, kararlılık (25.12.2026)
+
+Tasarım, fiyat, oran, maaş ve kilit ayarları değişmedi. Ayrıntılı rapor: `docs/DENETIM_2191.md`.
+
+**Para**
+- Kaydı yapılmış bir işlemden sonra gelen hata, aynı isteğin ikinci kez işlenmesine yol açmıyor (Fasulye→Coin, bayiye gönderim, çekim, WIP).
+- Sözleşmesini onaylamamış ajansın primi, para yatmadan "ödendi" görünmüyor.
+- Google Play: Coin verilmeyen ödeme onaylanmıyor (Google iade eder); yarım kalan satın alma uygulama açılınca tamamlanıyor.
+- Coin üretimi, havuza Coin ekleme, Fasulye çekimini ödeme, bayi paketi/kademe/kampanya yalnız işletme sahibinde (kayıtlı kararlar koda işlendi).
+- Mikrofon maaş saati: odadan çıkan kişiye saat yazılmıyor. Kişinin kartından gönderilen hediye başkasına gitmiyor. ID değişince Coin eski kişiye gitmiyor.
+
+**Ses ve görüntü** (gerçek telefonda denenmesi gerekir)
+- Koltuğa oturanın sesi hemen gidiyor; eski kodda 30 saniyeyi aşabiliyordu (gerçek ses sunucusuyla ölçüldü).
+- İkinci/eski bağlantı kapanınca süren odanın sesi kısılmıyor, Bluetooth mikrofonu gitmiyor.
+- Kablolu kulaklıkta oda sesi 1,7–5,3 dB kısık gelmiyor. Gürültü engelleme ve mikrofon zinciri değişmedi.
+- Görüntülü yayının 15–20 saniyede bir takılmasına yol açan denetim karesi arka planda alınıyor. HD anahtarı bit hızını da değiştiriyor.
+- Mikrofon/kamera izni kalıcı kapalıysa "Ayarları aç" çıkıyor.
+
+**Kararlılık ve hız**
+- Küçük dosyalı dev fotoğraf sunucu belleğini dolduramıyor. Okumayan bağlantı 2 MB'ta kesiliyor.
+- Yoğun yük testinde (2.500 sanal kullanıcı, denetim bilgisayarı) hata 4.037'den 562'ye, işlemci %102'den %73'e indi. Canlı sunucunun kapasitesi ölçülmedi.
+- Sunucu güncellemesi başarısız olursa gerçekten çalışan son sürüme dönüyor; yarım yedek "yedek" sayılmıyor; boş sunucuya geri yükleme çalışıyor.
+- Sunucu Node 22'ye geçti, servis günlükleri sınırlandı. Bu güncellemede veritabanı ve ses sunucusu dahil bütün servisler bir kez yeniden başlar: sakin saatte yapın.
+
+**Güvenlik ve gizlilik**
+- İşletme sahibi ve personel, denetim kuyruğundan cezalandırılamıyor. "Odadan yasakla" çalışıyor.
+- Oturum ağ kesilince haksız yere kapanmıyor. E-posta kodunda deneme sınırı çalışıyor. Silinen hesapta e-posta kalmıyor.
+- Gizli kullanıcı adı ve engel açıkları kapandı; dış adresli oda/aile/ajans görseli kabul edilmiyor (migration 167; geri alma: `tools/sql/geri_al_167_block_was_hidden.sql`).
+
+**Uygulama**
+- Bildirimden açılan oda görünür açılıyor; şifreli odada şifre soruluyor. Özel mesaj iki kez gitmiyor.
+- 426 metin çeviriye bağlandı. Tek tek düzeltilen küçük hatalar raporda.
+
 ## 2.190.2 — Ses kesilmesi ve hata kayıtları (24.12.2026)
 
 - **Sesi kesebilen indirmeler:** odaya girince hediye ve giriş efekti dosyalarının hepsi aynı anda isteniyordu. Artık sıraya girer: odadayken tek dosya ve 2 Mbit/sn, ses zayıfken bekler, mobil veride durur. O an gereken dosya (gelen hediye) tam hızla iner. Simülasyonda (20 Mbit hat, 120 dosya) ses paketi kaybı %10,9'dan %0'a indi; gerçek telefonda ölçülmedi.
