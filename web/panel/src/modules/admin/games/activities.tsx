@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { PartyPopper, Plus, Trash2 } from "lucide-react";
 import { api, apiBinary } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
+import { useIsOwner } from "@/core/api/use-owner";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, inputCls } from "@/shared/components/ui";
 import { ActionMsg, Field, btnDangerOutline, btnSmall, selectCls, useAction } from "@/shared/components/kit";
 
@@ -23,6 +24,7 @@ const PLACEHOLDERS = "{uid} {publicId} {name} {avatar} {lang} {roomId} {token} {
 export default function AdminActivities() {
   const { data, error, loading, reload } = useApi<{ items: Item[] }>("/api/admin/activities");
   const { busy, msg, run } = useAction();
+  const owner = useIsOwner();
   return (
     <div>
       <PageHeader icon={<PartyPopper size={18} />} kicker="Etkinlik ve duyuru" title="Oda Etkinlikleri" description="Bağlantıyı yapıştırın, kaydedin — uygulama hemen açar." />
@@ -35,7 +37,7 @@ export default function AdminActivities() {
               <li>Bağlantı boşsa uygulamada <b>Yakında</b> görünür; bağlantı yapıştırılınca dokununca açılır.</li>
               <li>Bağlantıda şu yer tutucular kullanılabilir (açılırken doldurulur): <code className="text-[#d7b56d]">{PLACEHOLDERS}</code></li>
               <li><code className="text-[#d7b56d]">{"{token}"}</code>: o kişiye ve yalnızca bu etkinliğe özel 2 saatlik oyun bileti (oturum bileti değildir).</li>
-              <li>Coin&apos;li oyun sağlayıcısı: imza anahtarını girin; sağlayıcı <code>/api/activity-provider/&lt;etkinlik-id&gt;/user</code> ve <code>/balance</code> uçlarını kullanır (belge: backend/src/routes/activities.js).</li>
+              <li>Coin&apos;li oyun sağlayıcısı: imza anahtarını yalnız işletme sahibi girer (anahtar oyuncuya Coin yazabilir); sağlayıcı <code>/api/activity-provider/&lt;etkinlik-id&gt;/user</code> ve <code>/balance</code> uçlarını kullanır (belge: backend/src/routes/activities.js).</li>
               <li>Kendi HTML oyunların: her etkinlikte <b>Oyun dosyası (zip)</b> yükle; sunucu yayınlar, bağlantıyı yazar ve oyun sayfasına <code>TRGame</code> SDK&apos;sını ekler (oyuncu adı ve bakiyesi salt okunur).</li>
               <li>&quot;Hafıza Kartları&quot; uygulamanın kendi oyunudur ve her zaman ilk sıradadır.</li>
             </ul>
@@ -44,7 +46,7 @@ export default function AdminActivities() {
           <AccessCard />
           {data.items.length === 0 && <Empty title="Etkinlik yok." />}
           {data.items.map((x) => (
-            <Row key={`${x.id}:${x.linkUrl}`} item={x} onDone={reload} />
+            <Row key={`${x.id}:${x.linkUrl}`} item={x} owner={owner} onDone={reload} />
           ))}
           <button
             type="button"
@@ -61,7 +63,7 @@ export default function AdminActivities() {
   );
 }
 
-function Row({ item, onDone }: { item: Item; onDone: () => void }) {
+function Row({ item, owner, onDone }: { item: Item; owner: boolean; onDone: () => void }) {
   const [f, setF] = useState({
     title: item.title, subtitle: item.subtitle, icon: item.icon, linkUrl: item.linkUrl, openMode: item.openMode,
     enabled: item.enabled, sortOrder: String(item.sortOrder), appSecret: "",
@@ -98,9 +100,11 @@ function Row({ item, onDone }: { item: Item; onDone: () => void }) {
         <Field label="Açıklama"><input className={inputCls} value={f.subtitle} maxLength={160} onChange={(e) => set("subtitle", e.target.value)} /></Field>
         <Field label="Simge" hint="Emoji ya da görsel adresi (https://…)"><input className={inputCls} value={f.icon} onChange={(e) => set("icon", e.target.value)} /></Field>
         <Field label="Sıra"><input className={inputCls} value={f.sortOrder} inputMode="numeric" onChange={(e) => set("sortOrder", e.target.value.replace(/[^\d-]/g, ""))} /></Field>
-        <Field label="Coin API imza anahtarı" hint={item.hasSecret ? "Kayıtlı. Değiştirmek için yenisini yazın." : "Boş = Coin API kapalı (yalnızca bağlantı açılır)."}>
-          <input className={inputCls} value={f.appSecret} onChange={(e) => set("appSecret", e.target.value)} placeholder={item.hasSecret ? "••••••••" : ""} />
-        </Field>
+        {owner && (
+          <Field label="Coin API imza anahtarı" hint={item.hasSecret ? "Kayıtlı. Değiştirmek için yenisini yazın." : "Boş = Coin API kapalı (yalnızca bağlantı açılır)."}>
+            <input className={inputCls} value={f.appSecret} onChange={(e) => set("appSecret", e.target.value)} placeholder={item.hasSecret ? "••••••••" : ""} />
+          </Field>
+        )}
         <Field label="Görünürlük">
           <label className="flex items-center gap-2 text-sm text-gray-300">
             <input type="checkbox" checked={f.enabled} onChange={(e) => set("enabled", e.target.checked)} /> Uygulamada göster

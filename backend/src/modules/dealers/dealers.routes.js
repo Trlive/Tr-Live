@@ -339,7 +339,14 @@ const tplOk = (v) => {
   return l;
 };
 
-shopAdminRouter.put('/packages/:code', async (req, res) => {
+// Paket fiyatı ve ödeme bağlantısı doğrudan gelirdir (yanlış bağlantı bayinin parasını başka hesaba götürür): yalnız işletme
+// sahibi değiştirir (karar 11.7), her değişiklik eski ve yeni değeriyle denetim kaydına yazılır.
+const auditShop = (c, req, action, refType, refId, before, after) => c.query(
+  `INSERT INTO financial_audit_logs(admin_id, action, reference_type, reference_id, metadata) VALUES($1,$2,$3,$4,$5)`,
+  [req.user.id, action, refType, String(refId), JSON.stringify({ before: before ?? null, after: after ?? null })],
+);
+
+shopAdminRouter.put('/packages/:code', requireOwner, async (req, res) => {
   const code = String(req.params.code ?? '').trim().toUpperCase();
   if (!/^[A-Z0-9_]{2,40}$/.test(code)) throw fail('Paket kodu geçersiz (harf, rakam, _).');
   const b = req.body ?? {};
@@ -350,13 +357,18 @@ shopAdminRouter.put('/packages/:code', async (req, res) => {
   // Paket bonusu (ek Coin, maliyetsiz). Paket Coin'inin yarısını geçemez: yanlış girişle bedava stok dağıtılmasın.
   const bonus = b.bonusCoins === undefined || b.bonusCoins === '' || b.bonusCoins === null ? 0n : BigInt(String(b.bonusCoins).replace(/\D/g, '') || '0');
   if (bonus * 2n > coins) throw fail('Ek Coin, paket Coin\'inin yarısını geçemez.');
-  const r = await query(
-    `INSERT INTO dealer_packages(code, coins, price_try, list_try, label, active, sort_order, bonus_coins) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
-     ON CONFLICT (code) DO UPDATE SET coins = EXCLUDED.coins, price_try = EXCLUDED.price_try, list_try = EXCLUDED.list_try,
-       label = EXCLUDED.label, active = EXCLUDED.active, sort_order = EXCLUDED.sort_order, bonus_coins = EXCLUDED.bonus_coins RETURNING code`,
-    [code, coins.toString(), price, list, text(b.label, 'Ad', { max: 80 }) ?? '', b.active !== false, Number.parseInt(b.sortOrder, 10) || 0, bonus.toString()],
-  );
-  res.json({ ok: true, code: r.rows[0].code });
+  const label = text(b.label, 'Ad', { max: 80 }) ?? '';
+  await tx(async (c) => {
+    const old = (await c.query(`SELECT * FROM dealer_packages WHERE code = $1 FOR UPDATE`, [code])).rows[0];
+    const r = await c.query(
+      `INSERT INTO dealer_packages(code, coins, price_try, list_try, label, active, sort_order, bonus_coins) VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+       ON CONFLICT (code) DO UPDATE SET coins = EXCLUDED.coins, price_try = EXCLUDED.price_try, list_try = EXCLUDED.list_try,
+         label = EXCLUDED.label, active = EXCLUDED.active, sort_order = EXCLUDED.sort_order, bonus_coins = EXCLUDED.bonus_coins RETURNING *`,
+      [code, coins.toString(), price, list, label, b.active !== false, Number.parseInt(b.sortOrder, 10) || 0, bonus.toString()],
+    );
+    await auditShop(c, req, 'dealer_package_save', 'dealer_packages', code, old, r.rows[0]);
+  });
+  res.json({ ok: true, code });
 });
 
 // Toplu bayi iskontosu: her aktif paketin bayi fiyatı = liste (web) fiyatı × (1 − oran), 50 TL'ye yuvarlı. Liste fiyatı
@@ -382,22 +394,29 @@ shopAdminRouter.post('/discount', requireOwner, async (req, res) => {
   res.json({ ok: true, percent: pct, changed });
 });
 
-shopAdminRouter.delete('/packages/:code', async (req, res) => {
-  await query(`DELETE FROM dealer_packages WHERE code = $1`, [String(req.params.code ?? '')]);
+shopAdminRouter.delete('/packages/:code', requireOwner, async (req, res) => {
+  await tx(async (c) => {
+    const r = await c.query(`DELETE FROM dealer_packages WHERE code = $1 RETURNING *`, [String(req.params.code ?? '')]);
+    if (r.rows[0]) await auditShop(c, req, 'dealer_package_delete', 'dealer_packages', r.rows[0].code, r.rows[0], null);
+  });
   res.json({ ok: true });
 });
 
-shopAdminRouter.post('/methods', async (req, res) => {
+shopAdminRouter.post('/methods', requireOwner, async (req, res) => {
   const b = req.body ?? {};
-  const r = await query(
-    `INSERT INTO dealer_pay_methods(name, icon, url_template, badge, active, sort_order) VALUES($1,$2,$3,$4,$5,$6) RETURNING *`,
-    [text(b.name, 'Ad', { required: true, max: 60 }), text(b.icon, 'Simge', { max: 500 }) || '💳', tplOk(b.urlTemplate),
-      text(b.badge, 'Etiket', { max: 30 }) ?? '', b.active !== false, Number.parseInt(b.sortOrder, 10) || 0],
-  );
-  res.json({ method: methodView(r.rows[0], { admin: true }) });
+  const vals = [text(b.name, 'Ad', { required: true, max: 60 }), text(b.icon, 'Simge', { max: 500 }) || '💳', tplOk(b.urlTemplate),
+    text(b.badge, 'Etiket', { max: 30 }) ?? '', b.active !== false, Number.parseInt(b.sortOrder, 10) || 0];
+  const row = await tx(async (c) => {
+    const m = (await c.query(
+      `INSERT INTO dealer_pay_methods(name, icon, url_template, badge, active, sort_order) VALUES($1,$2,$3,$4,$5,$6) RETURNING *`, vals,
+    )).rows[0];
+    await auditShop(c, req, 'dealer_pay_method_save', 'dealer_pay_methods', m.id, null, m);
+    return m;
+  });
+  res.json({ method: methodView(row, { admin: true }) });
 });
 
-shopAdminRouter.patch('/methods/:id', async (req, res) => {
+shopAdminRouter.patch('/methods/:id', requireOwner, async (req, res) => {
   const id = uuid(req.params.id, 'Ödeme yöntemi');
   const b = req.body ?? {};
   const sets = [];
@@ -410,13 +429,22 @@ shopAdminRouter.patch('/methods/:id', async (req, res) => {
   if (b.active !== undefined) put('active', b.active === true);
   if (b.sortOrder !== undefined) put('sort_order', Number.parseInt(b.sortOrder, 10) || 0);
   if (!sets.length) throw fail('Değişiklik yok.');
-  const r = await query(`UPDATE dealer_pay_methods SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, vals);
-  if (!r.rows[0]) throw fail('Ödeme yöntemi bulunamadı.', 404);
-  res.json({ method: methodView(r.rows[0], { admin: true }) });
+  const row = await tx(async (c) => {
+    const old = (await c.query(`SELECT * FROM dealer_pay_methods WHERE id = $1 FOR UPDATE`, [id])).rows[0];
+    if (!old) throw fail('Ödeme yöntemi bulunamadı.', 404);
+    const m = (await c.query(`UPDATE dealer_pay_methods SET ${sets.join(', ')} WHERE id = $1 RETURNING *`, vals)).rows[0];
+    await auditShop(c, req, 'dealer_pay_method_save', 'dealer_pay_methods', id, old, m);
+    return m;
+  });
+  res.json({ method: methodView(row, { admin: true }) });
 });
 
-shopAdminRouter.delete('/methods/:id', async (req, res) => {
-  await query(`DELETE FROM dealer_pay_methods WHERE id = $1`, [uuid(req.params.id, 'Ödeme yöntemi')]);
+shopAdminRouter.delete('/methods/:id', requireOwner, async (req, res) => {
+  const id = uuid(req.params.id, 'Ödeme yöntemi');
+  await tx(async (c) => {
+    const r = await c.query(`DELETE FROM dealer_pay_methods WHERE id = $1 RETURNING *`, [id]);
+    if (r.rows[0]) await auditShop(c, req, 'dealer_pay_method_delete', 'dealer_pay_methods', id, r.rows[0], null);
+  });
   res.json({ ok: true });
 });
 

@@ -5,7 +5,8 @@ import { useState } from "react";
 import { CreditCard, Plus, Trash2 } from "lucide-react";
 import { api, fmtNumber } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
-import { Badge, Card, ErrorBox, Loading, PageHeader, inputCls } from "@/shared/components/ui";
+import { useIsOwner } from "@/core/api/use-owner";
+import { Badge, Card, ErrorBox, Loading, Notice, PageHeader, inputCls } from "@/shared/components/ui";
 import { ActionMsg, Field, btnDangerOutline, btnSmall, useAction } from "@/shared/components/kit";
 
 type Pkg = { code: string; coins: string; priceTry: number; listTry: number; label: string; active: boolean; sortOrder: number; bonusCoins?: string };
@@ -20,13 +21,15 @@ const TPL = "{price} {coins} {code} {ref} {dealer}";
 export default function AdminDealerShop() {
   const { data, error, loading, reload } = useApi<{ packages: Pkg[]; methods: Method[] }>("/api/admin/dealer-shop");
   const add = useAction();
+  const owner = useIsOwner();
   return (
     <div>
       <PageHeader icon={<CreditCard size={18} />} kicker="Para" title="Bayi Mağazası" description="Bayilere satılan toptan Coin paketleri, teşvikler (aylık kademe, kampanya) ve eski usul ödeme bağlantıları." />
       {loading && !data && <Loading />}
       {error && <ErrorBox message={error} onRetry={reload} />}
+      {data && !owner && <div className="mb-4"><Notice>Fiyat, paket, kademe, kampanya ve ödeme bağlantısını yalnız işletme sahibi değiştirir. Bu ekranı inceleyebilirsiniz.</Notice></div>}
       {data && (
-        <div className="space-y-4">
+        <fieldset disabled={!owner} className="min-w-0 space-y-4">
           <DiscountCard packages={data.packages} onDone={reload} />
           <Card title="Toptan paketler" subtitle="Bayinin göreceği Coin miktarı ve TL fiyatı.">
             <div className="space-y-3">
@@ -49,7 +52,7 @@ export default function AdminDealerShop() {
               <ActionMsg msg={add.msg} />
             </div>
           </Card>
-        </div>
+        </fieldset>
       )}
     </div>
   );

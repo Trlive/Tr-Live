@@ -1,7 +1,7 @@
 // Yönetici paneli — güvenlik duvarı ve sunucu durumu.
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
-import { CONFIG_DEFAULTS, DASH_SQL, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, OWN_IMAGE_RE, PKG_VERSION, SECRET_MASK, USERNAME_RE, assertUser, auditStaff, banIpPersist, bigAmount, compareVersions, config, cpuPercent, defaultRules, express, fail, getConfig, hashPassword, httpsUrl, hub, isStar, listBans, livekitHealth, mailOn, maskSecrets, mayActOnUser, mb, mediaCacheStats, net, normalizeEmail, normalizePhone, oneOf, os, passwordRules, poolStats, positiveInt, query, removeUpload, requireSuperAdmin, revokeAllSessions, rewardsView, saveConfig, saveUpload, securityStats, sendMail, text, tx, unbanIp, userLimit, uuid, validateConfigPatch, validateRewards } from './admin.shared.js';
+import { CONFIG_DEFAULTS, DASH_SQL, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, OWN_IMAGE_RE, PKG_VERSION, SECRET_MASK, USERNAME_RE, assertUser, auditStaff, banIpPersist, bigAmount, compareVersions, config, cpuPercent, defaultRules, express, fail, getConfig, hashPassword, httpsUrl, hub, idempotent, isStar, listBans, livekitHealth, mailOn, maskSecrets, mayActOnUser, mb, mediaCacheStats, net, normalizeEmail, normalizePhone, oneOf, os, passwordRules, poolStats, positiveInt, query, removeUpload, requireSuperAdmin, revokeAllSessions, rewardsView, saveConfig, saveUpload, securityStats, sendMail, text, tx, unbanIp, userLimit, uuid, validateConfigPatch, validateRewards } from './admin.shared.js';
 import { pushStatus, pushToAll } from '../notifications/fcm.service.js';
 import { auditDenied, OWNER_ONLY_MESSAGE, requireOwner } from '../../middleware/authentication/privilege.js';
 import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
@@ -443,7 +443,8 @@ router.get('/lucky-pools', requireSuperAdmin, async (req, res) => {
 
 // Havuza yönetimden Coin eklemek (ör. açılışta büyük ödül havuzunu doldurmak). Eklenen tutar platformdan çıkar,
 // ayrı tutulur ve denetim kaydına yazılır.
-router.post('/lucky-pools/:giftId/seed', requireSuperAdmin, async (req, res) => {
+// Havuzdaki Coin oyunculara ödül olarak çıkar: Coin üretimidir, yalnız işletme sahibine aittir (karar 11.6).
+router.post('/lucky-pools/:giftId/seed', requireSuperAdmin, requireOwner, idempotent('lucky_pool_seed'), async (req, res) => {
   const giftId = uuid(req.params.giftId, 'Hediye');
   const target = oneOf(req.body?.pool ?? 'jackpot', ['base', 'jackpot'], 'Havuz');
   const coins = bigAmount(req.body?.coins, 'Miktar', { max: 100000000n });
@@ -452,12 +453,14 @@ router.post('/lucky-pools/:giftId/seed', requireSuperAdmin, async (req, res) => 
   if (!gift) throw fail('Şanslı hediye bulunamadı.', 404);
   const units = (coins * 10000n).toString();
   const col = target === 'base' ? 'base_balance' : 'jackpot_balance';
-  await query(
-    `INSERT INTO lucky_pools(gift_id, ${col}, seeded) VALUES($1, $2, $2)
-     ON CONFLICT (gift_id) DO UPDATE SET ${col} = lucky_pools.${col} + EXCLUDED.${col}, seeded = lucky_pools.seeded + EXCLUDED.seeded, updated_at = NOW()`,
-    [giftId, units],
-  );
-  await auditStaff({ query }, req.user.id, null, 'lucky_pool_seed', { giftId, gift: gift.name, pool: target, coins: coins.toString() });
+  await tx(async (c) => {
+    await c.query(
+      `INSERT INTO lucky_pools(gift_id, ${col}, seeded) VALUES($1, $2, $2)
+       ON CONFLICT (gift_id) DO UPDATE SET ${col} = lucky_pools.${col} + EXCLUDED.${col}, seeded = lucky_pools.seeded + EXCLUDED.seeded, updated_at = NOW()`,
+      [giftId, units],
+    );
+    await auditStaff(c, req.user.id, null, 'lucky_pool_seed', { giftId, gift: gift.name, pool: target, coins: coins.toString() });
+  });
   res.json({ ok: true });
 });
 

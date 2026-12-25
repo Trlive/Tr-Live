@@ -65,7 +65,8 @@ export const adminRouter = Router();
 adminRouter.use(requireAuth, requireSuperAdmin);
 
 adminRouter.get('/', async (req, res) => { res.json(await adminOverview(String(req.query.status ?? 'pending'))); });
-adminRouter.post('/withdrawals/:id/pay', idempotent('usd_admin_pay'), async (req, res) => {
+// Gerçek para çıkışı: yalnız işletme sahibi (karar 11.4). Ret, parayı kullanıcıya geri verir; her yöneticiye açıktır.
+adminRouter.post('/withdrawals/:id/pay', requireOwner, idempotent('usd_admin_pay'), async (req, res) => {
   res.json({ withdrawal: await payWithdrawal(req.user.id, uuid(req.params.id, 'Talep'), text(req.body?.note, 'Not', { max: 300 }) || null) });
 });
 adminRouter.post('/withdrawals/:id/reject', idempotent('usd_admin_reject'), async (req, res) => {

@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Wallet } from "lucide-react";
 import { api, fmtDate, fmtMoney, fmtNumber } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
+import { useIsOwner } from "@/core/api/use-owner";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, StatCard, inputCls } from "@/shared/components/ui";
 import { ActionMsg, Field, Tabs, UserLink, btnDangerOutline, btnOk, newKey, useAction } from "@/shared/components/kit";
 import { UserPicker, type AdminUser } from "@/modules/admin/users/user-picker";
@@ -23,6 +24,7 @@ export default function AdminUsd() {
   const [tab, setTab] = useState<St | "adjust" | "settings">("pending");
   const ov = useApi<Overview>(`/api/admin/usd?status=${["pending", "paid", "rejected", "cancelled"].includes(tab) ? tab : "pending"}`);
   const t = ov.data?.totals;
+  const owner = useIsOwner();
   return (
     <div>
       <PageHeader icon={<Wallet size={18} />} kicker="Para" title="Fasulye Cüzdanı" description="1 Fasulye = 1 $. Yönetime gönderilen çekim talepleri, elle düzeltme ve ayarlar." />
@@ -40,13 +42,13 @@ export default function AdminUsd() {
           { key: "paid", label: "Ödenen" },
           { key: "rejected", label: "Reddedilen" },
           { key: "cancelled", label: "Vazgeçilen" },
-          { key: "adjust", label: "Elle düzeltme" },
+          ...(owner ? [{ key: "adjust" as const, label: "Elle düzeltme" }] : []),
           { key: "settings", label: "Ayarlar" },
         ]}
         value={tab}
         onChange={setTab}
       />
-      {tab === "adjust" && <Adjust onDone={ov.reload} />}
+      {tab === "adjust" && owner && <Adjust onDone={ov.reload} />}
       {tab === "settings" && (
         <ConfigForm
           title="Fasulye ayarları"
@@ -74,7 +76,7 @@ export default function AdminUsd() {
             ) : (
               <div className="space-y-3">
                 {ov.data.withdrawals.map((w) => (
-                  <WithdrawalRow key={w.id} w={w} onDone={ov.reload} />
+                  <WithdrawalRow key={w.id} w={w} owner={owner} onDone={ov.reload} />
                 ))}
               </div>
             ))}
@@ -84,7 +86,7 @@ export default function AdminUsd() {
   );
 }
 
-function WithdrawalRow({ w, onDone }: { w: W; onDone: () => void }) {
+function WithdrawalRow({ w, owner, onDone }: { w: W; owner: boolean; onDone: () => void }) {
   const { busy, msg, run } = useAction();
   const [note, setNote] = useState("");
   // Liste maskeli gelir. Tam IBAN / adres yalnız istenince alınır; her görüntüleme sunucuda denetim kaydına yazılır.
@@ -130,8 +132,8 @@ function WithdrawalRow({ w, onDone }: { w: W; onDone: () => void }) {
       )}
       {w.status === "pending" && (
         <div className="mt-3 flex flex-col gap-2 sm:flex-row">
-          <input className={`${inputCls} flex-1`} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="Not (ödemede isteğe bağlı, retde zorunlu)" />
-          <button
+          <input className={`${inputCls} flex-1`} value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder={owner ? "Not (ödemede isteğe bağlı, retde zorunlu)" : "Ret nedeni (ödemeyi yalnız işletme sahibi işaretler)"} />
+          {owner && <button
             type="button"
             className={btnOk}
             disabled={busy}
@@ -144,7 +146,7 @@ function WithdrawalRow({ w, onDone }: { w: W; onDone: () => void }) {
             }
           >
             Ödendi
-          </button>
+          </button>}
           <button
             type="button"
             className={btnDangerOutline}
