@@ -8,28 +8,31 @@ Tasarım, fiyat, oran, maaş ve kilit ayarları değişmedi. Ayrıntılı rapor:
 - Google Play: Coin verilmeyen ödeme onaylanmıyor (Google iade eder); yarım kalan satın alma uygulama açılınca tamamlanıyor.
 - Coin üretimi, havuza Coin ekleme, Fasulye çekimini ödeme, bayi paketi/kademe/kampanya yalnız işletme sahibinde (kayıtlı kararlar koda işlendi).
 - Mikrofon maaş saati: odadan çıkan kişiye saat yazılmıyor. Kişinin kartından gönderilen hediye başkasına gitmiyor. ID değişince Coin eski kişiye gitmiyor.
+- Yanıtı yolda kaybolan satış, bir sonraki müşteriye "gönderildi" yazdırmıyor. "Çok hızlı işlem" uyarısı alan tekrar, yapılmış işlemin sonucunu gösteriyor ve ikinci kez ödetmiyor.
 
 **Ses ve görüntü** (gerçek telefonda denenmesi gerekir)
 - Koltuğa oturanın sesi hemen gidiyor; eski kodda 30 saniyeyi aşabiliyordu (gerçek ses sunucusuyla ölçüldü).
 - İkinci/eski bağlantı kapanınca süren odanın sesi kısılmıyor, Bluetooth mikrofonu gitmiyor.
 - Kablolu kulaklıkta oda sesi 1,7–5,3 dB kısık gelmiyor. Gürültü engelleme ve mikrofon zinciri değişmedi.
 - Görüntülü yayının 15–20 saniyede bir takılmasına yol açan denetim karesi arka planda alınıyor. HD anahtarı bit hızını da değiştiriyor.
-- Mikrofon/kamera izni kalıcı kapalıysa "Ayarları aç" çıkıyor.
+- Mikrofon/kamera izni kalıcı kapalıysa "Ayarları aç" çıkıyor; izin verilip dönülünce kendiliğinden açılıyor. İnternet kopukken odadan çıkınca kamera hemen kapanıyor.
+- Uygulama kaydırılıp kapatılınca "… odasındasınız" bildirimi kalmıyor.
 
 **Kararlılık ve hız**
-- Küçük dosyalı dev fotoğraf sunucu belleğini dolduramıyor. Okumayan bağlantı 2 MB'ta kesiliyor.
+- Küçük dosyalı dev fotoğraf (GIF ve hareketli PNG dahil) sunucu belleğini dolduramıyor. Okumayan bağlantı 2 MB'ta kesiliyor.
 - Yoğun yük testinde (2.500 sanal kullanıcı, denetim bilgisayarı) hata 4.037'den 562'ye, işlemci %102'den %73'e indi. Canlı sunucunun kapasitesi ölçülmedi.
-- Sunucu güncellemesi başarısız olursa gerçekten çalışan son sürüme dönüyor; yarım yedek "yedek" sayılmıyor; boş sunucuya geri yükleme çalışıyor.
+- Sunucu güncellemesi başarısız olursa gerçekten çalışan son sürüme dönüyor; yarım yedek "yedek" sayılmıyor; boş sunucuya geri yükleme çalışıyor. Boş bir makineye ilk kurulum da düzeltildi.
 - Sunucu Node 22'ye geçti, servis günlükleri sınırlandı. Bu güncellemede veritabanı ve ses sunucusu dahil bütün servisler bir kez yeniden başlar: sakin saatte yapın.
 
 **Güvenlik ve gizlilik**
 - İşletme sahibi ve personel, denetim kuyruğundan cezalandırılamıyor. "Odadan yasakla" çalışıyor.
+- E-posta sunucusunu ve telefon doğrulama projesini yalnız işletme sahibi değiştirebiliyor.
 - Oturum ağ kesilince haksız yere kapanmıyor. E-posta kodunda deneme sınırı çalışıyor. Silinen hesapta e-posta kalmıyor.
 - Gizli kullanıcı adı ve engel açıkları kapandı; dış adresli oda/aile/ajans görseli kabul edilmiyor (migration 167; geri alma: `tools/sql/geri_al_167_block_was_hidden.sql`).
 
 **Uygulama**
 - Bildirimden açılan oda görünür açılıyor; şifreli odada şifre soruluyor. Özel mesaj iki kez gitmiyor.
-- 426 metin çeviriye bağlandı. Tek tek düzeltilen küçük hatalar raporda.
+- 426 metin çeviriye bağlandı; uzun çeviriler dar telefonda düğmeden taşmıyor. Toplu şarkı ekleme, sınır dolunca her dilde duruyor. Tek tek düzeltilen küçük hatalar raporda.
 
 ## 2.190.2 — Ses kesilmesi ve hata kayıtları (24.12.2026)
 

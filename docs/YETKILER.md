@@ -5,24 +5,27 @@ Uygulamada birbirinden bağımsız beş rol ekseni vardır. Bir kişi aynı anda
 
 ## 1. Sistem rolü (`users.system_role`)
 
-| Yetki | `admin` (uygulama sahibi) | `support` (yardımcı admin) | `user` |
+| Yetki | `admin` (yönetici) | `support` (yardımcı admin) | `user` |
 |---|:-:|:-:|:-:|
 | Kullanıcı arama | ✅ | ✅ | — |
 | Nick / profil fotoğrafı değiştirme | ✅ | ✅ yalnızca normal kullanıcıya | — |
 | Süreli / süresiz ban, ban kaldırma | ✅ | ✅ yalnızca normal kullanıcıya | — |
 | Destek sohbetlerini okuma / yanıtlama | ✅ | ✅ | — |
-| Coin / Elmas düzeltme, bayi yükleme | ✅ | — | — |
+| Coin düzeltme, bayi stoğu yükleme, maaş tablosu, kur, finans kilidi, e-posta sunucusu | yalnız işletme sahibi | — | — |
 | Hediye, çerçeve, giriş efekti, mağaza ürünü ekleme/silme | ✅ | — | — |
 | WIP kademeleri, ajans ayarları, dönem kapatma, ödeme işaretleme | ✅ | — | — |
 | Banner, duyuru, şikâyet yönetimi | ✅ | — | — |
 | Yardımcı admin atama | ✅ | — | — |
 
-Kural kaynağı: `backend/src/staff_logic.js` (`SUPPORT_ROUTES` beyaz liste; listede olmayan her yönetim ucu yardımcı admin için 403).
+**İşletme sahibi** ayrı bir yetkidir: her yönetici sahip değildir. Coin üreten, çekim ödeyen, fiyat veya oran değiştiren işlemler
+yalnız ondadır; tam liste [YETKI_MATRISI.md](YETKI_MATRISI.md).
+
+Kural kaynağı: `backend/src/shared/rules/staff.rules.js` (`SUPPORT_ROUTES` beyaz liste; listede olmayan her yönetim ucu yardımcı admin için 403).
 Yönetici kendi üzerinde işlem yapamaz; yardımcı admin başka bir personele dokunamaz (`mayActOnUser`).
 
 ## 2. Oda rolü (`room_members.role`)
 
-Sıralama: `owner` (4) > `cohost` (3) > `moderator` (2) > `user` (1). Kural kaynağı: `backend/src/room_permissions.js`.
+Sıralama: `owner` (4) > `cohost` (3) > `moderator` (2) > `user` (1). Kural kaynağı: `backend/src/modules/rooms/permissions.js`.
 
 | İşlem | owner | cohost | moderator | user |
 |---|:-:|:-:|:-:|:-:|

@@ -56,7 +56,7 @@ Rakamlar örnektir; yönetici panelindeki "Maaş/Dönem" sekmesinden değiştiri
 
 ## Şanslı çanta
 
-`backend/src/services/rewards_config.js` → `BAG_TIERS`.
+`backend/src/modules/system/rewards_config.service.js` → `BAG_TIERS`.
 
 | Kademe | Toplam Coin | Kişi | Geri sayım | Açık kalma |
 |---|---|---|---|---|

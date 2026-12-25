@@ -8,7 +8,7 @@ yetki her istekte arka uçta denetlenir.
 Kaynak dosyalar:
 - `backend/src/middleware/authentication/auth.js` — `requireRole`, `requireStaff`, `requireSuperAdmin`
 - `backend/src/middleware/authentication/privilege.js` — `requireOwner` (MFA + mali aktör + denetim)
-- `backend/src/modules/shared/rules/staff.rules.js` — `SUPPORT_ROUTES` allowlist, `supportMayCall`
+- `backend/src/shared/rules/staff.rules.js` — `SUPPORT_ROUTES` allowlist, `supportMayCall`
 - `backend/src/modules/admin/admin.routes.js` — ana `/api/admin` yönlendiricisi (default-deny)
 - `backend/src/app.js` — ayrı mount edilen admin yönlendiricileri
 - `web/panel/src/core/layout/panel-shell.tsx` — role göre menü gizleme (`adminOnly` + `isFull`)
@@ -58,6 +58,7 @@ Kaynak dosyalar:
 | `/api/admin/dealer-shop` (bayi paketleri ve ödeme yöntemleri) | okuma `requireSuperAdmin`, yazma `requireOwner` | yalnız görür | ❌ | ✅ |
 | `/api/admin/payments/tiers`, `/campaigns` (kademe, kampanya) | `requireOwner` | yalnız görür | ❌ | ✅ |
 | `/api/admin/lucky-pools/:giftId/seed` (havuza Coin eklemek) | `requireOwner` | ❌ | ❌ | ✅ |
+| `/api/admin/app-config` içinde e-posta sunucusu ve telefon doğrulama (Firebase) projesi | bu alanlar `requireOwner` | yalnız görür | ❌ | ✅ |
 | `/api/admin/activities` (etkinlik işlemleri) | `requireSuperAdmin`; Coin imza anahtarı ve anahtarlı etkinliği açmak `requireOwner` | ✅ (anahtar hariç) | ❌ | ✅ |
 | `/api/admin/plugins` (oyun paketleri) | `requireSuperAdmin` | ✅ | ❌ | ✅ |
 | `/api/admin/mic-skins` | `requireSuperAdmin` | ✅ | ❌ | ✅ |
