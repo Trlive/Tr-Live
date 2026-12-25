@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import jwt from 'jsonwebtoken';
-import { jwtSecret } from '../../config.js';
+import { jwtKey, jwtSecret } from '../../config.js';
 import { query } from '../../infrastructure/database/database.js';
 import { compareVersions } from '../system/app_config.service.js';
 import { log } from '../../infrastructure/observability/log.js';
@@ -80,7 +80,7 @@ export function requesterId(req) {
   const h = req.headers.authorization;
   if (typeof h === 'string' && h.startsWith('Bearer ')) {
     try {
-      const p = jwt.verify(h.slice(7), jwtSecret(), { algorithms: ['HS256'] });
+      const p = jwt.verify(h.slice(7), jwtKey(), { algorithms: ['HS256'] });
       if (typeof p.sub === 'string') return p.sub;
     } catch { /* geçersiz/süresi dolmuş */ }
   }

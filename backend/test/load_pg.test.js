@@ -5,8 +5,10 @@
 //  Y4 aynı yayıncıya hediye yağmurunda sırasını bekleyen hediye bağlantı tutmaz; Coin ve Elmas toplamı kuruşu kuruşuna tutar
 //  Y5 uzun kesintiden sonra açılan sunucu kimseyi odadan atmaz; bekleme süresi dolunca sinyali kesilen yine çıkarılır
 //  Y6 finans denetimi sunucu her açıldığında çalışır, aynı uyarıyı gün içinde tekrar yazmaz
+//  Y7 günlük görevi biten kişinin mesajları işlem açmaz, kullanıcı satırını beklemez; puanlar bir kez ve tam verilir
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
+import jwt from 'jsonwebtoken';
 import pg from 'pg';
 import { skipPg, startPgApp, rnd } from './pg_app.js';
 
@@ -40,6 +42,11 @@ describe('Yoğunluk (PostgreSQL + HTTP)', { skip: skipPg, timeout: 120000 }, () 
     assert.equal((await app.call('GET', `/api/rooms/${room}/pk`)).status, 401);
     assert.equal((await app.call('GET', `/api/rooms/${room}/pk`, { token: `${token}x` })).status, 401);
     assert.equal((await app.call('GET', '/api/admin/users', { token })).status, 403, 'yetki denetimi aynen');
+    // Başka anahtarla, başka yöntemle ya da imzasız yazılmış oturum anahtarı geçmez.
+    const body = jwt.decode(token);
+    for (const forged of [jwt.sign(body, 'baska-anahtar'), jwt.sign(body, process.env.JWT_SECRET, { algorithm: 'HS512' }), jwt.sign(body, null, { algorithm: 'none' })]) {
+      assert.equal((await app.call('GET', `/api/rooms/${room}/pk`, { token: forged })).status, 401);
+    }
     // Oturum kapatılınca bir sonraki istek reddedilir (doğrulama yalnız istek içinde hatırlanır).
     await app.q(`UPDATE users SET token_version = token_version + 1 WHERE id = $1`, [owner]);
     assert.equal((await app.call('GET', `/api/rooms/${room}/pk`, { token })).status, 401);
@@ -166,5 +173,35 @@ describe('Yoğunluk (PostgreSQL + HTTP)', { skip: skipPg, timeout: 120000 }, () 
     assert.equal(await warnings(), 1, 'fark ilk açılışta yazılır');
     await boot();
     assert.equal(await warnings(), 1, 'yeniden başlatma aynı uyarıyı tekrarlamaz');
+  });
+
+  test('Y7 günlük görev', async (t) => {
+    const { noteTask } = await import('../src/modules/events/daily.service.js');
+    const u = await app.mkUser();
+    const xp = async () => Number((await app.one(`SELECT xp FROM users WHERE id = $1`, [u])).xp);
+    const start = await xp();
+    const later = (ms, v) => new Promise((ok) => { setTimeout(ok, ms, v); });
+    await Promise.all(Array.from({ length: 5 }, () => noteTask(u, 'chat')));
+    assert.deepEqual(await app.one(`SELECT count, done FROM daily_progress WHERE user_id = $1 AND task_key = 'chat'`, [u]), { count: 5, done: true });
+    assert.equal(await xp(), start + 10);
+    const c = await dbm.db().connect(); // ör. o sırada süren bir hediye işlemi
+    let asked;
+    try {
+      await c.query('BEGIN');
+      await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [u]);
+      assert.equal(await Promise.race([noteTask(u, 'chat').then(() => 'beklemedi'), later(1500, 'bekledi')]), 'beklemedi');
+      // Ertesi gün aynı görev yeniden sayılır: hatırlanan "bitti" yalnız o güne aittir.
+      t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 26 * 3600e3 });
+      asked = noteTask(u, 'chat');
+      assert.equal(await Promise.race([asked.then(() => 'sormadı'), later(400, 'veritabanına soruyor')]), 'veritabanına soruyor');
+    } finally {
+      t.mock.timers.reset();
+      await c.query('ROLLBACK'); c.release();
+    }
+    await asked;
+    // Son üç görev aynı anda biterse her birinin puanı ve gün ödülü bir kez verilir.
+    await Promise.all(['join_room', 'mic', 'gift', 'gift'].map((k) => noteTask(u, k)));
+    assert.equal(await xp(), start + 4 * 10 + 50);
+    assert.equal((await app.one(`SELECT streak FROM daily_streak WHERE user_id = $1`, [u])).streak, 1);
   });
 });

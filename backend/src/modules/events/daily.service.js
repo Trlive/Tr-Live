@@ -3,24 +3,41 @@ import { DAILY_TASKS, XP_PER_TASK, XP_PER_DAY, STREAK_DAYS, STREAK_COINS } from 
 
 const TODAY = `(NOW() AT TIME ZONE 'Europe/Istanbul')::date`;
 
+// Bugün biten görevler (bu sunucuda görülenler): kullanıcı → görev adları. Biten görev aynı gün içinde geri açılmaz; bu yüzden
+// yeniden sorulmaz. Eskiden günlük görevini bitiren kişinin her sohbet mesajı da bir işlem açıp kullanıcı satırını kilitliyordu.
+const FINISHED_MAX = 50000;
+let finished = { day: '', users: new Map() };
+const istanbulDay = (now = Date.now()) => new Date(now + 3 * 3600e3).toISOString().slice(0, 10); // Türkiye yıl boyu UTC+3
+const isFinished = (userId, key) => finished.day === istanbulDay() && finished.users.get(userId)?.has(key) === true;
+function noteFinished(userId, key, day) {
+  if (finished.day !== day) finished = { day, users: new Map() };
+  const s = finished.users.get(userId) ?? new Set();
+  s.add(key);
+  finished.users.set(userId, s);
+  if (finished.users.size > FINISHED_MAX) finished.users.delete(finished.users.keys().next().value);
+}
+
 /** Görev ilerletir. Hata verirse ana işlemi bozmaz. */
 export async function noteTask(userId, key, n = 1) {
   const def = DAILY_TASKS[key];
-  if (!def || !userId) return;
+  if (!def || !userId || isFinished(userId, key)) return;
   try {
-    await tx(async (c) => {
+    const finishedOn = await tx(async (c) => {
       await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId]);
-      const day = (await c.query(`SELECT ${TODAY} AS d`)).rows[0].d;
-      const cur = (await c.query(`SELECT count, done FROM daily_progress WHERE user_id = $1 AND day = $2 AND task_key = $3`, [userId, day, key])).rows[0];
-      if (cur?.done) return;
-      const count = Math.min(def.target, (cur?.count ?? 0) + n);
+      const cur = (await c.query(
+        `SELECT t.day::text AS day, p.count, p.done FROM (SELECT ${TODAY} AS day) t
+         LEFT JOIN daily_progress p ON p.user_id = $1 AND p.day = t.day AND p.task_key = $2`, [userId, key],
+      )).rows[0];
+      const day = cur.day;
+      if (cur.done) return day;
+      const count = Math.min(def.target, (cur.count ?? 0) + n);
       const done = count >= def.target;
       await c.query(
         `INSERT INTO daily_progress(user_id, day, task_key, count, done) VALUES($1,$2,$3,$4,$5)
          ON CONFLICT (user_id, day, task_key) DO UPDATE SET count = EXCLUDED.count, done = EXCLUDED.done`,
         [userId, day, key, count, done],
       );
-      if (!done) return;
+      if (!done) return null;
       let xp = XP_PER_TASK;
       const doneCount = (await c.query(`SELECT COUNT(*)::int AS n FROM daily_progress WHERE user_id = $1 AND day = $2 AND done`, [userId, day])).rows[0].n;
       if (doneCount >= Object.keys(DAILY_TASKS).length) {
@@ -35,7 +52,9 @@ export async function noteTask(userId, key, n = 1) {
         );
       }
       await c.query(`UPDATE users SET xp = xp + $2 WHERE id = $1`, [userId, xp]);
+      return day;
     });
+    if (finishedOn) noteFinished(userId, key, finishedOn);
   } catch (error) {
     console.error('Günlük görev hatası:', error.message);
   }

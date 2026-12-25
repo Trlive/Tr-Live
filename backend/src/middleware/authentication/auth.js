@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { hashInPool, compareInPool } from '../../infrastructure/crypto/password_pool.js';
 import { query } from '../../infrastructure/database/database.js';
-import { jwtSecret } from '../../config.js';
+import { jwtKey, jwtSecret } from '../../config.js';
 import { fail } from '../../shared/errors/http.js';
 import { banExpired, banMessage } from '../../shared/rules/staff.rules.js';
 import { touchSession } from '../../modules/users/sessions.service.js';
@@ -37,7 +37,7 @@ export async function liftBan(user) {
 export async function authenticateToken(token) {
   if (!token) throw fail('Yetkisiz erişim.', 401);
   let payload;
-  try { payload = jwt.verify(token, jwtSecret(), { algorithms: ['HS256'] }); } catch { throw fail('Yetkisiz erişim.', 401); }
+  try { payload = jwt.verify(token, jwtKey(), { algorithms: ['HS256'] }); } catch { throw fail('Yetkisiz erişim.', 401); }
   let user;
   if (payload.sid) {
     // Cihaz oturumlu token: oturum kapatılmışsa (uzaktan çıkış, şifre değişimi) token süresi dolmamış olsa da geçersiz.
