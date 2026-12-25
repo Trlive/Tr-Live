@@ -62,7 +62,7 @@ async function main() {
     .map((x, i) => ({ i, id: x.id, t: jwt.sign({ sub: x.id, tv: 0, sid: x.sid }, secret, { expiresIn: '1d', algorithm: 'HS256' }) }));
 
   // --- ölçüm ---
-  const st = new Map(); const chat = []; let events = 0; let drops = 0; let stop = false; let storm = null;
+  const st = new Map(); const chat = []; let events = 0; let drops = 0; const why = {}; let stop = false; let storm = null;
   const pct = (a, p) => { if (!a.length) return 0; const s = [...a].sort((x, y) => x - y); return s[Math.min(s.length - 1, Math.floor((p / 100) * s.length))]; };
   const call = async (name, me, path, method = 'GET', body = undefined) => {
     const t0 = performance.now(); let ok = false; let data = null; let code = 'bağlantı';
@@ -75,18 +75,18 @@ async function main() {
   const inbox = (me) => Promise.all([call('GET /messages/alerts', me, '/api/messages/alerts'), call('GET /me/badges', me, '/api/me/badges')]);
   // Bağlantı: kopunca uygulamanın bekleme süreleri (1012 = sunucu yeniden başlıyor: 1,5–3 sn; sonra 1, 2, 4, 6 … sn).
   const connect = (me) => new Promise((res) => {
-    const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers: { authorization: `Bearer ${me.t}` }, localAddress: `127.0.${1 + (me.i >> 8)}.${me.i & 255}`, handshakeTimeout: 12e3 }); me.ws = ws; // ayrı IP: sunucunun IP başına 300 bağlantı sınırı ölçümü bozmasın
+    const ws = new WebSocket(`ws://127.0.0.1:${PORT}/ws`, { headers: { authorization: `Bearer ${me.t}` }, localAddress: `127.0.${1 + (me.i >> 8)}.${me.i & 255}`, handshakeTimeout: 12e3 }); me.ws = ws; let opened = false; let last = ''; // ayrı IP: sunucunun IP başına 300 bağlantı sınırı ölçümü bozmasın
     ws.on('message', async (raw) => {
       if (on) events += 1; const s = String(raw);
       if (s.startsWith('{"type":"connected"')) {
-        me.attempt = 0; if (me.joined) ws.send(JSON.stringify({ type: 'room_subscribe', roomId: me.room.id })); res();
+        opened = true; me.attempt = 0; if (me.joined) ws.send(JSON.stringify({ type: 'room_subscribe', roomId: me.room.id })); res();
         if (me.lost) { me.lost = false; const wait = [inbox(me)]; if (me.joined) wait.push(call('GET oda/members', me, `/api/rooms/${me.room.id}/members`).then(() => Promise.all([call('GET oda/messages', me, `/api/rooms/${me.room.id}/messages`), extras(me)]))); await Promise.all(wait); storm?.push(performance.now()); }
         return;
       }
       const m = s.includes('"room_message"') && s.match(/yt@(\d+\.?\d*)/); if (m && on) chat.push(performance.timeOrigin + performance.now() - Number(m[1]));
     });
-    ws.on('close', (code) => { res(); if (stop || me.ws !== ws) return; if (on) drops += 1; me.lost = true; const n = me.attempt ?? 0; me.attempt = n + 1; const wait = code === 1012 ? 1500 + Math.random() * 1500 : Math.min(me.room ? 6 : 30, 2 ** Math.min(n, 5)) * 1000 + Math.random() * 400; setTimeout(() => { if (!stop) connect(me); }, wait); });
-    ws.on('error', () => {});
+    ws.on('close', (code) => { res(); if (stop || me.ws !== ws) return; if (on) { drops += 1; const k = `${opened ? 'bağlıyken' : 'bağlanırken'} ${code}${last ? ` ${last}` : ''}`; why[k] = (why[k] || 0) + 1; } me.lost = true; const n = me.attempt ?? 0; me.attempt = n + 1; const wait = code === 1012 ? 1500 + Math.random() * 1500 : Math.min(me.room ? 6 : 30, 2 ** Math.min(n, 5)) * 1000 + Math.random() * 400; setTimeout(() => { if (!stop) connect(me); }, wait); });
+    ws.on('error', (e) => { last = e.code || e.message; });
   });
 
   // --- odalar (ilk ROOMS kullanıcı oda açar) ---
@@ -123,7 +123,7 @@ async function main() {
   const report = (c0, c1, peak) => {
     const el = (c1.at - c0.at) / 1000; const rows = [...st].map(([ad, s]) => ({ uç: ad, istek: s.ms.length + s.fail, 'istek/sn': +((s.ms.length + s.fail) / el).toFixed(1), p50: Math.round(pct(s.ms, 50)), p95: Math.round(pct(s.ms, 95)), p99: Math.round(pct(s.ms, 99)), hata: s.fail, kod: s.fail ? JSON.stringify(s.codes) : '' })).sort((a, b) => b.p95 - a.p95);
     console.table(rows); const n = rows.reduce((a, r) => a + r.istek, 0); const f = rows.reduce((a, r) => a + r.hata, 0);
-    console.log(`Toplam ${(n / el).toFixed(1)} istek/sn · hata ${f} · sohbet varış süresi p50 ${pct(chat, 50).toFixed(0)} / p95 ${pct(chat, 95).toFixed(0)} / p99 ${pct(chat, 99).toFixed(0)} ms (${chat.length} teslim) · WebSocket ${(events / el).toFixed(0)} olay/sn, kopma ${drops}`);
+    console.log(`Toplam ${(n / el).toFixed(1)} istek/sn · hata ${f} · sohbet varış süresi p50 ${pct(chat, 50).toFixed(0)} / p95 ${pct(chat, 95).toFixed(0)} / p99 ${pct(chat, 99).toFixed(0)} ms (${chat.length} teslim) · WebSocket ${(events / el).toFixed(0)} olay/sn, kopma ${drops}${drops ? ` (${Object.entries(why).map(([k, v]) => `${k}: ${v}`).join(', ')})` : ''}`);
     console.log(`İşlemci (100 = bir çekirdek): sunucu ortalama %${((c1.node - c0.node) / el).toFixed(0)}, en yüksek 2 sn %${peak.node.toFixed(0)} · PostgreSQL ortalama %${((c1.pg - c0.pg) / el).toFixed(0)}, en yüksek 2 sn %${peak.pg.toFixed(0)} · makinenin boşta kalanı %${(((c1.idle - c0.idle) / Math.max(1, c1.all - c0.all)) * 100).toFixed(0)}`);
     console.log(`Olay döngüsü gecikmesi: p99 en yüksek ${Math.max(0, ...samples.map((s) => s.p99)).toFixed(0)} ms, tek seferde ${Math.max(0, ...samples.map((s) => s.max)).toFixed(0)} ms · sunucu belleği ${((samples[0]?.rss ?? 0) / 1048576).toFixed(0)} → ${((samples.at(-1)?.rss ?? 0) / 1048576).toFixed(0)} MB · sunucu günlüğü ${(log.length / 1024).toFixed(0)} KB`);
   };
