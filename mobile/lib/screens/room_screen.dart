@@ -374,7 +374,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     RoomAudio.systemSilent.removeListener(_applyRoomSound);
     CallGuard.instance.stop();
     HeadsetAudio.instance.stop();
-    RoomAudio.leave();
+    if (_audioEntered) RoomAudio.leave();
     if (_denoiseStarted) unawaited(Denoiser.roomStopped());
     unawaited(SpatialAudio.unbind()); // 3D ses: WebRTC çıkışı geri verilir, kancalar sökülür
     MediaCache.hold = false;
@@ -420,6 +420,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
             pub.track?.mediaStreamTrack.enabled = false;
           } catch (_) {/* iz zaten kapanmış */}
         }
+      }
+      // Kendi mikrofonum da hemen susar: ses sunucusu yanıt vermezse bağlantının kapanması 10 sn sürebiliyor.
+      for (final pub in room.localParticipant?.audioTrackPublications ?? const <lk.LocalTrackPublication<lk.LocalAudioTrack>>[]) {
+        try {
+          pub.track?.mediaStreamTrack.enabled = false;
+        } catch (_) {/* iz zaten kapanmış */}
       }
       room.disconnect().whenComplete(() => room.dispose()).catchError((_) {});
     }
@@ -826,14 +832,19 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   /// Varsayılan KAPALI; kalıcıdır (oda değişse, uygulama kapanıp açılsa da korunur). Merkezî tanım: [AudioProfiles].
   static bool aiNoise = false;
   bool _denoiseStarted = false; // bu oda için yapay zekâ gürültü azaltma bağlandı mı
+  bool _audioEntered = false; // bu ekran RoomAudio'ya girdi mi (çıkışta bir kez bırakılır)
   lk.EventsListener<lk.RoomEvent>? _lkListener;
   // Yalnızca okuma: ses/video kalite ölçümü (getStats). Sorunlu oturumun sayısal özeti oda kapanınca mevcut hata kaydına
   // (Profil > Hata kaydı ve panel) yazılır; ses içeriği yoktur.
   final LiveGuard _liveGuard = LiveGuard(); // görüntülü yayında müstehcenlik denetimi karesi
   final MediaStats _mediaStats = MediaStats(report: (s) => ErrorLog.add('Bağlantı · medya kalitesi', s));
 
-  /// Ses zayıfken odadaki arka plan indirmeleri tamamen bekler.
-  void _onMediaHealth() => MediaCache.hold = _mediaStats.snapshot.value?.health == MediaHealth.poor;
+  /// Ses zayıfken odadaki arka plan indirmeleri tamamen bekler. Bağlantı yeniden kurulurken ölçüm yoktur (null): son karar
+  /// korunur, yoksa indirmeler tam da zayıf bağlantı toparlanırken başlıyordu. Odadan çıkışta dispose sıfırlar.
+  void _onMediaHealth() {
+    final s = _mediaStats.snapshot.value;
+    if (s != null) MediaCache.hold = s.health == MediaHealth.poor;
+  }
 
   static bool _noiseLoaded = false;
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
@@ -147,6 +148,9 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
     } finally {
       _camStarting = false;
     }
+    // Önceki kamera kapanırken yeniden görüntülü sekmeye geçildiyse o istek yukarıda geri çevrilmişti: şimdi açılır
+    // (yoksa önizleme dönen simgede kalıyordu).
+    if (mounted && !_voice && _cam == null && !_camFailed) unawaited(_startCam());
   }
 
   static Future<void> _release(lk.LocalVideoTrack t) async {

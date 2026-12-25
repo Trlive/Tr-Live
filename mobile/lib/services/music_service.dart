@@ -1,6 +1,6 @@
 import 'dart:async';
 import '../l10n/l10n.dart';
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:just_audio/just_audio.dart';
 import 'api.dart';
@@ -175,6 +175,11 @@ class MusicService {
     // Sapmayı düzeltmek için dakikada bir sunucu durumuyla yeniden eşitle — yalnızca müzik çalarken (durum değişiklikleri
     // zaten soketten anında gelir; müzik yokken boşuna sorulmaz).
     _resync = Timer.periodic(const Duration(seconds: 60), (_) {
+      // Uygulama arkadayken başka bir uygulama (video, müzik) sesi aldıysa müziğimiz durur; dakikada bir geri çalmaya
+      // başlayıp onun sesini kesmesin. Uygulamaya dönülünce oda ekranı zaten yeniden eşitler (RoomScreen._resync).
+      final ls = WidgetsBinding.instance.lifecycleState;
+      final away = ls != null && ls != AppLifecycleState.resumed;
+      if (away && !(_player?.playing ?? false)) return;
       if (state.value?['status'] == 'playing') refresh();
     });
   }
