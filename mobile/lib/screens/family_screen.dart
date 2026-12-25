@@ -330,7 +330,7 @@ class _FamilyPageState extends State<FamilyPage> {
       ),
     );
     final text = ctl.text.trim();
-    ctl.dispose();
+    disposeAfterDialog(ctl);
     if (ok != true || text.isEmpty || !mounted) return;
     final r = await guard(context, () => Api.post('/api/families/$_id/notice', {'text': text, 'withRoom': withRoom}));
     if (r != null && mounted) {

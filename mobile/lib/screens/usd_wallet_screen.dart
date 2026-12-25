@@ -486,15 +486,18 @@ class _BeanCoinFormState extends State<_BeanCoinForm> {
         if (widget.toOther) ...[
           Container(
             decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: target == null ? Pal.outline : Pal.gold)),
-            child: ListTile(
-              onTap: _busy ? null : _pickTarget,
-              leading: target == null ? const Icon(Icons.person_search_outlined, color: Pal.gold) : UserAvatar(user: target, radius: 18),
-              title: Text(target == null ? tx('Alıcıyı seç') : '${target['displayName'] ?? target['username'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text(
-                target == null ? tx('ID ya da kullanıcı adıyla ara') : 'ID: ${target['specialId'] ?? target['publicId'] ?? ''} · @${target['username'] ?? ''}',
-                style: const TextStyle(color: Pal.textDim),
+            child: Material(
+              type: MaterialType.transparency, // dokunma dalgası renkli kutunun altında kalmasın
+              child: ListTile(
+                onTap: _busy ? null : _pickTarget,
+                leading: target == null ? const Icon(Icons.person_search_outlined, color: Pal.gold) : UserAvatar(user: target, radius: 18),
+                title: Text(target == null ? tx('Alıcıyı seç') : '${target['displayName'] ?? target['username'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text(
+                  target == null ? tx('ID ya da kullanıcı adıyla ara') : 'ID: ${target['specialId'] ?? target['publicId'] ?? ''} · @${target['username'] ?? ''}',
+                  style: const TextStyle(color: Pal.textDim),
+                ),
+                trailing: const Icon(Icons.chevron_right, color: Pal.textDim),
               ),
-              trailing: const Icon(Icons.chevron_right, color: Pal.textDim),
             ),
           ),
           const SizedBox(height: 12),
@@ -754,12 +757,15 @@ class _UsdDealerFormState extends State<_UsdDealerForm> {
               borderRadius: BorderRadius.circular(12),
               border: Border.all(color: _picked?['id'] == d['id'] ? Pal.gold : Pal.outline, width: _picked?['id'] == d['id'] ? 2 : 1),
             ),
-            child: ListTile(
-              onTap: () => setState(() => _picked = d),
-              leading: const Icon(Icons.storefront_outlined, color: Pal.gold),
-              title: Text('${d['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
-              subtitle: Text('@${d['username']}', style: const TextStyle(color: Pal.textDim)),
-              trailing: _picked?['id'] == d['id'] ? const Icon(Icons.check_circle, color: Pal.gold) : null,
+            child: Material(
+              type: MaterialType.transparency,
+              child: ListTile(
+                onTap: () => setState(() => _picked = d),
+                leading: const Icon(Icons.storefront_outlined, color: Pal.gold),
+                title: Text('${d['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: Text('@${d['username']}', style: const TextStyle(color: Pal.textDim)),
+                trailing: _picked?['id'] == d['id'] ? const Icon(Icons.check_circle, color: Pal.gold) : null,
+              ),
             ),
           ),
         const SizedBox(height: 8),

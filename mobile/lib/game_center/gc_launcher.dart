@@ -74,7 +74,9 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
     WidgetsBinding.instance.removeObserver(this);
     _readyTimeout?.cancel();
     _progress.dispose();
-    SystemChrome.setPreferredOrientations(DeviceOrientation.values);
+    // Uygulama dikey kilitlidir (main.dart). Buraya bütün yönler yazılınca, bir kez oyun açıp kapatan kişide kilit
+    // kalkıyor, oda ve sohbet ekranları telefon yan yatınca dönüyordu.
+    SystemChrome.setPreferredOrientations(const [DeviceOrientation.portraitUp]);
     // Oyun sayfası hemen boşaltılır: oyun sesi ve zamanlayıcıları oda sesinin üstünde sürmesin.
     unawaited(releaseWebView(_wv, channels: const ['TRGameCenter']));
     super.dispose();
@@ -154,8 +156,9 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
       if (!ok) return;
     }
     _closing = true;
+    // Bağlantı yoksa pencere 20 sn kapanmıyordu: en çok 1,5 sn beklenir, istek arkada sürer.
     try {
-      await GcApi.leave(s.id);
+      await GcApi.leave(s.id).timeout(const Duration(milliseconds: 1500));
     } catch (_) {/* sunucu zamanlayıcısı süre sonunda kurala göre kapatır */}
     if (mounted) Navigator.of(context).pop();
   }

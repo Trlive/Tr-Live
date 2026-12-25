@@ -100,6 +100,33 @@ class _FeedListState extends State<FeedList> {
     _load(reset: true);
   }
 
+  // Profil sayfasındaki liste ([FeedList.shrink]) kendi kaymaz; bütün satırları (sondaki "yükleniyor" dahil) hemen
+  // çizilir. Sonraki sayfa çizimden istenirse kişinin BÜTÜN gönderileri ve fotoğrafları art arda iner. Bu yüzden
+  // sonraki sayfa, sayfanın kendisi sona yaklaşınca istenir.
+  ScrollPosition? _outer;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!widget.shrink) return;
+    final p = Scrollable.maybeOf(context)?.position;
+    if (identical(p, _outer)) return;
+    _outer?.removeListener(_nearEnd);
+    _outer = p?..addListener(_nearEnd);
+  }
+
+  void _nearEnd() {
+    final p = _outer;
+    if (!mounted || !_more || _busy || _error != null || p == null || !p.hasContentDimensions) return;
+    if (p.extentAfter < 600) _load();
+  }
+
+  @override
+  void dispose() {
+    _outer?.removeListener(_nearEnd);
+    super.dispose();
+  }
+
   Future<void> _load({bool reset = false}) async {
     if (_busy) return;
     _busy = true;
@@ -122,6 +149,8 @@ class _FeedListState extends State<FeedList> {
       });
     } finally {
       _busy = false;
+      // Gelen sayfa kısaysa ve hâlâ sondaysak kaydırmayı beklemeden sürer.
+      if (widget.shrink) WidgetsBinding.instance.addPostFrameCallback((_) => _nearEnd());
     }
   }
 
@@ -154,7 +183,7 @@ class _FeedListState extends State<FeedList> {
                 child: Center(child: TextButton.icon(onPressed: () => setState(() { _error = null; _load(); }), icon: const Icon(Icons.refresh), label: Text(tx('Yüklenemedi, tekrar dene')))),
               );
             }
-            _load();
+            if (!widget.shrink) _load();
             return const Padding(padding: EdgeInsets.all(16), child: Center(child: CircularProgressIndicator()));
           }
           final id = _posts[i]['id'];

@@ -208,7 +208,7 @@ extension _RoomAdmin on _RoomScreenState {
         ],
       ),
     );
-    ctl.dispose();
+    disposeAfterDialog(ctl);
     if (res == null || !mounted) return;
     if (res.isNotEmpty && res.length < 4) return toast(context, tx('Şifre en az 4 karakter olmalı.'), error: true);
     if (res.isEmpty && !locked) return;
@@ -646,8 +646,8 @@ extension _RoomAdmin on _RoomScreenState {
     );
     final pw = pwCtl.text.trim();
     final img = imgCtl.text.trim();
-    pwCtl.dispose();
-    imgCtl.dispose();
+    disposeAfterDialog(pwCtl);
+    disposeAfterDialog(imgCtl);
     if (ok != true || !mounted) return;
     final prevImg = (_room?['themeImageUrl'] ?? '').toString();
     final r = await guard(

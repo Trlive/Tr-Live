@@ -175,9 +175,12 @@ Future<String?> askText(BuildContext context, String title, {String? hint, bool 
       ],
     ),
   );
-  controller.dispose();
+  disposeAfterDialog(controller);
   return (r == null || r.isEmpty) ? null : r;
 }
+
+/// Pencere kapanırken (animasyon sürerken) yazı kutusu hâlâ çizilir: denetleyicisi hemen bırakılırsa çizim hata verir.
+void disposeAfterDialog(ChangeNotifier c) => Timer(const Duration(seconds: 1), c.dispose);
 
 Color? parseColor(String? hex) {
   if (hex == null || !RegExp(r'^#[0-9a-fA-F]{6}$').hasMatch(hex)) return null;

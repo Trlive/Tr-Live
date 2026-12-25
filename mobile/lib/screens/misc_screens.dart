@@ -75,7 +75,7 @@ class WalletScreen extends StatelessWidget {
         },
       ),
     );
-    ctl.dispose();
+    disposeAfterDialog(ctl);
     if (amount == null || !context.mounted) return;
     final r = await guard(context, () => Api.postOnce('/api/me/diamonds/exchange', {'diamonds': amount}));
     if (r == null || !context.mounted) return;

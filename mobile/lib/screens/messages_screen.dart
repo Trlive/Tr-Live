@@ -10,6 +10,7 @@ import '../services/push_service.dart';
 import '../services/session.dart';
 import '../services/socket_service.dart';
 import '../widgets/app_theme.dart';
+import '../widgets/chat_merge.dart';
 import '../widgets/common.dart';
 import '../widgets/image_pick.dart';
 import '../widgets/presence_widgets.dart';
@@ -133,20 +134,25 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final r = await Api.get('/api/messages/with/$_peerId');
       if (!mounted) return;
+      final more = r['more'] == true;
+      // Bağlantı her geri geldiğinde de çalışır: yukarı kaydırıp eski mesajları okuyan kişi yerinden oynatılmaz, yüklediği
+      // eski sayfalar silinmez (eskiden liste son 50 mesaja iner ve en alta atlardı).
+      final atEnd = _loading || !_scroll.hasClients || _scroll.position.extentAfter < 80;
+      final merged = mergeDmHistory(_messages, listOf(r['messages']), serverMore: more);
       setState(() {
-        // Gönderilmeyi bekleyen / gönderilemeyen yerel mesajlar yenilemede kaybolmaz.
-        _messages = [...listOf(r['messages']), ..._messages.where((m) => m['pending'] == true || m['failed'] == true)];
-        _more = r['more'] == true;
+        _messages = merged.messages;
+        if (!merged.keptOlder) _more = more;
         _loading = false;
         _error = null;
       });
-      _toEnd();
+      if (atEnd) _toEnd();
       await Inbox.refresh();
     } catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _error = errorText(e);
+        // Sohbet ekrandayken yenileme başarısızsa mesajlar yerinde kalır; bağlantı gelince yeniden denenir.
+        if (_messages.isEmpty) _error = errorText(e);
       });
     }
   }

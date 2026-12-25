@@ -311,12 +311,14 @@ router.post('/:roomId/join', requireAuth, userLimit('room_join', 40, 60e3), asyn
 
   // Şifreli oda: zaten üye olanlar (yeniden bağlanma) ve oda sahibi şifre girmeden geçer.
   if (room.password_hash && room.owner_id !== userId && !(await memberOf(roomId, userId))) {
+    const pw = String(req.body?.password ?? '');
+    // Şifre hiç gönderilmedi (bildirimden / davet kodundan açılan oda): deneme sayılmaz, uygulama şifreyi sorar.
+    if (!pw) throw Object.assign(fail('Bu oda şifreli; oda şifresi gerekli.', 403), { appCode: 'room_password' });
     if (!hitLimit(`roompw:${roomId}:${userId}`, 5, 10 * 60e3).allowed) {
       noteViolation(clientIp(req), 'room_password_bruteforce', { userId, weight: 3 });
       throw fail('Çok fazla hatalı şifre denemesi. Biraz sonra tekrar deneyin.', 429);
     }
-    const pw = String(req.body?.password ?? '');
-    if (!pw || !(await checkPassword(pw, room.password_hash))) throw fail('Oda şifresi hatalı.', 403);
+    if (!(await checkPassword(pw, room.password_hash))) throw fail('Oda şifresi hatalı.', 403);
   }
 
   // Tek oda kuralı (Yoho): yeni odaya giren kişi önceki odalarından çıkar; sahibi olduğu oda, içeride yönetici yoksa kapanır.

@@ -445,8 +445,22 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           return;
         }
       }
+      Future<Map<String, dynamic>> join() =>
+          Api.post('/api/rooms/${widget.roomId}/join', {if (password != null) 'password': password, if (widget.code != null) 'code': widget.code});
+      Map<String, dynamic> r;
+      try {
+        r = await join();
+      } on ApiException catch (e) {
+        // Bildirimden, davet kodundan ya da aile listesinden açılınca odanın şifreli olduğu bilinmez; sunucu söyler.
+        if (e.code != 'room_password' || password != null || !mounted) rethrow;
+        password = await askText(context, tx('Oda şifresi'), obscure: true);
+        if (password == null) {
+          if (mounted) RoomDock.closeIf(_dockSerial);
+          return;
+        }
+        r = await join();
+      }
       _password = password;
-      final r = await Api.post('/api/rooms/${widget.roomId}/join', {if (password != null) 'password': password, if (widget.code != null) 'code': widget.code});
       if (!mounted) {
         Api.post('/api/rooms/${widget.roomId}/leave').catchError((_) => <String, dynamic>{});
         return;

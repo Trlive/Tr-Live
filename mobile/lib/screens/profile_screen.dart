@@ -322,7 +322,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Container(
       margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
       decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: Pal.outline)),
-      child: Column(children: [
+      child: Material(type: MaterialType.transparency, child: Column(children: [
         row(Icons.storefront, Colors.orangeAccent, tx('Mağaza'), () => _open(const StoreScreen())),
         // Yayıncı Merkezi: yalnızca ajans davetini kabul etmiş (onaylı) yayıncılar. Başvuru yok; davet Mesajlar'a düşer.
         if (isBroadcaster) row(Icons.podcasts, Pal.cyan, tx('Yayıncı Merkezi'), () => _open(hostCenterPage())),
@@ -336,7 +336,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         if (isDealer) row(Icons.monetization_on, Pal.gold, tx('Coins Bayisi Merkezi'), () async => _open(await dealerCenterPage()), sub: tx('Kullanıcılara Coin yükle, stok ve satış verileri')),
         row(Icons.shield_outlined, const Color(0xFFFF4FA8), tx('Koruyuculuğum'), () => _open(MyGuardianScreen(profileBuilder: (id) => UserProfileScreen(userId: id))), sub: tx('Koruyucuların ve koruduğun kişiler')),
         row(Icons.event_available, Pal.gold, tx('Günlük Giriş'), () => showCheckinDialog(context)),
-      ]),
+      ])),
     );
   }
 
@@ -386,12 +386,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
             Container(
               margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
               decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: Pal.outline)),
-              child: ListTile(
-                dense: true,
-                leading: Container(width: 36, height: 36, decoration: BoxDecoration(color: Pal.cyan.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.settings, color: Pal.cyan, size: 20)),
-                title: Text(tx('Ayarlar'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _openSettings(p, isDealer),
+              child: Material(
+                type: MaterialType.transparency, // dokunma dalgası renkli kutunun altında kalmasın
+                child: ListTile(
+                  dense: true,
+                  leading: Container(width: 36, height: 36, decoration: BoxDecoration(color: Pal.cyan.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)), child: const Icon(Icons.settings, color: Pal.cyan, size: 20)),
+                  title: Text(tx('Ayarlar'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => _openSettings(p, isDealer),
+                ),
               ),
             ),
           ]),
