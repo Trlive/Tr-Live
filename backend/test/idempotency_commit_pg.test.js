@@ -123,6 +123,39 @@ describe('Kayıttan sonraki hata ikinci kez ödetmez (PostgreSQL + HTTP)', { ski
     assert.equal(100000000n - BigInt((await wallet()).coins), BigInt(plan.price), 'paket bedeli bir kez düştü');
   });
 
+  // Yanıtı kaybolan satıştan sonra bayi BAŞKA kişiye satarsa eski sunucu ilk satışın yanıtını döndürüyordu: ekranda
+  // "gönderildi" yazıyor, ikinci kişiye hiçbir şey gitmiyordu.
+  test('aynı anahtar başka alıcıyla: ilk işlemin yanıtı dönmez, Coin de gitmez; aynı satışın tekrarı ilk sonucu alır', async () => {
+    const [seller, a, b] = [await t.mkUser(), await t.mkUser(), await t.mkUser()];
+    await q(`INSERT INTO dealer_accounts(name, owner_user_id, coin_balance) VALUES('Satıcı', $1, 100000)`, [seller]);
+    const token = await t.tokenFor(seller);
+    const k = key();
+    const sell = async (userId, amount, extra, kk = k) => {
+      const r = await t.call('POST', '/api/dealer/sell', { token, body: { userId, amount, ...extra }, headers: { 'Idempotency-Key': kk } });
+      return { status: r.status, body: r.body, replay: r.headers.get('idempotent-replay') === 'true' };
+    };
+    const state = async () => ({
+      a: (await one('SELECT coins::text AS c FROM users WHERE id = $1', [a])).c,
+      b: (await one('SELECT coins::text AS c FROM users WHERE id = $1', [b])).c,
+      stok: (await one('SELECT coin_balance::text AS c FROM dealer_accounts WHERE owner_user_id = $1', [seller])).c,
+    });
+    const start = await state();
+    assert.equal((await sell(a, '1000')).status, 200);
+    const sold = { ...start, a: String(BigInt(start.a) + 1000n), stok: '99000' };
+    assert.deepEqual(await state(), sold);
+
+    const other = await sell(b, '5000');
+    assert.deepEqual([other.status, other.body.code, other.replay], [409, 'idempotency_mismatch', false]);
+    assert.equal((await sell(a, '2000')).body.code, 'idempotency_mismatch', 'tutar değişti: başka işlem');
+    assert.deepEqual(await state(), sold, 'ne stok ne bakiye değişti');
+
+    const again = await sell(a, '1000', { description: 'dekont 12', priceTry: '10' });
+    assert.deepEqual([again.status, again.replay], [200, true], 'yalnız açıklama değişti: aynı satış');
+    assert.deepEqual(await state(), sold);
+    assert.equal((await sell(b, '5000', {}, key())).status, 200);
+    assert.deepEqual(await state(), { ...sold, b: String(BigInt(start.b) + 5000n), stok: '94000' });
+  });
+
   // ---- Merkezî koruma: uç kendini korumasa da anahtar kayıttan sonra silinmez ----
 
   describe('idempotent + tx', () => {
@@ -131,8 +164,8 @@ describe('Kayıttan sonraki hata ikinci kez ödetmez (PostgreSQL + HTTP)', { ski
       await c.query(`UPDATE users SET coins = coins - $2 WHERE id = $1`, [U.user, amount]);
       await c.query(`INSERT INTO wallet_transactions(user_id, transaction_type, coin_amount, description) VALUES($1,'store_purchase',$2,'deneme')`, [U.user, -amount]);
     };
-    const go = async (k) => {
-      const r = await fetch(`${miniBase}/pay`, { method: 'POST', headers: { 'Idempotency-Key': k } });
+    const go = async (k, path = '/pay') => {
+      const r = await fetch(`${miniBase}${path}`, { method: 'POST', headers: { 'Idempotency-Key': k } });
       return { status: r.status, body: await r.json(), replay: r.headers.get('idempotent-replay') === 'true' };
     };
     const stored = (k) => one(`SELECT status_code FROM idempotency_keys WHERE user_id = $1 AND key = $2`, [U.user, k]);
@@ -144,7 +177,7 @@ describe('Kayıttan sonraki hata ikinci kez ödetmez (PostgreSQL + HTTP)', { ski
       ({ tx } = await import('../src/infrastructure/database/database.js'));
       const a = express();
       a.use((req, res, next) => { req.user = { id: U.user }; next(); });
-      a.post('/pay', idempotent('deneme'), async (req, res) => { runs += 1; await handler(req, res); });
+      a.post(['/pay', '/pay/:who'], idempotent('deneme'), async (req, res) => { runs += 1; await handler(req, res); });
       // eslint-disable-next-line no-unused-vars
       a.use((e, req, res, next) => res.status(e.status ?? 500).json({ message: e.status ? e.message : 'Sunucu hatası.', ...(e.appCode ? { code: e.appCode } : {}) }));
       await new Promise((r) => { mini = a.listen(0, '127.0.0.1', r); });
@@ -162,6 +195,20 @@ describe('Kayıttan sonraki hata ikinci kez ödetmez (PostgreSQL + HTTP)', { ski
       assert.deepEqual([second.status, second.body.code, second.replay], [409, 'idempotency_committed', true]);
       assert.equal(runs, 1);
       assert.equal((await wallet()).coins, '999900');
+    });
+
+    test('alıcı adresin içindeyse de ayırt edilir; önceki sürümün yazdığı (özetsiz) anahtar geçerli kalır', async () => {
+      const k = key();
+      handler = async (req, res) => { await tx((c) => spend(c)); res.json({ who: req.params.who }); };
+      assert.deepEqual((await go(k, '/pay/ayse')).body, { who: 'ayse' });
+      assert.deepEqual([(await go(k, '/pay/veli')).body.code, runs], ['idempotency_mismatch', 1]);
+      const old = key();
+      await q(`INSERT INTO idempotency_keys(user_id, key, endpoint, status_code, response) VALUES($1,$2,'deneme',200,'{"eski":true}')`, [U.user, old]);
+      const r = await go(old);
+      assert.deepEqual([r.status, r.body, r.replay, runs], [200, { eski: true }, true, 1]);
+      const foreign = key();
+      await q(`INSERT INTO idempotency_keys(user_id, key, endpoint, status_code, response) VALUES($1,$2,'baska#0123456789abcdef',200,'{}')`, [U.user, foreign]);
+      assert.equal((await go(foreign)).status, 422);
     });
 
     test('kayıttan ÖNCE hata: anahtar silinir, aynı anahtarla yeniden denenebilir', async () => {

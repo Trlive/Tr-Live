@@ -19,6 +19,7 @@ import 'package:tr_live/screens/home_screen.dart';
 import 'package:tr_live/screens/messages_screen.dart';
 import 'package:tr_live/screens/relations_screens.dart';
 import 'package:tr_live/screens/room_screen.dart';
+import 'package:tr_live/screens/usd_wallet_screen.dart';
 import 'package:tr_live/screens/user_screens.dart';
 import 'package:tr_live/services/api.dart';
 import 'package:tr_live/services/local_music.dart';
@@ -266,6 +267,48 @@ void main() {
     expect(keys.first, isNotNull);
     expect(find.text('selam'), findsOneWidget);
     await t.pump(const Duration(seconds: 30));
+  });
+
+  testWidgets('Fasulye gönder: yanıtı kaybolan gönderimden sonra BAŞKA bayi seçilirse yeni anahtar, aynı bayide aynı anahtar gider', (t) async {
+    _phone(t, const Size(800, 900)); // deneme yazı tipi gerçeğinden geniş: ölçüler değil, giden anahtar sınanır
+    final sent = <(String, String?)>[]; // (bayi, anahtar)
+    var online = false;
+    Api.client = MockClient((rq) async {
+      switch (rq.url.path) {
+        case '/api/usd/me':
+          return _json({'balanceCents': '50000', 'settings': {'enabled': true, 'dealerMinCents': 100, 'withdrawMinCents': 100, 'coinsPerUsd': 100}});
+        case '/api/usd/dealers':
+          return _json({'dealers': [{'id': 'A', 'name': 'Bayi A', 'username': 'a'}, {'id': 'B', 'name': 'Bayi B', 'username': 'b'}]});
+        case '/api/usd/dealer-transfers':
+          sent.add(((jsonDecode(rq.body) as Map)['dealerId'] as String, rq.headers['Idempotency-Key'] ?? rq.headers['idempotency-key']));
+          if (!online) throw http.ClientException('koptu');
+          return _json({'ok': true});
+      }
+      return _json({});
+    });
+    await t.pumpWidget(MaterialApp(theme: buildAppTheme(), builder: (c, w) => secureAssetsBuilder(c, appFrame(c, w)), home: const Scaffold(body: SingleChildScrollView(child: UsdSendCard()))));
+    await _steps(t, 6);
+    await t.tap(find.text('Bayiye gönder'));
+    await _steps(t, 10);
+    await t.enterText(find.byType(TextField).first, '10');
+    Future<void> sendTo(String name) async {
+      await t.tap(find.text(name));
+      await _steps(t, 2);
+      await t.tap(find.widgetWithText(FilledButton, 'Gönder'));
+      await _steps(t, 8);
+      await t.tap(find.descendant(of: find.byType(AlertDialog), matching: find.text('Gönder')));
+      await _steps(t, 60, 100); // kendiliğinden ikinci deneme dahil
+    }
+
+    await sendTo('Bayi A');
+    final first = sent.last;
+    expect(sent.toSet(), {('A', first.$2)}, reason: 'aynı işlem aynı anahtarla yeniden denenir');
+    await sendTo('Bayi A');
+    expect(sent.last, first, reason: 'kullanıcı yeniden denerse de anahtar aynıdır: ikinci kez ödenmez');
+    online = true;
+    await sendTo('Bayi B');
+    expect(sent.last.$1, 'B');
+    expect(sent.last.$2, isNot(first.$2), reason: 'başka bayi başka işlemdir; eski anahtarla sunucu ilk gönderimin yanıtını döndürürdü');
   });
 
   testWidgets('tarih seçici / kopyala-yapıştır: Almanca ve diğer dillerde Türkçe çıkmaz', (t) async {

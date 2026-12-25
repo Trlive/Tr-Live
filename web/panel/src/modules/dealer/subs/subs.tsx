@@ -2,10 +2,10 @@
 
 import { useState } from "react";
 import { ArrowLeftRight, Network, Store } from "lucide-react";
-import { api, fmtNumber } from "@/core/api/api";
+import { fmtNumber } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, inputCls } from "@/shared/components/ui";
-import { ActionMsg, newKey, useAction } from "@/shared/components/kit";
+import { ActionMsg, useAction, useMoneyPost } from "@/shared/components/kit";
 import { t } from "@/shared/utils/i18n";
 import type { DealerMe } from "@/modules/dealer/shell/common";
 
@@ -18,8 +18,7 @@ export default function DealerSubs() {
   const { busy, msg, run } = useAction();
   const [open, setOpen] = useState<string | null>(null);
   const [amount, setAmount] = useState("");
-  // Aynı aktarım iki kez gönderilmesin: anahtar ancak başarılı aktarımdan sonra yenilenir.
-  const [key, setKey] = useState(newKey);
+  const send = useMoneyPost();
 
   const balance = me.data?.dealer.coinBalance ?? "0";
   const coins = amount.replace(/\D/g, "");
@@ -27,12 +26,12 @@ export default function DealerSubs() {
   function transfer(s: Sub) {
     if (!coins) return;
     run(t("Aktarıldı."), async () => {
-      await api(`/api/dealer/subs/${s.id}/transfer`, { method: "POST", body: { coins }, headers: { "Idempotency-Key": key } });
-      setKey(newKey());
+      const again = await send(`/api/dealer/subs/${s.id}/transfer`, { coins }, [coins]);
       setAmount("");
       setOpen(null);
       subs.reload();
       me.reload();
+      return again;
     });
   }
 

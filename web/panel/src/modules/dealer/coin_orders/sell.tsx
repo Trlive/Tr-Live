@@ -5,7 +5,7 @@ import { CheckCircle2, Coins, Search, Send, X } from "lucide-react";
 import { api, fmtDate, fmtNumber } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Card, Empty, ErrorBox, Loading, PageHeader, StatCard, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
-import { ActionMsg, newKey, useAction } from "@/shared/components/kit";
+import { ActionMsg, useAction, useMoneyPost } from "@/shared/components/kit";
 import { useConfirm } from "@/shared/components/confirm";
 import { Avatar } from "@/modules/admin/users/user-picker";
 import { isOut, txText, type DealerMe } from "@/modules/dealer/shell/common";
@@ -38,8 +38,7 @@ export default function DealerSell() {
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
   const [price, setPrice] = useState(""); // müşteriden alınan bedel (₺) — Gelir-Gider raporu
-  // Aynı satış iki kez gönderilmesin: anahtar ancak başarılı satıştan sonra yenilenir.
-  const [key, setKey] = useState(newKey);
+  const send = useMoneyPost();
   const amountRef = useRef<HTMLInputElement>(null);
   // Arama sırası: ID değişince ya da müşteri seçilince, daha önce başlamış aramanın geç gelen yanıtı eski kişiyi yeniden seçmesin.
   const seq = useRef(0);
@@ -89,12 +88,11 @@ export default function DealerSell() {
     const label = `${b.displayName || b.username} (ID ${b.publicId ?? "—"})`;
     run(`${label} hesabına ${fmtNumber(coins)} Coin gönderildi.`, async () => {
       if (!(await ask({ title: `${label} hesabına ${fmtNumber(coins)} Coin gönderilsin mi?`, body: 'Bu işlem geri alınamaz.', okLabel: 'Gönder' }))) return false;
-      await api("/api/dealer/sell", {
-        method: "POST",
-        body: { userId: b.id, amount: coins, description: note.trim() || undefined, priceTry: price.trim().replace(",", ".") || undefined },
-        headers: { "Idempotency-Key": key },
-      });
-      setKey(newKey());
+      const again = await send(
+        "/api/dealer/sell",
+        { userId: b.id, amount: coins, description: note.trim() || undefined, priceTry: price.trim().replace(",", ".") || undefined },
+        [b.id, coins],
+      );
       setAmount("");
       setNote("");
       setPrice("");
@@ -102,6 +100,7 @@ export default function DealerSell() {
       setQ("");
       reload();
       stats.reload();
+      return again;
     });
   }
 

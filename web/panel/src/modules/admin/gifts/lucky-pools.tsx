@@ -2,11 +2,11 @@
 
 import { useState } from "react";
 import { Clover } from "lucide-react";
-import { api, fmtNumber } from "@/core/api/api";
+import { fmtNumber } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { useIsOwner } from "@/core/api/use-owner";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, inputCls } from "@/shared/components/ui";
-import { ActionMsg, btnSmall, newKey, selectCls, useAction } from "@/shared/components/kit";
+import { ActionMsg, btnSmall, selectCls, useAction, useMoneyPost } from "@/shared/components/kit";
 import { ConfigForm } from "@/modules/admin/settings/config-form";
 
 type Pool = { giftId: string; name: string; coinPrice: string; active: boolean; base: string; jackpot: string; openAt: string; totalIn: string; totalOut: string; seeded: string; jackpotHits: number };
@@ -53,7 +53,7 @@ function PoolCard({ p, owner, onDone }: { p: Pool; owner: boolean; onDone: () =>
   const { busy, msg, run } = useAction();
   const [coins, setCoins] = useState("");
   const [pool, setPool] = useState<"jackpot" | "base">("jackpot");
-  const [key, setKey] = useState(newKey);
+  const send = useMoneyPost();
   const open = BigInt(p.jackpot) >= BigInt(p.openAt);
   const amount = coins.replace(/\D/g, "");
   const net = BigInt(p.totalIn) - BigInt(p.totalOut);
@@ -93,10 +93,10 @@ function PoolCard({ p, owner, onDone }: { p: Pool; owner: boolean; onDone: () =>
           onClick={() =>
             run("Havuza eklendi.", async () => {
               if (!window.confirm(`${p.name} ${pool === "jackpot" ? "büyük ödül" : "ana"} havuzuna ${fmtNumber(amount)} Coin eklensin mi? Bu Coin platformdan çıkar.`)) return false;
-              await api(`/api/admin/lucky-pools/${p.giftId}/seed`, { method: "POST", body: { pool, coins: amount }, headers: { "Idempotency-Key": key } });
-              setKey(newKey());
+              const again = await send(`/api/admin/lucky-pools/${p.giftId}/seed`, { pool, coins: amount }, [pool, amount]);
               setCoins("");
               onDone();
+              return again;
             })
           }
         >

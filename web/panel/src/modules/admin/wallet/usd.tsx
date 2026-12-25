@@ -6,7 +6,7 @@ import { api, fmtDate, fmtMoney, fmtNumber } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { useIsOwner } from "@/core/api/use-owner";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, StatCard, inputCls } from "@/shared/components/ui";
-import { ActionMsg, Field, Tabs, UserLink, btnDangerOutline, btnOk, newKey, useAction } from "@/shared/components/kit";
+import { ActionMsg, Field, Tabs, UserLink, btnDangerOutline, btnOk, useAction, useMoneyPost } from "@/shared/components/kit";
 import { UserPicker, type AdminUser } from "@/modules/admin/users/user-picker";
 import { ConfigForm } from "@/modules/admin/settings/config-form";
 
@@ -175,7 +175,7 @@ function Adjust({ onDone }: { onDone: () => void }) {
   const [user, setUser] = useState<AdminUser | null>(null);
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
-  const [key, setKey] = useState(newKey);
+  const send = useMoneyPost();
   const { busy, msg, run } = useAction();
   const wallet = useApi<{ balanceCents: string }>(user ? `/api/admin/usd/users/${user.id}` : null);
   const cents = (() => {
@@ -211,12 +211,12 @@ function Adjust({ onDone }: { onDone: () => void }) {
           onClick={() =>
             run("Bakiye düzeltildi.", async () => {
               if (!window.confirm(`@${user?.username} için ${bean(cents)} ${cents > 0 ? "eklensin" : "düşülsün"} mi?`)) return false;
-              await api("/api/admin/usd/adjust", { method: "POST", body: { userId: user?.id, amountCents: String(cents), note: note.trim() }, headers: { "Idempotency-Key": key } });
-              setKey(newKey());
+              const again = await send("/api/admin/usd/adjust", { userId: user?.id, amountCents: String(cents), note: note.trim() }, [user?.id, cents]);
               setAmount("");
               setNote("");
               wallet.reload();
               onDone();
+              return again;
             })
           }
         >

@@ -416,7 +416,6 @@ class _BeanCoinFormState extends State<_BeanCoinForm> {
   final _amount = TextEditingController();
   Map<String, dynamic>? _target;
   bool _busy = false;
-  final String _key = Api.newIdempotencyKey();
 
   @override
   void dispose() {
@@ -462,7 +461,7 @@ class _BeanCoinFormState extends State<_BeanCoinForm> {
     setState(() => _busy = true);
     final r = await guard(
       context,
-      () => Api.postOnce('/api/usd/coin-exchanges', {'amountCents': cents, if (target != null) 'targetUserId': target['id']}, key: _key),
+      () => Api.postOnce('/api/usd/coin-exchanges', {'amountCents': cents, if (target != null) 'targetUserId': target['id']}),
     );
     if (!mounted) return;
     setState(() => _busy = false);
@@ -552,7 +551,6 @@ class _UsdAdminFormState extends State<_UsdAdminForm> {
   final _account = TextEditingController();
   String _method = 'Banka (IBAN)';
   bool _busy = false;
-  final String _key = Api.newIdempotencyKey();
 
   @override
   void dispose() {
@@ -580,7 +578,7 @@ class _UsdAdminFormState extends State<_UsdAdminForm> {
     setState(() => _busy = true);
     final r = await guard(
       context,
-      () => Api.postOnce('/api/usd/withdrawals', {'amountCents': cents, 'method': _method, 'account': _account.text.trim()}, key: _key),
+      () => Api.postOnce('/api/usd/withdrawals', {'amountCents': cents, 'method': _method, 'account': _account.text.trim()}),
     );
     if (!mounted) return;
     setState(() => _busy = false);
@@ -652,7 +650,6 @@ class _UsdDealerFormState extends State<_UsdDealerForm> {
   Map<String, dynamic>? _picked;
   bool _loading = true;
   bool _busy = false;
-  final String _key = Api.newIdempotencyKey();
 
   @override
   void initState() {
@@ -705,7 +702,7 @@ class _UsdDealerFormState extends State<_UsdDealerForm> {
     );
     if (!ok || !mounted) return;
     setState(() => _busy = true);
-    final r = await guard(context, () => Api.postOnce('/api/usd/dealer-transfers', {'dealerId': dealer['id'], 'amountCents': cents}, key: _key));
+    final r = await guard(context, () => Api.postOnce('/api/usd/dealer-transfers', {'dealerId': dealer['id'], 'amountCents': cents}));
     if (!mounted) return;
     setState(() => _busy = false);
     if (r != null) {

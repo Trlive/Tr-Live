@@ -5,7 +5,7 @@ import { Store } from "lucide-react";
 import { api, fmtDate, fmtNumber } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, StatCard, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
-import { ActionMsg, Field, Tabs, btnGhost, btnOk, btnDangerOutline, btnSmall, newKey, useAction } from "@/shared/components/kit";
+import { ActionMsg, Field, Tabs, btnGhost, btnOk, btnDangerOutline, btnSmall, useAction, useMoneyPost } from "@/shared/components/kit";
 import { UserPicker, type AdminUser } from "@/modules/admin/users/user-picker";
 import { PanelLinkBox } from "@/modules/admin/shared/panel-link";
 
@@ -155,7 +155,7 @@ function DealerDetail({ d, all, onChanged }: { d: Dealer; all: Dealer[]; onChang
   const { busy, msg, run } = useAction();
   const [amount, setAmount] = useState("");
   const [note, setNote] = useState("");
-  const [key, setKey] = useState(newKey);
+  const send = useMoneyPost();
   const [name, setName] = useState(d.name);
   const coins = amount.replace(/\D/g, "");
   return (
@@ -173,12 +173,12 @@ function DealerDetail({ d, all, onChanged }: { d: Dealer; all: Dealer[]; onChang
             onClick={() =>
               run(`${fmtNumber(coins)} Coin yüklendi.`, async () => {
                 if (!window.confirm(`${d.name} bayisine ${fmtNumber(coins)} Coin yüklensin mi?`)) return false;
-                await api(`/api/admin/dealers/${d.id}/coins`, { method: "POST", body: { amount: coins, description: note.trim() || undefined }, headers: { "Idempotency-Key": key } });
-                setKey(newKey());
+                const again = await send(`/api/admin/dealers/${d.id}/coins`, { amount: coins, description: note.trim() || undefined }, [coins]);
                 setAmount("");
                 setNote("");
                 tx.reload();
                 onChanged();
+                return again;
               })
             }
           >
@@ -408,9 +408,9 @@ function DealerPromos() {
   const [amount, setAmount] = useState("");
   const [kind, setKind] = useState<"event" | "promotion">("event");
   const [title, setTitle] = useState("");
-  const [key, setKey] = useState(newKey);
+  const send = useMoneyPost();
   const coins = amount.replace(/\D/g, "");
-  const list = [...new Set(ids.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean))];
+  const list = [...new Set(ids.split(/[\s,;]+/).map((x) => x.trim()).filter(Boolean))].sort();
   const total = coins ? BigInt(coins) * BigInt(list.length) : BigInt(0);
   const over = false; // haftalık sınır kaldırıldı
   if (sum.loading && !sum.data) return <Loading />;
@@ -452,12 +452,12 @@ function DealerPromos() {
             onClick={() =>
               run(`${list.length} bayiye toplam ${fmtNumber(total.toString())} Coin ödül verildi.`, async () => {
                 if (!window.confirm(`${list.length} bayiye, her birine ${fmtNumber(coins)} Coin (toplam ${fmtNumber(total.toString())}) "${title.trim()}" ödülü verilsin mi?`)) return false;
-                await api("/api/admin/dealer-promos", { method: "POST", body: { dealerIds: list, amount: coins, kind, title: title.trim() }, headers: { "Idempotency-Key": key } });
-                setKey(newKey());
+                const again = await send("/api/admin/dealer-promos", { dealerIds: list, amount: coins, kind, title: title.trim() }, [list, coins, kind]);
                 setIds("");
                 setAmount("");
                 setTitle("");
                 sum.reload();
+                return again;
               })
             }
           >

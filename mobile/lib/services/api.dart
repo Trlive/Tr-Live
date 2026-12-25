@@ -283,7 +283,7 @@ class Api {
 
   /// Para harcayan istek (hediye, satın alma, bozdurma ...). Sunucu aynı anahtarla gelen isteği bir kez işler;
   /// bu yüzden ağ hatası / zaman aşımında aynı anahtarla bir kez kendiliğinden tekrar denenir — iki kez ödenmez.
-  /// [key] verilirse o kullanılır (anahtarı kendi saklayan ekranlar: hediye, Fasulye); verilmezse sonucu belirsiz kalan
+  /// [key] verilirse o kullanılır (anahtarı işleme göre kendi saklayan ekranlar: hediye, özel mesaj); verilmezse sonucu belirsiz kalan
   /// son aynı isteğin anahtarı ([_unsettled]), o da yoksa yeni anahtar.
   static Future<Map<String, dynamic>> postOnce(String path, Map<String, dynamic> body, {String? key}) async {
     final sig = '$path ${jsonEncode(body)}';
