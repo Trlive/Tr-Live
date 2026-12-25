@@ -146,7 +146,7 @@ extension _RoomBars on _RoomScreenState {
     var target = recipientId ??
         (members.firstWhere((m) => m['role'] == 'owner', orElse: () => members.isNotEmpty ? members.first : <String, dynamic>{})['userId'] as String?);
     if (_isVideo && target == Session.id) target = null;
-    showGiftSheet(context, roomId: widget.roomId, members: members, recipientId: target);
+    showGiftSheet(context, roomId: widget.roomId, members: members, recipientId: target, chosen: recipientId != null);
   }
 
   Widget _roomHeader(double w) {

@@ -14,11 +14,13 @@ import 'misc_screens.dart';
 
 /// Hediye gönderme penceresi (Figma): üstte alıcı avatarları, sekmeler, 4'lü hediye ızgarası, adet ve Gönder.
 /// Tek kişi, birden çok kişi (her birine tam adet), "Tüm Koltuk" ve "Tüm Oda" seçilebilir.
+/// [chosen]: alıcıyı kullanıcı kendisi seçti (kişi kartındaki "Hediye Gönder"): son gönderimin alıcıları onun yerine geçmez.
 Future<void> showGiftSheet(
   BuildContext context, {
   required String roomId,
   required List<Map<String, dynamic>> members,
   String? recipientId,
+  bool chosen = false,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -26,7 +28,7 @@ Future<void> showGiftSheet(
     backgroundColor: Colors.transparent,
     // Arkası kararmaz: koltuklar ve reaksiyonlar hediye seçerken de görünür.
     barrierColor: Colors.transparent,
-    builder: (c) => _GiftSheet(roomId: roomId, members: members, recipientId: recipientId),
+    builder: (c) => _GiftSheet(roomId: roomId, members: members, recipientId: recipientId, chosen: chosen && recipientId != null),
   );
 }
 
@@ -34,7 +36,8 @@ class _GiftSheet extends StatefulWidget {
   final String roomId;
   final List<Map<String, dynamic>> members;
   final String? recipientId;
-  const _GiftSheet({required this.roomId, required this.members, this.recipientId});
+  final bool chosen;
+  const _GiftSheet({required this.roomId, required this.members, this.recipientId, this.chosen = false});
 
   @override
   State<_GiftSheet> createState() => _GiftSheetState();
@@ -140,6 +143,9 @@ class _GiftSheetState extends State<_GiftSheet> with SingleTickerProviderStateMi
       _tab = (g.first['category'] ?? 'popular').toString();
       _gift = g.first;
     }
+    // Kişi kartından açıldıysa alıcı bellidir. Eskiden son gönderimin koltuğu ya da "Tüm Oda" seçimi, pencere açıldıktan
+    // hemen sonra onun yerine geçiyor, hediye (ve Coin) başkasına gidiyordu.
+    if (widget.chosen) return;
     final scope = l['scope'];
     if (scope == 'mic' || scope == 'room') {
       _scope = scope as String;
@@ -414,6 +420,14 @@ class _GiftSheetState extends State<_GiftSheet> with SingleTickerProviderStateMi
     if (_combo == 0) return;
     _comboCtl.stop();
     _combo = 0;
+  }
+
+  /// Hediyeyi seçer. Seçili adet yeni hediyenin seçeneklerinde yoksa 1'e döner: şanslı hediyede seçilen 999 adet, sonra
+  /// dokunulan pahalı normal hediyeye taşınıyor, tek dokunuşla milyonlarca Coin harcatabiliyordu.
+  void _pick(Map<String, dynamic>? g) {
+    if (_gift?['id'] != g?['id']) _stopCombo();
+    _gift = g;
+    if (!_qtyOptions.contains(_quantity)) _quantity = 1;
   }
 
   void _togglePerson(String id) {
@@ -717,7 +731,7 @@ class _GiftSheetState extends State<_GiftSheet> with SingleTickerProviderStateMi
                 _stopCombo();
                 _tab = t.$1;
                 _page = 0;
-                _gift = _tabGifts.isNotEmpty ? _tabGifts.first : null;
+                _pick(_tabGifts.isNotEmpty ? _tabGifts.first : null);
               });
               // Açılan sekmenin ilk hediyeleri önce iner.
               MediaCache.prefetch([for (final g in _tabGifts.take(16)) Api.absoluteUrl(g['animationUrl'] as String?)], first: true);
@@ -806,10 +820,7 @@ class _GiftSheetState extends State<_GiftSheet> with SingleTickerProviderStateMi
       selected: selected,
       label: '${g['name']} ${g['coinPrice']} Coin',
       child: GestureDetector(
-        onTap: () => setState(() {
-          if (_gift?['id'] != g['id']) _stopCombo();
-          _gift = g;
-        }),
+        onTap: () => setState(() => _pick(g)),
         child: Container(
           decoration: BoxDecoration(
             color: const Color(0xFF16233A),
