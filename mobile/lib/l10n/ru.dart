@@ -1394,4 +1394,5 @@ const kRu = <String, String>{
   'Yüklenemedi.': 'Не удалось загрузить.',
   'veya': 'или',
   'herkese': 'всем',
+  'Mikrofon henüz açılamadı. Bağlantı hazır olunca kendiliğinden açılacak.': 'Микрофон ещё не включился. Он включится сам, когда соединение будет готово.',
 };

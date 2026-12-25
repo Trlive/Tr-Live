@@ -1394,4 +1394,5 @@ const kPt = <String, String>{
   'Yüklenemedi.': 'Não foi possível carregar.',
   'veya': 'ou',
   'herkese': 'todos',
+  'Mikrofon henüz açılamadı. Bağlantı hazır olunca kendiliğinden açılacak.': 'O microfone ainda não ligou. Ele vai ligar sozinho quando a conexão estiver pronta.',
 };

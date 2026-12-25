@@ -103,8 +103,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   try {
                     await Api.put('/api/me/notify-prefs', {key: v});
                   } catch (e) {
+                    if (!c.mounted) return; // pencere bu arada kapatıldı
                     setS(() => prefs[key] = !v);
-                    if (c.mounted) toast(c, errorText(e), error: true);
+                    toast(c, errorText(e), error: true);
                   }
                 },
               );

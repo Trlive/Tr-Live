@@ -2050,4 +2050,5 @@ const kEn = <String, String>{
   'Mavi Spor Araba': 'Blue Sports Car',
   'Turuncu Spor Araba': 'Orange Sports Car',
   'Siyah Spor Araba': 'Black Sports Car',
+  'Mikrofon henüz açılamadı. Bağlantı hazır olunca kendiliğinden açılacak.': 'Your mic isn\'t on yet. It will turn on by itself once the connection is ready.',
 };

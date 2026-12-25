@@ -1394,4 +1394,5 @@ const kDe = <String, String>{
   'Yüklenemedi.': 'Konnte nicht geladen werden.',
   'veya': 'oder',
   'herkese': 'alle',
+  'Mikrofon henüz açılamadı. Bağlantı hazır olunca kendiliğinden açılacak.': 'Dein Mikro ist noch nicht an. Es geht von selbst an, sobald die Verbindung bereit ist.',
 };

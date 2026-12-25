@@ -370,7 +370,12 @@ extension _RoomLivekit on _RoomScreenState {
       _refreshLivekit();
       return;
     }
-    toast(context, tx('Mikrofon açılamadı. Mikrofon/kamera iznini kontrol edin.'), error: true);
+    // Yayın izni gelmediyse sorun telefonun izni değildir: kullanıcı boşuna ayarlara yollanmaz. İzin gelince eşitleme sürer.
+    toast(
+      context,
+      lp.permissions.canPublish ? tx('Mikrofon açılamadı. Mikrofon/kamera iznini kontrol edin.') : tx('Mikrofon henüz açılamadı. Bağlantı hazır olunca kendiliğinden açılacak.'),
+      error: true,
+    );
   }
 
   /// Kamera ve görüntü yayını ayarları tek yerden (bağlanırken, kamera yeniden açılırken, HD anahtarı değişince).

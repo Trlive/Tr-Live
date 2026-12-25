@@ -1394,4 +1394,5 @@ const kEs = <String, String>{
   'Yüklenemedi.': 'No se pudo cargar.',
   'veya': 'o',
   'herkese': 'todos',
+  'Mikrofon henüz açılamadı. Bağlantı hazır olunca kendiliğinden açılacak.': 'El micrófono aún no se ha activado. Se activará solo cuando la conexión esté lista.',
 };

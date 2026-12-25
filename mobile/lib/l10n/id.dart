@@ -1394,4 +1394,5 @@ const kId = <String, String>{
   'Yüklenemedi.': 'Gagal memuat.',
   'veya': 'atau',
   'herkese': 'semua',
+  'Mikrofon henüz açılamadı. Bağlantı hazır olunca kendiliğinden açılacak.': 'Mik belum menyala. Mik akan menyala sendiri setelah koneksi siap.',
 };

@@ -1450,4 +1450,5 @@ const kAr = <String, String>{
   'Yüklenemedi.': 'تعذر التحميل.',
   'veya': 'أو',
   'herkese': 'الجميع',
+  'Mikrofon henüz açılamadı. Bağlantı hazır olunca kendiliğinden açılacak.': 'لم يعمل الميكروفون بعد. سيعمل تلقائيًا عندما يصبح الاتصال جاهزًا.',
 };

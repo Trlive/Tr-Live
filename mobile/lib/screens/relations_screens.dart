@@ -142,8 +142,11 @@ class _WallFrame extends StatelessWidget {
           child: Stack(alignment: Alignment.center, children: [
             const Positioned.fill(child: Fig('rel_title', fit: BoxFit.fill)),
             Padding(
-              padding: EdgeInsets.only(bottom: 6 * k),
-              child: Text(tx('İlişki Duvarı'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16 * k, shadows: const [Shadow(color: Color(0x66A0005A), blurRadius: 2)])),
+              padding: EdgeInsets.fromLTRB(14 * k, 0, 14 * k, 6 * k),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(tx('İlişki Duvarı'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16 * k, shadows: const [Shadow(color: Color(0x66A0005A), blurRadius: 2)])),
+              ),
             ),
           ]),
         ),
@@ -814,18 +817,18 @@ class _RelationPickSheetState extends State<RelationPickSheet> {
                 height: 56,
                 child: Row(children: [
                   IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.arrow_back_ios_new, color: Colors.black)),
-                  Expanded(child: Text(tx('İlişki Türünü Seç'), textAlign: TextAlign.center, style: TextStyle(color: Colors.black, fontWeight: FontWeight.w600, fontSize: 19))),
+                  Expanded(child: FittedBox(fit: BoxFit.scaleDown, child: Text(tx('İlişki Türünü Seç'), style: TextStyle(color: Colors.black, fontWeight: FontWeight.w600, fontSize: 19)))),
                   const SizedBox(width: 48),
                 ]),
               ),
               const Divider(height: 1, color: Color(0xFFF2B5D6)),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-                child: Row(children: [
-                  for (final k in const ['cp', 'friend', 'kanka'])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 10),
-                      child: GestureDetector(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Wrap(spacing: 10, runSpacing: 8, children: [
+                    for (final k in const ['cp', 'friend', 'kanka'])
+                      GestureDetector(
                         onTap: () => setState(() => _kind = k),
                         child: Container(
                           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
@@ -833,8 +836,8 @@ class _RelationPickSheetState extends State<RelationPickSheet> {
                           child: Text(relLabel(k), style: TextStyle(color: _kind == k ? Colors.black : const Color(0xFFB98BA6), fontSize: 15)),
                         ),
                       ),
-                    ),
-                ]),
+                  ]),
+                ),
               ),
             ]),
           ),

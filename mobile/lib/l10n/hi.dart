@@ -1450,4 +1450,5 @@ const kHi = <String, String>{
   'Yüklenemedi.': 'लोड नहीं हुआ।',
   'veya': 'या',
   'herkese': 'सभी',
+  'Mikrofon henüz açılamadı. Bağlantı hazır olunca kendiliğinden açılacak.': 'माइक अभी चालू नहीं हुआ। कनेक्शन तैयार होते ही यह अपने आप चालू हो जाएगा।',
 };

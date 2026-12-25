@@ -1205,7 +1205,10 @@ class _FamilyLevelsPageState extends State<FamilyLevelsPage> {
         child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
           SizedBox(height: 96, child: Center(child: icon)),
           const SizedBox(height: 14),
-          Text(label, style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w600, fontSize: 14)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w600, fontSize: 14))),
+          ),
         ]),
       );
 }

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -15,6 +16,7 @@ import 'package:tr_live/l10n/l10n.dart';
 import 'package:tr_live/main.dart';
 import 'package:tr_live/screens/feed_screen.dart';
 import 'package:tr_live/screens/gift_sheet.dart';
+import 'package:tr_live/screens/guardian_screens.dart';
 import 'package:tr_live/screens/home_screen.dart';
 import 'package:tr_live/screens/messages_screen.dart';
 import 'package:tr_live/screens/relations_screens.dart';
@@ -30,6 +32,7 @@ import 'package:tr_live/services/session.dart';
 import 'package:tr_live/widgets/app_theme.dart';
 import 'package:tr_live/widgets/common.dart';
 import 'package:tr_live/widgets/cp_widgets.dart';
+import 'package:tr_live/widgets/fig.dart';
 import 'package:tr_live/widgets/image_crop.dart';
 import 'package:tr_live/widgets/room_pk.dart';
 import 'support/secure_root.dart';
@@ -567,6 +570,49 @@ void main() {
     await t.pump();
     expect(find.text('Bu görsel açılamadı. Başka bir görsel seç.'), findsOneWidget);
     await t.pump(const Duration(seconds: 7));
+  });
+
+  // Çevrilen düğme yazıları Türkçesinden uzun olabiliyor: tek satırda ve düğmenin içinde kalmalı.
+  for (final lang in ['de', 'en', 'ru', 'pt']) {
+    testWidgets('dar ekran, $lang: koruyucu ödemesi ve ilişki seçimi kesilmez', (t) async {
+      _phone(t, const Size(320, 568));
+      L10n.lang.value = lang;
+      addTearDown(() => L10n.lang.value = 'tr');
+      final over = _overflows();
+      Api.client = MockClient((rq) async => _json({}));
+      const other = {'id': 'u2', 'displayName': 'Ayşegül Nur'};
+      Future<void> show(Widget w) async {
+        await t.pumpWidget(MaterialApp(theme: buildAppTheme(), builder: secureAssetsBuilder, home: Scaffold(body: w)));
+        await _steps(t, 4, 100);
+      }
+
+      await show(const Center(child: GuardianJoinDialog(owner: other, cost: '3000')));
+      final button = t.getRect(find.byType(FigButton));
+      final label = find.descendant(of: find.byType(FigButton), matching: find.byType(Text));
+      expect(t.renderObject<RenderParagraph>(find.descendant(of: label, matching: find.byType(RichText))).size.height, lessThan(button.height), reason: 'tek satır');
+      final text = t.getRect(label);
+      expect((text.left > button.left, text.right < button.right), (true, true), reason: 'yazı düğmenin içinde');
+      await show(const RelationPickSheet(other: other, costs: {'cp': '1000', 'friend': '1000', 'kanka': '1000'}));
+      expect(over, isEmpty);
+    });
+  }
+
+  test('toplu şarkı ekleme: sınır dolunca durur (uygulamanın dili ne olursa olsun)', () async {
+    SharedPreferences.setMockInitialValues({});
+    final dir = Directory.systemTemp.createTempSync('toplu');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    var uploads = 0;
+    Api.client = MockClient((rq) async {
+      if (!rq.url.path.endsWith('/music/upload')) return _json({'track': null});
+      uploads++;
+      return _json({'message': 'You can have at most 5 uploaded tracks at a time. Try again when one finishes.'}, 409);
+    });
+    final r = await LocalMusic.instance.addTracksToRoom('r1', [
+      for (var i = 0; i < 8; i++)
+        LocalTrack(path: (File('${dir.path}/$i.mp3')..writeAsBytesSync(List.filled(2000, i))).path, title: 's$i', artist: '', durationMs: 60000, sizeBytes: 2000),
+    ]);
+    expect((uploads, r.added), (1, 0));
+    expect(r.error, startsWith('You can have at most 5'));
   });
 
   test('25 MB üstü şarkılar sessizce atlanmaz', () async {

@@ -305,7 +305,8 @@ class GuardianJoinDialog extends StatelessWidget {
       backgroundColor: Colors.white,
       insetPadding: const EdgeInsets.symmetric(horizontal: 28),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Padding(
+      // Kısa ekranda ya da büyük yazıda sığmazsa kayar; ödeme düğmesi ekranın dışında kalmaz.
+      child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(18, 8, 18, 22),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Align(alignment: Alignment.topRight, child: IconButton(onPressed: () => Navigator.pop(context, false), icon: const Icon(Icons.close, color: Colors.black, size: 30))),
@@ -322,7 +323,7 @@ class GuardianJoinDialog extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 10),
-          Text(tx('Koruyucu Ol'), style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 26)),
+          Text(tx('Koruyucu Ol'), textAlign: TextAlign.center, style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 26)),
           const SizedBox(height: 10),
           Text(
             tx('Koruyucu kartı alarak bu kullanıcının koruyucusu olmak istediğinizden emin misiniz?'),

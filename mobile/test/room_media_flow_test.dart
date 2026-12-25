@@ -63,14 +63,20 @@ void main() {
     SocketService.instance.emitLocal({'type': 'room_seat_changed', 'roomId': 'r1', 'userId': 'u1', 'seatIndex': index, 'microphone': index != null});
   }
 
-  for (final late in [300, 4000]) {
+  for (final late in [300, 5000]) {
     final api = FakeRoomApi();
     roomTest('koltuğa oturunca: yayın izni $late ms sonra gelse de mikrofon kendiliğinden açılır', api, canPublish: false, body: (t) async {
       expect(sfu.rooms.length, 1);
       expect(phone.asked, isEmpty, reason: 'dinleyicinin mikrofonu açılmaz');
       seat(api, 2);
-      await run(t, late);
+      final shown = <String>{};
+      for (var i = 0; i < late ~/ 100; i++) {
+        await run(t, 100);
+        shown.addAll(t.widgetList<Text>(find.byType(Text)).map((w) => w.data ?? ''));
+      }
       expect(sfu.micLive, isFalse);
+      expect(shown.where((s) => s.contains('iznini kontrol')), isEmpty, reason: 'telefon izni açık: kullanıcı ayarlara yollanmaz');
+      expect(shown.contains('Mikrofon henüz açılamadı. Bağlantı hazır olunca kendiliğinden açılacak.'), late > 3000);
       sfu.allowPublish();
       await run(t, 2000);
       expect(sfu.micLive, isTrue);

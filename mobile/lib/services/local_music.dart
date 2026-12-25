@@ -156,7 +156,7 @@ class LocalMusic {
       } on ApiException catch (e) {
         skipped++;
         error ??= e.message;
-        if (e.message.contains('en fazla') || e.message.contains('Sıra dolu')) break;
+        if (e.statusCode == 409) break; // sınır doldu; metne bakılmaz, sunucu onu kişinin dilinde yazar
       } catch (_) {
         skipped++;
         error ??= tx('Bir şarkı eklenemedi.');
@@ -196,7 +196,7 @@ class LocalMusic {
       } on ApiException catch (e) {
         skipped++;
         error ??= e.message;
-        if (e.message.contains('en fazla') || e.message.contains('Sıra dolu')) break; // limit doldu: devam etmenin anlamı yok
+        if (e.statusCode == 409) break; // sınır doldu: devam etmenin anlamı yok
       } catch (_) {
         skipped++;
         error ??= tx('Bir şarkı eklenemedi.');
