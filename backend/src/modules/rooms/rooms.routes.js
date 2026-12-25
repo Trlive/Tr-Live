@@ -11,6 +11,7 @@ import { router as moderationRouter } from './rooms_moderation.routes.js';
 import { router as scoreboardRouter } from './rooms_scoreboard.routes.js';
 import { router as mediaRouter } from './rooms_media.routes.js';
 import { hourlyPinnedHost } from './hourly_pin.service.js';
+import { roomList } from './room_list.js';
 import { liveBanText, liveBanned } from './publish_policy.rules.js';
 
 export const router = Router();
@@ -41,8 +42,12 @@ router.get('/', optionalAuth, async (req, res) => {
   if ((region === 'friends' || region === 'near') && !req.user) throw fail('Arkadaşları görmek için giriş yapın.', 401);
   // "Yeni yayıncı" süzgeci (Yoho): hesabı son 30 günde açılmış kişilerin odaları.
   const fresh = req.query.fresh === '1' || req.query.fresh === 'true';
-  const r = await query(
-    `SELECT r.id AS room_id, r.room_number, r.cover_url, r.announcement, r.theme_image_url,
+  // Arama, "arkadaşlar" ve "yakındakiler" kişiye özeldir. Diğer listeler herkese aynıdır ve her telefon 20 sn'de bir ister:
+  // satırlar 2 sn bellekte durur (roomList). Ortak listede gizli odalar da vardır; kimin göreceği aşağıda süzülür.
+  const personal = Boolean(like) || region === 'friends' || region === 'near';
+  const viewer = req.user?.id ?? null;
+  const load = (who, everyHidden) => query(
+    `SELECT r.id AS room_id, r.is_hidden AS room_hidden, r.room_number, r.cover_url, r.announcement, r.theme_image_url,
        (SELECT COUNT(*)::int FROM lucky_bags lb WHERE lb.room_id = r.id AND lb.status = 'open' AND lb.expires_at > NOW()) AS bag_count, r.name AS room_name, r.room_type, r.layout AS room_layout, r.seat_count, r.owner_id, r.created_at AS room_created_at, r.tags,
        (r.password_hash IS NOT NULL) AS locked, r.theme, ${USER_PUBLIC_COLUMNS},
        -- Hayalet (SWIP) dinleyiciler sayılmaz; mikrofona çıkınca görünür olurlar.
@@ -61,7 +66,7 @@ router.get('/', optionalAuth, async (req, res) => {
           ORDER BY rm2.microphone DESC, rm2.joined_at LIMIT 8) a) AS avatars
      FROM rooms r JOIN users u ON u.id = r.owner_id ${USER_PUBLIC_JOINS}
      WHERE r.is_active = TRUE AND ($1::text IS NULL OR r.room_type = $1) AND ($2::text IS NULL OR $2 = ANY(r.tags))
-       AND (r.is_hidden = FALSE OR r.owner_id = $3::uuid OR EXISTS (SELECT 1 FROM room_members hm WHERE hm.room_id = r.id AND hm.user_id = $3::uuid))
+       AND ($9::boolean OR r.is_hidden = FALSE OR r.owner_id = $3::uuid OR EXISTS (SELECT 1 FROM room_members hm WHERE hm.room_id = r.id AND hm.user_id = $3::uuid))
        -- Gizli sahibin adıyla odası bulunmaz (gizli kimlik adla eşleşmesin).
        AND ($4::text IS NULL OR lower(r.name) LIKE $4 ESCAPE '\\' OR (u.is_hidden = FALSE AND (lower(u.display_name) LIKE $4 ESCAPE '\\' OR lower(u.username) LIKE $4 ESCAPE '\\'))
             OR EXISTS (SELECT 1 FROM unnest(r.tags) t WHERE lower(t) LIKE $4 ESCAPE '\\')
@@ -78,11 +83,18 @@ router.get('/', optionalAuth, async (req, res) => {
        AND ($6::boolean IS FALSE OR u.created_at > NOW() - INTERVAL '30 days')
        AND ($8::text IS NULL OR upper(COALESCE(u.country_code, '')) = $8)
      ORDER BY member_count DESC, r.created_at DESC LIMIT 300`,
-    [type, tag, req.user?.id ?? null, like, region, fresh, idq, country],
+    [type, tag, who, like, region, fresh, idq, country, everyHidden],
   );
+  const r = personal ? await load(viewer, false) : await roomList.get(JSON.stringify([type, tag, region, fresh, country]), () => load(null, true));
+  let visible = r.rows;
+  if (!personal && visible.some((x) => x.room_hidden)) {
+    // Gizli odayı yalnız sahibi ve o an içinde olanlar görür.
+    const inside = new Set(viewer ? (await query(`SELECT room_id FROM room_members WHERE user_id = $1`, [viewer])).rows.map((x) => x.room_id) : []);
+    visible = visible.filter((x) => !x.room_hidden || x.owner_id === viewer || inside.has(x.room_id));
+  }
   // Odalar puana göre sıralanır: kişi sayısı, mikrofondakiler, son 30 dakikadaki hediyeler ve PK; son 5 dakikada büyük
   // hediye atılan oda "yükseliyor" olur ve anında en üste çıkar.
-  const scored = r.rows.map((x) => {
+  const scored = visible.map((x) => {
     const g30 = Number(x.gifts_30m ?? 0);
     const hot = Number(x.gifts_5m ?? 0) >= ROOM_HOT_COINS;
     const score = x.member_count * 10 + x.mic_count * 4 + Math.min(g30 / 500, 400) + (x.in_pk ? 60 : 0) + (hot ? 1000 : 0);
@@ -105,7 +117,7 @@ router.get('/', optionalAuth, async (req, res) => {
       // Saatlik 1: sabitleme bitiş zamanı (yalnız sabitlenen odada).
       hourlyTopUntil: hourlyTop ?? undefined,
       // Oda kartı oda bağlamıdır: gizli sahip "Gizli Kullanıcı" görünür.
-      owner: roomUser(x, req.user?.id ?? null),
+      owner: roomUser(x, viewer),
     })),
   });
 });

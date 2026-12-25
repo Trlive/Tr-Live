@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { query, tx } from '../../infrastructure/database/database.js';
+import { poolStats, query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
 import { noteTask } from '../events/daily.service.js';
 import { userLimit } from '../../middleware/security/firewall.js';
@@ -17,11 +17,17 @@ import { idempotent } from '../../middleware/validation/idempotency.js';
 import { COMBO_WINDOW_MS, LUCKY_COMBO_WINDOW_MS, nextCombo } from './combo.rules.js';
 import { addRocketFuel, announceRocket, selfFuelOn } from '../rooms/rocket.service.js';
 import { createGiftCoalescer, createKeyedThrottle } from './gift_burst.rules.js';
+import { workSlots } from '../../shared/utils/load_guard.js';
 
 // Hediye yağmuru koruması: aynı serinin art arda olayları odaya birleştirilerek gider; skor tablosu ve PK puanı
 // yayınları seyreltilir (ayrıntı: gift_burst.js). Para işlemleri etkilenmez.
 const giftEvents = createGiftCoalescer({ send: (roomId, event) => hub.broadcastRoom(roomId, event) });
 const lastState = createKeyedThrottle();
+// Aynı yayıncıya gelen hediyeler onun hesap satırında zaten sırayla işlenir. Bekleyenler veritabanı bağlantısı tutarsa
+// (hediye yağmuru, PK sonu) havuz dolar ve BÜTÜN uygulama bekler: bu yüzden sıra havuzun dışındadır. Aynı anda havuzun en
+// çok %40'ı hediyeye ayrılır, tek oda bunun yarısını kullanabilir. Para kuralları ve sırası değişmez.
+const GIFT_SLOTS = Math.max(1, Math.floor(poolStats().max * 0.4));
+const giftSlot = workSlots({ total: GIFT_SLOTS, perKey: Math.ceil(GIFT_SLOTS / 2), maxWaitMs: 12e3 });
 import { drawLuckyPool, LUCKY_BASE, luckyTables, poolView, JACKPOT_OPEN } from './lucky.rules.js';
 import { getConfig } from '../system/app_config.service.js';
 import { featuresFor, minLevelFor, wipLabel } from '../system/wip.service.js';
@@ -118,7 +124,7 @@ router.post('/rooms/:roomId/gifts/send', userLimit('gift', 180, 60e3), idempoten
   const luckyMaxWin = BigInt(Math.max(Math.trunc(Number(cfg.luckyMaxWin)) || 1, 1));
   const luckyJackpotShare = Math.min(Math.max(Math.trunc(Number(cfg.luckyJackpotShareBps)) || 0, 0), 8000);
 
-  const result = await tx(async (c) => {
+  const result = await giftSlot(roomId, () => tx(async (c) => {
     const room = (await c.query(`SELECT id, is_hidden, owner_id, room_type FROM rooms WHERE id = $1 AND is_active = TRUE`, [roomId])).rows[0];
     if (!room) throw fail('Oda bulunamadı.', 404);
     const gift = (await c.query(`SELECT * FROM gifts WHERE id = $1 AND is_active = TRUE`, [giftId])).rows[0];
@@ -421,7 +427,7 @@ router.post('/rooms/:roomId/gifts/send', userLimit('gift', 180, 60e3), idempoten
       announce: lucky && !room.is_hidden && luckyResult.best >= cfg.luckyAnnounceMultiplier
         && BigInt(luckyResult.best) * BigInt(gift.coin_price) >= BigInt(config.globalGiftMinCoins),
     };
-  });
+  }));
 
   // ---- Olaylar (işlem başarıyla bittikten sonra) ----
   // Para hareketi tamamlandı: buradan sonraki bir veritabanı hatası 500 döndürmesin (istemci tekrar dener ve iki kez öder).

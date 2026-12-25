@@ -81,8 +81,13 @@ const bearer = (req) => {
 
 export async function requireAuth(req, res, next) {
   try {
-    req.user = await authenticateToken(bearer(req));
+    const t = bearer(req);
+    // Birkaç yönlendirici aynı adres altında bağlı (/api): istek kendi yönlendiricisine gelene dek aynı denetim 7 kez
+    // yeniden çalışıyordu. Bu istekte aynı anahtar zaten doğrulandıysa tekrar sorgulanmaz (yetki denetimleri aynen sürer).
+    if (t && req.authedToken === t) return next();
+    req.user = await authenticateToken(t);
     req.auth = { sub: req.user.id };
+    req.authedToken = t;
     next();
   } catch (error) { next(error); }
 }
@@ -90,7 +95,7 @@ export async function requireAuth(req, res, next) {
 export async function optionalAuth(req, res, next) {
   try {
     const t = bearer(req);
-    if (t) { req.user = await authenticateToken(t); req.auth = { sub: req.user.id }; }
+    if (t && req.authedToken !== t) { req.user = await authenticateToken(t); req.auth = { sub: req.user.id }; req.authedToken = t; }
   } catch (_) { /* misafir olarak devam */ }
   next();
 }

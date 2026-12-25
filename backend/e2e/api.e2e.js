@@ -845,7 +845,14 @@ test('oda: gizli oda + davet kodu, tema, WIP özel tema, sayı tahtası, sohbet 
   ok(await api('PATCH', `/api/rooms/${hid}`, { token: U.g.token, body: { theme: 'galaxy' } }));
   status(await api('PATCH', `/api/rooms/${hid}`, { token: U.g.token, body: { themeImageUrl: 'https://example.com/a.png' } }), 403, 'WIP 6 gerekir');
   ok(await api('POST', `/api/admin/users/${U.g.id}/wip`, { token: U.d.token, body: { level: 6, days: 30 } }));
-  ok(await api('PATCH', `/api/rooms/${hid}`, { token: U.g.token, body: { themeImageUrl: 'https://example.com/a.png' } }));
+  // Dış adres kabul edilmez (odadaki herkesin IP'si o sunucuya giderdi, görsel denetimden de geçmezdi): görsel yüklenir.
+  status(await api('PATCH', `/api/rooms/${hid}`, { token: U.g.token, body: { themeImageUrl: 'https://example.com/a.png' } }), 400, 'dış adres');
+  const bgPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
+  const bg = await api('PUT', `/api/rooms/${hid}/background`, { token: U.g.token, raw: bgPng, headers: { 'Content-Type': 'image/png' } });
+  ok(bg, 'arka plan yükleme');
+  const themed = await api('PATCH', `/api/rooms/${hid}`, { token: U.g.token, body: { themeImageUrl: bg.body.url } });
+  ok(themed);
+  assert.equal(themed.body.room.themeImageUrl, bg.body.url);
   // sayı tahtası: x mikrofona çıkar, g ona hediye gönderir
   const c = await sql(`UPDATE users SET coins = coins + 10000 WHERE id = $1 RETURNING id`, [U.g.id]);
   assert.equal(c.rowCount, 1);
@@ -1674,9 +1681,10 @@ test('cihaz oturumu: giriş, token yenileme (rotasyon), çalıntı tespiti, uzak
   // Yanıtı ağda kaybolan istek: kabul süresi içinde eski token tekrar gelirse çalışır.
   const r2 = await api('POST', '/api/auth/refresh', { body: { refreshToken: l1.body.refreshToken } });
   ok(r2, 'ağ kopması toleransı');
+  assert.equal(r2.body.refreshToken, r1.body.refreshToken, 'tekrar, kaybolan yanıttaki token\'ın aynısını verir (telefon hangisini alırsa alsın geçerli)');
   // Kabul süresi geçtikten sonra eski token = çalıntı → oturum kapanır.
   await sql(`UPDATE user_sessions SET rotated_at = NOW() - INTERVAL '20 minutes' WHERE user_id = $1`, [uid]);
-  status(await api('POST', '/api/auth/refresh', { body: { refreshToken: r1.body.refreshToken } }), 401, 'eski token tekrar kullanıldı');
+  status(await api('POST', '/api/auth/refresh', { body: { refreshToken: l1.body.refreshToken } }), 401, 'eski token tekrar kullanıldı');
   status(await api('POST', '/api/auth/refresh', { body: { refreshToken: r2.body.refreshToken } }), 401, 'oturum kapandı');
   status(await api('GET', '/api/me', { token: r2.body.token }), 401, 'kapalı oturumun erişim token\'ı da geçersiz');
   status(await api('POST', '/api/auth/refresh', { body: { refreshToken: 'rt_bozuk' } }), 401, 'bozuk token');
@@ -2078,12 +2086,15 @@ test('oda listesi: kart avatarları (gizli/hayalet hariç) ve "Yeni yayıncı" s
   let r = await find();
   assert.ok(r, 'oda listede');
   assert.equal(r.avatars.length, 2, 'sahip + dinleyici');
+  // Doğrudan veritabanında yapılan değişiklik listeye en geç 2 sn'de yansır (uygulamadan yapılan hemen: test/load_pg.test.js Y3).
   await sql('UPDATE users SET is_hidden = TRUE WHERE id = $1', [v.id]);
+  await sleep(2100);
   r = await find();
   assert.equal(r.avatars.length, 1, 'gizli kullanıcının avatarı kartta yok');
   await sql('UPDATE users SET is_hidden = FALSE WHERE id = $1', [v.id]);
   assert.ok(await find('&fresh=1'), 'yeni hesabın odası "Yeni yayıncı"da');
   await sql(`UPDATE users SET created_at = NOW() - INTERVAL '90 days' WHERE id = $1`, [o.id]);
+  await sleep(2100);
   assert.equal(await find('&fresh=1'), undefined, 'eski hesap "Yeni yayıncı"da değil');
   assert.ok(await find(), 'normal listede duruyor');
 });

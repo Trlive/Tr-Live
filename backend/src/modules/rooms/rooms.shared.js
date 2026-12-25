@@ -19,6 +19,7 @@ import { skinUntil } from './mic_skins.service.js';
 import { refreshGhost } from './ghost.service.js';
 import { loadPublicRow, loadPublicRows, activeEntranceEffect } from '../users/users.service.js';
 import { leaveRoom, leaveOtherRooms, leaveStaleRooms, closeRoom, noteKick, recentlyKicked, SUPPORTED_SEATS } from './rooms.service.js';
+import { roomList } from './room_list.js';
 import { openMicSession, closeMicSessions, unseat } from './mic.service.js';
 import { scoreboardOf, activeSession, startSession, endSession, sessionHistory, sessionView, SCOREBOARD_DURATIONS } from './scoreboard.service.js';
 import { queueOf, broadcastQueue, removeFromQueue, notifyNext, grantMicInvite, hasMicInvite, consumeMicInvite, isQueued } from './micqueue.service.js';
@@ -72,6 +73,7 @@ export async function assertRoomVisible(room, userId) {
 /** Odanın güncel ayarlarını kalıcı oda kaydına yazar (oda kapatılıp açılınca aynı kalsın). */
 
 export async function syncProfile(r, run = query) {
+  roomList.clear();
   await run(
     `UPDATE room_profiles SET name = $3, tags = $4, theme = $5, seat_count = $6, announcement = $7, chat_enabled = $8, theme_image_url = $9,
        scoreboard_enabled = $10, mic_request = $11, locked_seats = $12, password_hash = $13, is_hidden = $14, updated_at = NOW()
@@ -142,7 +144,7 @@ export async function profileOf(userId, roomType, run = query) {
 /** Profilden oda açar. Aynı türde zaten açık odası varsa onu döndürür (yeni oda açılmaz). */
 
 export async function openFromProfile(userId, profile, hidden) {
-  return tx(async (c) => {
+  const out = await tx(async (c) => {
     await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId]); // eşzamanlı açmayı sıraya sokar
     const existing = (await c.query(`SELECT * FROM rooms WHERE owner_id = $1 AND room_type = $2 AND is_active = TRUE ORDER BY created_at DESC LIMIT 1`, [userId, profile.room_type])).rows[0];
     if (existing) return { room: existing, created: false };
@@ -168,6 +170,8 @@ export async function openFromProfile(userId, profile, hidden) {
     await openMicSession(userId, r.id, (t, p) => c.query(t, p));
     return { room: r, created: true };
   });
+  if (out.created) roomList.clear();
+  return out;
 }
 
 // Kayıtlı odalarım ve şu an açık olanlar.

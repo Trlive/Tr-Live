@@ -7,6 +7,7 @@ import { loadPublicRows, equipIfNone, announceUserChange } from '../users/users.
 import { wipLabel } from '../system/wip.service.js';
 import { pushToAll, pushToUsers } from '../notifications/fcm.service.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
+import { shortCache } from '../../shared/utils/load_guard.js';
 
 export const EVENT_KINDS = ['couple', 'king', 'queen', 'star1', 'star2', 'star3', 'star4'];
 export const isStar = (kind) => kind.startsWith('star');
@@ -107,19 +108,11 @@ export async function ranking(kind, start, end, { limit = 50, giftId = null, run
 
 // Ana sayfa ve etkinlik sayfası bu sıralamayı her açılışta ister; hesap haftanın BÜTÜN hediyelerini toplar. Sonuç 30 sn
 // bellekte tutulur, aynı anda gelen istekler tek sorguyu paylaşır. Ödül dağıtımı (settleWeek) her zaman doğrudan hesaplar.
-const RANK_TTL_MS = 30e3;
 const RANK_ROWS = 1000;
-const rankCache = new Map(); // anahtar -> { at, rows: Promise }
+const rankCache = shortCache(30e3);
 
 export function liveRanking(kind, start, end, { giftId = null, side = 'sender' } = {}, now = Date.now()) {
-  const key = `${kind}|${start.getTime()}|${giftId ?? ''}|${side}`;
-  const hit = rankCache.get(key);
-  if (hit && now - hit.at < RANK_TTL_MS) return hit.rows;
-  for (const [k, v] of rankCache) if (now - v.at >= RANK_TTL_MS) rankCache.delete(k);
-  const entry = { at: now, rows: ranking(kind, start, end, { limit: RANK_ROWS, giftId, side }) };
-  entry.rows.catch(() => { if (rankCache.get(key) === entry) rankCache.delete(key); }); // hata saklanmaz
-  rankCache.set(key, entry);
-  return entry.rows;
+  return rankCache.get(`${kind}|${start.getTime()}|${giftId ?? ''}|${side}`, () => ranking(kind, start, end, { limit: RANK_ROWS, giftId, side }), now);
 }
 
 /** Kullanıcının sırası ve puanı (çiftte iki taraftan biri olması yeter). Listede yoksa null. */
