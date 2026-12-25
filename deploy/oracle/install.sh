@@ -14,7 +14,7 @@ ROOT=/opt/trlive
 SRC=$ROOT/src
 ENVD=$ROOT/env
 STATE=$ROOT/state
-REPO=${TRLIVE_REPO:-https://github.com/Merdo2134/Tr-Live.git}
+REPO=${TRLIVE_REPO:-https://github.com/Trlive/Tr-Live.git}
 BRANCH=${TRLIVE_BRANCH:-main}
 MODE=${1:-install}
 PLACEHOLDER='BURAYA-EN-AZ-10-KARAKTER-SIFRE'
@@ -70,6 +70,10 @@ if [ "$MODE" = install ]; then
 fi
 
 # ---------- 2) Kaynak kod ----------
+# GitHub hesabının adı değişti: eski adresle kurulmuş sunucu da kodu bugünkü adresten indirsin (yönlendirmeye güvenilmez).
+case "$(git -C "$SRC" remote get-url origin 2>/dev/null || true)" in
+  https://github.com/Merdo2134/*) git -C "$SRC" remote set-url origin "$REPO"; log "Kod adresi güncellendi: $REPO" ;;
+esac
 if [ "$MODE" = install ] || [ ! -d "$SRC/.git" ]; then
   if [ -d "$SRC/.git" ]; then
     git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" && git -C "$SRC" reset -q --hard "origin/$BRANCH"
@@ -246,7 +250,7 @@ chmod 600 "$ENVD"/*.env
 # Sunucunun genel IP'si (sslip adından): LiveKit telefonlara bu adresi bildirir. Dış IP'yi her açılışta STUN ile
 # aramak yerine sabit yazmak, "Ses/görüntü bağlanamadı (Timeout)" hatasının sık bir sebebini ortadan kaldırır.
 PUBIP=$(echo "$SSLIP" | sed -e 's/\.sslip\.io$//' -e 's/-/./g')
-LK_OLD=$(md5sum "$ENVD/livekit.yaml" 2>/dev/null | cut -d' ' -f1)
+LK_OLD=$(md5sum "$ENVD/livekit.yaml" 2>/dev/null | cut -d' ' -f1 || true)   # yeni makinede dosya yoktur: kurulum durmasın
 cat > "$ENVD/livekit.yaml" <<EOF
 port: 7880
 bind_addresses: ["0.0.0.0"]
