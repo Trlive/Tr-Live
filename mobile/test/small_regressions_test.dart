@@ -14,6 +14,7 @@ import 'package:tr_live/hybrid/sdui/v2/renderer/sdui_renderer.dart';
 import 'package:tr_live/hybrid/sdui/v2/schema/sdui_node.dart';
 import 'package:tr_live/l10n/l10n.dart';
 import 'package:tr_live/main.dart';
+import 'package:tr_live/screens/family_screen.dart';
 import 'package:tr_live/screens/feed_screen.dart';
 import 'package:tr_live/screens/gift_sheet.dart';
 import 'package:tr_live/screens/guardian_screens.dart';
@@ -62,7 +63,8 @@ List<String> _overflows() {
   final old = FlutterError.onError;
   FlutterError.onError = (d) {
     final s = '${d.exception}';
-    s.contains('overflowed') ? out.add(s.split('\n').first) : old?.call(d);
+    // "Taşma bekleniyordu/beklenmiyordu" diyen test hatasının metninde de aynı sözcük geçer: o yutulmaz.
+    d.exception is! TestFailure && s.contains('overflowed') ? out.add(s.split('\n').first) : old?.call(d);
   };
   addTearDown(() => FlutterError.onError = old);
   return out;
@@ -593,6 +595,26 @@ void main() {
       final text = t.getRect(label);
       expect((text.left > button.left, text.right < button.right), (true, true), reason: 'yazı düğmenin içinde');
       await show(const RelationPickSheet(other: other, costs: {'cp': '1000', 'friend': '1000', 'kanka': '1000'}));
+      expect(over, isEmpty);
+    });
+  }
+
+  for (final (width, text) in [(320.0, 1.0), (360.0, 1.3)]) {
+    testWidgets('aile sayfası ${width.toInt()} dp, yazı $text: oda kartları taşmaz', (t) async {
+      _phone(t, Size(width, 1800), text: text);
+      final over = _overflows();
+      Api.client = MockClient((rq) async => rq.url.path == '/api/families/f1'
+          ? _json({
+              'family': {
+                'id': 'f1', 'name': 'Yıldızlar', 'level': 2, 'memberCount': 3, 'capacity': 50, 'myRole': 'owner', 'members': [],
+                'rooms': [for (final n in ['Gece Sohbeti', 'Şarkı Odası']) {'id': n, 'name': n, 'roomType': 'audio', 'online': 5}],
+              },
+            })
+          : _json({}));
+      await t.pumpWidget(MaterialApp(theme: buildAppTheme(), builder: secureAssetsBuilder, home: const FamilyPage(familyId: 'f1')));
+      await _steps(t, 6, 100);
+      expect(find.text('Şarkı Odası'), findsOneWidget);
+      await t.pump(const Duration(seconds: 7)); // ödül balonunun süresi
       expect(over, isEmpty);
     });
   }

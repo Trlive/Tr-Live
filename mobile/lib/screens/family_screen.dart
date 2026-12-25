@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 import '../l10n/l10n.dart';
 import '../hybrid/sdui/v2/sdui_screen_view.dart';
 import 'package:flutter/material.dart';
@@ -527,60 +528,65 @@ class _FamilyPageState extends State<FamilyPage> {
     }
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 15),
-      child: GridView.builder(
-        shrinkWrap: true,
-        physics: const NeverScrollableScrollPhysics(),
-        itemCount: rooms.length,
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 14, mainAxisSpacing: 14, childAspectRatio: 193 / 230),
-        itemBuilder: (_, i) {
-          final r = rooms[i];
-          final cover = Api.absoluteUrl(r['coverUrl'] as String?);
-          final tag = (r['tag'] ?? (r['roomType'] == 'video' ? 'Parti' : 'Sohbet')).toString();
-          final party = tag.toLowerCase().contains('part');
-          return GestureDetector(
-            onTap: () => openRoom(context, RoomRequest(roomId: r['id'].toString(), name: (r['name'] ?? tx('Oda')).toString())),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              AspectRatio(
-                aspectRatio: 1,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Stack(fit: StackFit.expand, children: [
-                    cover == null ? Container(color: Pal.surfaceHi) : NetImg(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: Pal.surfaceHi)),
-                    Positioned(
-                      left: 6,
-                      bottom: 8,
-                      child: Container(
-                        width: 80,
-                        height: 25,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(color: party ? const Color(0xFFFF2D9B) : const Color(0xFF29D3F5), borderRadius: BorderRadius.circular(13)),
-                        child: Text(tx(tag), maxLines: 1, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
+      child: LayoutBuilder(builder: (context, box) {
+        final w = (box.maxWidth - 14) / 2;
+        // Dar telefonda ve büyük yazıda oda adı karttan taşıyordu: kart en az kapak + ad kadar yüksek.
+        final h = math.max(w * 230 / 193, w + 8 + MediaQuery.textScalerOf(context).scale(14) * 1.5);
+        return GridView.builder(
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          itemCount: rooms.length,
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, crossAxisSpacing: 14, mainAxisSpacing: 14, mainAxisExtent: h),
+          itemBuilder: (_, i) {
+            final r = rooms[i];
+            final cover = Api.absoluteUrl(r['coverUrl'] as String?);
+            final tag = (r['tag'] ?? (r['roomType'] == 'video' ? 'Parti' : 'Sohbet')).toString();
+            final party = tag.toLowerCase().contains('part');
+            return GestureDetector(
+              onTap: () => openRoom(context, RoomRequest(roomId: r['id'].toString(), name: (r['name'] ?? tx('Oda')).toString())),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                AspectRatio(
+                  aspectRatio: 1,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(18),
+                    child: Stack(fit: StackFit.expand, children: [
+                      cover == null ? Container(color: Pal.surfaceHi) : NetImg(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: Pal.surfaceHi)),
+                      Positioned(
+                        left: 6,
+                        bottom: 8,
+                        child: Container(
+                          width: 80,
+                          height: 25,
+                          alignment: Alignment.center,
+                          decoration: BoxDecoration(color: party ? const Color(0xFFFF2D9B) : const Color(0xFF29D3F5), borderRadius: BorderRadius.circular(13)),
+                          child: Text(tx(tag), maxLines: 1, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
+                        ),
                       ),
-                    ),
-                    Positioned(
-                      right: 8,
-                      bottom: 12,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                        decoration: BoxDecoration(color: Colors.black38, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white70, width: 0.8)),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          const Icon(Icons.signal_cellular_alt, color: Colors.white, size: 10),
-                          Text(' ${r['online'] ?? 0}', style: const TextStyle(color: Colors.white, fontSize: 10)),
-                        ]),
+                      Positioned(
+                        right: 8,
+                        bottom: 12,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                          decoration: BoxDecoration(color: Colors.black38, borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white70, width: 0.8)),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.signal_cellular_alt, color: Colors.white, size: 10),
+                            Text(' ${r['online'] ?? 0}', style: const TextStyle(color: Colors.white, fontSize: 10)),
+                          ]),
+                        ),
                       ),
-                    ),
-                  ]),
+                    ]),
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.only(left: 10),
-                child: Text('${r['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _ink, fontWeight: FontWeight.w600, fontSize: 14)),
-              ),
-            ]),
-          );
-        },
-      ),
+                const SizedBox(height: 8),
+                Padding(
+                  padding: const EdgeInsets.only(left: 10),
+                  child: Text('${r['name'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: _ink, fontWeight: FontWeight.w600, fontSize: 14)),
+                ),
+              ]),
+            );
+          },
+        );
+      }),
     );
   }
 }
