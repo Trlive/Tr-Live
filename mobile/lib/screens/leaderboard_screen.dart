@@ -134,7 +134,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                         decoration: BoxDecoration(color: _tab == i ? Colors.white : Colors.transparent, borderRadius: BorderRadius.circular(6)),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,
-                          child: Text(_tabs[i].label, style: TextStyle(color: _tab == i ? Colors.black : Colors.white, fontWeight: _tab == i ? FontWeight.w700 : FontWeight.w500, fontSize: 13)),
+                          child: Text(tx(_tabs[i].label), style: TextStyle(color: _tab == i ? Colors.black : Colors.white, fontWeight: _tab == i ? FontWeight.w700 : FontWeight.w500, fontSize: 13)),
                         ),
                       ),
                     ),
@@ -153,7 +153,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                     child: Padding(
                       padding: EdgeInsets.symmetric(horizontal: _visiblePeriods.length > 3 ? 14 : 22),
                       child: Column(children: [
-                        Text(label, style: TextStyle(color: _period == key ? Colors.white : Colors.white70, fontWeight: _period == key ? FontWeight.w700 : FontWeight.w500, fontSize: 14)),
+                        Text(tx(label), style: TextStyle(color: _period == key ? Colors.white : Colors.white70, fontWeight: _period == key ? FontWeight.w700 : FontWeight.w500, fontSize: 14)),
                         const SizedBox(height: 4),
                         Container(width: 16, height: 2, color: _period == key ? Colors.white : Colors.transparent),
                       ]),
@@ -192,7 +192,7 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
                           height: 36,
                           child: Stack(alignment: Alignment.center, children: [
                             const Positioned.fill(child: Fig('btn_rules', fit: BoxFit.fill)),
-                            const Padding(padding: EdgeInsets.only(left: 12), child: Text('Kurallar', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14))),
+                            Padding(padding: EdgeInsets.only(left: 12), child: Text(tx('Kurallar'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 14))),
                           ]),
                         ),
                       ),
@@ -440,9 +440,9 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
     showDialog<void>(
       context: context,
       builder: (_) => AlertDialog(
-        title: Text(tx('{v1} sıralaması', {'v1': _t.label})),
+        title: Text(tx('{v1} sıralaması', {'v1': tx(_t.label)})),
         content: Text(
-          '${text[_t.type]}\n\n${_hourlyTypes.contains(_t.type) ? 'Saatlik sıralama her saat başında yenilenir; biten saatin ilk 10\'u "Geçen saat" bölümünde görünür. Eşit puanda o puana önce ulaşan öndedir. Saatler telefonunun saatiyle gösterilir.\n\n' : ''}Günlük sıralama her gün 00:00\'da, haftalık her Pazartesi 00:00\'da, aylık her ayın 1\'inde (İstanbul saati) yenilenir. Tutarlar gizlilik için kısmen gizlenir.',
+          tx('{v1}\n\n{v2}Günlük sıralama her gün 00:00\'da, haftalık her Pazartesi 00:00\'da, aylık her ayın 1\'inde (İstanbul saati) yenilenir. Tutarlar gizlilik için kısmen gizlenir.', {'v1': tx(text[_t.type] ?? ''), 'v2': _hourlyTypes.contains(_t.type) ? tx('Saatlik sıralama her saat başında yenilenir; biten saatin ilk 10\'u "Geçen saat" bölümünde görünür. Eşit puanda o puana önce ulaşan öndedir. Saatler telefonunun saatiyle gösterilir.\n\n') : ''}),
           style: const TextStyle(color: Pal.textDim, height: 1.45),
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tx('Tamam')))],

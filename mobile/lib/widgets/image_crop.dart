@@ -247,7 +247,7 @@ class _CropScreenState extends State<_CropScreen> {
               child: Column(children: [
                 Text(widget.spec.title, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800)),
                 const SizedBox(height: 6),
-                Text(widget.spec.allowFit ? 'Sürükle, iki parmakla büyüt/küçült. Tamamı görünsün istersen "Sığdır".' : 'Sürükle ve iki parmakla büyüt/küçült',
+                Text(widget.spec.allowFit ? tx('Sürükle, iki parmakla büyüt/küçült. Tamamı görünsün istersen "Sığdır".') : tx('Sürükle ve iki parmakla büyüt/küçült'),
                     textAlign: TextAlign.center, style: const TextStyle(color: Colors.white60, fontSize: 13)),
                 if (widget.spec.allowFit && _minZoom < 0.999) ...[
                   const SizedBox(height: 8),
@@ -255,7 +255,7 @@ class _CropScreenState extends State<_CropScreen> {
                     style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white38), visualDensity: VisualDensity.compact, shape: const StadiumBorder()),
                     onPressed: _busy ? null : _toggleFit,
                     icon: Icon(_isFitted ? Icons.fullscreen : Icons.fit_screen, size: 18),
-                    label: Text(_isFitted ? 'Doldur' : 'Sığdır'),
+                    label: Text(_isFitted ? tx('Doldur') : tx('Sığdır')),
                   ),
                 ],
               ]),
@@ -284,7 +284,7 @@ class _CropScreenState extends State<_CropScreen> {
                       onPressed: _busy ? null : _done,
                       child: _busy
                           ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.5))
-                          : const Text('Kullan', style: TextStyle(fontWeight: FontWeight.w800)),
+                          : Text(tx('Kullan'), style: TextStyle(fontWeight: FontWeight.w800)),
                     ),
                   ),
                 ]),

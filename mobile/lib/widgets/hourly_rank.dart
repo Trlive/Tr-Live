@@ -152,7 +152,7 @@ String tierRewardText(Map<String, dynamic> t) {
   final h = (t['badgeHours'] as num?)?.toInt() ?? 0;
   if (h > 0) parts.add(tx('{h} sa rozet', {'h': '$h'}));
   for (final it in listOf(t['items'])) {
-    parts.add('${it['name'] ?? it['kindLabel'] ?? ''} · ${it['hours']} sa');
+    parts.add(tx('{v1} · {v2} sa', {'v1': it['name'] ?? it['kindLabel'] ?? '', 'v2': it['hours']}));
   }
   return parts.isEmpty ? tx('Sıralamada yer') : parts.join(' + ');
 }
@@ -368,7 +368,7 @@ Future<void> showMyHourlyRewards(BuildContext context, {required Color accent}) 
                         Text(hourlyBadgeLabel((r['rank'] as num).toInt(), r['kind']?.toString()), style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w800)),
                         Text(hourLabel(r['hour']?.toString()), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
                         if (listOf(r['items']).isNotEmpty)
-                          Text(listOf(r['items']).map((it) => '${it['name']} · ${it['hours']} sa').join(', '), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
+                          Text(listOf(r['items']).map((it) => tx('{v1} · {v2} sa', {'v1': it['name'], 'v2': it['hours']})).join(', '), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
                         if ((int.tryParse('${r['coins'] ?? 0}') ?? 0) > 0)
                           Text('+${fmtNumber(r['coins'])} Coin', style: const TextStyle(color: Pal.gold, fontWeight: FontWeight.w800, fontSize: 12)),
                       ]),

@@ -130,7 +130,7 @@ class _GlobalGiftStripState extends State<GlobalGiftStrip> with SingleTickerProv
         : const [Shadow(color: Colors.black54, blurRadius: 3)];
     return Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
       Text(
-        '${sender?['displayName'] ?? 'Biri'}',
+        '${sender?['displayName'] ?? tx('Biri')}',
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         style: TextStyle(color: name, fontWeight: FontWeight.w900, fontSize: fs, height: 1.15, shadows: sh),

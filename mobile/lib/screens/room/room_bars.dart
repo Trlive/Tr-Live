@@ -744,7 +744,7 @@ extension _RoomBars on _RoomScreenState {
                   const SizedBox(width: 10),
                   const Icon(Icons.chat_bubble_outline, size: 22),
                   const SizedBox(width: 8),
-                  Expanded(child: Text(_chatOpen ? 'Selam...' : tx('Sohbet kapalı'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
+                  Expanded(child: Text(_chatOpen ? tx('Selam...') : tx('Sohbet kapalı'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15))),
                 ]),
               ),
             ),

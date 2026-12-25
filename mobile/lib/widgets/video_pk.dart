@@ -64,7 +64,7 @@ class _VideoPkStageState extends State<VideoPkStage> with SingleTickerProviderSt
   }
 
   Future<void> _end() async {
-    final ok = await confirm(context, 'PK şimdi bitirilsin mi? O anki skorla kazanan belirlenir.', action: tx('Bitir'), destructive: true);
+    final ok = await confirm(context, tx('PK şimdi bitirilsin mi? O anki skorla kazanan belirlenir.'), action: tx('Bitir'), destructive: true);
     if (!ok || !mounted) return;
     await guard(context, () => Api.post('/api/pk/${widget.pk['id']}/cancel'));
   }
@@ -247,7 +247,7 @@ class _VideoPkStageState extends State<VideoPkStage> with SingleTickerProviderSt
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         const PkLogo(size: 30, animated: true),
                         const SizedBox(width: 4),
-                        Text(finished ? 'BİTTİ' : _clock(_left), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 0.5)),
+                        Text(finished ? tx('BİTTİ') : _clock(_left), style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: 0.5)),
                       ]),
                     ),
                   );
@@ -318,9 +318,9 @@ class _ResultStamp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (text, color) = switch (kind) {
-      'win' => ('KAZANDI', const Color(0xFFFFD54F)),
-      'lose' => ('KAYBETTİ', Colors.white70),
-      _ => ('BERABERE', const Color(0xFF80D8FF)),
+      'win' => (tx('KAZANDI'), const Color(0xFFFFD54F)),
+      'lose' => (tx('KAYBETTİ'), Colors.white70),
+      _ => (tx('BERABERE'), const Color(0xFF80D8FF)),
     };
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 2.4, end: 1),
@@ -492,7 +492,7 @@ class _PkPeerVideoState extends State<PkPeerVideo> {
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         UserAvatar(user: widget.fallback, radius: 34),
         const SizedBox(height: 8),
-        Text(room == null ? 'Bağlanıyor...' : 'Kamera kapalı', style: const TextStyle(fontSize: 11, color: Colors.white60)),
+        Text(room == null ? tx('Bağlanıyor...') : tx('Kamera kapalı'), style: const TextStyle(fontSize: 11, color: Colors.white60)),
       ]),
     );
   }

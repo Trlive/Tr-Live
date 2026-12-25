@@ -236,7 +236,7 @@ extension _RoomAdmin on _RoomScreenState {
     if (!mounted) return;
     if (await _patchRoom({'hidden': hide}) && mounted) {
       final code = _room?['joinCode']?.toString();
-      toast(context, hide ? tx('Oda gizlendi.{v1}', {'v1': code != null ? ' Kod: $code' : ''}) : tx('Oda herkese açıldı.'));
+      toast(context, hide ? tx('Oda gizlendi.{v1}', {'v1': code != null ? tx(' Kod: {v1}', {'v1': code}) : ''}) : tx('Oda herkese açıldı.'));
     }
   }
 
@@ -419,7 +419,7 @@ extension _RoomAdmin on _RoomScreenState {
           if (_canSeatManage && _micRequest && !_isLive) feature(Icons.how_to_reg, tx('Mikrofon\nİstekleri'), () => run(_micRequestsSheet), tint: cGreen),
           if (_canSeatManage && _isLive) feature(Icons.all_inclusive, tx('Konuk\nİstekleri'), () => run(_guestRequestsSheet), tint: cGreen),
           if (_isLive && !_canSeatManage && !_onSeat)
-            feature(Icons.all_inclusive, _inQueue ? tx('İsteği\nGeri Al') : 'Konuk\nOl', () => run(_guestTap), tint: cPink, active: _inQueue),
+            feature(Icons.all_inclusive, _inQueue ? tx('İsteği\nGeri Al') : tx('Konuk\nOl'), () => run(_guestTap), tint: cPink, active: _inQueue),
         ];
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.82),

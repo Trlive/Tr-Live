@@ -33,7 +33,7 @@ Widget tagChip(String t, {bool selected = true, VoidCallback? onTap}) {
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         if (selected && onTap != null) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.check_circle, size: 14, color: Colors.white)),
-        Text(tagLabel(t), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: Colors.white)),
+        Text(tx(tagLabel(t)), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, color: Colors.white)),
       ]),
     ),
   );

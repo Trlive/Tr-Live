@@ -110,7 +110,7 @@ extension _RoomMembers on _RoomScreenState {
                             if (family != null) pill('${family['name']}', Pal.red),
                             if ((profile?['hostBadge'] ?? user?['hostBadge']) != null) HostBadgeChip(badge: (profile?['hostBadge'] ?? user?['hostBadge'])?.toString(), height: 20),
                             if (mapOf(profile?['hourlyBadge'] ?? user?['hourlyBadge']) != null) HourlyBadgeChip(badge: mapOf(profile?['hourlyBadge'] ?? user?['hourlyBadge']), height: 20),
-                            if (seat != null) pill('${seat + 1}. koltuk', Colors.white24),
+                            if (seat != null) pill(tx('{v1}. koltuk', {'v1': seat + 1}), Colors.white24),
                             // Koruyucu ayrıcalığı: en yüksek puanlı koruyucu mini kartta görünür.
                             if (mapOf(mapOf(profile?['guardian'])?['user']) != null)
                               Container(

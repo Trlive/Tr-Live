@@ -294,7 +294,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
       child: Row(children: [
-        tile(Icons.military_tech, Colors.amber, 'Leveller', () => _open(const LevelsScreen())),
+        tile(Icons.military_tech, Colors.amber, tx('Leveller'), () => _open(const LevelsScreen())),
         // Aileme katılma isteği geldiyse (yönetici) kırmızı rozet.
         ValueListenableBuilder<Map<String, int>>(
           valueListenable: Inbox.badges,
@@ -329,7 +329,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         // Ajans Merkezi: yalnızca ajans sahibi (ajansı yönetici açar). Ajans sahibi aynı zamanda yayıncı da olabilir.
         if (agencyOwned != null)
           row(Icons.business, Pal.cyan, tx('Ajans Merkezi'), () => _open(agencyCenterPage()),
-              sub: '${agencyOwned['name']} · ${const {'pending': 'İnceleniyor', 'active': 'Aktif', 'suspended': 'Askıda', 'rejected': 'Reddedildi'}[agencyOwned['status']] ?? agencyOwned['status']}')
+              sub: '${agencyOwned['name']} · ${tx(const {'pending': 'İnceleniyor', 'active': 'Aktif', 'suspended': 'Askıda', 'rejected': 'Reddedildi'}[agencyOwned['status']] ?? '${agencyOwned['status']}')}')
         else if (agencyAssistant != null)
           row(Icons.support_agent, Pal.cyan, tx('Ajans Merkezi'), () => _open(agencyCenterPage()), sub: '${agencyAssistant['agencyName']} · ${tx('Asistan')}'),
         // Coins Bayisi Merkezi (Yoho "Coins bayim"): yalnızca aktif bayi.

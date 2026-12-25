@@ -321,11 +321,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
           if (text.isNotEmpty)
             ListTile(
               leading: const Icon(Icons.copy),
-              title: const Text('Kopyala'),
+              title: Text(tx('Kopyala')),
               onTap: () {
                 Navigator.pop(c);
                 Clipboard.setData(ClipboardData(text: text));
-                toast(context, 'Kopyalandı.');
+                toast(context, tx('Kopyalandı.'));
               },
             ),
           if (!mine)
@@ -478,7 +478,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
               ),
             ),
             const SizedBox(width: 4),
-            icon(Icons.send_rounded, 'Gönder', _hasText && !_sending ? _send : null, color: _mineColor),
+            icon(Icons.send_rounded, tx('Gönder'), _hasText && !_sending ? _send : null, color: _mineColor),
           ]),
         ),
       ),
@@ -522,7 +522,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             tooltip: tx('Diğer'),
             onSelected: (a) async {
               if (a == 'block') {
-                if (await blockUserDialog(context, _peerId, (peer['displayName'] ?? 'Kullanıcı').toString()) && context.mounted) Navigator.pop(context);
+                if (await blockUserDialog(context, _peerId, (peer['displayName'] ?? tx('Kullanıcı')).toString()) && context.mounted) Navigator.pop(context);
               }
               if (a == 'report' && _messages.isNotEmpty) {
                 final last = _messages.lastWhere((m) => m['senderId'] == _peerId, orElse: () => _messages.last);
@@ -531,7 +531,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
             },
             itemBuilder: (_) => [
               PopupMenuItem(value: 'report', child: Text(tx('Şikâyet et'))),
-              PopupMenuItem(value: 'block', child: Text('Engelle')),
+              PopupMenuItem(value: 'block', child: Text(tx('Engelle'))),
             ],
           ),
         ],

@@ -131,7 +131,7 @@ class _RoomPkSetupState extends State<_RoomPkSetup> {
             const SizedBox(height: 18),
             Text(tx('Süre'), style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white)),
             const SizedBox(height: 8),
-            Row(children: [for (final m in const [15, 30, 60]) _chip('$m dk', _minutes == m, () => setState(() => _minutes = m))]),
+            Row(children: [for (final m in const [15, 30, 60]) _chip(tx('{n} dk', {'n': m}), _minutes == m, () => setState(() => _minutes = m))]),
             const SizedBox(height: 16),
             Text(tx('Oda sahibi'), style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white)),
             const SizedBox(height: 8),
@@ -813,7 +813,7 @@ class _PkResultState extends State<_PkResult> with SingleTickerProviderStateMixi
     final w = pk['winner']?.toString() ?? 'draw';
     final draw = w == 'draw';
     final color = draw ? const Color(0xFFFFD54F) : pkTeamColor(w);
-    final title = draw ? 'BERABERE' : (w == 'red' ? tx('KIRMIZI TAKIM KAZANDI') : tx('MAVİ TAKIM KAZANDI'));
+    final title = draw ? tx('BERABERE') : (w == 'red' ? tx('KIRMIZI TAKIM KAZANDI') : tx('MAVİ TAKIM KAZANDI'));
     final mvp = mapOf(pk['mvp']);
     final red = mapOf(pk['red']) ?? {};
     final blue = mapOf(pk['blue']) ?? {};
@@ -1409,7 +1409,7 @@ class _RoomPkPanelState extends State<RoomPkPanel> with SingleTickerProviderStat
     if (status == 'finished') {
       final w = widget.pk['winner']?.toString() ?? 'draw';
       return _pill(
-        Text(w == 'draw' ? 'BERABERE' : (w == 'red' ? tx('KIRMIZI KAZANDI') : tx('MAVİ KAZANDI')), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
+        Text(w == 'draw' ? tx('BERABERE') : (w == 'red' ? tx('KIRMIZI KAZANDI') : tx('MAVİ KAZANDI')), style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w900, color: Colors.white)),
         w == 'draw' ? const [Color(0xFFFFB300), Color(0xFFE08A12)] : [pkTeamColor(w), Color.lerp(pkTeamColor(w), Colors.black, 0.4)!],
       );
     }

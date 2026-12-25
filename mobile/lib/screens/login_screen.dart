@@ -659,7 +659,7 @@ class _OrDivider extends StatelessWidget {
         );
     return Row(children: [
       line(true),
-      const Padding(padding: EdgeInsets.symmetric(horizontal: 12), child: Text('veya', style: TextStyle(color: Color(0xFFB9A57A), fontSize: 13))),
+      Padding(padding: const EdgeInsets.symmetric(horizontal: 12), child: Text(tx('veya'), style: const TextStyle(color: Color(0xFFB9A57A), fontSize: 13))),
       line(false),
     ]);
   }

@@ -29,7 +29,7 @@ String yohoTime(dynamic iso, {bool withClock = false}) {
   final day = DateTime(d.year, d.month, d.day);
   final clock = '${two(d.hour)}:${two(d.minute)}';
   if (day == today) return clock;
-  if (day == today.subtract(const Duration(days: 1))) return 'Dün $clock';
+  if (day == today.subtract(const Duration(days: 1))) return tx('Dün {v1}', {'v1': clock});
   final date = '${two(d.year % 100)}-${two(d.month)}-${two(d.day)}';
   return withClock ? '$date $clock' : date;
 }
@@ -202,18 +202,18 @@ class _MessagesHomeState extends State<MessagesHome> {
     final icon = cw * 0.44;
     final fam = _family;
     final items = <_InboxCard>[
-      _InboxCard('Bildirimler', const Color(0xFF1F2A55), _icon(Icons.notifications_active_rounded, const Color(0xFF60A5FA), icon), _notify, () => _push(const NotificationsPage())),
+      _InboxCard(tx('Bildirimler'), const Color(0xFF1F2A55), _icon(Icons.notifications_active_rounded, const Color(0xFF60A5FA), icon), _notify, () => _push(const NotificationsPage())),
       if (fam != null)
-        _InboxCard('Aile\nSohbeti', const Color(0xFF3A1F4F), _icon(Icons.groups_rounded, const Color(0xFFC084FC), icon), _familyUnread,
-            () => _push(FamilyChatPage(familyId: fam['id'].toString(), familyName: (fam['name'] ?? 'Aile').toString()))),
+        _InboxCard(tx('Aile\nSohbeti'), const Color(0xFF3A1F4F), _icon(Icons.groups_rounded, const Color(0xFFC084FC), icon), _familyUnread,
+            () => _push(FamilyChatPage(familyId: fam['id'].toString(), familyName: (fam['name'] ?? tx('Aile')).toString()))),
       // Ajans daveti: yalnızca bekleyen davet varken görünür (yanıt buradan verilir).
       if (_n('agency') > 0)
-        _InboxCard('Ajans\ndaveti', const Color(0xFF3A1F55), _icon(Icons.business_center_rounded, const Color(0xFFB794F4), icon), _n('agency'), () => _push(const AgencyInvitesScreen())),
-      _InboxCard('Arkadaşlık\nisteği', const Color(0xFF2B2650), _icon(Icons.waving_hand_rounded, const Color(0xFFFFC43D), icon), Inbox.badges.value['friends'] ?? 0, () => _push(const FriendRequestsScreen())),
-      _InboxCard('TR Live Ekibi', const Color(0xFF173D2E), TeamAvatar(size: icon), _n('team'), () => _push(const OfficialChannelScreen(kind: 'team'))),
-      _InboxCard('Etkinlik\nPromosyonu', const Color(0xFF3D321A), _icon(Icons.campaign_rounded, const Color(0xFFFF9F0A), icon), _n('event'), () => _push(const OfficialChannelScreen(kind: 'event'))),
-      _InboxCard('Çevrimiçi\nHizmet', const Color(0xFF123B45), _icon(Icons.support_agent_rounded, const Color(0xFF38D5F5), icon), _support, () => _push(const SupportChatScreen())),
-      _InboxCard('Ödül\nBildirimleri', const Color(0xFF3D1A36), _icon(Icons.card_giftcard_rounded, const Color(0xFFE879F9), icon), _n('reward'), () => _push(const OfficialChannelScreen(kind: 'reward'))),
+        _InboxCard(tx('Ajans\ndaveti'), const Color(0xFF3A1F55), _icon(Icons.business_center_rounded, const Color(0xFFB794F4), icon), _n('agency'), () => _push(const AgencyInvitesScreen())),
+      _InboxCard(tx('Arkadaşlık\nisteği'), const Color(0xFF2B2650), _icon(Icons.waving_hand_rounded, const Color(0xFFFFC43D), icon), Inbox.badges.value['friends'] ?? 0, () => _push(const FriendRequestsScreen())),
+      _InboxCard(tx('TR Live Ekibi'), const Color(0xFF173D2E), TeamAvatar(size: icon), _n('team'), () => _push(const OfficialChannelScreen(kind: 'team'))),
+      _InboxCard(tx('Etkinlik\nPromosyonu'), const Color(0xFF3D321A), _icon(Icons.campaign_rounded, const Color(0xFFFF9F0A), icon), _n('event'), () => _push(const OfficialChannelScreen(kind: 'event'))),
+      _InboxCard(tx('Çevrimiçi\nHizmet'), const Color(0xFF123B45), _icon(Icons.support_agent_rounded, const Color(0xFF38D5F5), icon), _support, () => _push(const SupportChatScreen())),
+      _InboxCard(tx('Ödül\nBildirimleri'), const Color(0xFF3D1A36), _icon(Icons.card_giftcard_rounded, const Color(0xFFE879F9), icon), _n('reward'), () => _push(const OfficialChannelScreen(kind: 'reward'))),
     ];
     return SizedBox(
       height: ch,
@@ -226,7 +226,7 @@ class _MessagesHomeState extends State<MessagesHome> {
           final c = items[i];
           return Semantics(
             button: true,
-            label: c.badge > 0 ? '${c.label.replaceAll('\n', ' ')}, ${c.badge} yeni' : c.label.replaceAll('\n', ' '),
+            label: c.badge > 0 ? tx('{v1}, {v2} yeni', {'v1': c.label.replaceAll('\n', ' '), 'v2': c.badge}) : c.label.replaceAll('\n', ' '),
             child: Material(
               color: c.color,
               borderRadius: BorderRadius.circular(12),
@@ -270,7 +270,7 @@ class _MessagesHomeState extends State<MessagesHome> {
     final id = peer?['id']?.toString();
     if (id == null) return false;
     final name = (peer?['displayName'] ?? peer?['username'] ?? '').toString();
-    if (!await confirm(context, '$name ile konuşma senden silinsin mi? Karşı taraf mesajları görmeye devam eder.', action: tx('Sil'), destructive: true)) return false;
+    if (!await confirm(context, tx('{v1} ile konuşma senden silinsin mi? Karşı taraf mesajları görmeye devam eder.', {'v1': name}), action: tx('Sil'), destructive: true)) return false;
     if (!mounted) return false;
     final r = await guard(context, () => Api.delete('/api/messages/with/$id'));
     if (r == null) return false;
@@ -353,7 +353,7 @@ class _MessagesHomeState extends State<MessagesHome> {
                       child: typing
                           ? Text(tx('yazıyor...'), maxLines: 1, style: TextStyle(fontSize: 14, color: Pal.green, fontStyle: FontStyle.italic))
                           : Text(
-                              '${c['lastFromMe'] == true ? 'Sen: ' : ''}${c['lastMessage'] ?? ''}',
+                              '${c['lastFromMe'] == true ? tx('Sen: ') : ''}${c['lastMessage'] ?? ''}',
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(fontSize: 14, color: unread > 0 ? Pal.text : Pal.textDim, fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w400),
@@ -377,7 +377,7 @@ class _MessagesHomeState extends State<MessagesHome> {
       return Padding(
         padding: EdgeInsets.fromLTRB(m, 14, m - 6, 8),
         child: Row(children: [
-          const Expanded(child: Text('Sohbet', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
+          Expanded(child: Text(tx('Sohbet'), style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800))),
           IconButton(tooltip: tx('Arkadaşlarım'), onPressed: () => _push(const FriendsScreen()), icon: const Icon(Icons.people_alt_outlined, color: Pal.text)),
           IconButton(tooltip: tx('Kapat'), onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.close, color: Pal.text)),
         ]),
@@ -386,7 +386,7 @@ class _MessagesHomeState extends State<MessagesHome> {
     return Padding(
       padding: EdgeInsets.fromLTRB(m, 10, m - 6, 12),
       child: Row(children: [
-        Expanded(child: Text('Mesajlar', style: TextStyle(fontSize: (w * 0.072).clamp(24.0, 30.0).toDouble(), fontWeight: FontWeight.w900))),
+        Expanded(child: Text(tx('Mesajlar'), style: TextStyle(fontSize: (w * 0.072).clamp(24.0, 30.0).toDouble(), fontWeight: FontWeight.w900))),
         IconButton(tooltip: tx('Arkadaşlarım'), onPressed: () => _push(const FriendsScreen()), icon: const Icon(Icons.people_alt_outlined, color: Pal.text, size: 28)),
       ]),
     );
@@ -498,7 +498,7 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
     if (!mounted) return;
     setState(() => _busy.remove(key));
     if (r != null) {
-      if (accept) toast(context, rel == 'cp' ? 'Artık CP\'siniz! ❤' : rel == 'kanka' ? 'Artık kankasınız!' : rel == 'friend' ? 'Artık en iyi arkadaşsınız!' : 'Artık arkadaşsınız.');
+      if (accept) toast(context, rel == 'cp' ? tx('Artık CP\'siniz! ❤') : rel == 'kanka' ? tx('Artık kankasınız!') : rel == 'friend' ? tx('Artık en iyi arkadaşsınız!') : tx('Artık arkadaşsınız.'));
       setState(() => _v++);
       Inbox.refreshBadges();
     }
@@ -560,19 +560,19 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
                             title: UserName(user: u, style: const TextStyle(fontWeight: FontWeight.w700)),
                             subtitle: rel == null
                                 ? Text(yohoTime(r['createdAt'], withClock: true), style: const TextStyle(color: Pal.textDim, fontSize: 12))
-                                : Text('${rel == 'cp' ? '❤ CP' : rel == 'kanka' ? '🤜 Kanka' : '🤝 En İyi Arkadaş'} olarak seçti · ${yohoTime(r['createdAt'], withClock: true)}',
+                                : Text(tx('{v1} olarak seçti · {v2}', {'v1': rel == 'cp' ? '❤ CP' : rel == 'kanka' ? tx('🤜 Kanka') : tx('🤝 En İyi Arkadaş'), 'v2': yohoTime(r['createdAt'], withClock: true)}),
                                     maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Color(0xFFFF7EB3), fontSize: 12)),
                             trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                               FilledButton(
                                 style: FilledButton.styleFrom(backgroundColor: Pal.green, foregroundColor: Colors.white, minimumSize: const Size(0, 34), padding: const EdgeInsets.symmetric(horizontal: 12), shape: const StadiumBorder()),
                                 onPressed: busy ? null : () => _respond(id, true, rel),
-                                child: const Text('Kabul et'),
+                                child: Text(tx('Kabul et')),
                               ),
                               const SizedBox(width: 6),
                               OutlinedButton(
                                 style: OutlinedButton.styleFrom(foregroundColor: Pal.textDim, minimumSize: const Size(0, 34), padding: const EdgeInsets.symmetric(horizontal: 12), shape: const StadiumBorder()),
                                 onPressed: busy ? null : () => _respond(id, false, rel),
-                                child: const Text('Reddet'),
+                                child: Text(tx('Reddet')),
                               ),
                             ]),
                           );
@@ -620,7 +620,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
       toast(
         context,
         !accept
-            ? 'Davet reddedildi.'
+            ? tx('Davet reddedildi.')
             : r['transfer'] == 'pending'
                 ? tx('Transfer isteğin gönderildi; mevcut ajansın onaylayınca yeni ajansa geçersin.')
                 : tx('Ajansa katıldın, artık yayıncısın! 🎉'),
@@ -637,7 +637,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
     if (!mounted) return;
     setState(() => _busy.remove(id));
     if (r != null) {
-      toast(context, accept ? 'Artık ajans asistanısın! Profil → Ajans Merkezi 🎉' : 'Davet reddedildi.');
+      toast(context, accept ? tx('Artık ajans asistanısın! Profil → Ajans Merkezi 🎉') : tx('Davet reddedildi.'));
       Inbox.refresh();
       setState(() => _v++);
     }
@@ -665,7 +665,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text((agency?['name'] ?? 'Ajans').toString(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+              Text((agency?['name'] ?? tx('Ajans')).toString(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
               Text(time, style: const TextStyle(color: Pal.textDim, fontSize: 12)),
             ]),
           ),
@@ -685,7 +685,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
             child: OutlinedButton(
               style: OutlinedButton.styleFrom(foregroundColor: Pal.textDim, shape: const StadiumBorder()),
               onPressed: busy ? null : () => assistant ? _respondAssistant(id, false) : _respond(id, false),
-              child: const Text('Reddet'),
+              child: Text(tx('Reddet')),
             ),
           ),
           const SizedBox(width: 10),
@@ -693,7 +693,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
             child: FilledButton(
               style: FilledButton.styleFrom(backgroundColor: Pal.green, foregroundColor: Colors.white, shape: const StadiumBorder()),
               onPressed: busy ? null : () => assistant ? _respondAssistant(id, true) : _respond(id, true),
-              child: const Text('Kabul et'),
+              child: Text(tx('Kabul et')),
             ),
           ),
         ]),
@@ -738,7 +738,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
                   id: r['id'].toString(),
                   assistant: false,
                   body: tx('Seni yayıncı olarak ajansına davet ediyor. Kabul edersen bu ajansın yayıncısı olursun.'),
-                  extra: r['transfer'] == true ? 'Şu an başka bir ajanstasın: kabul edersen mevcut ajansına transfer isteği gider (onay ya da süre dolunca geçersin).' : null,
+                  extra: r['transfer'] == true ? tx('Şu an başka bir ajanstasın: kabul edersen mevcut ajansına transfer isteği gider (onay ya da süre dolunca geçersin).') : null,
                 ),
               for (final a in assistants)
                 _card(
@@ -746,8 +746,8 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
                   time: yohoTime(a['createdAt'], withClock: true),
                   id: a['id'].toString(),
                   assistant: true,
-                  body: '${mapOf(a['agency'])?['ownerName'] ?? 'Ajans sahibi'} seni ajans asistanı olarak davet ediyor. Yayıncı davet edebilir, ajans istatistiklerini görebilirsin; '
-                      'davet ettiğin yayıncıların ajans priminden %${(((a['shareBps'] as num?) ?? 0) / 100).toStringAsFixed(((a['shareBps'] as num?) ?? 0) % 100 == 0 ? 0 : 1)} pay alırsın.',
+                  body: tx('{v1} seni ajans asistanı olarak davet ediyor. Yayıncı davet edebilir, ajans istatistiklerini görebilirsin; '
+                      'davet ettiğin yayıncıların ajans priminden %{v2} pay alırsın.', {'v1': mapOf(a['agency'])?['ownerName'] ?? tx('Ajans sahibi'), 'v2': (((a['shareBps'] as num?) ?? 0) / 100).toStringAsFixed(((a['shareBps'] as num?) ?? 0) % 100 == 0 ? 0 : 1)}),
                 ),
             ]),
           );
@@ -764,9 +764,9 @@ class OfficialChannelScreen extends StatefulWidget {
   const OfficialChannelScreen({super.key, required this.kind});
 
   static String titleOf(String kind) => switch (kind) {
-        'event' => 'Etkinlik Promosyonu',
+        'event' => tx('Etkinlik Promosyonu'),
         'reward' => tx('Ödül Bildirimleri'),
-        _ => 'TR Live Ekibi',
+        _ => tx('TR Live Ekibi'),
       };
 
   @override

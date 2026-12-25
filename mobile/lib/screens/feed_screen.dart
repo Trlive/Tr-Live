@@ -64,8 +64,8 @@ class _FeedScreenState extends State<FeedScreen> {
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(24), border: Border.all(color: Pal.outline)),
               child: Row(children: [
-                _seg('Takip Edilen', _following, () => setState(() => _following = true)),
-                _seg('Genel', !_following, () => setState(() => _following = false)),
+                _seg(tx('Takip Edilen'), _following, () => setState(() => _following = true)),
+                _seg(tx('Genel'), !_following, () => setState(() => _following = false)),
               ]),
             ),
           ]),
@@ -163,7 +163,7 @@ class _FeedListState extends State<FeedList> {
         onRefresh: () => _load(reset: true),
         child: ListView(shrinkWrap: widget.shrink, physics: widget.shrink ? const NeverScrollableScrollPhysics() : null, children: [
           const SizedBox(height: 80),
-          Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(widget.scope == 'following' ? 'Takip ettiklerinin henüz gönderisi yok.' : 'Henüz gönderi yok. İlk paylaşımı sen yap!', textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)))),
+          Center(child: Padding(padding: const EdgeInsets.all(24), child: Text(widget.scope == 'following' ? tx('Takip ettiklerinin henüz gönderisi yok.') : tx('Henüz gönderi yok. İlk paylaşımı sen yap!'), textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)))),
         ]),
       );
     }
@@ -256,7 +256,7 @@ class _PostCardState extends State<PostCard> {
   }
 
   Future<void> _delete() async {
-    if (!await confirm(context, 'Bu gönderi silinsin mi?', action: tx('Sil'))) return;
+    if (!await confirm(context, tx('Bu gönderi silinsin mi?'), action: tx('Sil'))) return;
     if (!mounted) return;
     final r = await guard(context, () => Api.delete('/api/posts/${widget.post['id']}'));
     if (r != null) widget.onDeleted();
@@ -476,7 +476,7 @@ class _CommentsSheetState extends State<CommentsSheet> {
           height: h * 0.7,
           child: Column(children: [
             const SizedBox(height: 12),
-            const Text('Yorumlar', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+            Text(tx('Yorumlar'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
             const Divider(),
             Expanded(
               child: _loading
@@ -498,7 +498,7 @@ class _CommentsSheetState extends State<CommentsSheet> {
             Padding(
               padding: const EdgeInsets.fromLTRB(12, 4, 8, 12),
               child: Row(children: [
-                Expanded(child: TextField(controller: _ctl, maxLength: 300, buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null, decoration: const InputDecoration(hintText: 'Yorum yaz…', isDense: true), onSubmitted: (_) => _send())),
+                Expanded(child: TextField(controller: _ctl, maxLength: 300, buildCounter: (_, {required currentLength, required isFocused, maxLength}) => null, decoration: InputDecoration(hintText: tx('Yorum yaz…'), isDense: true), onSubmitted: (_) => _send())),
                 IconButton(onPressed: _sending ? null : _send, icon: const Icon(Icons.send, color: Pal.cyan)),
               ]),
             ),
@@ -534,7 +534,7 @@ class _ComposePostScreenState extends State<ComposePostScreen> {
 
   Future<void> _publish() async {
     final t = _text.text.trim();
-    if (t.isEmpty && _image == null) return toast(context, 'Bir metin yazın veya görsel ekleyin.', error: true);
+    if (t.isEmpty && _image == null) return toast(context, tx('Bir metin yazın veya görsel ekleyin.'), error: true);
     setState(() => _busy = true);
     final ok = await guard<bool>(context, () async {
       String? url;

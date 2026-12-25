@@ -7,7 +7,7 @@ import '../widgets/common.dart';
 import '../widgets/fig.dart';
 
 /// İlişki türü etiketi: cp · friend (En İyi Arkadaş) · kanka
-String relLabel(String? kind) => switch (kind) { 'cp' => 'CP', 'friend' => 'En İyi Arkadaş', 'kanka' => 'Kanka', _ => '' };
+String relLabel(String? kind) => switch (kind) { 'cp' => 'CP', 'friend' => tx('En İyi Arkadaş'), 'kanka' => tx('Kanka'), _ => '' };
 
 String _short(String s, int n) => s.characters.length <= n ? s : '${s.characters.take(n)}...';
 
@@ -41,7 +41,7 @@ class _RelationWallState extends State<RelationWall> {
     if (ok != true || !mounted) return;
     final r = await guard(context, () => Api.post('/api/cp/with/${partner?['id']}/end'));
     if (r != null && mounted) {
-      toast(context, 'CP ilişkisi sonlandırıldı.');
+      toast(context, tx('CP ilişkisi sonlandırıldı.'));
       setState(() => _v++);
     }
   }
@@ -86,7 +86,7 @@ class _RelationWallState extends State<RelationWall> {
                       ),
                       _RelSection(
                         kind: 'kanka',
-                        title: 'Kanka',
+                        title: tx('Kanka'),
                         data: kanka,
                         onMore: () => Navigator.push(context, MaterialPageRoute(builder: (_) => RelationListScreen(userId: widget.userId, kind: 'kanka', profileBuilder: widget.profileBuilder))),
                         onTapUser: (u) => _openProfile(context, u, widget.profileBuilder),
@@ -96,7 +96,7 @@ class _RelationWallState extends State<RelationWall> {
             ),
             if (!_self) ...[
               const SizedBox(height: 22),
-              SizedBox(width: 230, child: FigButton('İlişki Kur', onTap: _build, height: 46, color: FigPal.pink, fontSize: 19)),
+              SizedBox(width: 230, child: FigButton(tx('İlişki Kur'), onTap: _build, height: 46, color: FigPal.pink, fontSize: 19)),
             ],
           ]),
         );
@@ -195,7 +195,7 @@ class _CpStage extends StatelessWidget {
 
   Widget _name(Map<String, dynamic>? u, double k) => SizedBox(
         width: 96 * k,
-        child: Text(u == null ? 'CP yok' : _short(_nameOf(u), 11), maxLines: 1, overflow: TextOverflow.clip, textAlign: TextAlign.center, style: TextStyle(color: FigPal.ink, fontWeight: FontWeight.w600, fontSize: 12.5 * k)),
+        child: Text(u == null ? tx('CP yok') : _short(_nameOf(u), 11), maxLines: 1, overflow: TextOverflow.clip, textAlign: TextAlign.center, style: TextStyle(color: FigPal.ink, fontWeight: FontWeight.w600, fontSize: 12.5 * k)),
       );
 
   @override
@@ -282,7 +282,7 @@ class _RelSection extends StatelessWidget {
         ]),
         const SizedBox(height: 8),
         if (items.isEmpty)
-          Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text('Henüz $title yok', style: const TextStyle(color: FigPal.grey, fontSize: 13)))
+          Padding(padding: const EdgeInsets.symmetric(vertical: 10), child: Text(tx('Henüz {v1} yok', {'v1': title}), style: const TextStyle(color: FigPal.grey, fontSize: 13)))
         else
           Row(children: [
             for (var i = 0; i < 3; i++) ...[
@@ -331,7 +331,7 @@ class RelCard extends StatelessWidget {
                   child: UserAvatar(user: u, radius: 21 * s),
                 ),
                 Text(_short(_nameOf(u), 8), maxLines: 1, style: TextStyle(color: text, fontWeight: FontWeight.w600, fontSize: 12.5 * s)),
-                Text('${item['days'] ?? 0} Gün', style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 12.5 * s)),
+                Text(tx('{v1} Gün', {'v1': item['days'] ?? 0}), style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 12.5 * s)),
               ]));
             }),
           ),
@@ -360,7 +360,7 @@ class _RelationListScreenState extends State<RelationListScreen> {
   Future<void> _end(Map<String, dynamic>? u) async {
     final id = u?['id'];
     if (id == null) return;
-    if (!await confirm(context, '${_nameOf(u)} ile ${relLabel(widget.kind)} ilişkiniz sonlandırılsın mı?', action: tx('Sonlandır'), destructive: true) || !mounted) return;
+    if (!await confirm(context, tx('{v1} ile {v2} ilişkiniz sonlandırılsın mı?', {'v1': _nameOf(u), 'v2': relLabel(widget.kind)}), action: tx('Sonlandır'), destructive: true) || !mounted) return;
     final r = await guard(context, () => Api.post('/api/cp/with/$id/end'));
     if (r != null && mounted) setState(() => _v++);
   }
@@ -376,7 +376,7 @@ class _RelationListScreenState extends State<RelationListScreen> {
           foregroundColor: Pal.text,
           elevation: 0,
           titleSpacing: 0,
-          title: Text(widget.kind == 'kanka' ? 'Kankalar' : 'En iyi arkadaşlar', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18)),
+          title: Text(widget.kind == 'kanka' ? tx('Kankalar') : tx('En iyi arkadaşlar'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 18)),
           actions: [if (_self) IconButton(tooltip: tx('Düzenle'), onPressed: () => setState(() => _edit = !_edit), icon: Icon(_edit ? Icons.check : Icons.edit))],
         ),
         body: AsyncBody<List<Map<String, dynamic>>>(
@@ -435,9 +435,9 @@ class CpCancelDialog extends StatelessWidget {
           Text(tx('Bu kullanıcı ile olan CP ilişkinizi sonlandırmak istediğinizden emin misiniz?'), textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF333333), fontSize: 13.5)),
           const SizedBox(height: 18),
           Row(children: [
-            Expanded(child: FigButton('İptal', height: 40, color: Colors.black, fontSize: 18, onTap: () => Navigator.pop(context, false))),
+            Expanded(child: FigButton(tx('İptal'), height: 40, color: Colors.black, fontSize: 18, onTap: () => Navigator.pop(context, false))),
             const SizedBox(width: 10),
-            Expanded(child: FigButton('Onayla', height: 40, color: FigPal.pink, fontSize: 18, onTap: () => Navigator.pop(context, true))),
+            Expanded(child: FigButton(tx('Onayla'), height: 40, color: FigPal.pink, fontSize: 18, onTap: () => Navigator.pop(context, true))),
           ]),
         ]),
       ),
@@ -516,13 +516,13 @@ class _IntimacyScreenState extends State<IntimacyScreen> {
   Future<void> _answer(bool accept) async {
     final r = await guard(context, () => Api.post('/api/cp/with/${widget.userId}/${accept ? 'accept' : 'decline'}'));
     if (r != null && mounted) {
-      toast(context, accept ? 'İlişki kuruldu! ❤' : 'Davet reddedildi.');
+      toast(context, accept ? tx('İlişki kuruldu! ❤') : tx('Davet reddedildi.'));
       setState(() => _v++);
     }
   }
 
   Future<void> _cancel() async {
-    if (!await confirm(context, 'Davet geri çekilsin mi? Coin iade edilir.', action: tx('Geri çek')) || !mounted) return;
+    if (!await confirm(context, tx('Davet geri çekilsin mi? Coin iade edilir.'), action: tx('Geri çek')) || !mounted) return;
     final r = await guard(context, () => Api.post('/api/cp/with/${widget.userId}/decline'));
     if (r != null && mounted) {
       await Session.refresh().catchError((_) {});
@@ -603,7 +603,7 @@ class _IntimacyScreenState extends State<IntimacyScreen> {
               _HeartBox(
                 child: Column(children: [
                   Text(
-                    level >= steps.length && steps.isNotEmpty ? 'En yüksek yakınlık seviyesindesiniz!' : '${fmtNumber(need ?? 0)} yakınlık gerekli, Lv${level + 1} seviyesine yükselt',
+                    level >= steps.length && steps.isNotEmpty ? tx('En yüksek yakınlık seviyesindesiniz!') : tx('{v1} yakınlık gerekli, Lv{v2} seviyesine yükselt', {'v1': fmtNumber(need ?? 0), 'v2': level + 1}),
                     textAlign: TextAlign.center,
                     style: const TextStyle(color: FigPal.ink, fontWeight: FontWeight.w600, fontSize: 13.5),
                   ),
@@ -636,9 +636,9 @@ class _IntimacyScreenState extends State<IntimacyScreen> {
                 child: Column(children: [
                   Text(tx('Yakınlık Seviyesi Görevleri'), style: TextStyle(color: FigPal.ink, fontWeight: FontWeight.w600, fontSize: 14)),
                   const SizedBox(height: 8),
-                  _task(Icons.chat_bubble_outline, 'Sohbet - Özel Mesajlar', '+${rules['messageExp'] ?? 10}/Mesaj', ' Günlük ilk ${rules['messagesPerDay'] ?? 10} mesaj'),
+                  _task(Icons.chat_bubble_outline, tx('Sohbet - Özel Mesajlar'), tx('+{v1}/Mesaj', {'v1': rules['messageExp'] ?? 10}), tx(' Günlük ilk {v1} mesaj', {'v1': rules['messagesPerDay'] ?? 10})),
                   const Divider(height: 18, color: Color(0xFFF6D3E6)),
-                  _task(Icons.card_giftcard, 'Hediyeler - Oda ve özel sohbet hediyeleri', '1 Coin = 1 puan', ' · CP hediyeleri x${rules['cpGiftMultiplier'] ?? 1.5}'),
+                  _task(Icons.card_giftcard, tx('Hediyeler - Oda ve özel sohbet hediyeleri'), tx('1 Coin = 1 puan'), tx(' · CP hediyeleri x{v1}', {'v1': rules['cpGiftMultiplier'] ?? 1.5})),
                 ]),
               ),
               Padding(
@@ -647,27 +647,27 @@ class _IntimacyScreenState extends State<IntimacyScreen> {
                     ? const SizedBox()
                     : req != null && req['fromMe'] != true
                         ? Column(children: [
-                            Text('${relLabel(req['kind'] as String?)} davetin var', style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700)),
+                            Text(tx('{v1} davetin var', {'v1': relLabel(req['kind'] as String?)}), style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700)),
                             const SizedBox(height: 10),
                             Row(children: [
-                              Expanded(child: FigButton('Reddet', height: 46, color: Colors.black, onTap: () => _answer(false))),
+                              Expanded(child: FigButton(tx('Reddet'), height: 46, color: Colors.black, onTap: () => _answer(false))),
                               const SizedBox(width: 10),
-                              Expanded(child: FigButton('Kabul et', height: 46, onTap: () => _answer(true))),
+                              Expanded(child: FigButton(tx('Kabul et'), height: 46, onTap: () => _answer(true))),
                             ]),
                           ])
                         : req != null
                             ? Column(children: [
-                                Text('${relLabel(req['kind'] as String?)} daveti gönderildi, yanıt bekleniyor', textAlign: TextAlign.center, style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w600)),
+                                Text(tx('{v1} daveti gönderildi, yanıt bekleniyor', {'v1': relLabel(req['kind'] as String?)}), textAlign: TextAlign.center, style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w600)),
                                 const SizedBox(height: 10),
-                                FigButton('Daveti geri çek', height: 48, color: const Color(0xFFFFB3D9), onTap: _cancel),
+                                FigButton(tx('Daveti geri çek'), height: 48, color: const Color(0xFFFFB3D9), onTap: _cancel),
                               ])
                             : Column(children: [
                                 if (relation != 'none')
                                   Padding(
                                     padding: const EdgeInsets.only(bottom: 10),
-                                    child: Text('Şu an ${relLabel(relation)}siniz', style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700)),
+                                    child: Text(tx('Şu an {v1}siniz', {'v1': relLabel(relation)}), style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700)),
                                   ),
-                                FigButton('İlişki kurmak için davet et', height: 52, gradient: const LinearGradient(colors: [Color(0xFFFF8AD0), Color(0xFFFF6FC3)]), onTap: () => _invite(p, s)),
+                                FigButton(tx('İlişki kurmak için davet et'), height: 52, gradient: const LinearGradient(colors: [Color(0xFFFF8AD0), Color(0xFFFF6FC3)]), onTap: () => _invite(p, s)),
                               ]),
               ),
             ]);
@@ -717,10 +717,10 @@ class _IntimacyScreenState extends State<IntimacyScreen> {
         backgroundColor: Colors.white,
         title: Text(tx('Yakınlık nasıl artar?'), style: TextStyle(color: Colors.black)),
         content: Text(
-          '• Özel mesaj: her mesaj +${rules['messageExp'] ?? 10} puan (günde ilk ${rules['messagesPerDay'] ?? 10} mesaj).\n'
-          '• Hediye: aranızdaki hediyelerde 1 Coin = 1 puan, CP hediyelerinde ${rules['cpGiftMultiplier'] ?? 1.5} kat.\n'
+          tx('• Özel mesaj: her mesaj +{v1} puan (günde ilk {v2} mesaj).\n'
+          '• Hediye: aranızdaki hediyelerde 1 Coin = 1 puan, CP hediyelerinde {v3} kat.\n'
           '• İlişki daveti Coin ile gönderilir. Karşı taraf 24 saat içinde kabul etmezse Coin iade edilir.\n'
-          '• Herkesin tek CP\'si olur; En İyi Arkadaş ve Kanka birden çok olabilir.',
+          '• Herkesin tek CP\'si olur; En İyi Arkadaş ve Kanka birden çok olabilir.', {'v1': rules['messageExp'] ?? 10, 'v2': rules['messagesPerDay'] ?? 10, 'v3': rules['cpGiftMultiplier'] ?? 1.5}),
           style: const TextStyle(color: Color(0xFF333333), height: 1.45),
         ),
         actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(tx('Tamam')))],
@@ -786,7 +786,7 @@ class _RelationPickSheetState extends State<RelationPickSheet> {
     if (r != null) {
       await Session.refresh().catchError((_) {});
       if (!mounted) return;
-      toast(context, '${relLabel(_kind)} daveti gönderildi.');
+      toast(context, tx('{v1} daveti gönderildi.', {'v1': relLabel(_kind)}));
       Navigator.pop(context, true);
     }
   }
@@ -891,10 +891,10 @@ class _RelationPickSheetState extends State<RelationPickSheet> {
                   ),
                 ]),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(8, 14, 8, 0),
                 child: Text(
-                  'Eğer diğer kullanıcı daveti 24 saat içinde kabul etmezse, davet süresi dolar ve harcanan coins otomatik olarak iade edilir',
+                  tx('Eğer diğer kullanıcı daveti 24 saat içinde kabul etmezse, davet süresi dolar ve harcanan coins otomatik olarak iade edilir'),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Color(0xFF333333), fontSize: 12, height: 1.6),
                 ),
@@ -903,7 +903,7 @@ class _RelationPickSheetState extends State<RelationPickSheet> {
           ),
           Padding(
             padding: EdgeInsets.fromLTRB(16, 8, 16, 12 + mq.padding.bottom),
-            child: FigButton(_busy ? 'Gönderiliyor...' : 'İlişki kurmak için davet et', height: 54, gradient: const LinearGradient(colors: [Color(0xFFFF8AD0), Color(0xFFFF6FC3)]), onTap: _busy ? null : _send),
+            child: FigButton(_busy ? tx('Gönderiliyor...') : tx('İlişki kurmak için davet et'), height: 54, gradient: const LinearGradient(colors: [Color(0xFFFF8AD0), Color(0xFFFF6FC3)]), onTap: _busy ? null : _send),
           ),
         ]),
       ),

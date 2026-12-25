@@ -85,8 +85,8 @@ class _ThemeSheetState extends State<_ThemeSheet> with SingleTickerProviderState
     final ok = await confirm(
       context,
       again
-          ? tx('"{name}" temasını {coins} Coin karşılığında {days} gün uzatmak istiyor musunuz?', {'name': t.label, 'coins': fmtNumber(t.priceCoins), 'days': t.durationDays})
-          : tx('"{name}" temasını {coins} Coin karşılığında {days} gün kullanmak istiyor musunuz?', {'name': t.label, 'coins': fmtNumber(t.priceCoins), 'days': t.durationDays}),
+          ? tx('"{name}" temasını {coins} Coin karşılığında {days} gün uzatmak istiyor musunuz?', {'name': tx(t.label), 'coins': fmtNumber(t.priceCoins), 'days': t.durationDays})
+          : tx('"{name}" temasını {coins} Coin karşılığında {days} gün kullanmak istiyor musunuz?', {'name': tx(t.label), 'coins': fmtNumber(t.priceCoins), 'days': t.durationDays}),
       action: again ? tx('Uzat') : tx('Satın al'),
     );
     if (!ok || !mounted) return;
@@ -98,7 +98,7 @@ class _ThemeSheetState extends State<_ThemeSheet> with SingleTickerProviderState
     Session.refresh();
     await _reload();
     if (!mounted) return;
-    toast(context, again ? tx('"{name}" süresi uzatıldı.', {'name': t.label}) : tx('"{name}" hesabına eklendi. "Kullan" ile odana uygulayabilirsin.', {'name': t.label}));
+    toast(context, again ? tx('"{name}" süresi uzatıldı.', {'name': tx(t.label)}) : tx('"{name}" hesabına eklendi. "Kullan" ile odana uygulayabilirsin.', {'name': tx(t.label)}));
   }
 
   Future<void> _uploadCustom(CustomTheme c) async {
@@ -230,7 +230,7 @@ class _ThemeSheetState extends State<_ThemeSheet> with SingleTickerProviderState
         if (c.active) _ownedTile(key: customKeyOf(c), image: c.imageUrl, label: tx('Özel tema'), days: c.daysLeft) else _customState(c),
       if (!self)
         for (final c in RoomThemes.activeCustoms) _ownedTile(key: customKeyOf(c), image: c.imageUrl, label: tx('Özel tema'), days: c.daysLeft),
-      for (final t in owned) _ownedTile(key: t.key, image: t.thumbUrl, colors: t.colors, label: t.label, days: t.daysLeft, animated: t.animated),
+      for (final t in owned) _ownedTile(key: t.key, image: t.thumbUrl, colors: t.colors, label: tx(t.label), days: t.daysLeft, animated: t.animated),
     ];
     const grid = SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 12, crossAxisSpacing: 12, childAspectRatio: 0.62);
     return CustomScrollView(slivers: [
@@ -288,7 +288,7 @@ class _ThemeSheetState extends State<_ThemeSheet> with SingleTickerProviderState
           child: Stack(fit: StackFit.expand, children: [
             _thumb(t.thumbUrl, t.colors),
             const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.center, end: Alignment.bottomCenter, colors: [Colors.transparent, Color(0xB3000000)]))),
-            Positioned(left: 8, right: 8, bottom: 6, child: Text(t.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700))),
+            Positioned(left: 8, right: 8, bottom: 6, child: Text(tx(t.label), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700))),
             if (sel) _selectedMark(),
             if (_busy == t.key) const ColoredBox(color: Color(0x80000000), child: Center(child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Pal.cyan)))),
           ]),
@@ -376,7 +376,7 @@ class _ThemeSheetState extends State<_ThemeSheet> with SingleTickerProviderState
                   ),
                 ),
                 if (t.animated) Positioned(right: 8, bottom: 32, child: _chip(Icons.auto_awesome, tx('Hareketli'))),
-                Positioned(left: 10, right: 10, bottom: 8, child: Text(t.label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12))),
+                Positioned(left: 10, right: 10, bottom: 8, child: Text(tx(t.label), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12))),
                 Positioned(
                   left: 10,
                   bottom: 26,
@@ -440,7 +440,7 @@ class _ThemePreview extends StatelessWidget {
           child: Column(children: [
             Row(children: [
               IconButton(onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close, color: Colors.white, size: 28)),
-              Expanded(child: Text(theme.label, style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
+              Expanded(child: Text(tx(theme.label), style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800))),
               const SizedBox(width: 48),
             ]),
             const Spacer(flex: 2),

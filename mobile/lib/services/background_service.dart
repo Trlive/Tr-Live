@@ -47,7 +47,7 @@ class BackgroundService with WidgetsBindingObserver {
       FlutterForegroundTask.init(
         androidNotificationOptions: AndroidNotificationOptions(
           channelId: 'trlive_room',
-          channelName: 'Oda',
+          channelName: tx('Oda'),
           channelDescription: tx('Odadayken uygulamanın arka planda çalışmasını sağlar.'),
           onlyAlertOnce: true,
         ),

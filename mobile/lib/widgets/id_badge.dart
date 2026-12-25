@@ -54,7 +54,7 @@ class HostBadgeChip extends StatelessWidget {
           child: Icon(badge == 'ozel' ? Icons.auto_awesome : badge == 'super' ? Icons.bolt : Icons.star_rounded, size: h * 0.66, color: s.text == Colors.white ? Colors.white : s.text),
         ),
         SizedBox(width: h * 0.22),
-        Text(s.label, style: TextStyle(fontSize: h * 0.56, height: 1.0, fontWeight: FontWeight.w900, color: s.text, shadows: s.text == Colors.white ? const [Shadow(color: Colors.black45, blurRadius: 2)] : null)),
+        Text(tx(s.label), style: TextStyle(fontSize: h * 0.56, height: 1.0, fontWeight: FontWeight.w900, color: s.text, shadows: s.text == Colors.white ? const [Shadow(color: Colors.black45, blurRadius: 2)] : null)),
       ]),
     );
   }

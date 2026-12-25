@@ -52,7 +52,7 @@ class WalletScreen extends StatelessWidget {
           final n = BigInt.tryParse(ctl.text.trim()) ?? BigInt.zero;
           final valid = n >= BigInt.from(5) && n % BigInt.from(5) == BigInt.zero && n <= have;
           return AlertDialog(
-            title: const Text('Elmas Bozdur'),
+            title: Text(tx('Elmas Bozdur')),
             content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(tx('Elmasın: {v1} 💎   •   Oran: 5 Elmas = 1 Coin', {'v1': fmtNumber(diamonds)})),
               const SizedBox(height: 8),
@@ -64,12 +64,12 @@ class WalletScreen extends StatelessWidget {
                 onChanged: (_) => setS(() {}),
               ),
               const SizedBox(height: 8),
-              Text(valid ? 'Alacağın: ${n ~/ BigInt.from(5)} Coin' : 'Geçerli bir miktar gir.', style: const TextStyle(color: Colors.white70)),
+              Text(valid ? tx('Alacağın: {v1} Coin', {'v1': n ~/ BigInt.from(5)}) : tx('Geçerli bir miktar gir.'), style: const TextStyle(color: Colors.white70)),
               Align(alignment: Alignment.centerLeft, child: TextButton(onPressed: () => setS(() => ctl.text = (have - have % BigInt.from(5)).toString()), child: Text(tx('Hepsi')))),
             ]),
             actions: [
               TextButton(onPressed: () => Navigator.pop(c), child: Text(tx('Vazgeç'))),
-              FilledButton(onPressed: valid ? () => Navigator.pop(c, n.toString()) : null, child: const Text('Bozdur')),
+              FilledButton(onPressed: valid ? () => Navigator.pop(c, n.toString()) : null, child: Text(tx('Bozdur'))),
             ],
           );
         },
@@ -79,7 +79,7 @@ class WalletScreen extends StatelessWidget {
     if (amount == null || !context.mounted) return;
     final r = await guard(context, () => Api.postOnce('/api/me/diamonds/exchange', {'diamonds': amount}));
     if (r == null || !context.mounted) return;
-    toast(context, '${r['exchangedCoins']} Coin hesabına eklendi.');
+    toast(context, tx('{v1} Coin hesabına eklendi.', {'v1': r['exchangedCoins']}));
     try {
       await Session.refresh(); // bakiye yenilenemese de işlem tamamlandı; ekran yine güncellensin
     } catch (_) {}
@@ -182,7 +182,7 @@ class _WalletViewState extends State<_WalletView> {
     final negative = amount.startsWith('-');
     return ListTile(
       leading: Icon(diamond ? Icons.diamond : Icons.monetization_on, color: diamond ? Colors.cyanAccent : Colors.amber),
-      title: Text(WalletScreen._types[t['type']] ?? t['type'].toString()),
+      title: Text(tx(WalletScreen._types[t['type']] ?? t['type'].toString())),
       subtitle: Text('${t['description'] ?? ''}\n${_date(t['createdAt'])}'),
       isThreeLine: true,
       trailing: Text(amount, style: TextStyle(color: negative ? Colors.redAccent : Colors.greenAccent, fontWeight: FontWeight.bold)),
@@ -208,7 +208,7 @@ class _WalletViewState extends State<_WalletView> {
                         child: Column(children: [
                           Row(children: [
                             Expanded(child: Column(children: [Text(tx('Coin')), Text(fmtNumber(_me['coins'] ?? '0'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.amber))])),
-                            Expanded(child: Column(children: [const Text('Elmas'), Text('${fmtNumber(_me['diamonds'] ?? '0')} 💎', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.cyanAccent))])),
+                            Expanded(child: Column(children: [Text(tx('Elmas')), Text('${fmtNumber(_me['diamonds'] ?? '0')} 💎', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Colors.cyanAccent))])),
                           ]),
                           const SizedBox(height: 10),
                           if (isBroadcaster)
@@ -250,7 +250,7 @@ class _WalletViewState extends State<_WalletView> {
                         for (final g in _groups)
                           Padding(
                             padding: const EdgeInsets.only(right: 8),
-                            child: ChoiceChip(label: Text(g.$2), selected: _group == g.$1, onSelected: (_) => _pick(g.$1)),
+                            child: ChoiceChip(label: Text(tx(g.$2)), selected: _group == g.$1, onSelected: (_) => _pick(g.$1)),
                           ),
                       ]),
                     ),
@@ -354,7 +354,7 @@ class _ActivityWalletScreenState extends State<ActivityWalletScreen> {
     return ListTile(
       leading: Icon(negative ? Icons.remove_circle_outline : Icons.add_circle_outline, color: negative ? Colors.redAccent : Colors.greenAccent),
       title: Text('${t['provider'] ?? t['activity']} · ${tx(_typeLabel[type] ?? type)}'),
-      subtitle: Text('${t['roundId'] != null ? 'Tur ${t['roundId']}\n' : ''}${_date(t['createdAt'])}'),
+      subtitle: Text('${t['roundId'] != null ? tx('Tur {v1}\n', {'v1': t['roundId']}) : ''}${_date(t['createdAt'])}'),
       isThreeLine: t['roundId'] != null,
       trailing: Text('${negative ? '' : '+'}${fmtNumber(amount)} Coin',
           style: TextStyle(color: negative ? Colors.redAccent : Colors.greenAccent, fontWeight: FontWeight.bold)),
@@ -433,7 +433,7 @@ class VisitorsScreen extends StatelessWidget {
                     ListTile(
                       leading: UserAvatar(user: mapOf(v['user'])),
                       title: UserName(user: mapOf(v['user'])),
-                      subtitle: Text('Son ziyaret: ${_date(v['lastVisitedAt'])} · toplam ${v['visitCount']} ziyaret'),
+                      subtitle: Text(tx('Son ziyaret: {v1} · toplam {v2} ziyaret', {'v1': _date(v['lastVisitedAt']), 'v2': v['visitCount']})),
                       onTap: () {
                         final id = mapOf(v['user'])?['id'];
                         if (id is String) Navigator.push(context, MaterialPageRoute(builder: (_) => UserProfileScreen(userId: id)));
@@ -527,7 +527,7 @@ class _ErrorLogScreenState extends State<ErrorLogScreen> {
               ? null
               : () {
                   Clipboard.setData(ClipboardData(text: _items.join('\n\n')));
-                  toast(context, 'Kopyalandı.');
+                  toast(context, tx('Kopyalandı.'));
                 },
         ),
         IconButton(
@@ -567,8 +567,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
   Future<List<Map<String, dynamic>>> _load() async => listOf((await Api.get('/api/me/sessions'))['sessions']);
 
   Future<void> _revoke(Map<String, dynamic> s) async {
-    final name = (s['deviceName'] ?? 'Bu cihaz').toString();
-    if (!await confirm(context, '"$name" oturumu kapatılsın mı? O cihazda yeniden giriş yapmak gerekir.', action: tx('Çıkış yap'), destructive: true)) return;
+    final name = (s['deviceName'] ?? tx('Bu cihaz')).toString();
+    if (!await confirm(context, tx('"{v1}" oturumu kapatılsın mı? O cihazda yeniden giriş yapmak gerekir.', {'v1': name}), action: tx('Çıkış yap'), destructive: true)) return;
     if (!mounted) return;
     final r = await guard(context, () => Api.delete('/api/me/sessions/${s['id']}'));
     if (r == null || !mounted) return;
@@ -577,7 +577,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
   }
 
   Future<void> _revokeOthers() async {
-    if (!await confirm(context, 'Bu telefon dışındaki tüm cihazlardan (eski uygulama sürümleri dahil) çıkış yapılsın mı?', action: tx('Hepsinden çık'), destructive: true)) return;
+    if (!await confirm(context, tx('Bu telefon dışındaki tüm cihazlardan (eski uygulama sürümleri dahil) çıkış yapılsın mı?'), action: tx('Hepsinden çık'), destructive: true)) return;
     if (!mounted) return;
     final r = await guard(context, () => Api.post('/api/me/sessions/revoke-others'));
     if (r == null || !mounted) return;
@@ -595,8 +595,8 @@ class _SessionsScreenState extends State<SessionsScreen> {
     final parts = <String>[
       if (s['appVersion'] != null) 'v${s['appVersion']}',
       if (s['ip'] != null) 'IP ${s['ip']}',
-      'Son etkinlik: ${_date(s['lastUsedAt'])}',
-      if (s['emulator'] == true) 'Emülatör',
+      tx('Son etkinlik: {v1}', {'v1': _date(s['lastUsedAt'])}),
+      if (s['emulator'] == true) tx('Emülatör'),
     ];
     return parts.join(' · ');
   }
@@ -622,7 +622,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
               Card(
                 child: ListTile(
                   leading: Icon(Icons.phone_android, color: s['current'] == true ? Pal.cyan : Pal.textDim),
-                  title: Text((s['deviceName'] ?? 'Bilinmeyen cihaz').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                  title: Text((s['deviceName'] ?? tx('Bilinmeyen cihaz')).toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
                   subtitle: Text(_subtitle(s), style: const TextStyle(fontSize: 12)),
                   trailing: s['current'] == true
                       ? Container(

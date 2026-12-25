@@ -100,10 +100,10 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         call = () => Api.post('/api/friends/accept/$id');
         done = tx('Artık arkadaşsınız.');
       case 'requested':
-        if (!await confirm(context, 'Gönderdiğin arkadaşlık isteği geri çekilsin mi?', action: tx('Geri çek')) || !mounted) return;
+        if (!await confirm(context, tx('Gönderdiğin arkadaşlık isteği geri çekilsin mi?'), action: tx('Geri çek')) || !mounted) return;
         call = () => Api.delete('/api/friends/$id');
       case 'friends':
-        if (!await confirm(context, 'Arkadaşlıktan çıkarılsın mı? Mesajlaşamazsınız.', action: tx('Çıkar')) || !mounted) return;
+        if (!await confirm(context, tx('Arkadaşlıktan çıkarılsın mı? Mesajlaşamazsınız.'), action: tx('Çıkar')) || !mounted) return;
         call = () => Api.delete('/api/friends/$id');
     }
     if (call == null) return;
@@ -206,7 +206,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
                 },
                 itemBuilder: (_) => [
                   PopupMenuItem(value: 'report', child: Text(tx('Şikâyet et'))),
-                  PopupMenuItem(value: 'block', child: Text('Engelle')),
+                  PopupMenuItem(value: 'block', child: Text(tx('Engelle'))),
                 ],
               ),
             ),
@@ -233,7 +233,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           _genderPill(p),
           LevelPill(level: p['coinLevel'] ?? 1, send: true, height: 18),
           LevelPill(level: p['giftLevel'] ?? 1, send: false, height: 18),
-          if (p['broadcaster'] != null) _pill(Icons.podcasts, 'Yayıncı', const Color(0xFFB0003A)),
+          if (p['broadcaster'] != null) _pill(Icons.podcasts, tx('Yayıncı'), const Color(0xFFB0003A)),
           if (p['hostBadge'] != null) HostBadgeChip(badge: p['hostBadge']?.toString(), height: 18),
           if (mapOf(p['hourlyBadge']) != null) HourlyBadgeChip(badge: mapOf(p['hourlyBadge']), height: 18),
         ]),
@@ -306,12 +306,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       );
     }
 
-    return Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: Row(children: [t('Profil', 0), t('Başarılar', 1), t('Paylaşım', 2), t('İlişkiler', 3)]));
+    return Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: Row(children: [t(tx('Profil'), 0), t(tx('Başarılar'), 1), t(tx('Paylaşım'), 2), t(tx('İlişkiler'), 3)]));
   }
 
   Widget _actions(Map<String, dynamic> p) {
     final st = (p['friendStatus'] ?? 'none').toString();
-    final friendLabel = switch (st) { 'friends' => 'Arkadaşsınız', 'requested' => tx('İstek gönderildi'), 'incoming' => tx('İsteği kabul et'), _ => tx('Arkadaş ekle') };
+    final friendLabel = switch (st) { 'friends' => tx('Arkadaşsınız'), 'requested' => tx('İstek gönderildi'), 'incoming' => tx('İsteği kabul et'), _ => tx('Arkadaş ekle') };
     final friendIcon = switch (st) { 'friends' => Icons.people, 'requested' => Icons.hourglass_top, 'incoming' => Icons.check, _ => Icons.person_add_alt_1 };
     final following = p['isFollowing'] == true;
     Widget btn(String label, IconData? icon, VoidCallback onTap, {bool filled = false}) => Expanded(
@@ -335,12 +335,12 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Row(children: [
-        btn(following ? 'Takip ediliyor' : 'Takip et', following ? Icons.check : Icons.add, () => _toggleFollow(p), filled: !following),
+        btn(following ? tx('Takip ediliyor') : tx('Takip et'), following ? Icons.check : Icons.add, () => _toggleFollow(p), filled: !following),
         const SizedBox(width: 8),
         btn(friendLabel, friendIcon, () => _friendAction(p)),
         if (st == 'friends') ...[
           const SizedBox(width: 8),
-          btn('Mesaj', Icons.chat_bubble_outline, () => _push(ChatScreen(peer: {'id': widget.userId, 'displayName': p['displayName'], 'avatarUrl': p['avatarUrl'], 'nameColor': mapOf(mapOf(p['wip'])?['features'])?['nameColor'], 'wipLevel': mapOf(p['wip'])?['level']}))),
+          btn(tx('Mesaj'), Icons.chat_bubble_outline, () => _push(ChatScreen(peer: {'id': widget.userId, 'displayName': p['displayName'], 'avatarUrl': p['avatarUrl'], 'nameColor': mapOf(mapOf(p['wip'])?['features'])?['nameColor'], 'wipLevel': mapOf(p['wip'])?['level']}))),
         ],
       ]),
     );
@@ -352,7 +352,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
     final supporters = listOf(card['supporters']);
     final bio = (p['bio'] ?? '').toString();
     // Ülke/Bölgeyi gizle (WIP ayrıcalığı) açık kişide konum "Bilinmiyor".
-    final place = p['locationHidden'] == true ? 'Bilinmiyor' : [p['city'], p['country']].where((e) => e != null && '$e'.isNotEmpty).join(', ');
+    final place = p['locationHidden'] == true ? tx('Bilinmiyor') : [p['city'], p['country']].where((e) => e != null && '$e'.isNotEmpty).join(', ');
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 14, 24, 28),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -433,13 +433,13 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         const SizedBox(height: 20),
         Text(tx('Biyografi'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15, color: _ink)),
         const SizedBox(height: 6),
-        Text(bio.isEmpty ? 'Bu kullanıcı henüz hakkında bir şey yazmadı.' : bio, style: TextStyle(height: 1.35, fontSize: 13, fontWeight: FontWeight.w500, color: bio.isEmpty ? _dim : _ink)),
+        Text(bio.isEmpty ? tx('Bu kullanıcı henüz hakkında bir şey yazmadı.') : bio, style: TextStyle(height: 1.35, fontSize: 13, fontWeight: FontWeight.w500, color: bio.isEmpty ? _dim : _ink)),
         if (place.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 10), child: Row(children: [const Icon(Icons.place_outlined, size: 18, color: Color(0xFFFF4FA8)), const SizedBox(width: 6), Text(place, style: const TextStyle(color: _ink))])),
         const SizedBox(height: 18),
         Row(children: [
-          _count('Fanlar', p['followers'], () => _push(UserListScreen(title: 'Fanlar', path: '/api/users/${widget.userId}/followers'))),
-          _count('Takip', p['following'], () => _push(UserListScreen(title: tx('Takip edilenler'), path: '/api/users/${widget.userId}/following'))),
-          _count('Arkadaş', p['friends'], () {
+          _count(tx('Fanlar'), p['followers'], () => _push(UserListScreen(title: tx('Fanlar'), path: '/api/users/${widget.userId}/followers'))),
+          _count(tx('Takip'), p['following'], () => _push(UserListScreen(title: tx('Takip edilenler'), path: '/api/users/${widget.userId}/following'))),
+          _count(tx('Arkadaş'), p['friends'], () {
             if (widget.userId == Session.id) _push(const FriendsScreen());
           }),
         ]),
@@ -471,7 +471,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
           child: child,
         );
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      _gridTitle('Hediyeler'),
+      _gridTitle(tx('Hediyeler')),
       if (gifts.isEmpty)
         Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text(tx('Henüz hediye alınmamış.'), style: TextStyle(color: _dim)))
       else
@@ -497,7 +497,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
             ],
           ),
         ),
-      _gridTitle('Madalyalar'),
+      _gridTitle(tx('Madalyalar')),
       if (medals.isEmpty)
         Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 24), child: Text(tx('Henüz madalya yok.'), style: TextStyle(color: _dim)))
       else

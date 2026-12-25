@@ -148,7 +148,7 @@ Future<bool> confirm(BuildContext context, String message, {String action = 'Ona
         FilledButton(
           style: destructive ? FilledButton.styleFrom(backgroundColor: Pal.red, foregroundColor: Colors.white) : null,
           onPressed: () => Navigator.pop(c, true),
-          child: Text(action),
+          child: Text(tx(action)),
         ),
       ],
     ),
@@ -246,7 +246,7 @@ String fmtDuration(num seconds) {
   final s = seconds.toInt();
   final h = s ~/ 3600;
   final m = (s % 3600) ~/ 60;
-  return h > 0 ? '$h sa $m dk' : '$m dk';
+  return h > 0 ? tx('{v1} sa {v2} dk', {'v1': h, 'v2': m}) : tx('{n} dk', {'n': m});
 }
 
 class UserAvatar extends StatelessWidget {
@@ -631,7 +631,7 @@ class LoadError extends StatelessWidget {
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            FilledButton(onPressed: onRetry, child: const Text('Tekrar dene')),
+            FilledButton(onPressed: onRetry, child: Text(tx('Tekrar dene'))),
           ]),
         ),
       );
@@ -708,7 +708,7 @@ class _AsyncBodyState<T> extends State<AsyncBody<T>> {
   @override
   Widget build(BuildContext context) {
     if (!_loading && _loaded) return widget.builder(context, _data as T, _reload);
-    final Widget child = _loading ? const Center(child: CircularProgressIndicator()) : LoadError(message: _error ?? 'Yüklenemedi.', onRetry: _reload);
+    final Widget child = _loading ? const Center(child: CircularProgressIndicator()) : LoadError(message: _error ?? tx('Yüklenemedi.'), onRetry: _reload);
     return widget.shell?.call(context, child) ?? child;
   }
 }
@@ -730,7 +730,7 @@ Future<Map<String, dynamic>?> pickUser(BuildContext context, {bool admin = false
             TextField(
               controller: controller,
               autofocus: true,
-              decoration: InputDecoration(hintText: admin ? 'ID, kullanıcı adı veya ad' : 'ID veya kullanıcı adı'),
+              decoration: InputDecoration(hintText: admin ? tx('ID, kullanıcı adı veya ad') : tx('ID veya kullanıcı adı')),
               onChanged: (v) {
                 wait?.cancel();
                 final q = v.trim();

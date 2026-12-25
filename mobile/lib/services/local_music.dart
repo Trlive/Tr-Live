@@ -68,7 +68,7 @@ class LocalMusic {
     n = n.replaceFirst(RegExp(r'^\d{1,3}[\s.\-]+'), ''); // baştaki parça numarası
     final i = n.indexOf(' - ');
     if (i > 0 && i < n.length - 3) return (artist: n.substring(0, i).trim(), title: n.substring(i + 3).trim());
-    return (artist: '', title: n.isEmpty ? 'Adsız parça' : n);
+    return (artist: '', title: n.isEmpty ? tx('Adsız parça') : n);
   }
 
   static String contentTypeOf(String path) {
@@ -177,11 +177,11 @@ class LocalMusic {
       final f = files[i];
       final path = f.path;
       try {
-        if (path == null) throw ApiException('Dosya okunamadı.');
+        if (path == null) throw ApiException(tx('Dosya okunamadı.'));
         final size = await File(path).length();
         if (size > maxBytes) throw ApiException(tx('"{v1}" 25 MB sınırını aşıyor.', {'v1': f.name}));
         final dur = await _durationOf(path);
-        if (dur == null) throw ApiException('"${f.name}" çalınamayan bir dosya.');
+        if (dur == null) throw ApiException(tx('"{v1}" çalınamayan bir dosya.', {'v1': f.name}));
         final meta = parseName(f.name);
         final bytes = await File(path).readAsBytes();
         final up = await Api.postBytes('/api/rooms/$roomId/music/upload', bytes, contentTypeOf(path), query: {
@@ -190,7 +190,7 @@ class LocalMusic {
           'durationMs': '$dur',
         });
         final id = (up['track'] as Map?)?['id'];
-        if (id == null) throw ApiException('Yükleme tamamlanamadı.');
+        if (id == null) throw ApiException(tx('Yükleme tamamlanamadı.'));
         await Api.post('/api/rooms/$roomId/music/queue', {'trackId': id});
         added++;
       } on ApiException catch (e) {
@@ -374,7 +374,7 @@ class LocalMusic {
       'durationMs': '${t.durationMs}',
     }, bytesPerSec: () => _slow.contains(key) ? backgroundRate(size) : null);
     final id = (up['track'] as Map?)?['id'];
-    if (id == null) throw ApiException('Yükleme tamamlanamadı.');
+    if (id == null) throw ApiException(tx('Yükleme tamamlanamadı.'));
     return id.toString();
   }
 

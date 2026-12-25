@@ -57,7 +57,7 @@ class CustomerServiceScreen extends StatelessWidget {
                   child: Row(children: [
                     Container(width: 38, height: 38, decoration: BoxDecoration(color: Colors.black, borderRadius: BorderRadius.circular(8)), child: Icon(t[1] as IconData, color: const Color(0xFFFFEB3B), size: 22)),
                     const SizedBox(width: 10),
-                    Expanded(child: Text(t[0] as String, maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, height: 1.15))),
+                    Expanded(child: Text(tx(t[0] as String), maxLines: 3, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, height: 1.15))),
                   ]),
                 ),
               ),
@@ -158,7 +158,7 @@ class _SupportChatScreenState extends State<SupportChatScreen> {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(tx('Müşteri Hizmetleri Merkezi'), style: TextStyle(color: Color(0xFF3DDC84), fontSize: 19, fontWeight: FontWeight.w900, fontStyle: FontStyle.italic)),
               const SizedBox(height: 2),
-              Text(widget.category == null ? 'Hemen Yardım Al!' : 'Konu: ${widget.category}', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
+              Text(widget.category == null ? tx('Hemen Yardım Al!') : tx('Konu: {v1}', {'v1': tx(widget.category!)}), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13)),
             ]),
           ),
           const Icon(Icons.support_agent_rounded, size: 44, color: Color(0xFF38D5F5)),
@@ -300,7 +300,7 @@ class _SupportAdminTabState extends State<SupportAdminTab> {
                   ListTile(
                     leading: CircleAvatar(backgroundImage: (t['avatarUrl'] as String?) == null ? null : NetImage(Api.absoluteUrl(t['avatarUrl'] as String)!, targetW: 128, targetH: 128), child: (t['avatarUrl'] as String?) == null ? const Icon(Icons.person) : null),
                     title: Text('${t['displayName'] ?? t['username']}  ·  ID ${t['publicId'] ?? '-'}'),
-                    subtitle: Text('${t['lastFromStaff'] == true ? 'Sen: ' : ''}${t['lastMessage']}', maxLines: 1, overflow: TextOverflow.ellipsis),
+                    subtitle: Text('${t['lastFromStaff'] == true ? tx('Sen: ') : ''}${t['lastMessage']}', maxLines: 1, overflow: TextOverflow.ellipsis),
                     trailing: (t['waiting'] as num? ?? 0) > 0 ? Badge(label: Text('${t['waiting']}'), backgroundColor: Colors.red) : null,
                     onTap: () async {
                       await Navigator.push(context, MaterialPageRoute(builder: (_) => _SupportThreadPage(user: t)));

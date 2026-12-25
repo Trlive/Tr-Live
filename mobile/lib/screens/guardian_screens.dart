@@ -82,13 +82,13 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
     final r = await guard(context, () => Api.post('/api/guardians/of/${widget.ownerId}/join'));
     if (r != null && mounted) {
       if (r['coins'] != null) Session.setCoins('${r['coins']}');
-      toast(context, 'Artık koruyucususun! 🛡️');
+      toast(context, tx('Artık koruyucususun! 🛡️'));
       setState(() => _v++);
     }
   }
 
   Future<void> _leave() async {
-    if (!await confirm(context, 'Koruyuculuğun sonlandırılsın mı? Koruyucu puanın silinir.', action: tx('Sonlandır'), destructive: true) || !mounted) return;
+    if (!await confirm(context, tx('Koruyuculuğun sonlandırılsın mı? Koruyucu puanın silinir.'), action: tx('Sonlandır'), destructive: true) || !mounted) return;
     final r = await guard(context, () => Api.post('/api/guardians/of/${widget.ownerId}/leave'));
     if (r != null && mounted) setState(() => _v++);
   }
@@ -104,7 +104,7 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
           foregroundColor: Colors.black,
           elevation: 0,
           centerTitle: true,
-          title: const Text('Koruyucular', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 19)),
+          title: Text(tx('Koruyucular'), style: TextStyle(fontWeight: FontWeight.w600, fontSize: 19)),
           actions: [IconButton(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const GuardianRulesScreen())), icon: const Icon(Icons.help_outline))],
         ),
         body: AsyncBody<Map<String, dynamic>>(
@@ -134,12 +134,12 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                   gradient: LinearGradient(colors: [Color(0x00FFB7DE), Color(0xFFFFC2E2), Color(0x00FFB7DE)]),
                   border: Border.symmetric(horizontal: BorderSide(color: Color(0xFFFF8FCB), width: 1.2)),
                 ),
-                child: Text('Koruyucu Puanları: ${fmtCompact(top?['points'] ?? 0)}', textAlign: TextAlign.center, style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700, fontSize: 19)),
+                child: Text(tx('Koruyucu Puanları: {v1}', {'v1': fmtCompact(top?['points'] ?? 0)}), textAlign: TextAlign.center, style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700, fontSize: 19)),
               ),
-              const Padding(
+              Padding(
                 padding: EdgeInsets.fromLTRB(36, 16, 36, 0),
                 child: Text(
-                  'Bu bölüm en çok koruyucu puanına sahip kullanıcı içindir. Profil sahibi dilerse değiştirebilir.',
+                  tx('Bu bölüm en çok koruyucu puanına sahip kullanıcı içindir. Profil sahibi dilerse değiştirebilir.'),
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Color(0xFFF0479E), fontSize: 13, height: 1.6),
                 ),
@@ -151,9 +151,9 @@ class _GuardiansScreenState extends State<GuardiansScreen> {
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 60),
                   child: mine == null
-                      ? FigButton('Koruyucu Ol', height: 48, gradient: const LinearGradient(colors: [Color(0xFFFF8AD8), Color(0xFFF54BE0)], begin: Alignment.topCenter, end: Alignment.bottomCenter), onTap: () => _join(d))
+                      ? FigButton(tx('Koruyucu Ol'), height: 48, gradient: const LinearGradient(colors: [Color(0xFFFF8AD8), Color(0xFFF54BE0)], begin: Alignment.topCenter, end: Alignment.bottomCenter), onTap: () => _join(d))
                       : Column(children: [
-                          Text('Koruyucu puanın: ${fmtCompact(mine)}', style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700, fontSize: 15)),
+                          Text(tx('Koruyucu puanın: {v1}', {'v1': fmtCompact(mine)}), style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700, fontSize: 15)),
                           TextButton(onPressed: _leave, child: Text(tx('Koruyuculuğu sonlandır'), style: TextStyle(color: FigPal.grey))),
                         ]),
                 ),
@@ -228,7 +228,7 @@ class _RankingBoard extends StatelessWidget {
           padding: const EdgeInsets.only(top: 10, bottom: 34),
           decoration: const BoxDecoration(color: Color(0xFFFFA3DA), borderRadius: BorderRadius.vertical(bottom: Radius.circular(36))),
           child: list.isEmpty
-              ? Padding(padding: const EdgeInsets.symmetric(vertical: 30), child: Text(empty, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)))
+              ? Padding(padding: const EdgeInsets.symmetric(vertical: 30), child: Text(tx(empty), textAlign: TextAlign.center, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)))
               : Column(children: [
                   for (var i = 0; i < list.length; i++) _row(list[i], i + 1),
                 ]),
@@ -322,10 +322,10 @@ class GuardianJoinDialog extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 10),
-          const Text('Koruyucu Ol', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 26)),
+          Text(tx('Koruyucu Ol'), style: TextStyle(color: Colors.black, fontWeight: FontWeight.w900, fontSize: 26)),
           const SizedBox(height: 10),
-          const Text(
-            'Koruyucu kartı alarak bu kullanıcının koruyucusu olmak istediğinizden emin misiniz?',
+          Text(
+            tx('Koruyucu kartı alarak bu kullanıcının koruyucusu olmak istediğinizden emin misiniz?'),
             textAlign: TextAlign.center,
             style: TextStyle(color: Color(0xFF444444), fontSize: 15, height: 1.3),
           ),
@@ -346,7 +346,7 @@ class GuardianJoinDialog extends StatelessWidget {
           const SizedBox(height: 10),
           Text('${fmtNumber(cost)} Coins', style: const TextStyle(color: Color(0xFF444444), fontSize: 20, fontWeight: FontWeight.w600)),
           const SizedBox(height: 22),
-          FigButton('Koruyucu Ol', height: 56, color: const Color(0xFFFF4FBF), fontSize: 26, onTap: () => Navigator.pop(context, true)),
+          FigButton(tx('Koruyucu Ol'), height: 56, color: const Color(0xFFFF4FBF), fontSize: 26, onTap: () => Navigator.pop(context, true)),
         ]),
       ),
     );
@@ -357,20 +357,20 @@ class GuardianJoinDialog extends StatelessWidget {
 class GuardianRulesScreen extends StatelessWidget {
   const GuardianRulesScreen({super.key});
 
-  static const _text = <(String, String)>[
-    ('1. Koruyuculuk Nedir?', '-Koruyuculuk, kullanıcılar arasındaki yakınlığı yansıtan yepyeni bir etkileşimli özelliktir. Bir kullanıcı, gerçek sevgi koruyucu kartı hediye ederek başka bir kullanıcının koruyucusu olabilir.'),
-    ('2. Koruyucu puanlar nelerdir? Onları nasıl arttırırım?', '-Koruyucu olduktan sonra koruyuculuk puanlarınızı artırmak için koruyuculuk partnerinize hediyeler gönderebilirsiniz. 1 Coins = 1 koruyucu puan'),
-    ('3. Koruyucu puanı düşüşü',
-        '1. Bir haftayı temel alır (her Pazartesi 00:00 ile her Pazar 23:59 arası).\n'
+  static List<(String, String)> get _text => [
+    (tx('1. Koruyuculuk Nedir?'), tx('-Koruyuculuk, kullanıcılar arasındaki yakınlığı yansıtan yepyeni bir etkileşimli özelliktir. Bir kullanıcı, gerçek sevgi koruyucu kartı hediye ederek başka bir kullanıcının koruyucusu olabilir.')),
+    (tx('2. Koruyucu puanlar nelerdir? Onları nasıl arttırırım?'), tx('-Koruyucu olduktan sonra koruyuculuk puanlarınızı artırmak için koruyuculuk partnerinize hediyeler gönderebilirsiniz. 1 Coins = 1 koruyucu puan')),
+    (tx('3. Koruyucu puanı düşüşü'),
+        tx('1. Bir haftayı temel alır (her Pazartesi 00:00 ile her Pazar 23:59 arası).\n'
         '2. Bu hafta içinde hiç hediye gönderilmediyse, takip eden Pazartesi günü 00:00\'da koruyucu puanları düşecektir.\n'
         '3. Koruyucu puan >= 250 olduğunda, koruyucu puanların %20\'si azaltılacaktır.\n'
         '4. Koruyucu puanları 250\'den az olduğunda, sıfıra ulaşana kadar her seferinde 50 puan azaltılır, ardından koruyuculuk ilişkisi feshedilir.\n'
-        '5. İlk hafta için koruyuculuk açan ve herhangi bir hediye göndermeyen kullanıcılar muafiyet haklarından yararlanabilir ve bir sonraki Pazartesi 00:00\'da koruyucu puanları düşürülmez.'),
-    ('4. Koruyuculuk ayrıcalıkları nedir?', 'Profil resminiz, koruyuculuk ortağınızın mini profil kartında ve kişisel profil sayfasında gösterilecektir.'),
-    ('5. Koruyucumu gizleyebilir miyim?',
-        'Koruyuculuğum sayfasındaki "Koruyucu kabul et" seçeneğini kapatarak koruyucunuzu gizleyebilirsiniz. Koruyucu kapatıldığında, diğer kullanıcılar sizin koruyucunuz olamaz ve koruyuculuk bilgileriniz Koruyucu Sıralamasında gösterilmez.'),
-    ('6. Koruyuculuğumu nasıl sonlandırabilirim?',
-        'Koruyuculuğum sayfasına gidin ve sağ üst köşedeki Düzenle düğmesine dokunun. Buradan koruyucunuzu çıkarabilir ya da koruduğunuz kişiyle olan koruyuculuğunuzu sonlandırabilirsiniz.'),
+        '5. İlk hafta için koruyuculuk açan ve herhangi bir hediye göndermeyen kullanıcılar muafiyet haklarından yararlanabilir ve bir sonraki Pazartesi 00:00\'da koruyucu puanları düşürülmez.')),
+    (tx('4. Koruyuculuk ayrıcalıkları nedir?'), tx('Profil resminiz, koruyuculuk ortağınızın mini profil kartında ve kişisel profil sayfasında gösterilecektir.')),
+    (tx('5. Koruyucumu gizleyebilir miyim?'),
+        tx('Koruyuculuğum sayfasındaki "Koruyucu kabul et" seçeneğini kapatarak koruyucunuzu gizleyebilirsiniz. Koruyucu kapatıldığında, diğer kullanıcılar sizin koruyucunuz olamaz ve koruyuculuk bilgileriniz Koruyucu Sıralamasında gösterilmez.')),
+    (tx('6. Koruyuculuğumu nasıl sonlandırabilirim?'),
+        tx('Koruyuculuğum sayfasına gidin ve sağ üst köşedeki Düzenle düğmesine dokunun. Buradan koruyucunuzu çıkarabilir ya da koruduğunuz kişiyle olan koruyuculuğunuzu sonlandırabilirsiniz.')),
   ];
 
   @override
@@ -410,7 +410,7 @@ class _MyGuardianScreenState extends State<MyGuardianScreen> {
   Future<void> _remove(Map<String, dynamic> u) async {
     final name = (u['displayName'] ?? '').toString();
     final mine = _tab == 0;
-    if (!await confirm(context, mine ? '$name koruyucularından çıkarılsın mı?' : '$name için koruyuculuğun sonlandırılsın mı?', action: mine ? 'Kaldır' : 'Sonlandır', destructive: true) || !mounted) return;
+    if (!await confirm(context, mine ? tx('{v1} koruyucularından çıkarılsın mı?', {'v1': name}) : tx('{v1} için koruyuculuğun sonlandırılsın mı?', {'v1': name}), action: mine ? tx('Kaldır') : tx('Sonlandır'), destructive: true) || !mounted) return;
     final r = await guard(context, () => mine ? Api.post('/api/guardians/remove/${u['id']}') : Api.post('/api/guardians/of/${u['id']}/leave'));
     if (r != null && mounted) setState(() => _v++);
   }
@@ -418,7 +418,7 @@ class _MyGuardianScreenState extends State<MyGuardianScreen> {
   Future<void> _show(Map<String, dynamic> u) async {
     final r = await guard(context, () => Api.post('/api/guardians/show/${u['id']}'));
     if (r != null && mounted) {
-      toast(context, 'Profilinde artık ${u['displayName'] ?? ''} görünecek.');
+      toast(context, tx('Profilinde artık {v1} görünecek.', {'v1': u['displayName'] ?? ''}));
       setState(() => _v++);
     }
   }
@@ -497,13 +497,13 @@ class _MyGuardianScreenState extends State<MyGuardianScreen> {
                 margin: const EdgeInsets.symmetric(horizontal: 34),
                 padding: const EdgeInsets.all(3),
                 decoration: BoxDecoration(color: const Color(0xFFFFD0EA), borderRadius: BorderRadius.circular(21), boxShadow: const [BoxShadow(color: Color(0x22FF4FA8), blurRadius: 6, offset: Offset(0, 3))]),
-                child: Row(children: [_tabBtn('Koruyucum', 0), _tabBtn('Koruduğum', 1)]),
+                child: Row(children: [_tabBtn(tx('Koruyucum'), 0), _tabBtn(tx('Koruduğum'), 1)]),
               ),
               const SizedBox(height: 14),
               if (_tab == 0) ...[
                 Center(child: PairAvatars(left: Session.me.value, right: mapOf(top?['user']), rightChild: top == null ? const _ChairCircle(radius: 44) : null, size: 88)),
                 if (guardians.isEmpty)
-                  _empty('Şu anda hiç koruyucunuz yok', 'Bir Koruyucu Davet Et', 'Arkadaşların profilindeki koruyucu rozetine dokunup "Koruyucu Ol" diyerek koruyucun olabilir.')
+                  _empty(tx('Şu anda hiç koruyucunuz yok'), tx('Bir Koruyucu Davet Et'), tx('Arkadaşların profilindeki koruyucu rozetine dokunup "Koruyucu Ol" diyerek koruyucun olabilir.'))
                 else ...[
                   Container(
                     margin: const EdgeInsets.symmetric(horizontal: 40),
@@ -512,7 +512,7 @@ class _MyGuardianScreenState extends State<MyGuardianScreen> {
                       gradient: LinearGradient(colors: [Color(0x00FFB7DE), Color(0xFFFFC2E2), Color(0x00FFB7DE)]),
                       border: Border.symmetric(horizontal: BorderSide(color: Color(0xFFFF8FCB), width: 1.2)),
                     ),
-                    child: Text('Koruyucu Puanları: ${fmtCompact(top?['points'] ?? 0)}', textAlign: TextAlign.center, style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700, fontSize: 18)),
+                    child: Text(tx('Koruyucu Puanları: {v1}', {'v1': fmtCompact(top?['points'] ?? 0)}), textAlign: TextAlign.center, style: const TextStyle(color: FigPal.pinkText, fontWeight: FontWeight.w700, fontSize: 18)),
                   ),
                   Padding(
                     padding: EdgeInsets.fromLTRB(36, 14, 36, 18),
@@ -522,8 +522,8 @@ class _MyGuardianScreenState extends State<MyGuardianScreen> {
                     title: tx('Koruyucu Sıralaması'),
                     list: guardians,
                     onTap: _open,
-                    corner: _edit ? (g) => (mapOf(g['user'])?['id']?.toString() == shownId ? null : _cornerTag('Seç', () => _show(mapOf(g['user']) ?? {}))) : null,
-                    tag: _edit ? (g) => _cornerTag('Kaldır', () => _remove(mapOf(g['user']) ?? {}), dark: true, left: true) : null,
+                    corner: _edit ? (g) => (mapOf(g['user'])?['id']?.toString() == shownId ? null : _cornerTag(tx('Seç'), () => _show(mapOf(g['user']) ?? {}))) : null,
+                    tag: _edit ? (g) => _cornerTag(tx('Kaldır'), () => _remove(mapOf(g['user']) ?? {}), dark: true, left: true) : null,
                   ),
                 ],
                 const SizedBox(height: 18),
@@ -531,20 +531,20 @@ class _MyGuardianScreenState extends State<MyGuardianScreen> {
                   value: enabled,
                   activeThumbColor: FigPal.pink,
                   onChanged: _toggle,
-                  title: const Text('Koruyucu kabul et', style: TextStyle(color: Colors.black, fontWeight: FontWeight.w600)),
+                  title: Text(tx('Koruyucu kabul et'), style: TextStyle(color: Colors.black, fontWeight: FontWeight.w600)),
                   subtitle: Text(tx('Kapalıyken kimse koruyucun olamaz ve koruyucuların gizlenir.'), style: TextStyle(color: FigPal.grey, fontSize: 12)),
                 ),
               ] else ...[
                 if (guarding.isEmpty)
-                  _empty('Şu anda kimseyi korumuyorsunuz', 'Birinin Koruyucusu Ol', 'Bir kullanıcının profilindeki koruyucu rozetine dokunup "Koruyucu Ol" de.')
+                  _empty(tx('Şu anda kimseyi korumuyorsunuz'), tx('Birinin Koruyucusu Ol'), tx('Bir kullanıcının profilindeki koruyucu rozetine dokunup "Koruyucu Ol" de.'))
                 else ...[
                   const SizedBox(height: 16),
                   _RankingBoard(
                     title: tx('Koruyucu Olduklarım'),
                     list: guarding,
                     onTap: _open,
-                    empty: 'Henüz kimseyi korumuyorsun',
-                    corner: _edit ? (g) => _cornerTag('Sonlandır', () => _remove(mapOf(g['user']) ?? {})) : null,
+                    empty: tx('Henüz kimseyi korumuyorsun'),
+                    corner: _edit ? (g) => _cornerTag(tx('Sonlandır'), () => _remove(mapOf(g['user']) ?? {})) : null,
                   ),
                 ],
               ],

@@ -48,7 +48,7 @@ class UpdateRequiredScreen extends StatelessWidget {
                   ),
                   const SizedBox(height: Gap.s),
                 ],
-                OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Tekrar dene')),
+                OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: Text(tx('Tekrar dene'))),
               ]),
             ),
           ),
@@ -78,7 +78,7 @@ Future<void> checkOptionalUpdate(BuildContext context) async {
         title: Text(tx('Yeni sürüm var')),
         content: Text(tx('TR Live {v1} yayında (sizdeki: {v2}). Yenilikler ve düzeltmeler için güncellemenizi öneririz.', {'v1': latest, 'v2': kAppVersion})),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: const Text('Sonra')),
+          TextButton(onPressed: () => Navigator.pop(d), child: Text(tx('Sonra'))),
           if (url.isNotEmpty)
             FilledButton(
               onPressed: () async {

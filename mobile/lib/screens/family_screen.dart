@@ -68,7 +68,7 @@ class _FamilyScreenState extends State<FamilyScreen> {
         body: AsyncBody<Map<String, dynamic>>(
           version: _v,
           load: () => Api.get('/api/families/mine'),
-          shell: (context, child) => Scaffold(backgroundColor: Pal.bg, appBar: _appBar(context, 'Aile'), body: child),
+          shell: (context, child) => Scaffold(backgroundColor: Pal.bg, appBar: _appBar(context, tx('Aile')), body: child),
           builder: (context, d, reload) {
             final f = mapOf(d['family']);
             if (f != null) return FamilyPage(familyId: f['id'].toString(), onLeft: () => setState(() => _v++));
@@ -110,8 +110,8 @@ class _FamilyBrowserState extends State<_FamilyBrowser> {
       data: _light(),
       child: Scaffold(
         backgroundColor: Pal.bg,
-        appBar: _appBar(context, 'Aileler', actions: [
-          IconButton(tooltip: 'Kurallar', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FamilyRulesPage())), icon: const Icon(Icons.help_outline)),
+        appBar: _appBar(context, tx('Aileler'), actions: [
+          IconButton(tooltip: tx('Kurallar'), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FamilyRulesPage())), icon: const Icon(Icons.help_outline)),
         ]),
         floatingActionButton: FloatingActionButton.extended(backgroundColor: _blue, foregroundColor: Colors.white, onPressed: _create, icon: const Icon(Icons.add), label: Text(tx('Aile kur'))),
         body: Column(children: [
@@ -154,7 +154,7 @@ class _FamilyBrowserState extends State<_FamilyBrowser> {
                             },
                             leading: FamilyLogo(family: f, size: 52),
                             title: Text('${f['name']}', style: const TextStyle(color: _ink, fontWeight: FontWeight.w700)),
-                            subtitle: Text('${f['tier'] ?? ''} · ${f['memberCount']}/${f['capacity']} üye', style: const TextStyle(color: _dim, fontSize: 12)),
+                            subtitle: Text(tx('{v1} · {v2}/{v3} üye', {'v1': f['tier'] ?? '', 'v2': f['memberCount'], 'v3': f['capacity']}), style: const TextStyle(color: _dim, fontSize: 12)),
                             trailing: Fig('fam_tier_${_tierOf(f['level'])}', width: 36, height: 36),
                           );
                         },
@@ -252,10 +252,10 @@ class _FamilyPageState extends State<FamilyPage> {
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             for (final (key, label) in [
               // Normal üye yalnızca "Aileden Ayrıl"ı görür; düzenleme ve istek ayarları yöneticilere.
-              if (admin) ('edit', 'Bilgileri Düzenle'),
-              if (admin) ('requests', 'İstek Ayarları'),
-              if (role == 'owner') ('notice', 'Üyelere Bildirim / Davet'),
-              if (role == 'owner') ('disband', 'Aileyi Dağıt') else ('leave', 'Aileden Ayrıl'),
+              if (admin) ('edit', tx('Bilgileri Düzenle')),
+              if (admin) ('requests', tx('İstek Ayarları')),
+              if (role == 'owner') ('notice', tx('Üyelere Bildirim / Davet')),
+              if (role == 'owner') ('disband', tx('Aileyi Dağıt')) else ('leave', tx('Aileden Ayrıl')),
             ])
               Padding(
                 padding: const EdgeInsets.only(bottom: 10),
@@ -285,8 +285,8 @@ class _FamilyPageState extends State<FamilyPage> {
       final disband = a == 'disband';
       final ok = await confirm(
         context,
-        disband ? 'Aile dağıtılsın mı? Tüm üyeler ailesiz kalır.' : 'Aileden ayrılmak istiyor musunuz? Katkınız sıfırlanır.',
-        action: disband ? 'Dağıt' : 'Ayrıl',
+        disband ? tx('Aile dağıtılsın mı? Tüm üyeler ailesiz kalır.') : tx('Aileden ayrılmak istiyor musunuz? Katkınız sıfırlanır.'),
+        action: disband ? tx('Dağıt') : tx('Ayrıl'),
         destructive: true,
       );
       if (!ok || !mounted) return;
@@ -336,8 +336,8 @@ class _FamilyPageState extends State<FamilyPage> {
     if (r != null && mounted) {
       final sent = (r['sent'] as num?)?.toInt() ?? 0;
       toast(context, withRoom && r['withRoom'] != true
-          ? '$sent üyeye gönderildi (açık odan olmadığı için davetsiz).'
-          : '$sent üyeye bildirim gönderildi.');
+          ? tx('{v1} üyeye gönderildi (açık odan olmadığı için davetsiz).', {'v1': sent})
+          : tx('{v1} üyeye bildirim gönderildi.', {'v1': sent}));
     }
   }
 
@@ -356,7 +356,7 @@ class _FamilyPageState extends State<FamilyPage> {
               child: Row(children: [
                 const SizedBox(width: 60),
                 Expanded(child: Text(tx('İstek Ayarları'), textAlign: TextAlign.center, style: TextStyle(color: _ink, fontWeight: FontWeight.w700, fontSize: 21))),
-                TextButton(onPressed: () => Navigator.pop(c, true), child: const Text('Onayla', style: TextStyle(color: _green, fontWeight: FontWeight.w700, fontSize: 17))),
+                TextButton(onPressed: () => Navigator.pop(c, true), child: Text(tx('Onayla'), style: TextStyle(color: _green, fontWeight: FontWeight.w700, fontSize: 17))),
               ]),
             ),
             Expanded(
@@ -369,14 +369,14 @@ class _FamilyPageState extends State<FamilyPage> {
                 onSelectedItemChanged: (i) => value = i,
                 childDelegate: ListWheelChildBuilderDelegate(
                   childCount: 301,
-                  builder: (_, i) => Center(child: Text(i == 0 ? 'Sınır yok' : '$i', style: const TextStyle(color: _ink, fontSize: 24, fontWeight: FontWeight.w600))),
+                  builder: (_, i) => Center(child: Text(i == 0 ? tx('Sınır yok') : '$i', style: const TextStyle(color: _ink, fontSize: 24, fontWeight: FontWeight.w600))),
                 ),
               ),
             ),
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(28, 6, 28, 16),
               child: Text(
-                'Bu kısımdan, aileye başvuracak kullanıcıların hangi zenginlik seviyesinde olacaklarının limitini belirleyebilirsiniz.',
+                tx('Bu kısımdan, aileye başvuracak kullanıcıların hangi zenginlik seviyesinde olacaklarının limitini belirleyebilirsiniz.'),
                 textAlign: TextAlign.center,
                 style: TextStyle(color: Color(0xFFE6337A), fontSize: 13),
               ),
@@ -390,7 +390,7 @@ class _FamilyPageState extends State<FamilyPage> {
     if (ok != true || !mounted) return;
     final r = await guard(context, () => Api.put('/api/families/$_id/settings', {'joinMinLevel': value}));
     if (r != null && mounted) {
-      toast(context, value == 0 ? 'Başvuru seviye sınırı kaldırıldı.' : 'Başvuru için en az $value. zenginlik seviyesi gerekli.');
+      toast(context, value == 0 ? tx('Başvuru seviye sınırı kaldırıldı.') : tx('Başvuru için en az {v1}. zenginlik seviyesi gerekli.', {'v1': value}));
       _reload();
     }
   }
@@ -399,7 +399,7 @@ class _FamilyPageState extends State<FamilyPage> {
     final requested = f['requested'] == true;
     final r = await guard(context, () => requested ? Api.post('/api/families/$_id/join/cancel') : Api.post('/api/families/$_id/join'));
     if (r != null && mounted) {
-      toast(context, requested ? 'Başvurun geri çekildi.' : 'Başvurun gönderildi. Aile yöneticisi onaylayınca aileye katılacaksın.');
+      toast(context, requested ? tx('Başvurun geri çekildi.') : tx('Başvurun gönderildi. Aile yöneticisi onaylayınca aileye katılacaksın.'));
       _reload();
     }
   }
@@ -411,7 +411,7 @@ class _FamilyPageState extends State<FamilyPage> {
       child: AsyncBody<Map<String, dynamic>>(
         version: _v,
         load: () async => mapOf((await Api.get('/api/families/$_id'))['family']) ?? {},
-        shell: (context, child) => Scaffold(backgroundColor: Pal.bg, appBar: _appBar(context, 'Aile'), body: child),
+        shell: (context, child) => Scaffold(backgroundColor: Pal.bg, appBar: _appBar(context, tx('Aile')), body: child),
         builder: (context, f, reload) {
           final role = f['myRole']?.toString();
           final member = f['myRole'] != null;
@@ -421,8 +421,8 @@ class _FamilyPageState extends State<FamilyPage> {
             backgroundColor: Pal.bg,
             appBar: _appBar(context, '${f['name'] ?? ''}', actions: [
               // Her üye görür: normal üye buradan aileden ayrılır.
-              if (member) IconButton(tooltip: 'Ayarlar', onPressed: () => _settings(f), icon: const Icon(Icons.settings_outlined, size: 28)),
-              IconButton(tooltip: 'Kurallar', onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FamilyRulesPage())), icon: const Icon(Icons.help_outline, size: 28)),
+              if (member) IconButton(tooltip: tx('Ayarlar'), onPressed: () => _settings(f), icon: const Icon(Icons.settings_outlined, size: 28)),
+              IconButton(tooltip: tx('Kurallar'), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const FamilyRulesPage())), icon: const Icon(Icons.help_outline, size: 28)),
             ]),
             body: Stack(children: [
               RefreshIndicator(
@@ -445,7 +445,7 @@ class _FamilyPageState extends State<FamilyPage> {
                             child: Row(children: [
                               Badge(label: Text('$pending'), child: const Icon(Icons.notifications_active_rounded, color: Pal.red, size: 26)),
                               const SizedBox(width: 12),
-                              Expanded(child: Text('$pending yeni katılma isteği', style: const TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 15))),
+                              Expanded(child: Text(tx('{v1} yeni katılma isteği', {'v1': pending}), style: const TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 15))),
                               Text(tx('Gör'), style: TextStyle(color: Pal.red, fontWeight: FontWeight.w800)),
                               const Icon(Icons.chevron_right, color: Pal.red),
                             ]),
@@ -454,11 +454,11 @@ class _FamilyPageState extends State<FamilyPage> {
                       ),
                     ),
                   SizedBox(height: admin && pending > 0 ? 24 : 40),
-                  _section('Aile bildirimi'),
+                  _section(tx('Aile bildirimi')),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(15, 8, 15, 0),
                     child: Text(
-                      (f['description'] ?? '').toString().isEmpty ? 'Henüz bir bildirim yok.' : '${f['description']}',
+                      (f['description'] ?? '').toString().isEmpty ? tx('Henüz bir bildirim yok.') : '${f['description']}',
                       style: const TextStyle(color: _dim, fontSize: 13),
                     ),
                   ),
@@ -466,8 +466,8 @@ class _FamilyPageState extends State<FamilyPage> {
                   InkWell(
                     onTap: member ? () => _push(FamilyMembersPage(familyId: _id, myRole: role ?? 'member')) : null,
                     child: Row(children: [
-                      Expanded(child: _section('Aile üyeleri')),
-                      if (admin && pending > 0) Badge(label: Text('$pending yeni'), backgroundColor: Pal.red),
+                      Expanded(child: _section(tx('Aile üyeleri'))),
+                      if (admin && pending > 0) Badge(label: Text(tx('{n} yeni', {'n': pending})), backgroundColor: Pal.red),
                       if (member) const Padding(padding: EdgeInsets.only(right: 12), child: Icon(Icons.chevron_right, color: _dim, size: 30)),
                     ]),
                   ),
@@ -486,7 +486,7 @@ class _FamilyPageState extends State<FamilyPage> {
                     ]),
                   ),
                   const SizedBox(height: 20),
-                  _section('Aile odaları'),
+                  _section(tx('Aile odaları')),
                   const SizedBox(height: 14),
                   _rooms(listOf(f['rooms'])),
                 ]),
@@ -503,7 +503,7 @@ class _FamilyPageState extends State<FamilyPage> {
                   right: 40,
                   bottom: 20 + MediaQuery.paddingOf(context).bottom,
                   child: FigButton(
-                    f['requested'] == true ? 'Başvuru gönderildi (geri çek)' : 'Aileye Katıl',
+                    f['requested'] == true ? tx('Başvuru gönderildi (geri çek)') : tx('Aileye Katıl'),
                     height: 50,
                     color: f['requested'] == true ? const Color(0xFF9AA4B2) : _blue,
                     onTap: () => _join(f),
@@ -538,7 +538,7 @@ class _FamilyPageState extends State<FamilyPage> {
           final tag = (r['tag'] ?? (r['roomType'] == 'video' ? 'Parti' : 'Sohbet')).toString();
           final party = tag.toLowerCase().contains('part');
           return GestureDetector(
-            onTap: () => openRoom(context, RoomRequest(roomId: r['id'].toString(), name: (r['name'] ?? 'Oda').toString())),
+            onTap: () => openRoom(context, RoomRequest(roomId: r['id'].toString(), name: (r['name'] ?? tx('Oda')).toString())),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               AspectRatio(
                 aspectRatio: 1,
@@ -554,7 +554,7 @@ class _FamilyPageState extends State<FamilyPage> {
                         height: 25,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(color: party ? const Color(0xFFFF2D9B) : const Color(0xFF29D3F5), borderRadius: BorderRadius.circular(13)),
-                        child: Text(tag, maxLines: 1, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
+                        child: Text(tx(tag), maxLines: 1, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 14)),
                       ),
                     ),
                     Positioned(
@@ -799,22 +799,22 @@ class _FamilyMembersPageState extends State<FamilyMembersPage> {
           if (me == 'owner' && role == 'member')
             ListTile(leading: const Icon(Icons.manage_accounts, color: _blue), title: Text(tx('Yönetici yap'), style: TextStyle(color: _ink)), onTap: () {
               Navigator.pop(c);
-              _act('Bu üye yönetici yapılsın mı?', () => Api.post('/api/families/$f/members/$id/role', {'role': 'admin'}));
+              _act(tx('Bu üye yönetici yapılsın mı?'), () => Api.post('/api/families/$f/members/$id/role', {'role': 'admin'}));
             }),
           if (me == 'owner' && role == 'admin')
             ListTile(leading: const Icon(Icons.person, color: _ink), title: Text(tx('Yöneticiliği al'), style: TextStyle(color: _ink)), onTap: () {
               Navigator.pop(c);
-              _act('Yöneticilik alınsın mı?', () => Api.post('/api/families/$f/members/$id/role', {'role': 'member'}));
+              _act(tx('Yöneticilik alınsın mı?'), () => Api.post('/api/families/$f/members/$id/role', {'role': 'member'}));
             }),
           if (me == 'owner' && role != 'owner')
             ListTile(leading: const Icon(Icons.workspace_premium, color: Colors.orange), title: Text(tx('Başkanlığı devret'), style: TextStyle(color: _ink)), onTap: () {
               Navigator.pop(c);
-              _act('Aile başkanlığı bu kişiye devredilsin mi? Siz yönetici olarak kalırsınız.', () => Api.post('/api/families/$f/transfer', {'userId': id}));
+              _act(tx('Aile başkanlığı bu kişiye devredilsin mi? Siz yönetici olarak kalırsınız.'), () => Api.post('/api/families/$f/transfer', {'userId': id}));
             }),
           if (canKick)
             ListTile(leading: const Icon(Icons.person_remove, color: Colors.red), title: Text(tx('Aileden çıkar'), style: TextStyle(color: Colors.red)), onTap: () {
               Navigator.pop(c);
-              _act('Bu üye aileden çıkarılsın mı?', () => Api.post('/api/families/$f/members/$id/kick'));
+              _act(tx('Bu üye aileden çıkarılsın mı?'), () => Api.post('/api/families/$f/members/$id/kick'));
             }),
         ]),
       ),
@@ -827,7 +827,7 @@ class _FamilyMembersPageState extends State<FamilyMembersPage> {
       data: _light(),
       child: Scaffold(
         backgroundColor: Pal.bg,
-        appBar: _appBar(context, 'Aile üyeleri'),
+        appBar: _appBar(context, tx('Aile üyeleri')),
         body: AsyncBody<Map<String, dynamic>>(
           version: _v,
           load: () async {
@@ -855,7 +855,7 @@ class _FamilyMembersPageState extends State<FamilyMembersPage> {
                       const CircleAvatar(radius: 31, backgroundColor: _blue, child: Icon(Icons.people, color: Colors.white, size: 32)),
                       if (pending > 0) Positioned(right: 0, bottom: 2, child: Container(width: 12, height: 12, decoration: const BoxDecoration(color: Colors.red, shape: BoxShape.circle))),
                     ]),
-                    title: Text(pending > 0 ? 'Yeni istek ($pending)' : 'Yeni istek', style: const TextStyle(color: _blue, fontSize: 22, fontWeight: FontWeight.w500)),
+                    title: Text(pending > 0 ? tx('Yeni istek ({v1})', {'v1': pending}) : tx('Yeni istek'), style: const TextStyle(color: _blue, fontSize: 22, fontWeight: FontWeight.w500)),
                   ),
                   const Divider(height: 1, color: Pal.outline),
                 ],
@@ -911,7 +911,7 @@ class _FamilyRequestsPageState extends State<FamilyRequestsPage> {
   Future<void> _answer(String userId, bool accept) async {
     final r = await guard(context, () => Api.post('/api/families/${widget.familyId}/requests/$userId/${accept ? 'accept' : 'reject'}'));
     if (r != null && mounted) {
-      toast(context, accept ? 'Aileye kabul edildi.' : 'Başvuru reddedildi.');
+      toast(context, accept ? tx('Aileye kabul edildi.') : tx('Başvuru reddedildi.'));
       setState(() => _v++);
     }
   }
@@ -922,7 +922,7 @@ class _FamilyRequestsPageState extends State<FamilyRequestsPage> {
       data: _light(),
       child: Scaffold(
         backgroundColor: Pal.bg,
-        appBar: _appBar(context, 'İstekler'),
+        appBar: _appBar(context, tx('İstekler')),
         body: AsyncBody<List<Map<String, dynamic>>>(
           version: _v,
           load: () async => listOf((await Api.get('/api/families/${widget.familyId}/requests'))['requests']),
@@ -984,7 +984,7 @@ class _FamilyEditPageState extends State<FamilyEditPage> {
     if (_busy) return;
     final name = _name.text.trim();
     if (name.length < 2) {
-      toast(context, 'Aile ismi en az 2 karakter olmalı.', error: true);
+      toast(context, tx('Aile ismi en az 2 karakter olmalı.'), error: true);
       return;
     }
     setState(() => _busy = true);
@@ -1046,7 +1046,7 @@ class _FamilyEditPageState extends State<FamilyEditPage> {
       data: _light(),
       child: Scaffold(
         backgroundColor: Pal.bg,
-        appBar: _appBar(context, _create ? 'Aile Kur' : 'Bilgileri Düzenle'),
+        appBar: _appBar(context, _create ? tx('Aile Kur') : tx('Bilgileri Düzenle')),
         body: ListView(padding: EdgeInsets.only(bottom: 30 + MediaQuery.paddingOf(context).bottom), children: [
           const SizedBox(height: 30),
           Center(
@@ -1078,12 +1078,12 @@ class _FamilyEditPageState extends State<FamilyEditPage> {
           const SizedBox(height: 22),
           Center(child: Text(tx('Lütfen bir kapak resmi yükle'), style: TextStyle(color: Pal.text, fontSize: 15))),
           const SizedBox(height: 26),
-          _field('Aile ismi', _name, 12, enabled: canName),
-          _field('Aile bildirimi', _notice, 100),
+          _field(tx('Aile ismi'), _name, 12, enabled: canName),
+          _field(tx('Aile bildirimi'), _notice, 100),
           const SizedBox(height: 60),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 46),
-            child: FigButton(_busy ? 'Kaydediliyor...' : 'Onayla', height: 56, color: const Color(0xFF009FFF), fontSize: 22, onTap: _busy ? null : _save),
+            child: FigButton(_busy ? tx('Kaydediliyor...') : tx('Onayla'), height: 56, color: const Color(0xFF009FFF), fontSize: 22, onTap: _busy ? null : _save),
           ),
         ]),
       ),
@@ -1120,7 +1120,7 @@ class _FamilyLevelsPageState extends State<FamilyLevelsPage> {
       data: _light(),
       child: Scaffold(
         backgroundColor: Pal.bg,
-        appBar: _appBar(context, '${widget.family?['name'] ?? 'Aile seviyeleri'}'),
+        appBar: _appBar(context, '${widget.family?['name'] ?? tx('Aile seviyeleri')}'),
         body: AsyncBody<Map<String, dynamic>>(
           load: () => Api.get('/api/families/rules'),
           builder: (context, rules, reload) {
@@ -1141,7 +1141,7 @@ class _FamilyLevelsPageState extends State<FamilyLevelsPage> {
                           onTap: () => setState(() => _tier = i),
                           child: Padding(
                             padding: EdgeInsets.symmetric(horizontal: 10 * k),
-                            child: Text(_tierNames[i - 1], style: TextStyle(color: _tier == i ? Colors.white : Pal.textDim, fontWeight: FontWeight.w700, fontSize: 15 * k)),
+                            child: Text(tx(_tierNames[i - 1]), style: TextStyle(color: _tier == i ? Colors.white : Pal.textDim, fontWeight: FontWeight.w700, fontSize: 15 * k)),
                           ),
                         ),
                     ]),
@@ -1160,9 +1160,9 @@ class _FamilyLevelsPageState extends State<FamilyLevelsPage> {
                   crossAxisSpacing: 14,
                   childAspectRatio: 170 / 168,
                   children: [
-                    _card(Fig('fam_tier_$_tier', width: 92, height: 92), 'Rütbe Madalyası'),
-                    _card(const Icon(Icons.groups_2, color: Color(0xFF14C9A0), size: 84), '${t['capacity'] ?? '-'} Üye'),
-                    _card(const Icon(Icons.manage_accounts, color: Color(0xFF14B8F5), size: 84), '${t['admins'] ?? '-'} Yönetici'),
+                    _card(Fig('fam_tier_$_tier', width: 92, height: 92), tx('Rütbe Madalyası')),
+                    _card(const Icon(Icons.groups_2, color: Color(0xFF14C9A0), size: 84), tx('{v1} Üye', {'v1': t['capacity'] ?? '-'})),
+                    _card(const Icon(Icons.manage_accounts, color: Color(0xFF14B8F5), size: 84), tx('{v1} Yönetici', {'v1': t['admins'] ?? '-'})),
                     _card(
                       SizedBox(
                         width: 150,
@@ -1176,19 +1176,19 @@ class _FamilyLevelsPageState extends State<FamilyLevelsPage> {
                           Fig('fam_tier_$_tier', width: 56, height: 56),
                         ]),
                       ),
-                      'Özel Arkaplan',
+                      tx('Özel Arkaplan'),
                     ),
                   ],
                 ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-                child: FigButton('Hızlı bir şekilde nasıl yükseltilir?', height: 48, color: _green, fontSize: 18, onTap: () => _howTo(context, rules)),
+                child: FigButton(tx('Hızlı bir şekilde nasıl yükseltilir?'), height: 48, color: _green, fontSize: 18, onTap: () => _howTo(context, rules)),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
                 child: Text(
-                  _tier == 1 ? 'Başlangıç seviyesi.' : '${_tierNames[_tier - 1]} için gereken katkı: ${fmtNumber(t['minPoints'] ?? 0)} 🔥',
+                  _tier == 1 ? tx('Başlangıç seviyesi.') : tx('{v1} için gereken katkı: {v2} 🔥', {'v1': tx(_tierNames[_tier - 1]), 'v2': fmtNumber(t['minPoints'] ?? 0)}),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: _dim, fontSize: 13),
                 ),
@@ -1259,7 +1259,7 @@ class FamilyTaskTable extends StatelessWidget {
       child: Table(
         border: const TableBorder(horizontalInside: BorderSide(color: Pal.outline), verticalInside: BorderSide(color: Pal.outline)),
         children: [
-          TableRow(children: [cell('Görev', head: true), cell('Katkı Değeri', head: true, left: false)]),
+          TableRow(children: [cell(tx('Görev'), head: true), cell(tx('Katkı Değeri'), head: true, left: false)]),
           for (final t in tasks) TableRow(children: [cell('${t['name']}'), cell('${t['value']} 🔥', left: false)]),
         ],
       ),
@@ -1284,7 +1284,7 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
     final r = await guard(context, () => Api.post('/api/families/${widget.familyId}/rewards/$tier/claim'));
     if (r != null && mounted) {
       if (r['coins'] != null) Session.setCoins('${r['coins']}');
-      toast(context, 'Ödül alındı! 🎉');
+      toast(context, tx('Ödül alındı! 🎉'));
       setState(() => _v++);
     }
   }
@@ -1293,7 +1293,7 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
     final r = await guard(context, () => Api.post('/api/families/${widget.familyId}/cashback/claim'));
     if (r != null && mounted) {
       if (r['coins'] != null) Session.setCoins('${r['coins']}');
-      toast(context, '${fmtNumber(r['amount'])} Coin indirim alındı.');
+      toast(context, tx('{v1} Coin indirim alındı.', {'v1': fmtNumber(r['amount'])}));
       setState(() => _v++);
     }
   }
@@ -1311,7 +1311,7 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
       data: _light(),
       child: Scaffold(
         backgroundColor: Pal.bg,
-        appBar: _appBar(context, 'Coins ödülü'),
+        appBar: _appBar(context, tx('Coins ödülü')),
         body: AsyncBody<Map<String, dynamic>>(
           version: _v,
           load: () async {
@@ -1334,7 +1334,7 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
                   const SizedBox(height: 4),
                   Text('${fmtCompact(d['weekTotal'])} 🔥', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 28)),
                   const SizedBox(height: 4),
-                  Text('Bu hafta: ${_date(d['weekStart'] as String?)} - ${_date(d['weekEnd'] as String?)}', style: const TextStyle(color: Colors.white70, fontSize: 11)),
+                  Text(tx('Bu hafta: {v1} - {v2}', {'v1': _date(d['weekStart'] as String?), 'v2': _date(d['weekEnd'] as String?)}), style: const TextStyle(color: Colors.white70, fontSize: 11)),
                   const SizedBox(height: 14),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(6),
@@ -1357,7 +1357,7 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
                                 : FilledButton(
                                     style: FilledButton.styleFrom(backgroundColor: const Color(0xFFFFD43B), foregroundColor: _ink, padding: const EdgeInsets.symmetric(horizontal: 14), minimumSize: const Size(0, 30)),
                                     onPressed: canClaim && t['reached'] == true ? () => _claim((t['tier'] as num).toInt()) : null,
-                                    child: const Text('Al', style: TextStyle(fontWeight: FontWeight.w800)),
+                                    child: Text(tx('Al'), style: TextStyle(fontWeight: FontWeight.w800)),
                                   ),
                           ),
                         ]),
@@ -1367,7 +1367,7 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
                     Padding(
                       padding: const EdgeInsets.only(top: 10),
                       child: Text(
-                        '${fmtCompact(next.first['coins'], trim: true)} coins talep etmek için hâlâ ${fmtCompact((num.tryParse('${next.first['need']}') ?? 0) - total, trim: true)} katkıya ihtiyacınız var',
+                        tx('{v1} coins talep etmek için hâlâ {v2} katkıya ihtiyacınız var', {'v1': fmtCompact(next.first['coins'], trim: true), 'v2': fmtCompact((num.tryParse('${next.first['need']}') ?? 0) - total, trim: true)}),
                         textAlign: TextAlign.center,
                         style: const TextStyle(color: Colors.white, fontSize: 12),
                       ),
@@ -1378,8 +1378,8 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
               const SizedBox(height: 22),
               Text(tx('Ödül Kuralları'), style: TextStyle(color: _ink, fontWeight: FontWeight.w800, fontSize: 16)),
               const SizedBox(height: 6),
-              const Text(
-                '1- Katkı değeri bu hafta için belirli bir sayıya ulaştığında, ilgili coins ödüllerini talep edebilirsiniz. Zaman aşımından önce talep etmezseniz ödüller silinecektir.',
+              Text(
+                tx('1- Katkı değeri bu hafta için belirli bir sayıya ulaştığında, ilgili coins ödüllerini talep edebilirsiniz. Zaman aşımından önce talep etmezseniz ödüller silinecektir.'),
                 style: TextStyle(color: Pal.text, fontSize: 13, height: 1.45),
               ),
               const SizedBox(height: 14),
@@ -1407,10 +1407,10 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
                   ]),
                   const SizedBox(height: 10),
                   Text(
-                    '1- Ailenin başkanı, kişisel coin tüketimi karşılığında bir yüzde indirim alabilir.\n'
-                    '2- Toplam harcama, indirimden önce en az ${fmtCompact(cash['minSpend'] ?? 10000, trim: true)} olmalıdır (şu an ${fmtNumber(cash['spent'] ?? 0)}).\n'
+                    tx('1- Ailenin başkanı, kişisel coin tüketimi karşılığında bir yüzde indirim alabilir.\n'
+                    '2- Toplam harcama, indirimden önce en az {v1} olmalıdır (şu an {v2}).\n'
                     '3- Hediyeler, WIP satın alımları, mağaza ürünleri (araç, çerçeve vb.) kişisel tüketime dahildir.\n'
-                    '4- Her tüketim orana göre gerçek zamanlı olarak hesaplanır ve biriktirilir.',
+                    '4- Her tüketim orana göre gerçek zamanlı olarak hesaplanır ve biriktirilir.', {'v1': fmtCompact(cash['minSpend'] ?? 10000, trim: true), 'v2': fmtNumber(cash['spent'] ?? 0)}),
                     style: const TextStyle(color: Pal.text, fontSize: 12.5, height: 1.45),
                   ),
                   const SizedBox(height: 10),
@@ -1445,17 +1445,17 @@ class _FamilyRewardsPageState extends State<FamilyRewardsPage> {
 class FamilyRulesPage extends StatelessWidget {
   const FamilyRulesPage({super.key});
 
-  static const _faq = <(String, String)>[
-    ('1- Aile nedir?', 'Aile, kullanıcıların kendi başlarına oluşturduğu bir kuruluştur. Kullanıcılar aileye katılmak için başvurur ve ailenin büyümesini sürdürmek için benzer düşünen ortaklarla birlikte çalışır.'),
-    ('2- Aile nasıl oluşturulur?/Nasıl katılınır?', 'Bir aile oluşturun: Aile adı, kapak resmi ve duyuruyu girerek ailenizi kurabilir ve yönetmeye başlayabilirsiniz. Bir aileye katılın: Aile sayfasında "Aileye Katıl" düğmesine dokunarak başvurun; aile yöneticisi onaylayınca aileye katılırsınız.'),
-    ('3- Birden fazla aileye katılabilir miyim?', 'Kullanıcılar yalnızca tek bir aileye katılabilir ve yalnızca tek bir aile oluşturabilirler.'),
-    ('4- Bir aileye kaç kişi girebilir?', 'Bu aile düzeyine bağlı bir durumdur. Başlangıç sayısı 150\'dir. Aile seviyesi ne kadar yükselirse üye kabul sayısı da belirli oranla artar.'),
-    ('5- Bir ailede kaç yönetici olabilir?', 'Başlangıçta en fazla 5 yönetici olabilir. Aile seviyesi yükseldikçe yönetici sınırı artar (Bronz 8, Gümüş 14, Altın 23, Elmas 35).'),
-    ('6- Aile listesi neye göre sıralanır?', 'Aile üyelerinin toplam katkı değerlerine göre sıralanır.'),
-    ('7- Aile seviyesi nedir?', 'Aile hiyerarşisi, ailenin gücünü temsil eder. Aile ne kadar güçlüyse seviyesi de o kadar yüksek olur. Aile seviyeleri: Demir - Bronz - Gümüş - Altın - Elmas.'),
-    ('8- Aile düzeyi yükseltmesi ne getirir?', 'Seviye yükseldikçe üyelerin üst limiti ve yöneticilerin üst limiti artmaya devam eder. Aynı zamanda seviye yükseldikçe aile rozetlerinin ve arka planların stili de değişir.'),
-    ('9- Aile seviyesi nasıl geliştirilir?', 'Aile üyelerinin katkı değerlerinin toplamı hesaplanır. Katkı değeri ne kadar yüksekse seviye de o kadar yüksek olur.'),
-    ('10- Katkı değeri nasıl hesaplanır?', 'Aşağıdaki tablodaki görevlerle katkı kazanılır. Kullanıcı aileden ayrılırsa aile seviyesi aynı kalır fakat kişinin katkısı sıfırlanır. Aileye yeni katılanların katkısı 0\'dan başlar.'),
+  static List<(String, String)> get _faq => [
+    (tx('1- Aile nedir?'), tx('Aile, kullanıcıların kendi başlarına oluşturduğu bir kuruluştur. Kullanıcılar aileye katılmak için başvurur ve ailenin büyümesini sürdürmek için benzer düşünen ortaklarla birlikte çalışır.')),
+    (tx('2- Aile nasıl oluşturulur?/Nasıl katılınır?'), tx('Bir aile oluşturun: Aile adı, kapak resmi ve duyuruyu girerek ailenizi kurabilir ve yönetmeye başlayabilirsiniz. Bir aileye katılın: Aile sayfasında "Aileye Katıl" düğmesine dokunarak başvurun; aile yöneticisi onaylayınca aileye katılırsınız.')),
+    (tx('3- Birden fazla aileye katılabilir miyim?'), tx('Kullanıcılar yalnızca tek bir aileye katılabilir ve yalnızca tek bir aile oluşturabilirler.')),
+    (tx('4- Bir aileye kaç kişi girebilir?'), tx('Bu aile düzeyine bağlı bir durumdur. Başlangıç sayısı 150\'dir. Aile seviyesi ne kadar yükselirse üye kabul sayısı da belirli oranla artar.')),
+    (tx('5- Bir ailede kaç yönetici olabilir?'), tx('Başlangıçta en fazla 5 yönetici olabilir. Aile seviyesi yükseldikçe yönetici sınırı artar (Bronz 8, Gümüş 14, Altın 23, Elmas 35).')),
+    (tx('6- Aile listesi neye göre sıralanır?'), tx('Aile üyelerinin toplam katkı değerlerine göre sıralanır.')),
+    (tx('7- Aile seviyesi nedir?'), tx('Aile hiyerarşisi, ailenin gücünü temsil eder. Aile ne kadar güçlüyse seviyesi de o kadar yüksek olur. Aile seviyeleri: Demir - Bronz - Gümüş - Altın - Elmas.')),
+    (tx('8- Aile düzeyi yükseltmesi ne getirir?'), tx('Seviye yükseldikçe üyelerin üst limiti ve yöneticilerin üst limiti artmaya devam eder. Aynı zamanda seviye yükseldikçe aile rozetlerinin ve arka planların stili de değişir.')),
+    (tx('9- Aile seviyesi nasıl geliştirilir?'), tx('Aile üyelerinin katkı değerlerinin toplamı hesaplanır. Katkı değeri ne kadar yüksekse seviye de o kadar yüksek olur.')),
+    (tx('10- Katkı değeri nasıl hesaplanır?'), tx('Aşağıdaki tablodaki görevlerle katkı kazanılır. Kullanıcı aileden ayrılırsa aile seviyesi aynı kalır fakat kişinin katkısı sıfırlanır. Aileye yeni katılanların katkısı 0\'dan başlar.')),
   ];
 
   @override
@@ -1464,7 +1464,7 @@ class FamilyRulesPage extends StatelessWidget {
       data: _light(),
       child: Scaffold(
         backgroundColor: Pal.bg,
-        appBar: _appBar(context, 'Aile kuralları'),
+        appBar: _appBar(context, tx('Aile kuralları')),
         body: AsyncBody<Map<String, dynamic>>(
           load: () => Api.get('/api/families/rules'),
           builder: (context, rules, reload) => ListView(padding: const EdgeInsets.fromLTRB(8, 4, 8, 30), children: [

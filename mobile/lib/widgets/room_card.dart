@@ -59,7 +59,7 @@ class RoomCard extends StatelessWidget {
     ];
     // Yayın isim kartı (tür) varsa kendi renkleriyle; yoksa ilk etiket / oda türü.
     final cat = roomCategoryOf(tags.isNotEmpty ? tags.first : null);
-    final tag = cat?.label ?? (tags.isNotEmpty ? tags.first : (isVideo ? (room['layout'] == 'live' ? tx('Canlı') : tx('Görüntülü')) : tx('Sohbet')));
+    final tag = cat != null ? tx(cat.label) : (tags.isNotEmpty ? tags.first : (isVideo ? (room['layout'] == 'live' ? tx('Canlı') : tx('Görüntülü')) : tx('Sohbet')));
     // Sahibinin takılı kodla çizilen oda kartı (Neon / Altın) ve "Saatlik 1" (saatin 1. yayıncısı, 15 dk).
     final roomStyle = isStyleUrl(owner?['roomCardUrl'] as String?) ? owner!['roomCardUrl'] as String : null;
     final hourlyTop = room['hourlyTopUntil'] != null;

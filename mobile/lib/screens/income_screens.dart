@@ -21,9 +21,9 @@ String _span(num seconds) {
   final s = seconds.toInt();
   final h = s ~/ 3600;
   final m = (s % 3600) ~/ 60;
-  if (h > 0) return m > 0 ? '$h Sa $m Dk' : '$h Sa';
-  if (m > 0) return '$m Dk';
-  return '$s Sn';
+  if (h > 0) return m > 0 ? tx('{v1} Sa {v2} Dk', {'v1': h, 'v2': m}) : tx('{v1} Sa', {'v1': h});
+  if (m > 0) return tx('{v1} Dk', {'v1': m});
+  return tx('{v1} Sn', {'v1': s});
 }
 
 /// Gelir Merkezi: mevcut elmas, son kazançlar, Elmas Bozdurma ve Para Çekme.
@@ -94,7 +94,7 @@ class _IncomeCenterScreenState extends State<IncomeCenterScreen> {
                 padding: const EdgeInsets.all(20),
                 decoration: BoxDecoration(borderRadius: BorderRadius.circular(20), gradient: const LinearGradient(colors: [Color(0xFF0B5FFF), Color(0xFF22D3EE)], begin: Alignment.topLeft, end: Alignment.bottomRight)),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Mevcut Elmas', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
+                  Text(tx('Mevcut Elmas'), style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w600)),
                   const SizedBox(height: 8),
                   Row(children: [
                     const Icon(Icons.diamond, color: Colors.white, size: 38),
@@ -109,7 +109,7 @@ class _IncomeCenterScreenState extends State<IncomeCenterScreen> {
               const SizedBox(height: 16),
               Row(children: [
                 Expanded(
-                  child: _bigBtn('Elmas Bozdurma', kGoldDeep, () async {
+                  child: _bigBtn(tx('Elmas Bozdurma'), kGoldDeep, () async {
                     await WalletScreen.exchange(context, diamonds, () async => setState(() => _version++));
                   }),
                 ),
@@ -129,7 +129,7 @@ class _IncomeCenterScreenState extends State<IncomeCenterScreen> {
                   ListTile(
                     contentPadding: EdgeInsets.zero,
                     leading: const CircleAvatar(backgroundColor: Color(0x3322D3EE), child: Icon(Icons.card_giftcard, color: Pal.cyan)),
-                    title: Text((t['description'] ?? 'Hediye').toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    title: Text((t['description'] ?? tx('Hediye')).toString(), maxLines: 1, overflow: TextOverflow.ellipsis),
                     subtitle: Text(_dm(t['createdAt']), style: const TextStyle(fontSize: 12)),
                     trailing: Text('+${fmtNumber(t['diamondAmount'])} 💎', style: const TextStyle(color: Colors.lightBlueAccent, fontWeight: FontWeight.w800)),
                   ),
@@ -187,14 +187,14 @@ class _BroadcastSummaryScreenState extends State<BroadcastSummaryScreen> {
           if (trailing != null) trailing else Text(right, style: const TextStyle(color: Pal.textDim, fontWeight: FontWeight.w600)),
         ]),
         const SizedBox(height: 10),
-        Text('Toplam Elmas: ${fmtNumber(b['totalDiamonds'])} 💎', style: const TextStyle(color: Colors.lightBlueAccent, fontSize: 18, fontWeight: FontWeight.w900)),
+        Text(tx('Toplam Elmas: {v1} 💎', {'v1': fmtNumber(b['totalDiamonds'])}), style: const TextStyle(color: Colors.lightBlueAccent, fontSize: 18, fontWeight: FontWeight.w900)),
         const SizedBox(height: 8),
         Text(tx('Canlı Yayın Gelirleri'), style: TextStyle(fontWeight: FontWeight.w700)),
         line(tx('Video yayın'), b['videoDiamonds']),
         line(tx('Sesli yayın'), b['audioDiamonds']),
         const Divider(height: 22),
-        line('Geçerli Aktif Gün', '${b['activeDays']} Gün', dia: false, size: 15, w: FontWeight.w800),
-        line('Geçerli Aktif Süre', '${b['activeMinutes']} Dakika', dia: false, size: 15, w: FontWeight.w800),
+        line(tx('Geçerli Aktif Gün'), tx('{v1} Gün', {'v1': b['activeDays']}), dia: false, size: 15, w: FontWeight.w800),
+        line(tx('Geçerli Aktif Süre'), tx('{v1} Dakika', {'v1': b['activeMinutes']}), dia: false, size: 15, w: FontWeight.w800),
       ]),
     );
   }
@@ -212,7 +212,7 @@ class _BroadcastSummaryScreenState extends State<BroadcastSummaryScreen> {
             onRefresh: reload,
             child: ListView(padding: const EdgeInsets.all(16), children: [
               _block(
-                'Aylık',
+                tx('Aylık'),
                 month,
                 mapOf(d['monthly']) ?? {},
                 trailing: DropdownButton<String>(
@@ -222,7 +222,7 @@ class _BroadcastSummaryScreenState extends State<BroadcastSummaryScreen> {
                   onChanged: (v) => setState(() => _month = v),
                 ),
               ),
-              _block('Günlük', (d['today'] ?? '').toString().split('-').reversed.join('.'), mapOf(d['daily']) ?? {}),
+              _block(tx('Günlük'), (d['today'] ?? '').toString().split('-').reversed.join('.'), mapOf(d['daily']) ?? {}),
               InkWell(
                 borderRadius: BorderRadius.circular(16),
                 onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const BroadcastHistoryScreen())),
@@ -288,12 +288,12 @@ class _BroadcastHistoryScreenState extends State<BroadcastHistoryScreen> {
           return ListView(padding: const EdgeInsets.all(14), children: [
             Row(children: [tab('video', tx('Video Yayın')), const SizedBox(width: 8), tab('audio', tx('Sesli Yayın'))]),
             const SizedBox(height: 14),
-            Text(_type == 'video' ? 'VİDEO CANLI YAYIN' : 'SESLİ CANLI YAYIN', style: const TextStyle(fontWeight: FontWeight.w900)),
+            Text(_type == 'video' ? tx('VİDEO CANLI YAYIN') : tx('SESLİ CANLI YAYIN'), style: const TextStyle(fontWeight: FontWeight.w900)),
             const SizedBox(height: 8),
             Row(children: [
-              stat('Aktif Gün', '${totals['activeDays'] ?? 0}'),
-              stat('Yayın Süresi', '${totals['minutes'] ?? 0} dk'),
-              stat('Toplam Elmas', fmtNumber(totals['diamonds'])),
+              stat(tx('Aktif Gün'), '${totals['activeDays'] ?? 0}'),
+              stat(tx('Yayın Süresi'), tx('{n} dk', {'n': totals['minutes'] ?? 0})),
+              stat(tx('Toplam Elmas'), fmtNumber(totals['diamonds'])),
             ]),
             const SizedBox(height: 16),
             Container(
@@ -306,7 +306,7 @@ class _BroadcastHistoryScreenState extends State<BroadcastHistoryScreen> {
                     Expanded(child: Text(tx('Başlama'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
                     Expanded(child: Text(tx('Bitirme'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
                     Expanded(child: Text(tx('Süre'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
-                    Expanded(child: Text('Elmas', textAlign: TextAlign.end, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
+                    Expanded(child: Text(tx('Elmas'), textAlign: TextAlign.end, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12))),
                   ]),
                 ),
                 if (sessions.isEmpty) Padding(padding: EdgeInsets.all(20), child: Text(tx('Kayıt yok.'), style: TextStyle(color: Pal.textDim))),
@@ -316,7 +316,7 @@ class _BroadcastHistoryScreenState extends State<BroadcastHistoryScreen> {
                     decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Pal.outline, width: 0.6))),
                     child: Row(children: [
                       Expanded(child: Text(_dm(s['startedAt']), style: const TextStyle(fontSize: 12))),
-                      Expanded(child: Text(s['endedAt'] == null ? 'Sürüyor' : _dm(s['endedAt']), style: const TextStyle(fontSize: 12))),
+                      Expanded(child: Text(s['endedAt'] == null ? tx('Sürüyor') : _dm(s['endedAt']), style: const TextStyle(fontSize: 12))),
                       Expanded(child: Text(_span((s['seconds'] as num?) ?? 0), style: const TextStyle(fontSize: 12))),
                       Expanded(child: Text('${fmtNumber(s['diamonds'])} 💎', textAlign: TextAlign.end, style: const TextStyle(fontSize: 12))),
                     ]),
@@ -374,7 +374,7 @@ class WithdrawScreen extends StatelessWidget {
             Row(children: [
               Expanded(child: _card(tx('Bu dönem tahmini maaş'), fmtMoney(p['estimatedCents'] ?? 0, cur), kGoldDeep)),
               const SizedBox(width: 12),
-              Expanded(child: _card('Toplam elmas', fmtNumber(b['totalDiamonds']), const [Color(0xFF3A2E14), Color(0xFF6B5320)])),
+              Expanded(child: _card(tx('Toplam elmas'), fmtNumber(b['totalDiamonds']), const [Color(0xFF3A2E14), Color(0xFF6B5320)])),
             ]),
             // Kapanmış dönemlerden hak edilip henüz ödenmemiş maaş.
             if (unpaid > BigInt.zero) ...[
@@ -387,7 +387,7 @@ class WithdrawScreen extends StatelessWidget {
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12), side: const BorderSide(color: Pal.outline)),
               leading: Icon(Icons.verified_user_outlined, color: kyc == 'approved' ? Colors.greenAccent : Colors.amber),
               title: Text(tx('Kimlik doğrulama')),
-              subtitle: Text(kycText[kyc] ?? kyc),
+              subtitle: Text(tx(kycText[kyc] ?? kyc)),
               trailing: kyc == 'none' || kyc == 'rejected'
                   ? TextButton(
                       onPressed: () async {
@@ -449,8 +449,8 @@ class SalaryStatusCard extends StatelessWidget {
         Row(children: [
           Icon(ok ? Icons.check_circle_outline : Icons.info_outline, color: ok ? Colors.greenAccent : Colors.amber, size: 20),
           const SizedBox(width: 8),
-          Expanded(child: Text(ok ? 'Maaşın otomatik yatıyor' : 'Maaş durumu', style: const TextStyle(fontWeight: FontWeight.w800))),
-          Text('Bu ay yatan: ${fmtMoney(paid, currency)}', style: const TextStyle(color: Pal.textDim, fontSize: 12)),
+          Expanded(child: Text(ok ? tx('Maaşın otomatik yatıyor') : tx('Maaş durumu'), style: const TextStyle(fontWeight: FontWeight.w800))),
+          Text(tx('Bu ay yatan: {v1}', {'v1': fmtMoney(paid, currency)}), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
         ]),
         for (final r in reasons)
           Padding(

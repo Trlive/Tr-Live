@@ -75,7 +75,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     final bytes = await File(path).readAsBytes();
     final mime = _mime(bytes);
     if (!mounted) return;
-    if (mime == null || (mime != 'image/gif' && mime != 'image/webp')) return toast(context, 'Hareketli fotoğraf için gif veya animasyonlu webp seçin.', error: true);
+    if (mime == null || (mime != 'image/gif' && mime != 'image/webp')) return toast(context, tx('Hareketli fotoğraf için gif veya animasyonlu webp seçin.'), error: true);
     if (bytes.length > 5 * 1024 * 1024) return toast(context, tx('Hareketli fotoğraf 5 MB’tan küçük olmalı.'), error: true);
     setState(() => _uploading = true);
     final res = await guard(context, () => Api.putBytes('/api/me/avatar', bytes, mime));
@@ -136,7 +136,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             Expanded(
               child: Wrap(spacing: 8, runSpacing: 8, children: [
                 OutlinedButton.icon(onPressed: _uploading ? null : () => _upload(false), icon: const Icon(Icons.photo_camera), label: Text(tx('Fotoğraf'))),
-                OutlinedButton.icon(onPressed: _uploading ? null : () => _upload(true), icon: const Icon(Icons.panorama), label: const Text('Kapak')),
+                OutlinedButton.icon(onPressed: _uploading ? null : () => _upload(true), icon: const Icon(Icons.panorama), label: Text(tx('Kapak'))),
                 OutlinedButton.icon(onPressed: _uploading ? null : _uploadAnimated, icon: const Icon(Icons.gif_box), label: Text(tx('Hareketli (WIP 5)'))),
               ]),
             ),
@@ -157,20 +157,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         Text(tx('Cinsiyet')),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final e in const {'male': 'Erkek', 'female': 'Kadın', 'other': 'Diğer'}.entries)
-            ChoiceChip(label: Text(e.value), selected: _gender == e.key, onSelected: (_) => setState(() => _gender = e.key)),
+            ChoiceChip(label: Text(tx(e.value)), selected: _gender == e.key, onSelected: (_) => setState(() => _gender = e.key)),
           ChoiceChip(label: Text(tx('Belirtmek istemiyorum')), selected: _gender == null, onSelected: (_) => setState(() => _gender = null)),
         ]),
         const SizedBox(height: 12),
         Text(tx('Bana kimler özel mesaj gönderebilir?')),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final e in const {'everyone': 'Herkes', 'following': 'Takip ettiklerim', 'nobody': 'Hiç kimse'}.entries)
-            ChoiceChip(label: Text(e.value), selected: _whoCanDm == e.key, onSelected: (_) => setState(() => _whoCanDm = e.key)),
+            ChoiceChip(label: Text(tx(e.value)), selected: _whoCanDm == e.key, onSelected: (_) => setState(() => _whoCanDm = e.key)),
         ]),
         const SizedBox(height: 12),
         ListTile(
           contentPadding: EdgeInsets.zero,
           leading: const Icon(Icons.cake),
-          title: Text(_birthDate == null ? 'Doğum tarihi seç' : 'Doğum tarihi: $_birthDate'),
+          title: Text(_birthDate == null ? tx('Doğum tarihi seç') : tx('Doğum tarihi: {v1}', {'v1': _birthDate})),
           trailing: _birthDate == null ? null : IconButton(icon: const Icon(Icons.clear), onPressed: () => setState(() => _birthDate = null)),
           onTap: _pickBirthDate,
         ),

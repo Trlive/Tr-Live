@@ -170,7 +170,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
       if (gift['category'] == 'lucky') return; // şanslı hediyenin tam ekran animasyonu zorunlu değil
       // Kullanıcıya teknik mesaj gösterilmez; yalnızca yetkililere ve hata kaydına düşer.
       ErrorLog.add('Hediye animasyonu yok', '"${gift['name']}" için animasyon dosyası tanımlı değil');
-      if (mounted && Session.isStaff) toast(context, '"${gift['name']}" hediyesinde animasyon dosyası yok (Yönetim → Katalog).', error: true);
+      if (mounted && Session.isStaff) toast(context, tx('"{v1}" hediyesinde animasyon dosyası yok (Yönetim → Katalog).', {'v1': gift['name']}), error: true);
       return;
     }
     // Sıra çok uzamasın (art arda yüzlerce hediye): en fazla 30 tekrar bekler (düşük bellekli telefonda 12).
@@ -428,7 +428,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
             const SizedBox(width: 6),
             Flexible(
               child: Text(
-                '${u?['displayName'] ?? 'Biri'} çantadan aldı',
+                tx('{v1} çantadan aldı', {'v1': u?['displayName'] ?? tx('Biri')}),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 13.5, shadows: [Shadow(color: Colors.black45, blurRadius: 3)]),
@@ -464,7 +464,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
             const SizedBox(width: 8),
             Flexible(
               child: Text(
-                '${sender?['displayName'] ?? 'Biri'} ${gift?['name'] ?? 'şanslı hediye'} ile x${e['multiplier']} vurdu! +${fmtNumber(e['win'])} Coin',
+                tx('{v1} {v2} ile x{v3} vurdu! +{v4} Coin', {'v1': sender?['displayName'] ?? tx('Biri'), 'v2': gift?['name'] ?? tx('şanslı hediye'), 'v3': e['multiplier'], 'v4': fmtNumber(e['win'])}),
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
@@ -585,16 +585,16 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
                           Flexible(
                             child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                               Text(
-                                '${sender?['displayName'] ?? 'Biri'}',
+                                '${sender?['displayName'] ?? tx('Biri')}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 13.5 * k, height: 1.1, shadows: const [Shadow(color: Colors.black45, blurRadius: 3)]),
                               ),
                               Text.rich(
                                 TextSpan(children: [
-                                  TextSpan(text: 'gönderdi ', style: TextStyle(color: Colors.white70, fontSize: 11 * k)),
+                                  TextSpan(text: tx('gönderdi '), style: TextStyle(color: Colors.white70, fontSize: 11 * k)),
                                   TextSpan(
-                                    text: names.isEmpty ? 'herkese' : (names.length == 1 ? names.first : '${names.first} +${names.length - 1}'),
+                                    text: names.isEmpty ? tx('herkese') : (names.length == 1 ? names.first : '${names.first} +${names.length - 1}'),
                                     style: TextStyle(color: const Color(0xFFFFE082), fontSize: 11.5 * k, fontWeight: FontWeight.w800),
                                   ),
                                 ]),
@@ -677,9 +677,9 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     final ext = url == null ? '' : AnimAsset.extOf(url);
     final still = const {'png', 'jpg', 'jpeg', 'webp'}.contains(ext);
     final ms = ((effect['durationMs'] as num?)?.toInt() ?? 4000).clamp(1000, 10000);
-    final name = (user?['displayName'] ?? 'Biri').toString();
+    final name = (user?['displayName'] ?? tx('Biri')).toString();
     // WIP 8+ aracı sunucudan araçlı hediyenin animasyonuyla gelir (adı da hediyenin adı).
-    final itemName = wipVehicle && url == null ? (WipStyle.of(wipLevel)?.vehicleName ?? '') : (effect['itemName'] ?? WipStyle.of(wipLevel)?.vehicleName ?? '').toString();
+    final itemName = wipVehicle && url == null ? tx(WipStyle.of(wipLevel)?.vehicleName ?? '') : (effect['itemName'] ?? tx(WipStyle.of(wipLevel)?.vehicleName ?? '')).toString();
     return Positioned.fill(
       child: IgnorePointer(
         child: Stack(alignment: Alignment.center, children: [
@@ -710,7 +710,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
                   ConstrainedBox(
                     constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.62),
                     child: Text(
-                      vehicle && itemName.isNotEmpty ? '$name, $itemName ile geldi' : '$name odaya girdi',
+                      vehicle && itemName.isNotEmpty ? tx('{v1}, {v2} ile geldi', {'v1': name, 'v2': itemName}) : tx('{v1} odaya girdi', {'v1': name}),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
@@ -901,7 +901,7 @@ class _BagGlobalStripState extends State<_BagGlobalStrip> with SingleTickerProvi
                         child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
                           Text.rich(
                             TextSpan(children: [
-                              TextSpan(text: '${sender?['displayName'] ?? 'Biri'} ', style: TextStyle(color: const Color(0xFFFFE082), fontWeight: FontWeight.w900, fontSize: 13 * k)),
+                              TextSpan(text: '${sender?['displayName'] ?? tx('Biri')} ', style: TextStyle(color: const Color(0xFFFFE082), fontWeight: FontWeight.w900, fontSize: 13 * k)),
                               TextSpan(text: tx('Süper Şanslı Çanta gönderdi!'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12 * k)),
                             ]),
                             maxLines: 1,

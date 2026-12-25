@@ -609,7 +609,7 @@ class _UsdAdminFormState extends State<_UsdAdminForm> {
           decoration: InputDecoration(labelText: tx('Ödeme yöntemi'), border: const OutlineInputBorder()),
           items: [
             for (final m in const ['Banka (IBAN)', 'Papara', 'USDT (TRC20)', 'Western Union'])
-              DropdownMenuItem(value: m, child: Text(m)),
+              DropdownMenuItem(value: m, child: Text(tx(m))),
             DropdownMenuItem(value: 'Diğer', child: Text(tx('Diğer'))),
           ],
           onChanged: (v) => setState(() => _method = v ?? _method),

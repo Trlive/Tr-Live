@@ -10,6 +10,7 @@ import 'api.dart';
 import 'error_log.dart';
 import 'phone_verify.dart';
 import 'socket_service.dart';
+import '../l10n/l10n.dart';
 
 /// Yönetim panelinden "herkese telefon bildirimi". Uygulama açıkken ya da arka planda çalışırken soketten anında
 /// telefon bildirimi olarak düşer (odada değilken arka planda 10 dk'dan sonra soket kapanır — pil); uygulama kapalıyken
@@ -132,27 +133,27 @@ class PushService with WidgetsBindingObserver {
     } catch (_) {}
   }
 
-  static const _messageChannel = AndroidNotificationDetails(
+  static AndroidNotificationDetails get _messageChannel => AndroidNotificationDetails(
     'trlive_messages',
-    'Mesajlar',
-    channelDescription: 'Özel mesajlar',
+    tx('Mesajlar'),
+    channelDescription: tx('Özel mesajlar'),
   );
 
-  static const _socialDetails = NotificationDetails(
+  static NotificationDetails get _socialDetails => NotificationDetails(
     android: AndroidNotificationDetails(
       'trlive_social',
-      'Arkadaşlar ve odalar',
-      channelDescription: 'Arkadaşlık isteği, yeni takipçi, arkadaşın oda açması',
+      tx('Arkadaşlar ve odalar'),
+      channelDescription: tx('Arkadaşlık isteği, yeni takipçi, arkadaşın oda açması'),
       importance: Importance.high,
       priority: Priority.high,
     ),
   );
 
-  static const _details = NotificationDetails(
+  static NotificationDetails get _details => NotificationDetails(
     android: AndroidNotificationDetails(
       'trlive_announce',
-      'TR Live duyuruları',
-      channelDescription: 'Yönetimden gelen duyurular',
+      tx('TR Live duyuruları'),
+      channelDescription: tx('Yönetimden gelen duyurular'),
       importance: Importance.high,
       priority: Priority.high,
     ),

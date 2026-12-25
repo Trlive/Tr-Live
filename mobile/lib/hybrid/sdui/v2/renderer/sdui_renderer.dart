@@ -274,7 +274,7 @@ class _SduiRendererState extends State<SduiRenderer> {
           const SizedBox(height: 10),
           FilledButton(
             onPressed: () => _submit(n),
-            child: Text(n.str('submitLabel') ?? 'Gönder'),
+            child: Text(n.str('submitLabel') ?? tx('Gönder')),
           ),
         ]);
       case 'textInput':
@@ -513,7 +513,7 @@ class _SduiRendererState extends State<SduiRenderer> {
 
     walk(form);
     if (missing.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Eksik alan: ${missing.join(', ')}')));
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(tx('Eksik alan: {v1}', {'v1': missing.join(', ')}))));
       return;
     }
     _run(actionOf(form));

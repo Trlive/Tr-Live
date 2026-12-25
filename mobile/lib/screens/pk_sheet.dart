@@ -21,7 +21,7 @@ Future<void> showPkChallengeSheet(BuildContext context, {required String roomId}
               const Spacer(),
               DropdownButton<int>(
                 value: seconds,
-                items: [for (final s in const [300, 600, 900, 1800]) DropdownMenuItem(value: s, child: Text('${s ~/ 60} dk'))],
+                items: [for (final s in const [300, 600, 900, 1800]) DropdownMenuItem(value: s, child: Text(tx('{n} dk', {'n': s ~/ 60})))],
                 onChanged: (v) => setS(() => seconds = v ?? seconds),
               ),
             ]),
