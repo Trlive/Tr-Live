@@ -275,10 +275,15 @@ class Api {
   static bool _stillRunning(ApiException e) =>
       e.statusCode == 409 && (e.code == 'idempotency_running' || (e.code == null && e.message.contains('sürüyor')));
 
+  /// İsteği işleme hiç ulaştırmadan geri çeviren yanıtlar: oturum, yetki, sürüm, sözleşme, çok istek.
+  static const _gate = {401, 403, 426, 428, 429};
+
   /// Sunucu kesin sonuç bildirdi mi? Değilse (ağ hatası, 5xx, "sürüyor", sonucu bilinmeyen kayıt) işlem yapılmış olabilir.
+  /// Kapıdan dönen yanıt ([_gate]) da kesin sayılmaz: yanıtı kaybolan ÖNCEKİ istek hakkında bir şey söylemez. Anahtarı
+  /// tutmanın zararı yoktur; sunucu reddettiği isteğin anahtarını kendisi siler.
   static bool _isFinal(ApiException e) {
     final s = e.statusCode;
-    return s != null && s < 500 && !_stillRunning(e) && e.code != 'idempotency_unknown';
+    return s != null && s < 500 && !_gate.contains(s) && !_stillRunning(e) && e.code != 'idempotency_unknown';
   }
 
   /// Para harcayan istek (hediye, satın alma, bozdurma ...). Sunucu aynı anahtarla gelen isteği bir kez işler;

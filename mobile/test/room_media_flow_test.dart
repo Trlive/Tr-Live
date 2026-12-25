@@ -112,4 +112,12 @@ void main() {
     expect((sfu.micLive, sfu.camLive), (true, true));
     expect(phone.open.length, 2, reason: 'bir kamera, bir mikrofon');
   });
+
+  roomTest('internet kopukken odadan çıkılırsa kamera beklemeden kapanır', FakeRoomApi(type: 'video', layout: 'live', seat: 0), body: (t) async {
+    expect(phone.open.where((x) => x.startsWith('cam')), hasLength(1));
+    sfu.dead = true;
+    await t.pumpWidget(const SizedBox());
+    await run(t, 500);
+    expect(phone.open.where((x) => x.startsWith('cam')), isEmpty, reason: 'ses sunucusunun yanıtı 10 sn beklenmez');
+  });
 }

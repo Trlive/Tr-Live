@@ -415,7 +415,9 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
                   child: Text(_camBlocked ? tx('Kamera izni kapalı. Görüntü açabilmek için telefon ayarlarından izin ver.') : tx('Kamera açılamadı. Kamera iznini kontrol et.'),
                       textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
                 ),
-                TextButton(onPressed: _camBlocked ? AppPermission.openSettings : _startCam, child: Text(_camBlocked ? tx('Ayarları aç') : tx('Tekrar dene'))),
+                if (_camBlocked) TextButton(onPressed: AppPermission.openSettings, child: Text(tx('Ayarları aç'))),
+                // İlk izin penceresi yanıtlanmadan kapatıldıysa Android yeniden sorar ama izin yine "kapalı" görünür.
+                TextButton(onPressed: _startCam, child: Text(tx('Tekrar dene'))),
               ])
             : const CircularProgressIndicator(),
       ),

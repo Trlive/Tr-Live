@@ -157,6 +157,9 @@ class FakeSfu {
   bool canPublish;
   final rooms = <lk.Room>[];
 
+  /// Ağ koptu: "odadan çıkıyorum" iletisine yanıt gelmez (SDK 10 sn bekler).
+  bool dead = false;
+
   /// Sunucunun kabul ettiği yayınlar: 'AUDIO' ya da 'VIDEO 1920x1080'.
   final published = <String>[];
   void Function(pr.SignalResponse)? _send;
@@ -197,7 +200,7 @@ class FakeSfu {
         later(20, () => send(pr.SignalResponse(trackPublished: pr.TrackPublishedResponse(cid: a.cid, track: pm.TrackInfo(sid: 'TR_${++_sid}', type: a.type, source: a.source, name: a.name)))));
       } else if (r.hasOffer()) {
         later(5, () => send(pr.SignalResponse(answer: pr.SessionDescription(type: 'answer', sdp: _Peer._sdp, id: r.offer.id))));
-      } else if (r.hasLeave()) {
+      } else if (r.hasLeave() && !dead) {
         later(60, () {
           send(pr.SignalResponse(leave: pr.LeaveRequest(action: pr.LeaveRequest_Action.DISCONNECT, reason: pm.DisconnectReason.CLIENT_INITIATED)));
           closed = true;

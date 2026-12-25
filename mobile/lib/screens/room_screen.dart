@@ -436,6 +436,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           pub.track?.mediaStreamTrack.enabled = false;
         } catch (_) {/* iz zaten kapanmış */}
       }
+      // Kamera da (aynı neden): çıktıktan sonra ışığı yanık kalmasın.
+      for (final pub in room.localParticipant?.videoTrackPublications ?? const <lk.LocalTrackPublication<lk.LocalVideoTrack>>[]) {
+        unawaited(pub.track?.stop().catchError((_) => false));
+      }
       room.disconnect().whenComplete(() => room.dispose()).catchError((_) {});
     }
     super.dispose();

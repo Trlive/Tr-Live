@@ -71,16 +71,22 @@ void main() {
       await steps(t, 60);
       expect(asked, 1);
       expect(find.text('Ayarları aç'), findsWidgets);
+      await t.tap(find.text('Tamam')); // kural hatırlatması
+      await steps(t, 10);
       // Ayarlara gidilip izin açılmadan dönülürse yine denenmez.
       life(AppLifecycleState.inactive);
       life(AppLifecycleState.resumed);
       await steps(t, 20);
       expect(asked, 1);
+      // İlk izin penceresi yanıtlanmadan kapatılmış olabilir: elle yeniden denenebilir.
+      await t.tap(find.text('Tekrar dene').first);
+      await steps(t, 20);
+      expect(asked, 2);
       closed = false;
       life(AppLifecycleState.inactive);
       life(AppLifecycleState.resumed);
       await steps(t, 20);
-      expect(asked, 2);
+      expect(asked, 3);
     });
   });
 

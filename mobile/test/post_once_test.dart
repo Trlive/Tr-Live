@@ -83,6 +83,19 @@ void main() {
     expect(keys[1], isNot(keys[0]));
   });
 
+  testWidgets('yanıtı kaybolan işlemin tekrarı sınıra takılırsa (429) anahtar bırakılmaz: sonraki dokunuş ikinci kez ödetmez', (t) async {
+    for (final gate in [429, 401, 403]) {
+      final body = {'itemId': 'g$gate'};
+      keys.clear();
+      script = [http.ClientException('koptu'), json({'message': 'Çok hızlı işlem yapıyorsunuz.'}, gate)];
+      expect(await run(t, '/api/store/buy', body), isA<ApiException>());
+      script = [json({'ok': true})];
+      expect(await run(t, '/api/store/buy', body), {'ok': true});
+      expect(keys, hasLength(3));
+      expect(keys.toSet(), hasLength(1), reason: '$gate, ilk isteğin sonucunu bildirmez');
+    }
+  });
+
   testWidgets('başka gövde başka işlemdir; verilen anahtar olduğu gibi kullanılır', (t) async {
     script = [http.ClientException('koptu'), http.ClientException('koptu')];
     await run(t, '/api/store/buy', {'itemId': 'd1'});
