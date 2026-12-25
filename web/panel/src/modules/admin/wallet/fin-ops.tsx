@@ -54,9 +54,13 @@ const ask = (q: string) => {
 };
 
 type Rate = {
-  id: string; base: string; quote: string; rate: string; source: string; sourceRef: string | null; version: number; status: string;
+  id: string; base: string; quote: string; rate: string; source: string; sourceRef: Record<string, unknown> | null; version: number; status: string;
   fetchedAt: string; validFrom: string; approvedAt: string | null; note: string | null; createdAt: string;
 };
+
+/** Kurun dayanağı: bülten tarihi, yönetim kararı, sabit kurun son günü. */
+const refText = (r: Rate["sourceRef"]) =>
+  [r?.bulletinDate, r?.decision, r?.validUntil && `${fmtDate(String(r.validUntil))} tarihine kadar`].filter(Boolean).map(String).join(" · ");
 
 const statusTone = (s: string) => (s === "active" || s === "approved" || s === "verified" || s === "won" || s === "settled" ? "green" : s === "pending" || s === "review" || s === "open" ? "gold" : "gray");
 
@@ -284,7 +288,7 @@ function Fx() {
                   <tr key={r.id}>
                     <td className={tdCls}>{r.version}</td>
                     <td className={tdCls}>{r.base}/{r.quote} {r.rate}</td>
-                    <td className={tdCls}>{r.source}{r.sourceRef ? <div className="text-xs text-gray-500">{r.sourceRef}</div> : null}</td>
+                    <td className={tdCls}>{r.source}{refText(r.sourceRef) ? <div className="text-xs text-gray-500">{refText(r.sourceRef)}</div> : null}</td>
                     <td className={tdCls}>{fmtDate(r.validFrom)}</td>
                     <td className={tdCls}><Badge tone={statusTone(r.status)}>{r.status}</Badge></td>
                     <td className={tdCls}>{r.note ?? "—"}</td>
