@@ -175,6 +175,7 @@ router.patch('/banners/:id', async (req, res) => {
   if (typeof req.body?.active !== 'boolean') throw fail('active alanı true/false olmalı.');
   const r = await query(`UPDATE banners SET is_active = $2 WHERE id = $1`, [id, req.body.active]);
   if (!r.rowCount) throw fail('Banner bulunamadı.', 404);
+  await auditStaff({ query }, req.user.id, null, 'banner_update', { id, active: req.body.active });
   res.json({ ok: true });
 });
 
@@ -232,9 +233,10 @@ router.post('/announcements', async (req, res) => {
 
 router.delete('/announcements/:id', async (req, res) => {
   const id = uuid(req.params.id);
-  const r = await query(`DELETE FROM announcements WHERE id = $1 RETURNING image_url`, [id]);
+  const r = await query(`DELETE FROM announcements WHERE id = $1 RETURNING image_url, kind, title`, [id]);
   if (!r.rowCount) throw fail('Duyuru bulunamadı.', 404);
   await removeUpload(r.rows[0].image_url);
+  await auditStaff({ query }, req.user.id, null, 'announcement_delete', { id, kind: r.rows[0].kind, title: r.rows[0].title });
   res.json({ ok: true });
 });
 

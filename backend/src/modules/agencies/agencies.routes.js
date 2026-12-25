@@ -13,7 +13,7 @@ import { periodBounds, parsePeriodKey } from '../payroll/settlement.service.js';
 import { loadConfig, configJson, hostProgress, hostStatementJson, agencyStatementJson, assistantStatementJson } from '../wallet/payouts.service.js';
 import { estimateHosts, agencyGiftRows, agencyPrimSummary } from '../payroll/agency_metrics.service.js';
 import { salaryStatus } from '../wallet/instant_salary.service.js';
-import { agencyAccess, requireOwner, logTransfer, applyTransfer, notifyTransferResult, ESCALATE_DAYS } from './agency_ops.service.js';
+import { agencyAccess, requireOwner, logTransfer, applyTransfer, lockOpenTransfers, notifyTransferResult, ESCALATE_DAYS } from './agency_ops.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import { openDispute, listMine as listMyDisputes } from './agency_disputes.service.js';
 
@@ -348,6 +348,7 @@ router.post('/agencies/:agencyId/broadcasters/:userId/remove', async (req, res) 
   requireOwner(acc);
   const userId = uuid(req.params.userId, 'Kullanıcı');
   await tx(async (c) => {
+    await lockOpenTransfers(c, userId);
     const r = await c.query(
       `UPDATE broadcasters SET agency_id = NULL, joined_agency_at = NULL, invited_by = NULL WHERE user_id = $1 AND agency_id = $2 RETURNING user_id`,
       [userId, acc.agency.id],

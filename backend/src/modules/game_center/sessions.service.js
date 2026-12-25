@@ -907,14 +907,20 @@ export async function sweep() {
     `UPDATE gc_invites i SET status = 'expired', responded_at = NOW()
       WHERE i.status = 'pending' AND (i.expires_at <= NOW() OR NOT EXISTS (SELECT 1 FROM gc_sessions s WHERE s.id = i.session_id AND s.status = 'waiting'))`,
   );
+  // Yalnız işi olan masalar seçilir (sweepOne ile aynı şart): 200'den çok açık masa varken, seçilen ilk 200'ün hepsi "yapılacak
+  // iş yok" çıkıp süresi dolan masa hiç sıraya giremiyordu. Yeni süresi dolan önce: kapanamayan eski masa yeniyi bekletmez.
   const due = (await query(
-    `SELECT s.id, s.status, s.mode, s.engine_ref, s.room_id, s.expires_at < NOW() AS expired,
-            (s.room_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.id = s.room_id AND r.is_active)) AS room_gone,
-            (SELECT g.status FROM room_games g WHERE g.id = s.engine_ref) AS engine_status
-       FROM gc_sessions s
-      WHERE s.status IN ('waiting','playing')
-        AND (s.expires_at < NOW() OR s.engine_ref IS NOT NULL OR s.room_id IS NOT NULL)
-      LIMIT 200`,
+    `SELECT * FROM (
+       SELECT s.id, s.status, s.mode, s.engine_ref, s.room_id, s.expires_at, s.expires_at < NOW() AS expired,
+              (s.room_id IS NOT NULL AND NOT EXISTS (SELECT 1 FROM rooms r WHERE r.id = s.room_id AND r.is_active)) AS room_gone,
+              (SELECT g.status FROM room_games g WHERE g.id = s.engine_ref) AS engine_status
+         FROM gc_sessions s
+        WHERE s.status IN ('waiting','playing')
+          AND (s.expires_at < NOW() OR s.engine_ref IS NOT NULL OR s.room_id IS NOT NULL)
+     ) d
+     WHERE CASE WHEN d.engine_ref IS NULL THEN d.expired OR d.room_gone
+                ELSE d.engine_status IS NULL OR d.engine_status IN ('finished','cancelled') END
+     ORDER BY d.expires_at DESC LIMIT 200`,
   )).rows;
   for (const d of due) {
     try {

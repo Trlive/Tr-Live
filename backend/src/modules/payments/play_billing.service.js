@@ -176,13 +176,18 @@ async function clawback(token, voidedAtMs) {
   });
 }
 
+// Google iade listesini en çok 30 gün geriye verir. Sunucu ya da Google bağlantısı 2 günden uzun kesik kalırsa aradaki iadeler
+// saatlik turda hiç görülmezdi: açılıştan sonraki ilk ve bir hatadan sonraki ilk başarılı tur 29 günü tarar (geri alma bir kez işler).
+let voidedCatchUp = true;
+
 /** Saatlik tur: tüketilememiş satın almaları yeniden tüket, son 2 günün iadelerini işle. */
 export async function playMaintenance() {
   if (!playConfigured()) return;
   const stuck = await query(`SELECT purchase_token, product_id FROM play_purchases WHERE consumed = FALSE AND status = 'credited' ORDER BY created_at LIMIT 50`);
   for (const s of stuck.rows) await consume(s.product_id, s.purchase_token);
   let pageToken = null;
-  const start = Date.now() - 2 * 24 * 3600e3;
+  const start = Date.now() - (voidedCatchUp ? 29 : 2) * 24 * 3600e3;
+  voidedCatchUp = true; // tur tamamlanınca aşağıda kapanır
   for (let page = 0; page < 20; page++) {
     const q = new URLSearchParams({ startTime: String(start), type: '0', maxResults: '1000', ...(pageToken ? { token: pageToken } : {}) });
     const r = await gapi(`/purchases/voidedpurchases?${q}`);
@@ -193,4 +198,5 @@ export async function playMaintenance() {
     pageToken = r.data.tokenPagination?.nextPageToken ?? null;
     if (!pageToken) break;
   }
+  voidedCatchUp = false;
 }

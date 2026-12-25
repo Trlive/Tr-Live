@@ -58,6 +58,9 @@ router.post('/buy', userLimit('store_buy', 30, 3600e3), idempotent('store_buy'),
     // Çerçeve/giriş efektinde envanter anahtarı katalog kimliğidir (mevcut gösterim kodu bunu kullanır); diğerlerinde ürün kimliği + görsel.
     const linked = item.ref_id && (item.category === 'frame' || item.category === 'entrance_effect');
     const key = linked ? String(item.ref_id) : String(item.id);
+    // İki kişi aynı ürünü aynı anda aynı kişiye gönderirse süreler toplanmalı; kilitsiz okumada ikisi de "yok" görüp iki ayrı
+    // satır yazardı (süreler üst üste biner, alıcı günlerini kaybeder).
+    await c.query(`SELECT pg_advisory_xact_lock(hashtext($1))`, [`envanter|${toUserId}|${item.category}|${key}`]);
     const existing = (await c.query(
       `SELECT id FROM inventory_items WHERE user_id = $1 AND item_type = $2 AND item_key = $3 AND is_active = TRUE AND expires_at IS NOT NULL AND expires_at > NOW() LIMIT 1`,
       [toUserId, item.category, key],
