@@ -63,7 +63,7 @@ Adımlar:
    ücretsizdir) ve **Billing → Budgets** altında aylık 1 USD bütçe uyarısı kurun.
 2. **Compute → Instances → Create**: Ubuntu 24.04, şekil `VM.Standard.A1.Flex`, 4 OCPU / 24 GB, genel IP atanmış.
 3. **Networking → VCN → Security List → Ingress Rules**: kaynak `0.0.0.0/0` ile `80/tcp, 443/tcp, 7881/tcp, 7882/udp,
-   3478/udp, 5349/tcp`. (22/tcp yalnız kendi IP'nizden.) Makinenin içindeki güvenlik duvarını `kur.sh` açar.
+   3478/udp`. (22/tcp yalnız kendi IP'nizden.) Makinenin içindeki güvenlik duvarını `kur.sh` açar.
 4. DNS: `sfu.alanadi.com` ve `turn.alanadi.com` → yeni makinenin genel IP'si (A kaydı).
 5. Makineye bağlanıp (root): aşağıdaki "Kurulum" bölümündeki 3. adımı çalıştırın. Oracle'da `NODE_IP` olarak makinenin
    **genel IP'sini** verin (makine kendi genel IP'sini görmez; bu satır olmadan bazı ağlarda ses bağlanmaz).
@@ -78,7 +78,8 @@ Bu kurulum canlıya geçiştir: kullanıcıların az olduğu bir saatte yapın.
 ## Kurulum (yaklaşık 10 dakika)
 
 1. Yeni bir Ubuntu 22.04/24.04 makine açın. Bulut güvenlik kurallarında şu girişleri açın:
-   `80/tcp, 443/tcp, 7881/tcp, 7882/udp` (+ TURN kullanılacaksa `3478/udp, 5349/tcp`).
+   `80/tcp, 443/tcp, 7881/tcp, 7882/udp` (+ TURN kullanılacaksa `3478/udp`). Yalnızca 443'e izin veren ağlarda ses
+   gelmez; nedeni ve çözümü: `deploy/oracle/KURULUM.md` 6.
 2. DNS: `sfu.alanadi.com` (ve isterseniz `turn.alanadi.com`) → yeni makinenin genel IP'si.
 3. Makinede (root):
    ```

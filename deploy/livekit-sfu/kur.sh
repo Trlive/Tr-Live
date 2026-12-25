@@ -3,7 +3,7 @@
 #   SFU_DOMAIN=sfu.alanadi.com MAIN_DOMAIN=alanadi.com bash kur.sh
 # İsteğe bağlı:
 #   NODE_IP=<genel IP>          Telefonlara bildirilecek adres (boşsa LiveKit STUN ile kendisi bulur)
-#   TURN_DOMAIN=turn.alanadi.com Kısıtlı ağlar için TURN/TLS (443 dışında 5349) ve TURN/UDP 3478
+#   TURN_DOMAIN=turn.alanadi.com Kısıtlı ağlar için TURN/UDP 3478 (TLS'li yola telefonlar ulaşamaz: ../oracle/KURULUM.md 6)
 #   REDIS_URL=redis://:parola@10.0.0.5:6379  Birden çok medya düğümü (her oda TEK düğümde yaşar; Redis odaları dağıtır)
 # Tekrar çalıştırmak güvenlidir: anahtarlar bir kez üretilir, sonra korunur. Ayrıntı: README.md.
 set -euo pipefail

@@ -387,8 +387,9 @@ if grep -qE "^BACKUP_REMOTE=.+" "$ENVD/extra.env" 2>/dev/null && ! command -v rc
 fi
 
 # ---------- TURN (varsayılan AÇIK; kapatmak için extra.env'e TURN_ENABLED=0) ----------
-# Bazı Wi-Fi ve operatör ağları ses/görüntünün kullandığı UDP kapısını (7882) keser. TURN, medyayı TLS ile sarılı ek bir
-# yoldan (5349/tcp; yedek olarak 3478/udp) geçirir. Panelde ayar YOKTUR; sertifika alınabiliyorsa kendiliğinden devreye girer.
+# Bazı Wi-Fi ve operatör ağları ses/görüntünün kullandığı UDP kapısını (7882) keser. TURN, medyayı 3478/udp'den geçirir.
+# TLS'li yol (5349/tcp) yazılır ama telefonlar ona ulaşamaz: LiveKit adresi hep 443 olarak verir, orada Caddy vardır (KURULUM.md 6).
+# Panelde ayar YOKTUR; sertifika alınabiliyorsa kendiliğinden devreye girer.
 # Ad: turn.<ip-tireli>.sslip.io. sslip.io joker adı sunucunun IP'sine kendiliğinden çözüldüğü için, kendi alan adın olsun
 # olmasın ek DNS kaydı GEREKMEZ. Sertifikayı Caddy alır; LiveKit onu salt okunur bağlanmış Caddy veri klasöründen okur.
 # Güvence: sertifika yoksa TURN yazılmaz; TURN'lü ayarla ses sunucusu açılmazsa TURN'süz ayara dönülür ve (sonsuz yeniden
@@ -419,7 +420,7 @@ if turn_requested "$ENVD/extra.env"; then
     TURN_ON=1
   fi
 else
-  rm -f "$STATE/turn-failed" "$STATE/turn-cert.md5"
+  rm -f "$STATE/turn-failed"
 fi
 [ "$LK_EXTERNAL" = 1 ] && TURN_ON=0   # ayrı medya sunucusunda TURN orada kurulur (deploy/livekit-sfu)
 cp "$ENVD/livekit.yaml" "$ENVD/livekit.yaml.noturn"   # geri dönüş kopyası: TURN'süz ayar
@@ -521,16 +522,9 @@ if [ "$TURN_ON" = 1 ] && [ "$TURN_ACTIVE" = 0 ]; then
     fi
   fi
 fi
-# Sertifika yenilenince (Caddy yaklaşık 60 günde bir) LiveKit eskisini bellekte tutar: değiştiyse yeniden başlat.
-if [ "$TURN_ACTIVE" = 1 ] && [ "$LK_RESTARTED" = 0 ] && [ -n "$CERT" ]; then
-  CRT_MD5=$(md5sum "$(caddy_vol)${CERT#/caddy-data}" 2>/dev/null | cut -d' ' -f1 || true)
-  if [ -n "$CRT_MD5" ] && [ -f "$STATE/turn-cert.md5" ] && [ "$(cat "$STATE/turn-cert.md5")" != "$CRT_MD5" ]; then
-    log "TURN sertifikası yenilendi; ses sunucusu yeniden başlatılıyor"
-    $COMPOSE restart livekit
-    LK_RESTARTED=1
-  fi
-  if [ -n "$CRT_MD5" ]; then echo "$CRT_MD5" > "$STATE/turn-cert.md5"; echo "$(caddy_vol)${CERT#/caddy-data}" > "$STATE/turn-cert.host"; fi
-fi
+# Sertifika yenilenince ses sunucusu YENİDEN BAŞLATILMAZ: açık odaların hepsinde ses kesilirdi, oysa TLS'li TURN yolunu
+# bugün hiçbir telefon kullanamaz (KURULUM.md 6). Yeni sertifika, sunucu başka bir nedenle açıldığında okunur.
+rm -f "$STATE/turn-cert.md5" "$STATE/turn-cert.host"
 # Güvence: TURN'lü ayarla ses sunucusu açılmadıysa TURN'süz ayara dön (ses/görüntü kesintide kalmasın).
 if [ "$TURN_ACTIVE" = 1 ] && [ "$LK_RESTARTED" = 1 ]; then
   sleep 10

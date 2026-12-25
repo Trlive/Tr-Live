@@ -36,6 +36,8 @@ if git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" 2>>"$STATE/update.log" \
         && unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 \
         && git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" 2>>"$STATE/update.log"; }; then
   ORIGIN="$(git -C "$SRC" rev-parse "origin/$BRANCH" 2>/dev/null || echo yok)"
+  # İndirme / derleme hatası geçici olabilir (ağ, paket deposu): aynı sürüm 3 saat sonra yeniden denenir. Açılıp sağlıksız çıkan sürüm denenmez.
+  if [ -n "$(find "$STATE/bad-commit.gecici" -mmin +180 2>/dev/null)" ]; then rm -f "$STATE/bad-commit" "$STATE/bad-commit.gecici"; fi
   BADC="$(cat "$STATE/bad-commit" 2>/dev/null || true)"
   if [ "$(git -C "$SRC" rev-parse HEAD)" != "$ORIGIN" ]; then
     if [ -n "$BADC" ] && [ "$ORIGIN" = "$BADC" ]; then
@@ -44,9 +46,12 @@ if git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" 2>>"$STATE/update.log" \
     else
       # Yeni sürüme geçmeden ÖNCE, o an çalışan (sağlıklı) commit'i bir referansla işaretle: sağlık kontrolü başarısız olursa
       # buraya dönülür. Referans olduğu için gc bu commit'i silmez.
-      git -C "$SRC" branch -f trlive-last-good HEAD 2>/dev/null || true
+      # HEAD değil "applied": yarım kalan bir denemeden sonra HEAD hiç çalışmamış bir sürümü gösterebilir.
+      GOOD="$(cat "$STATE/applied" 2>/dev/null || true)"
+      git -C "$SRC" cat-file -e "${GOOD:-yok}^{commit}" 2>/dev/null || GOOD=HEAD
+      git -C "$SRC" branch -f trlive-last-good "$GOOD" 2>/dev/null || true
       git -C "$SRC" reset -q --hard "origin/$BRANCH" && changed=true
-      rm -f "$STATE/bad-commit"
+      rm -f "$STATE/bad-commit" "$STATE/bad-commit.gecici"
       # Eski sürümlerin dosyaları diskte birikmesin (disk dolarsa kurulum yapılamaz). trlive-last-good referansı korunur.
       git -C "$SRC" reflog expire --expire=now --all >/dev/null 2>&1 || true
       git -C "$SRC" gc -q --prune=now >/dev/null 2>&1 || true
@@ -96,27 +101,29 @@ if [ "$changed" = true ] || [ "$retry" = true ] || [ "${1:-}" = --from-panel ]; 
     fi
   fi
   # Derleme hatasında compose eski konteynerleri DEĞİŞTİRMEZ: install.sh hata döner, eski sürüm çalışmaya devam eder.
-  if apply_once "$FROM_PANEL" && wait_health; then
+  built=false; apply_once "$FROM_PANEL" && built=true
+  if [ "$built" = true ] && wait_health; then
     echo "$HEADNOW" > "$STATE/applied"
     git -C "$SRC" branch -f trlive-last-good HEAD 2>/dev/null || true   # bu sürüm artık "son çalışan"
-    rm -f "$STATE/bad-commit"
     note "tamam · sürüm $(git -C "$SRC" rev-parse --short HEAD)"
   else
     note "HATA: yeni sürüm kurulamadı ya da 90 sn içinde sağlık kontrolünü geçemedi. Kurulum kaydının son satırları:"
     sleep 1
     tail -n 15 "$STATE/install.log" 2>/dev/null | sed 's/^/    /' >> "$STATE/update.log"
     LASTGOOD="$(git -C "$SRC" rev-parse trlive-last-good 2>/dev/null || true)"
-    if [ "$changed" = true ] && [ -n "$LASTGOOD" ] && [ "$LASTGOOD" != "$HEADNOW" ]; then
+    if [ "$APPLIED" != "$HEADNOW" ] && [ -n "$LASTGOOD" ] && [ "$LASTGOOD" != "$HEADNOW" ]; then
       # Sürüm yükseltmesi sağlıksız: otomatik olarak önceki çalışan sürüme dön. Bu commit'i "sağlıksız" işaretle ki
       # 5 dakika sonra aynı bozuk sürüm tekrar kurulmasın (düzeltilmiş yeni bir yükleme gelene kadar).
       echo "$HEADNOW" > "$STATE/bad-commit"
+      if [ "$built" = true ]; then rm -f "$STATE/bad-commit.gecici"; else touch "$STATE/bad-commit.gecici"; fi
       note "Otomatik geri dönüş: önceki çalışan sürüme ($(echo "$LASTGOOD" | cut -c1-7)) dönülüyor…"
       git -C "$SRC" reset -q --hard trlive-last-good
       if apply_once 0 && wait_health; then
         echo "$LASTGOOD" > "$STATE/applied"
         note "Geri dönüldü: önceki sürüm ($(echo "$LASTGOOD" | cut -c1-7)) çalışıyor. GitHub'daki yeni sürüm sağlıksızdı; düzeltilince tekrar denenecek."
       else
-        note "KRİTİK: hem yeni sürüm hem geri dönüş sağlık kontrolünü geçemedi. Elle bakın: docker compose -p trlive ps / logs backend."
+        rm -f "$STATE/applied"   # hiçbir sürüm çalışmıyor: geri dönüş 20 dakikada bir yeniden denensin
+        note "KRİTİK: hem yeni sürüm hem geri dönüş sağlık kontrolünü geçemedi; 20 dakikada bir yeniden denenecek. Elle bakın: docker compose -p trlive ps / logs backend."
       fi
     else
       note "Otomatik geri dönüş yapılmadı (sürüm değişmedi ya da önceki çalışan sürüm referansı yok). Mevcut durumda bırakıldı; panelden gelen ayar değişikliğiyse ayarı geri alın."
@@ -127,21 +134,6 @@ fi
 # Yalnızca izni yanlışsa dokunulur (her dokunuş "panel isteği" sayılıp sunucuyu yeniden başlatırdı).
 [ "$(stat -c %a "$STATE/update" 2>/dev/null)" = 666 ] || { systemctl stop trlive-apply.path 2>/dev/null; touch "$STATE/update" && chmod 666 "$STATE/update"; systemctl start trlive-apply.path 2>/dev/null; } || true
 chmod 644 "$STATE/update.log" "$STATE/install.log" 2>/dev/null || true
-# TURN sertifikası yenilendiyse ses sunucusu yeni sertifikayı yüklesin. install.sh bunu yalnızca bir güncelleme
-# uygulanırken yapar; uzun süre güncelleme gelmezse LiveKit eski sertifikayı bellekte tutar (Caddy yaklaşık 60. günde
-# yeniler, eskisi 90. günde biter ve TURN sessizce bozulur). Yeniden başlatma açık odalarda sesi birkaç saniye keser:
-# bu yüzden yalnızca gece 04:00-04:59 arasında yapılır (5 dakikalık zamanlayıcı bu saatte birkaç kez bakar, bir kez uygular).
-if [ "$(date +%H)" = 04 ] && [ -s "$STATE/turn-cert.md5" ] && [ -s "$STATE/turn-cert.host" ]; then
-  TURN_NEW_MD5=$(md5sum "$(cat "$STATE/turn-cert.host")" 2>/dev/null | cut -d' ' -f1 || true)
-  if [ -n "$TURN_NEW_MD5" ] && [ "$TURN_NEW_MD5" != "$(cat "$STATE/turn-cert.md5")" ]; then
-    if docker compose -p trlive -f "$SRC/deploy/oracle/compose.yml" --env-file "$ROOT/env/compose.env" restart livekit >/dev/null 2>&1; then
-      echo "$TURN_NEW_MD5" > "$STATE/turn-cert.md5"
-      note "TURN sertifikası yenilenmiş; ses sunucusu yeniden başlatıldı"
-    else
-      note "UYARI: TURN sertifikası yenilendi ama ses sunucusu yeniden başlatılamadı"
-    fi
-  fi
-fi
 # Ses sunucusu testi (panelde "Ses sunucusu testi" bölümünde görünür).
 bash "$SRC/deploy/oracle/diag.sh" >/dev/null 2>&1 || true
 # Mali işlem sahipleri (finance_owners) OWNER_USER_IDS ile her turda (5 dk) eşitlenir: owner hesabı ayardan sonra

@@ -44,26 +44,27 @@ Panel → **Ayarlar**: Render'da olan `ADMIN_USERNAMES`, `GOOGLE_*`, `FACEBOOK_*
    indirme bağlantısı = yeni APK. Böylece eski uygulamalar "Güncelleme gerekli" der.
 4. Her şey yolundaysa birkaç gün sonra Render'ı durdurabilirsin.
 
-## 6. TURN: kısıtlı Wi-Fi ve operatör ağlarında ses (varsayılan açık)
-**Neden:** Bazı okul, iş, otel Wi-Fi'ları ve bazı operatör ağları ses/görüntünün kullandığı UDP kapısını (7882) keser. O kişiler odaya girer ama ses gelmez.
-TURN, sesi şifreli ek bir yoldan geçirir. **Panelde ayarı yok; sertifika alınabiliyorsa kendiliğinden devreye girer.**
+## 6. Kısıtlı Wi-Fi ve operatör ağlarında ses
+**Nasıl çalışır:** Ses ve görüntü önce UDP 7882'den geçer. UDP'yi kesen ağlarda telefon kendiliğinden TCP 7881'e döner; 2. bölümdeki iki kural bu yüzden şarttır.
+TURN, 7882'yi ve 7881'i kesip 3478'e izin veren ağlar için ek yoldur. **Panelde ayarı yok; sertifika alınabiliyorsa kendiliğinden devreye girer.**
 
-Sizin yapacağınız tek şey: Oracle konsolunda 2. bölümdeki gibi (Source CIDR `0.0.0.0/0`) iki kural daha ekleyin:
-- IP Protocol **TCP**, Destination Port **5349**
-- IP Protocol **UDP**, Destination Port **3478**
+Sizin yapacağınız tek şey: Oracle konsolunda 2. bölümdeki gibi (Source CIDR `0.0.0.0/0`) bir kural daha ekleyin: IP Protocol **UDP**, Destination Port **3478**.
+(Eski belgede yazan TCP 5349 kuralı gerekmez; eklediyseniz zararı yoktur.)
 
 - **Alan adı:** sslip.io ya da kendi alan adınız fark etmez. `turn.<ip-tireli>.sslip.io` adı kullanılır; ek DNS kaydı gerekmez. Sertifikayı Caddy kendisi alır
   (ilk güncellemede 90 saniyeye kadar beklenir; alınamazsa 6 saat sonra yeniden denenir, kurulum yavaşlamaz).
 - **Güvence:** TURN'lü ayarla ses sunucusu açılmazsa otomatik olarak TURN'süz ayara dönülür (günlükte "UYARI" satırı) ve bir daha denenmez. Yeniden denemek için sunucuda
   `/opt/trlive/state/turn-failed` dosyasını silin.
-- **Sertifika yenileme:** yaklaşık 60 günde bir; sonraki güncellemede ses sunucusu yeni sertifikayı alır.
-- **Sınır:** TURN 5349 kapısında çalışır. Yalnızca 443'e izin veren ağlarda çözmez (443'ü Caddy kullanıyor).
+- **Bilinen sınır:** Yalnızca 443'e izin veren ağlarda (bazı okul, iş, otel Wi-Fi'ları) odaya girilir ama **ses gelmez**. İki nedeni var: LiveKit telefonlara şifreli TURN adresini
+  hep 443 olarak verir, o kapıda ise web sunucusu (Caddy) çalışır; telefonun ses kütüphanesi de Let's Encrypt sertifikasını tanımaz. Çözümü 443'e gelen `turn.` adını ses
+  sunucusuna yönlendirmek ve bu ad için başka bir sağlayıcıdan (ör. ZeroSSL) sertifika almaktır. 443'ten her şey geçtiği için önce ikinci bir makinede denenmelidir.
+- **Sertifika yenileme** (yaklaşık 60 günde bir) ses sunucusunu yeniden başlatmaz; açık odalarda ses kesilmez.
 - **Kapatmak** isterseniz sunucuda `/opt/trlive/env/extra.env` dosyasına `TURN_ENABLED=0` satırı ekleyin.
 
 ## 7. Yedekler: yerel ve (önerilen) uzak kopya
 Yedek yalnızca sunucuda durursa sunucu kaybolunca (disk arızası, hesap kapanması) veri de kaybolur. Bu yüzden her gece alınan yedeğin bir kopyasını **başka bir yere** koyun.
 
-- **Yerel yedek:** her gece `/opt/trlive/backups` altına, son 7 gün. Yedek alınamazsa ya da dosya bozuk/şüpheli küçükse hata verilir ve eski yedekler SİLİNMEZ.
+- **Yerel yedek:** her gece `/opt/trlive/backups` altına, son 7 gün; her yeni sürümden önce alınan yedeklerin son 7'si ayrıca saklanır. Yedek alınamazsa ya da dosya bozuk/şüpheli küçükse hata verilir ve eski yedekler SİLİNMEZ.
 - **Uzak kopya (isteğe bağlı):** S3 uyumlu bir depolama (Backblaze B2: ilk 10 GB ücretsiz, Cloudflare R2, Oracle Object Storage, AWS S3). Özel (herkese açık olmayan) bir kova açın;
   yalnızca o kovaya yazma ve silme yetkisi olan bir anahtar üretin. Panelde (`/panel` → **Ayarlar → Uzak yedek**) **tek alanı** doldurup Kaydet'e basın, boşlukla ayırarak:
   `uç-nokta kova anahtar-kimliği gizli-anahtar [bölge]`

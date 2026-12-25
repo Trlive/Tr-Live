@@ -22,7 +22,7 @@ openssl pkey -in "$W/ozel.pem" -pubout -out "$W/root/env/backup_pub.pem"
 
 echo "1) Şifreli yedek (gerçek backup.sh)"
 TRLIVE_ROOT="$W/root" BACKUP_STAMP=prova \
-TRLIVE_DUMP_CMD="pg_dump --no-owner --no-privileges $SRC" \
+TRLIVE_DUMP_CMD="pg_dump --no-owner $SRC" \
 TRLIVE_SUM_CMD="psql $SRC -At -c" \
 TRLIVE_CRYPT_CMD="node $REPO/deploy/oracle/panel/backup_crypto.mjs" \
   bash "$REPO/deploy/oracle/backup.sh"

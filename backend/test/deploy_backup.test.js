@@ -57,6 +57,21 @@ test('yerel yedek alınır, uzak ayar yoksa uzak kopya denenmez; son 7 yedek sak
   assert.equal(spawnSync('gzip', ['-t', path.join(t.root, 'backups/trlive-2026-11-30.sql.gz')]).status, 0);
 });
 
+test('bir günde çok sürüm çıksa da geçen günlerin yedekleri silinmez', () => {
+  const t = setup({ oldBackups: 7 });
+  for (let i = 0; i < 9; i += 1) {
+    const r = t.run({ BACKUP_STAMP: `2026-11-30-pre-abc000${i}` });
+    assert.equal(r.code, 0, r.out);
+    const f = path.join(t.root, `backups/trlive-2026-11-30-pre-abc000${i}.sql.gz`); const d = new Date(Date.UTC(2026, 10, 30, 1, i)); fs.utimesSync(f, d, d);
+  }
+  const files = t.files();
+  assert.equal(files.filter((f) => !f.includes('-pre-')).length, 7, 'günlük yedeklerin hepsi duruyor');
+  const pre = files.filter((f) => f.includes('-pre-'));
+  assert.ok(pre.length <= 8 && pre.some((f) => f.includes('abc0008')) && !pre.some((f) => f.includes('abc0000')), pre.join(' '));
+  assert.equal(t.run().code, 0);
+  assert.ok(!t.files().includes('trlive-2026-10-10.sql.gz'), 'yeni günlük yedek en eskisinin yerini alır');
+});
+
 test('pg_dump başarısızsa hata verir, dosya bırakmaz ve ESKİ YEDEKLERE DOKUNMAZ', () => {
   const t = setup({ oldBackups: 7 });
   const r = t.run({ FAKE_DOCKER: 'fail' });
