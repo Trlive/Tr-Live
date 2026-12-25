@@ -4,6 +4,9 @@ import { config } from '../../config.js';
 import { fail } from '../../shared/errors/http.js';
 import { query } from '../../infrastructure/database/database.js';
 import { screenImage, recordPending } from './image_moderation.service.js';
+import { MAX_PIXELS } from './moderation_frames.js';
+import { imageDims } from './media_optimize.service.js';
+import { isAnimatedImage } from './media.service.js';
 
 export const IMAGE_TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' };
 // Kullanıcı yüklemeleri media_files'ta bu türle tutulur; yönetici varlıkları (hediye, çerçeve) ayrı türdedir
@@ -29,11 +32,21 @@ export async function storeImage(buf, mime, ownerId, purpose) {
   return storeScreened(buf, { kind: USER_UPLOAD_KIND, mime, ext, ownerId, purpose });
 }
 
+// Dosyası küçük ama açılınca belleği dolduran görsel ne sunucuda denetlenir ne telefonlara gönderilir. Uygulama zaten
+// en çok 2048 px genişlikte gönderir. Hareketli görselin her karesi telefonda ayrı açıldığı için sınırı daha düşüktür.
+const MAX_ANIMATED_PIXELS = 4_000_000;
+export function assertImagePixels(buf) {
+  const d = imageDims(buf);
+  if (!d?.w || !d?.h) throw fail('Görsel biçimi geçersiz.');
+  if (d.w * d.h > (isAnimatedImage(buf) ? MAX_ANIMATED_PIXELS : MAX_PIXELS)) throw fail('Fotoğraf çok büyük. Lütfen daha küçük bir fotoğraf seçin.');
+}
+
 /**
  * Müstehcenlik denetiminden geçirip saklar (image_moderation.service.js). Açık müstehcen görsel saklanmaz (hata);
  * emin olunamayan görsel saklanır ama incelemeye düşer ve onaylanana kadar yalnız yükleyene / yetkiliye görünür.
  */
 export async function storeScreened(buf, { kind, mime, ext, ownerId, purpose, meta = {} }) {
+  assertImagePixels(buf);
   const scan = await screenImage(buf, { userId: ownerId, purpose });
   const m = { ...meta, purpose, ...(scan.mod ? { mod: scan.mod } : {}) };
   const r = await query(

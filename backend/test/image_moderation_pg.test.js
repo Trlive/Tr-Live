@@ -8,6 +8,8 @@
 //  I7 normal kullanıcı inceleme ekranına erişemez
 //  I8 kaldırılan görselin adresi hiçbir yerde kalmaz (gönderi, oda kapağı, sonraki odanın kapağı, yedek profil fotoğrafı)
 //  I9 silinen hesabın başkasının odasına / ailesine yüklediği görsel de kalmaz; yönetici banner'ı silinmez
+//  I10 açılınca belleği dolduran dev görsel alınmaz; aynı anda çok yükleme sunucuyu yormaz
+//  I11 hareketli WebP profil fotoğrafı denetlenir ve onay beklemeden herkese görünür
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -213,5 +215,38 @@ describe('Görsel müstehcenlik denetimi (PostgreSQL + HTTP)', { skip: skip || (
     } finally {
       await db.query(`DELETE FROM families WHERE id = $1`, [family]);
     }
+  });
+
+  test('I10 dev görsel alınmaz; aynı anda gelen yüklemelerde en çok 2 ffmpeg çalışır', async () => {
+    mod.setScorerForTest(null);
+    const ihdr = Buffer.from(await (async () => execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=c=blue:size=64x64', '-frames:v', '1', '-f', 'image2pipe', '-vcodec', 'png', 'pipe:1']))());
+    ihdr.writeUInt32BE(16000, 16); ihdr.writeUInt32BE(16000, 20); // başlığı 16000x16000 diyen küçük dosya
+    const put = (buf, type) => fetch(`${base}/api/me/cover`, { method: 'PUT', headers: { ...V, Authorization: `Bearer ${bt}`, 'Content-Type': type }, body: buf });
+    const before = (await one(`SELECT COUNT(*)::int AS n FROM media_files WHERE created_by = $1`, [bob.id])).n;
+    const r = await put(ihdr, 'image/png');
+    assert.equal(r.status, 400);
+    assert.match((await r.json()).message, /çok büyük/);
+    assert.equal((await one(`SELECT COUNT(*)::int AS n FROM media_files WHERE created_by = $1`, [bob.id])).n, before);
+    let peak = 0;
+    const watch = setInterval(() => {
+      const n = execFileSync('sh', ['-c', `ps -o comm= --ppid ${process.pid} | grep -c ffmpeg || true`]).toString().trim();
+      peak = Math.max(peak, Number(n));
+    }, 15);
+    const pics = Array.from({ length: 8 }, () => jpg());
+    const all = await Promise.all(pics.map((b) => put(b, 'image/jpeg')));
+    clearInterval(watch);
+    assert.deepEqual(all.map((x) => x.status), Array(8).fill(200));
+    assert.ok(peak <= 2, `aynı anda ${peak} ffmpeg`);
+  });
+
+  test('I11 hareketli WebP profil fotoğrafı onay beklemez', async () => {
+    const lvl = (await one(`SELECT MIN(level) AS level FROM wip_tiers WHERE COALESCE((features->>'animatedAvatar')::boolean, FALSE)`)).level;
+    await db.query(`INSERT INTO user_wip(user_id, level, starts_at, expires_at, is_active) VALUES($1,$2,NOW(),NOW() + INTERVAL '1 day',TRUE)`, [bob.id, lvl]);
+    const webp = execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'testsrc=size=240x240:rate=10:duration=2', '-c:v', 'libwebp_anim', '-f', 'webp', 'pipe:1']);
+    const r = await fetch(`${base}/api/me/avatar`, { method: 'PUT', headers: { ...V, Authorization: `Bearer ${bt}`, 'Content-Type': 'image/webp' }, body: webp });
+    const b = await r.json();
+    assert.deepEqual([r.status, b.animated], [200, true], JSON.stringify(b));
+    assert.equal((await media(b.url)).status, 200, 'başkaları da görür');
+    assert.equal((await one(`SELECT COUNT(*)::int AS n FROM image_moderation WHERE url = $1`, [b.url])).n, 0);
   });
 });

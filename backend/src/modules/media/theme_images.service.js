@@ -1,6 +1,7 @@
 import { fail } from '../../shared/errors/http.js';
 import { query } from '../../infrastructure/database/database.js';
 import { fitImage } from './media_tools.service.js';
+import { assertImagePixels } from './images.service.js';
 import { imageInfo, acceptableAsIs } from './theme_image_info.service.js';
 
 export { imageInfo, acceptableAsIs };
@@ -30,6 +31,7 @@ export async function storeThemeImage(buf, { userId, purpose, allowAnimated = fa
   const info = imageInfo(buf);
   if (!info) throw fail('Görsel biçimi geçersiz (png, jpeg, webp).');
   if (info.animated && !allowAnimated) throw fail('Hareketli görsel yüklenemez.');
+  assertImagePixels(buf);
   if (info.w < 320 || info.h < 480) throw fail('Görsel çok küçük (en az 540x960 önerilir).');
 
   if (info.animated) {
@@ -37,7 +39,7 @@ export async function storeThemeImage(buf, { userId, purpose, allowAnimated = fa
     const imageUrl = await save(buf, info.mime, info.ext, userId, purpose);
     return { imageUrl, thumbUrl: thumb ? await save(thumb.buf, thumb.mime, thumb.ext, userId, `${purpose}_thumb`) : null, animated: true };
   }
-  const full = await fitImage(buf, ...THEME_FULL).catch((e) => { console.error('Tema görseli boyutlandırılamadı:', e.message); return null; });
+  const full = await fitImage(buf, ...THEME_FULL).catch((e) => { if (e.status) throw e; console.error('Tema görseli boyutlandırılamadı:', e.message); return null; });
   if (full) {
     const thumb = await fitImage(buf, ...THEME_THUMB).catch(() => null);
     const imageUrl = await save(full.buf, full.mime, full.ext, userId, purpose);
