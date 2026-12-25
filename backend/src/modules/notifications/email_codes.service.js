@@ -85,23 +85,34 @@ export async function issueEmailCode(email, purpose, { userId = null, lang = 'tr
   return { expiresInMin: CODE_TTL_MIN };
 }
 
-/** Kodu doğrular ve kullanılmış sayar. Döner: { userId }. Hatalı kodda deneme sayısı artar. */
-export async function consumeEmailCode(email, purpose, code, run = query) {
+/**
+ * Kodu denetler; { id, userId } döner (kod henüz kullanılmış sayılmaz: useEmailCode). Deneme hakkı karşılaştırmadan ÖNCE ve
+ * çağıranın işleminin dışında düşülür: hatalı denemede işlem geri alınınca hak da geri geliyor, aynı anda gelen
+ * denemelerin hepsi sayaçtan önce karşılaştırılıyordu.
+ */
+export async function checkEmailCode(email, purpose, code) {
   const c = String(code ?? '').replace(/\D/g, '');
   if (c.length !== 6) throw fail('Kod 6 haneli olmalı.');
-  const row = (await run(
-    `SELECT id, user_id, code_hash, attempts, expires_at < NOW() AS expired FROM email_codes
-     WHERE lower(email) = $1 AND purpose = $2 AND used_at IS NULL ORDER BY created_at DESC LIMIT 1 FOR UPDATE`,
+  const row = (await query(
+    `SELECT id, user_id, expires_at < NOW() AS expired FROM email_codes
+     WHERE lower(email) = $1 AND purpose = $2 AND used_at IS NULL ORDER BY created_at DESC LIMIT 1`,
     [email, purpose],
   )).rows[0];
   if (!row || row.expired) throw fail('Kodun süresi doldu. Yeni kod isteyin.', 410);
-  if (row.attempts >= MAX_ATTEMPTS) throw fail('Çok fazla hatalı deneme. Yeni kod isteyin.', 429);
-  const ok = crypto.timingSafeEqual(Buffer.from(row.code_hash, 'hex'), Buffer.from(hashCode(email, purpose, c), 'hex'));
-  if (!ok) {
-    await run(`UPDATE email_codes SET attempts = attempts + 1 WHERE id = $1`, [row.id]);
-    const left = MAX_ATTEMPTS - row.attempts - 1;
+  const tried = (await query(
+    `UPDATE email_codes SET attempts = attempts + 1 WHERE id = $1 AND used_at IS NULL AND attempts < $2 RETURNING code_hash, attempts`,
+    [row.id, MAX_ATTEMPTS],
+  )).rows[0];
+  if (!tried) throw fail('Çok fazla hatalı deneme. Yeni kod isteyin.', 429);
+  if (!crypto.timingSafeEqual(Buffer.from(tried.code_hash, 'hex'), Buffer.from(hashCode(email, purpose, c), 'hex'))) {
+    const left = MAX_ATTEMPTS - tried.attempts;
     throw fail(left > 0 ? `Kod hatalı. ${left} deneme hakkın kaldı.` : 'Çok fazla hatalı deneme. Yeni kod isteyin.', 400);
   }
-  await run(`UPDATE email_codes SET used_at = NOW() WHERE id = $1`, [row.id]);
-  return { userId: row.user_id };
+  return { id: row.id, userId: row.user_id };
+}
+
+/** Doğru çıkan kodu kullanılmış sayar (bir kez). */
+export async function useEmailCode(id, run = query) {
+  const r = await run(`UPDATE email_codes SET used_at = NOW() WHERE id = $1 AND used_at IS NULL`, [id]);
+  if (!r.rowCount) throw fail('Kodun süresi doldu. Yeni kod isteyin.', 410);
 }

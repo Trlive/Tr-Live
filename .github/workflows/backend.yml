@@ -112,7 +112,7 @@ jobs:
       # Para güvenliği (denetim 2026-12), her dosya kendi geçici veritabanında: kayıttan sonraki hata ikinci kez ödetmez
       # (idempotency), tutarı yatırılmayan hakediş "ödendi" olmaz (toplu ödeme), odada olmayanın maaş saati saymaz (mic),
       # işletme sahibi / personel cezalandırılamaz (staff_guard).
-      - run: node --test --test-force-exit test/idempotency_commit_pg.test.js test/payouts_pg.test.js test/mic_session_pg.test.js test/staff_guard_pg.test.js test/owner_only_pg.test.js
+      - run: node --test --test-force-exit test/idempotency_commit_pg.test.js test/payouts_pg.test.js test/mic_session_pg.test.js test/staff_guard_pg.test.js test/owner_only_pg.test.js test/account_security_pg.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
       # Migration 134-137 provası (veri dolu e2e veritabanında): geri al → uygula → geri al → yeniden uygula; para ve

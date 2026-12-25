@@ -18,6 +18,9 @@ export const MAX_SESSIONS_PER_USER = 10;
 
 const sha = (t) => crypto.createHash('sha256').update(t).digest('hex');
 const newRefresh = () => `rt_${crypto.randomBytes(32).toString('base64url')}`;
+// Yenilemede verilen token, gelen token'dan türetilir: yanıtı ağda kaybolan istek yeniden gelince aynı yeni token döner
+// (rastgele üretilince üçüncü denemede telefonun elindeki token tanınmıyor, kullanıcı oturumdan atılıyordu).
+const nextRefresh = (sid, oldHash) => `rt_${crypto.createHmac('sha256', jwtSecret()).update(`refresh:${sid}:${oldHash}`).digest('base64url')}`;
 export const REFRESH_RE = /^rt_[A-Za-z0-9_-]{43}$/;
 const EXPIRED = 'Oturum süresi doldu. Lütfen yeniden giriş yapın.';
 
@@ -99,12 +102,13 @@ export async function refreshSession(token, ip, device) {
     if (!user) return { error: EXPIRED };
     if (user.account_status === 'banned' && !banExpired(user)) return { error: banMessage(user), status: 403 };
     if (user.account_status === 'deleted') return { error: EXPIRED };
-    const next = newRefresh();
+    // Tekrar gelen eski token sırayı ilerletmez: prev_hash ve kabul süresi (rotated_at) aynı kalır.
+    const next = nextRefresh(s.id, h);
     await c.query(
-      `UPDATE user_sessions SET refresh_hash = $2, prev_hash = $3, rotated_at = NOW(), last_used_at = NOW(),
+      `UPDATE user_sessions SET refresh_hash = $2, prev_hash = $3, rotated_at = CASE WHEN $7::boolean THEN rotated_at ELSE NOW() END, last_used_at = NOW(),
          ip = COALESCE($4, ip), app_version = COALESCE($5, app_version), expires_at = NOW() + make_interval(days => $6::int)
        WHERE id = $1`,
-      [s.id, sha(next), s.refresh_hash, ip ?? null, device?.appVersion ?? null, REFRESH_TTL_DAYS],
+      [s.id, sha(next), h, ip ?? null, device?.appVersion ?? null, REFRESH_TTL_DAYS, viaPrev],
     );
     return { user, sid: s.id, refreshToken: next };
   });

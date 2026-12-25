@@ -24,13 +24,14 @@ export async function deleteAccount(userId) {
     // Kullanıcı adı tam kimlikten türetilir (8 karakterlik kısaltma çakışıp silmeyi engelleyebiliyordu).
     await c.query(
       `UPDATE users SET account_status = 'deleted', username = 'del_' || replace(id::text, '-', ''), display_name = 'Silinmiş Kullanıcı',
-         password_hash = NULL, phone = NULL, avatar_url = NULL, static_avatar_url = NULL, avatar_animated = FALSE, cover_url = NULL, bio = NULL, birth_date = NULL, gender = NULL,
+         password_hash = NULL, phone = NULL, phone_verified_at = NULL, email = NULL, email_verified_at = NULL, totp_secret = NULL, totp_enabled_at = NULL, hidden_alias = NULL, avatar_url = NULL, static_avatar_url = NULL, avatar_animated = FALSE, cover_url = NULL, bio = NULL, birth_date = NULL, gender = NULL,
          country = NULL, city = NULL, is_hidden = FALSE, token_version = token_version + 1, updated_at = NOW() WHERE id = $1`,
       [userId],
     );
     await c.query(`DELETE FROM room_members WHERE user_id = $1`, [userId]);
     // Google/Facebook bağlantısı kaldırılır: aynı hesapla yeniden kayıt olunabilir.
     await c.query(`DELETE FROM user_identities WHERE user_id = $1`, [userId]);
+    await c.query(`DELETE FROM email_codes WHERE user_id = $1`, [userId]);
     await c.query(`DELETE FROM family_members WHERE user_id = $1`, [userId]);
     await c.query(`DELETE FROM follows WHERE follower_id = $1 OR followed_id = $1`, [userId]);
     await c.query(`UPDATE broadcasters SET agency_id = NULL, status = 'suspended' WHERE user_id = $1`, [userId]);

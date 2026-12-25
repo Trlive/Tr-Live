@@ -5,7 +5,7 @@ import { fail } from '../../shared/errors/http.js';
 import { ipLimit, userLimit } from '../../middleware/security/firewall.js';
 import { getConfig } from '../system/app_config.service.js';
 import { verifyPhoneToken } from '../notifications/firebase_verify.service.js';
-import { issueEmailCode, consumeEmailCode, normalizeEmail } from '../notifications/email_codes.service.js';
+import { issueEmailCode, checkEmailCode, useEmailCode, normalizeEmail } from '../notifications/email_codes.service.js';
 import { revokeAllSessions } from './sessions.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { selfUser } from '../../shared/utils/views.js';
@@ -45,7 +45,7 @@ router.post('/phone/link', requireAuth, userLimit('phone_link', 10, 3600e3), asy
 router.post('/email/send', requireAuth, userLimit('email_send', 10, 3600e3), async (req, res) => {
   const email = normalizeEmail(req.body?.email);
   if (!email) throw fail('Geçerli bir e-posta adresi girin.');
-  const other = (await query(`SELECT 1 FROM users WHERE lower(email) = $1 AND id <> $2 AND email_verified_at IS NOT NULL`, [email, req.user.id])).rowCount;
+  const other = (await query(`SELECT 1 FROM users WHERE lower(email) = $1 AND id <> $2 AND email_verified_at IS NOT NULL AND account_status <> 'deleted'`, [email, req.user.id])).rowCount;
   if (other) throw fail('Bu e-posta adresi başka bir hesapta kullanılıyor.', 409);
   res.json({ ok: true, ...(await issueEmailCode(email, 'verify', { userId: req.user.id, lang: langOf(req, req.user) })) });
 });
@@ -53,11 +53,12 @@ router.post('/email/send', requireAuth, userLimit('email_send', 10, 3600e3), asy
 router.post('/email/confirm', requireAuth, userLimit('email_confirm', 20, 3600e3), async (req, res) => {
   const email = normalizeEmail(req.body?.email);
   if (!email) throw fail('Geçerli bir e-posta adresi girin.');
+  const code = await checkEmailCode(email, 'verify', req.body?.code);
+  if (code.userId && code.userId !== req.user.id) throw fail('Kod bu hesap için değil. Yeni kod isteyin.', 403);
   const row = await tx(async (c) => {
-    const r = await consumeEmailCode(email, 'verify', req.body?.code, (q, p) => c.query(q, p));
-    if (r.userId && r.userId !== req.user.id) throw fail('Kod bu hesap için değil. Yeni kod isteyin.', 403);
-    // Aynı adresi doğrulanmamış hâlde tutan başka hesap varsa adres ondan kaldırılır (adres doğrulayanındır).
-    await c.query(`UPDATE users SET email = NULL, email_verified_at = NULL WHERE lower(email) = $1 AND id <> $2 AND email_verified_at IS NULL`, [email, req.user.id]);
+    await useEmailCode(code.id, (q, p) => c.query(q, p));
+    // Aynı adresi doğrulanmamış hâlde tutan ya da silinmiş hesap varsa adres ondan kaldırılır (adres doğrulayanındır).
+    await c.query(`UPDATE users SET email = NULL, email_verified_at = NULL WHERE lower(email) = $1 AND id <> $2 AND (email_verified_at IS NULL OR account_status = 'deleted')`, [email, req.user.id]);
     try {
       return (await c.query(`UPDATE users SET email = $1, email_verified_at = NOW(), updated_at = NOW() WHERE id = $2 RETURNING *`, [email, req.user.id])).rows[0];
     } catch (e) {
@@ -87,7 +88,8 @@ router.post('/reset/email', ipLimit('reset_email_confirm', 30, 3600e3), async (r
   if (!email) throw fail('Geçerli bir e-posta adresi girin.');
   const password = String(req.body?.password ?? '');
   passwordRules(password);
-  const { userId } = await consumeEmailCode(email, 'reset', req.body?.code);
+  const { id, userId } = await checkEmailCode(email, 'reset', req.body?.code);
+  await useEmailCode(id);
   const user = (await query(`SELECT id FROM users WHERE id = $1 AND lower(email) = $2 AND account_status = 'active'`, [userId, email])).rows[0];
   if (!user) throw fail('Hesap bulunamadı.', 404);
   await resetPassword(user.id, password);

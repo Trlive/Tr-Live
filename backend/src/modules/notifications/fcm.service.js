@@ -120,6 +120,8 @@ export async function savePushToken(userId, sessionId, token) {
      ON CONFLICT (token) DO UPDATE SET user_id = EXCLUDED.user_id, session_id = EXCLUDED.session_id, updated_at = NOW()`,
     [token, userId, sessionId],
   );
+  // Bir telefonda (oturumda) tek jeton tutulur: jeton değişince eskisi birikmesin.
+  await query(`DELETE FROM push_tokens WHERE session_id = $1 AND token <> $2`, [sessionId, token]);
 }
 
 /** Yönetim ekranı: kapalı telefona bildirim çalışıyor mu. */
