@@ -31,6 +31,7 @@ Hediye adları, fiyatları, tasarımları ve satın alınmış eşyalar değişm
 - `deploy/oracle/disk_buyut.sh`: Oracle Cloud Shell'de tek satırla diski 47 GB'tan 150 GB'a çıkarır (hesaptaki bütün diskler için 200 GB'lık ücretsiz hakkı aşmaz, sunucu kapanmaz). Sunucu yeni alanı 5 dakika içinde kendisi kullanır; disk ağzına kadar doluyken de.
 - Boş alan 5 GB'ın altına inince işletme sahibine ve yöneticilere bildirim gider, 2 GB'ın altında bir kez daha. Yüklenen sürüm kurulamadıysa da bildirim gider. Eskiden veritabanında yönetici görünmeyen işletme sahibine hiçbir sistem uyarısı gitmiyordu.
 - Yer azalınca sistem günlükleri ve paket önbelleği de temizlenir.
+- Sunucu eski hediye videolarını onarırken disk 5 GB'ın altındaysa bekler, yer açılınca sürer.
 - Deneme: Oracle Linux 9'un kendi çekirdeği ve araçlarıyla sanal makinede; dosya yazılırken, disk tamamen doluyken ve yarım kalmış büyütmede. Sunucunun kendisinde denenmedi.
 
 Migration 168 yalnız eski varsayılan video sınırlarını (540x960, 24 kare) kaldırır; elle değiştirilmiş sınıra dokunmaz. Geri alma: `tools/sql/geri_al_168_gift_video_quality.sql`.
