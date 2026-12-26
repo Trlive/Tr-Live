@@ -27,12 +27,14 @@ function root() {
   const r = fs.mkdtempSync(path.join(os.tmpdir(), 'trlb-'));
   for (const d of ['env', 'state', 'backups']) fs.mkdirSync(path.join(r, d));
   fs.writeFileSync(path.join(r, 'dump.sql'), SQL);
+  // Boş alan testte sabittir: gerçek diskin doluluğu yedek kararını değiştirmesin.
+  fs.mkdirSync(path.join(r, 'bin')); fs.writeFileSync(path.join(r, 'bin/df'), '#!/bin/sh\necho b; echo "x 0 0 52428800 0% /"\n', { mode: 0o755 });
   return r;
 }
 function runBackup(r, stamp = 'test', env = {}) {
   return spawnSync('bash', [path.join(ORACLE, 'backup.sh')], {
     encoding: 'utf8',
-    env: { ...process.env, TRLIVE_ROOT: r, BACKUP_STAMP: stamp, TRLIVE_DUMP_CMD: `cat ${path.join(r, 'dump.sql')}`,
+    env: { ...process.env, PATH: `${r}/bin:${process.env.PATH}`, TRLIVE_ROOT: r, BACKUP_STAMP: stamp, TRLIVE_DUMP_CMD: `cat ${path.join(r, 'dump.sql')}`,
       TRLIVE_SUM_CMD: 'echo users=1', TRLIVE_CRYPT_CMD: `${process.execPath} ${CRYPTO}`, ...env },
   });
 }
@@ -68,7 +70,7 @@ test('disk dolduysa hata verir: yarım dosya kalmaz, "yedek alındı" denmez, es
   fs.writeFileSync(path.join(r, 'env/backup_pub.pem'), PAIR.publicKey);
   assert.equal(runBackup(r, '2026-11-29').status, 0);
   // Sahte cat: şifreli gövdenin son dosyaya kopyalanması sırasında yer kalmaz (ilk okuma doğrulama içindir).
-  const bin = path.join(r, 'bin'); fs.mkdirSync(bin);
+  const bin = path.join(r, 'bin');
   fs.writeFileSync(path.join(bin, 'cat'), `#!/bin/sh
 case "$1" in *.body) if [ -e "${r}/okundu" ]; then echo "cat: write error: No space left on device" >&2; exit 1; fi; : > "${r}/okundu" ;; esac
 exec /bin/cat "$@"

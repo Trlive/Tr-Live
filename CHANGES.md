@@ -1,3 +1,12 @@
+## Sunucu düzeltmesi: disk dolunca uygulama kapanmasın (26.12.2026)
+
+Uygulama ve panel sürümü değişmedi (2.191.0); yalnız sunucu betikleri.
+- 1 GB'lık `hediyeler/` klasörü ana daldan çıkarıldı (dosyalar Git geçmişinde duruyor). Sunucu ana dalı 5 dakikada bir olduğu gibi indirdiği için diski dolduruyordu; disk dolunca veritabanı durur ve uygulama 503 verir.
+- Sunucu, diske sığmayacak kadar büyük bir yüklemeyi artık indirmiyor; çalışan sürüm sürüyor ve panelde nedeni yazıyor.
+- Boş alan 3 GB'ın altına inince sırayla yarım indirmeler, kullanılmayan Docker dosyaları ve en eski yedekler silinir (en yeni 3 günlük ve 2 sürüm öncesi yedek hep kalır). Yer açılınca duran servisler kendiliğinden başlar.
+- Yedek diski doldurmaz; disk doluyken ayar kaydetmek eski ayarları silmez.
+- Deneme: gerçek PostgreSQL ve bu depoyla küçük disklerde (0,9 / 1,6 / 2,6 GB). Eski betikle veritabanı durdu, yeni betikle çalışmaya devam etti.
+
 ## 2.191.0 — Bütün sistem denetimi: para güvenliği, ses, kararlılık (25.12.2026)
 
 Tasarım, fiyat, oran, maaş ve kilit ayarları değişmedi. Ayrıntılı rapor: `docs/DENETIM_2191.md`.

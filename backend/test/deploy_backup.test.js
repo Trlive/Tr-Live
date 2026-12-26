@@ -21,6 +21,9 @@ case "$FAKE_DOCKER" in
   *) i=0; while [ $i -lt 300 ]; do echo "INSERT INTO t VALUES ($i, 'satır $i');"; i=$((i+1)); done ;;
 esac
 `, { mode: 0o755 });
+  // Boş alan testte sabittir (her yedek 1 GB sayılır): gerçek diskin doluluğu sonucu değiştirmesin.
+  const free = (gb) => fs.writeFileSync(path.join(bin, 'df'), `#!/bin/bash\necho b; echo "x 0 0 $(( ${gb} * 1048576 - $(ls ${root}/backups | wc -l) * 1048576 )) 0% /"\n`, { mode: 0o755 });
+  free(50);
   fs.writeFileSync(path.join(bin, 'rclone'), `#!/bin/sh
 echo "ARGS: $*" >> "$RCLONE_LOG"
 echo "ENV: $RCLONE_CONFIG_OFFSITE_TYPE|$RCLONE_CONFIG_OFFSITE_ENDPOINT|$RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID|$RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY|$RCLONE_CONFIG_OFFSITE_REGION" >> "$RCLONE_LOG"
@@ -37,7 +40,7 @@ exit 0
     const r = spawnSync('bash', [SCRIPT], { encoding: 'utf8', env: { PATH: `${bin}:${process.env.PATH}`, TRLIVE_ROOT: root, BACKUP_STAMP: '2026-11-30', RCLONE_LOG: log, ...env } });
     return { code: r.status, out: r.stdout + r.stderr };
   };
-  return { root, log, run, files: () => fs.readdirSync(path.join(root, 'backups')).sort(), rclone: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '') };
+  return { root, log, run, free, files: () => fs.readdirSync(path.join(root, 'backups')).sort(), rclone: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '') };
 }
 const S3 = "BACKUP_REMOTE='https://s3.example.com kova1 AKIA123 gizli/+=anahtar eu-1'\n";
 
@@ -70,6 +73,16 @@ test('bir günde çok sürüm çıksa da geçen günlerin yedekleri silinmez', (
   assert.ok(pre.length <= 8 && pre.some((f) => f.includes('abc0008')) && !pre.some((f) => f.includes('abc0000')), pre.join(' '));
   assert.equal(t.run().code, 0);
   assert.ok(!t.files().includes('trlive-2026-10-10.sql.gz'), 'yeni günlük yedek en eskisinin yerini alır');
+});
+
+test('yedeğe yer yoksa önce eski yedekler silinir; yine yetmezse yedek alınmaz ve veritabanının yeri doldurulmaz', () => {
+  const t = setup({ oldBackups: 7 });
+  fs.mkdirSync(path.join(t.root, 'state')); t.free(7);
+  assert.equal(t.run().code, 0); assert.equal(t.files().length, 5, '3 eski silindi, 1 yeni alındı');
+  t.free(2); const r = t.run({ BACKUP_STAMP: '2026-12-01' });
+  assert.equal(r.code, 1); assert.match(r.out, /diskte yedek için yer yok/);
+  assert.equal(t.files().length, 3); assert.ok(t.files().includes('trlive-2026-11-30.sql.gz'));
+  assert.match(fs.readFileSync(path.join(t.root, 'state/backup.status'), 'utf8'), /disk dolu/);
 });
 
 test('pg_dump başarısızsa hata verir, dosya bırakmaz ve ESKİ YEDEKLERE DOKUNMAZ', () => {
