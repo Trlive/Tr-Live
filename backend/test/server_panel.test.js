@@ -2,6 +2,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 
 const src = fs.readFileSync(new URL('../../deploy/oracle/panel/server.mjs', import.meta.url), 'utf8');
 const { checkValue, KEYS } = new Function(`${src.slice(src.indexOf('const GROUPS'), src.indexOf("// Firebase'in iki dosyası"))}; return { checkValue, KEYS };`)();
@@ -25,4 +27,17 @@ test('sayfadaki her form işlenir ve kendi sekmesine döner', () => {
   const actions = new Set([...src.matchAll(/action="(\/panel\/[a-z-]+)"/g)].map((m) => m[1]));
   assert.ok(actions.size >= 11);
   for (const a of actions) assert.ok(src.includes(`url.pathname === '${a}'`), a);
+});
+test('disk doluyken kaydetmek eski ayarları silmez', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'panel-')); const file = `${dir}/extra.env`;
+  const code = src.match(/const saveEnv = .*/)[0];
+  const save = (f) => new Function('fs', 'ENV_DIR', `${code} return saveEnv;`)(f, dir);
+  try {
+    save(fs)('extra.env', "A='1'\n", 0o600);
+    assert.equal(fs.readFileSync(file, 'utf8'), "A='1'\n"); assert.equal(fs.statSync(file).mode & 0o777, 0o600);
+    const full = { ...fs, writeFileSync: (p, text) => { fs.writeFileSync(p, ''); throw Object.assign(new Error('ENOSPC'), { code: 'ENOSPC' }); } };
+    assert.throws(() => save(full)('extra.env', "A='2'\n", 0o600), /ENOSPC/);
+    assert.equal(fs.readFileSync(file, 'utf8'), "A='1'\n");
+    assert.doesNotMatch(src, /writeFileSync\(`\$\{ENV_DIR\}\/(extra\.env|domain)`/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

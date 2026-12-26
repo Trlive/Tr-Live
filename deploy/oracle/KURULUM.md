@@ -129,6 +129,13 @@ ve sunucudaki yetki denetimidir.
 bu sunucunun IP'sine yönlendirin. Sunucu panelinde **PAY_DOMAIN** alanına yazıp kaydedin. Birkaç dakika içinde `https://odeme.alanadi.com`
 yalnızca Coin yükleme sayfasını açar; panel ve API o adreste yoktur. Ödeme anahtarları (PayTR, USDT) da aynı bölümdedir.
 
+## 11. Disk dolduysa (uygulama 503 veriyorsa)
+Sunucu normalde kendi yerini kendisi açar (`disk.sh`). Disk tamamen dolmuşsa yeni sürüm de inemez; bir kez elle yer açmak gerekir.
+Sunucuya SSH ile girip (kullanıcı adı Oracle Linux'ta `opc`, Ubuntu'da `ubuntu`; anahtar sunucu açılırken indirilen dosyadır):
+`sudo sh -c 'rm -rf /opt/trlive/src/hediyeler /opt/trlive/src/.git/objects/pack/tmp_*; docker start trlive-postgres-1 trlive-backend-1; systemctl start trlive-update'`
+Kod klasöründeki her şey GitHub'da olduğundan bu komut veri silmez. Kalıcı çözüm: Oracle → Boot volume → Edit → boyutu büyütün
+(Always Free toplam 200 GB), ardından `sudo /usr/libexec/oci-growfs -y`.
+
 ## Notlar
 - Google/Facebook girişinde yönlendirme adresleri yeni adresle (`https://…sslip.io/api/auth/oauth/google/callback`
   ve `…/facebook/callback`) güncellenmelidir. Google, sslip.io adreslerini yayın modunda kabul etmeyebilir; o

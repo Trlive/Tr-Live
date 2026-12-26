@@ -86,6 +86,11 @@ fi
 # ---------- 3) Güvenlik duvarı (her açılışta trlive-firewall servisi de çalıştırır) ----------
 bash "$SRC/deploy/oracle/firewall.sh"
 
+# Disk doluyken ayar dosyaları yarım yazılır: önce yer açılır, açılamazsa hiçbir ayara dokunmadan durulur.
+if ! TRLIVE_ROOT="$ROOT" bash "$SRC/deploy/oracle/disk.sh" 307200 2>/dev/null; then
+  log "HATA: disk dolu; ayarlara dokunulmadı, kurulum yapılmadı."; exit 1
+fi
+
 # ---------- 4) Sırlar (bir kez üretilir, sonra korunur) ----------
 rnd() { tr -dc 'A-Za-z0-9' < /dev/urandom 2>/dev/null | head -c "$1" || true; }
 if [ ! -f "$ENVD/secrets.env" ]; then
