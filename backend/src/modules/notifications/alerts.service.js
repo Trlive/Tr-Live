@@ -10,19 +10,26 @@
 //  - Her kural AÇILIR ve KAPANIR. Açık alarm tekrar tetiklenirse yeni satır açılmaz,
 //    hit_count artar (alerts_open_key tekil dizini). Durum düzelince kendiliğinden
 //    kapanır (resolved_at). Böylece panelde "şu an bozuk olan" listesi doğru kalır.
-//  - Bildirim yalnızca alarm AÇILIRKEN gider. Her turda gönderilseydi 5 dakikada bir
+//  - Bildirim yalnızca alarm AÇILIRKEN (ve uyarı kritiğe dönerken) gider. Her turda gönderilseydi 5 dakikada bir
 //    bildirim yağar, iki günde kimse bakmaz olurdu (alarm yorgunluğu).
 //  - Kuralın kendisi patlarsa tüm tur çökmemeli: her kural ayrı try içinde.
+import fs from 'node:fs';
 import { poolStats, query } from '../../infrastructure/database/database.js';
 import { errorWindow, snapshot } from '../../infrastructure/observability/metrics.js';
 import { log } from '../../infrastructure/observability/log.js';
 import { notifyUser } from './notify.service.js';
 import { livekitHealth } from '../../infrastructure/livekit/livekit.js';
+import { ownerIds } from '../../middleware/authentication/privilege.js';
 
 const num = (key, fallback) => Number(process.env[key] ?? fallback);
 
 // Dış bağımlılıklar testte değiştirilebilsin diye tek nesnede.
-export const deps = { livekitHealth };
+export const deps = {
+  livekitHealth,
+  // Sunucudaki /opt/trlive/state (compose ile bağlı): boş alanı ana diskin boş alanıdır. Klasör yoksa (geliştirme) kural sessizdir.
+  stateDir: '/srv/state',
+  diskFree(dir) { const s = fs.statfsSync(dir); return s.bavail * s.bsize; },
+};
 let mediaFails = 0;
 export function _resetAlertState() { mediaFails = 0; }
 
@@ -145,6 +152,30 @@ const RULES = [
     },
   },
   {
+    key: 'disk_space',
+    async check() {
+      // Disk dolarsa veritabanı durur ve uygulama hiç açılmaz; sunucu 3 GB'ın altında kendisi yer açar, haber ondan önce gider.
+      if (!fs.existsSync(deps.stateDir)) return null;
+      const freeGb = deps.diskFree(deps.stateDir) / 1024 ** 3;
+      if (freeGb >= num('ALERT_DISK_GB', 5)) return null;
+      return {
+        severity: freeGb < num('ALERT_DISK_CRITICAL_GB', 2) ? 'critical' : 'warn',
+        title: `Sunucu diskinde yer azaldı: ${freeGb.toFixed(1)} GB kaldı`,
+        detail: { freeGb: Number(freeGb.toFixed(2)) },
+      };
+    },
+  },
+  {
+    key: 'update_blocked',
+    async check() {
+      // GitHub'a yüklenen sürüm kurulamadıysa eski sürüm çalışmayı sürdürür; haber verilmezse güncellendi sanılır (update.sh yazar).
+      const has = (f) => fs.existsSync(`${deps.stateDir}/${f}`);
+      if (has('too-big')) return { severity: 'warn', title: 'Yeni sürüm diske sığmayacak kadar büyük, kurulmadı', detail: { file: 'too-big' } };
+      if (has('bad-commit')) return { severity: 'warn', title: 'Yeni sürüm kurulamadı, önceki sürüm çalışıyor', detail: { file: 'bad-commit' } };
+      return null;
+    },
+  },
+  {
     key: 'media_abuse',
     async check() {
       // Saatlik indirme sınırına takılan hesaplar: hediye/efekt dosyalarını toplu çekme denemesi olabilir.
@@ -171,21 +202,24 @@ async function openAlert(key, { severity, title, detail }) {
      ON CONFLICT (alert_key) WHERE resolved_at IS NULL
      DO UPDATE SET last_seen_at = NOW(), hit_count = alerts.hit_count + 1,
                    severity = EXCLUDED.severity, title = EXCLUDED.title, detail = EXCLUDED.detail
-     RETURNING id, hit_count`,
+     RETURNING id, hit_count, (SELECT o.severity FROM alerts o WHERE o.alert_key = $1 AND o.resolved_at IS NULL) AS was`,
     [key, severity, title, JSON.stringify(detail ?? {})],
   );
   const row = r.rows[0];
   const isNew = Number(row.hit_count) === 1;
   log[severity === 'critical' ? 'error' : 'warn']('alert_open', { key, severity, title, hit: row.hit_count, isNew });
-  if (isNew) await notifyAdmins(severity, title);
+  // Alt sorgu güncellemeden önceki hâli görür: uyarı kritiğe dönerse bir kez daha haber verilir.
+  if (isNew || (row.was === 'warn' && severity === 'critical')) await notifyAdmins(severity, title);
   return row;
 }
 
 async function notifyAdmins(severity, title) {
   try {
-    // Sütun adları: yetki `system_role` ('admin' = uygulama sahibi), durum `account_status`.
+    // İşletme sahibi (OWNER_USER_IDS) veritabanında yönetici olmayabilir; uyarı ona da gider.
     const admins = (await query(
-      `SELECT id FROM users WHERE system_role = 'admin' AND account_status = 'active' LIMIT 20`,
+      `SELECT id FROM users WHERE (system_role = 'admin' OR id = ANY($1::uuid[])) AND account_status = 'active'
+        ORDER BY id = ANY($1::uuid[]) DESC LIMIT 20`,
+      [[...await ownerIds()]],
     )).rows;
     for (const a of admins) {
       await notifyUser(a.id, 'system_alert', severity === 'critical' ? 'Sistem alarmı' : 'Sistem uyarısı', title, { severity });
