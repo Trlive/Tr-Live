@@ -11,7 +11,7 @@ import { requireAuth, requireStaff, requireSuperAdmin, hashPassword, passwordRul
 import { USERNAME_RE, normalizePhone } from '../auth/auth.routes.js';
 import { supportMayCall, banEnd, mayActOnUser } from '../../shared/rules/staff.rules.js';
 import { fail, uuid, bigAmount, positiveInt, text, oneOf, httpsUrl, assetUrl } from '../../shared/errors/http.js';
-import { prepareMp4 } from '../media/media_tools.service.js';
+import { vapIcon } from '../media/media_vap.service.js';
 import * as budget from '../media/media_budget.service.js';
 import { applyPackZip, packStatus } from '../assets/asset_packs.service.js';
 import { SERVER_VERSION } from '../system/system.routes.js';
@@ -43,7 +43,7 @@ import net from 'node:net';
 import { saveUpload, removeUpload, removeAnimatedAvatar, IMAGE_TYPES, OWN_IMAGE_RE } from '../media/images.service.js';
 import { revokeAllSessions } from '../users/sessions.service.js';
 import { deleteAccount } from '../users/account_delete.service.js';
-import { detectMedia, ensureVapc, mimeFor, MEDIA_MAX_BYTES } from '../media/media.service.js';
+import { detectMedia, mimeFor, MEDIA_MAX_BYTES } from '../media/media.service.js';
 import { mediaCacheStats } from '../media/images.service.js';
 import { readMediaBytes } from '../media/media_bytes.service.js';
 import { r2Config } from '../../infrastructure/storage/storage.js';
@@ -185,11 +185,11 @@ export async function autoIcon(animationUrl, userId) {
     const row = (await query('SELECT data, storage_key, size_bytes, sha256 FROM media_files WHERE id = $1', [m[1]])).rows[0];
     if (!row) return null;
     // Kopyası veritabanından silinmişse (R2'ye taşınmışsa) baytlar depodan okunur.
-    const p = await prepareMp4(await readMediaBytes(row, r2Config(await getConfig())), 'auto', { iconOnly: true });
-    if (!p?.icon) return null;
+    const icon = await vapIcon(await readMediaBytes(row, r2Config(await getConfig())));
+    if (!icon) return null;
     const ins = await query(
       `INSERT INTO media_files(kind, mime, ext, size_bytes, data, meta, created_by) VALUES('png','image/png','png',$1,$2,$3,$4) RETURNING id`,
-      [p.icon.length, p.icon, JSON.stringify({ purpose: 'auto_icon' }), userId],
+      [icon.length, icon, JSON.stringify({ purpose: 'auto_icon' }), userId],
     );
     return `/media/${ins.rows[0].id}.png`;
   } catch (e) {
@@ -341,4 +341,4 @@ export const DASH_SQL = `
 
 // Alt rota dosyaları bu modülden tek elden import eder: aynı paketi 11 yerde import etmek yerine
 // ortak kapı. Adlar bölmeden önceki ile birebir aynı.
-export { BADGES, CONFIG_DEFAULTS, SALARY_PAYABLE_SQL, DEFAULT_PAY_LEVELS, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, MAX_LEVEL, MEDIA_MAX_BYTES, OWN_IMAGE_RE, Router, SECRET_MASK, SERVER_VERSION, SPECIAL_ID_RE, TRANSFER_SELECT, USERNAME_RE, WIP_MAX_LEVEL, WIP_MIN_LEVEL, agencyStatementJson, announceUserChange, applyPackZip, applyTransfer, approveTopupRequest, assetUrl, assistantStatementJson, banEnd, banIpPersist, bigAmount, budget, chargeBudget, cleanPublic, closePeriod, closeRoom, compareVersions, config, configJson, creditPeriod, creditStatement, setDealerParent, defaultRules, deleteAccount, detectMedia, ensureAgencyCode, ensureVapc, equipIfNone, expForLevel, express, fail, fs, getConfig, ghostNow, grantBadge, grantSpecialId, hashPassword, hitLimit, hostStatementJson, httpsUrl, hub, idempotent, isStar, isWalletPeriod, hiddenTxTypes, invalidateHidden, leaveRoom, levelExp, levelFromExp, listBans, listBudgets, livekitHealth, loadConfig, logTransfer, mailOn, maskSecrets, mayActOnUser, mediaCacheStats, mimeFor, mountPanelRoutes, net, normalizeEmail, normalizePhone, notifyTransferResult, notifyUser, oneOf, os, packStatus, parsePeriodKey, passwordRules, periodKey, poolStats, positiveInt, prepareMp4, previousPeriod, query, reconcileStatus, redactSecrets, referralStatementJson, refreshGhost, rejectTopupRequest, removeAnimatedAvatar, removeUpload, requireAuth, requireStaff, requireSuperAdmin, revokeAllSessions, rewardsView, runReconciliation, saveConfig, saveUpload, securityStats, sendMail, supportMayCall, text, topupRequestView, transferJson, tx, unbanIp, userLimit, uuid, validateAgencyConfig, validateConfigPatch, validateGrades, validatePayLevels, validateRewards, wipLabel };
+export { BADGES, CONFIG_DEFAULTS, SALARY_PAYABLE_SQL, DEFAULT_PAY_LEVELS, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, MAX_LEVEL, MEDIA_MAX_BYTES, OWN_IMAGE_RE, Router, SECRET_MASK, SERVER_VERSION, SPECIAL_ID_RE, TRANSFER_SELECT, USERNAME_RE, WIP_MAX_LEVEL, WIP_MIN_LEVEL, agencyStatementJson, announceUserChange, applyPackZip, applyTransfer, approveTopupRequest, assetUrl, assistantStatementJson, banEnd, banIpPersist, bigAmount, budget, chargeBudget, cleanPublic, closePeriod, closeRoom, compareVersions, config, configJson, creditPeriod, creditStatement, setDealerParent, defaultRules, deleteAccount, detectMedia, ensureAgencyCode, equipIfNone, expForLevel, express, fail, fs, getConfig, ghostNow, grantBadge, grantSpecialId, hashPassword, hitLimit, hostStatementJson, httpsUrl, hub, idempotent, isStar, isWalletPeriod, hiddenTxTypes, invalidateHidden, leaveRoom, levelExp, levelFromExp, listBans, listBudgets, livekitHealth, loadConfig, logTransfer, mailOn, maskSecrets, mayActOnUser, mediaCacheStats, mimeFor, mountPanelRoutes, net, normalizeEmail, normalizePhone, notifyTransferResult, notifyUser, oneOf, os, packStatus, parsePeriodKey, passwordRules, periodKey, poolStats, positiveInt, previousPeriod, query, reconcileStatus, redactSecrets, referralStatementJson, refreshGhost, rejectTopupRequest, removeAnimatedAvatar, removeUpload, requireAuth, requireStaff, requireSuperAdmin, revokeAllSessions, rewardsView, runReconciliation, saveConfig, saveUpload, securityStats, sendMail, supportMayCall, text, topupRequestView, transferJson, tx, unbanIp, userLimit, uuid, validateAgencyConfig, validateConfigPatch, validateGrades, validatePayLevels, validateRewards, wipLabel };

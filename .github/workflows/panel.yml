@@ -7,10 +7,12 @@ on:
   push:
     paths:
       - "web/panel/**"
+      - "mobile/test/fixtures/fx_place_cases.json"  # hediye yeri: uygulamayla ortak örnekler
       - ".github/workflows/panel.yml"
   pull_request:
     paths:
       - "web/panel/**"
+      - "mobile/test/fixtures/fx_place_cases.json"
   workflow_dispatch:
 permissions:
   contents: read
@@ -47,6 +49,8 @@ jobs:
         run: npx tsc --noEmit -p .
       - name: ESLint
         run: npx eslint .
+      - name: Testler
+        run: node --test test/*.test.mjs
       - name: Üretim derlemesi
         env:
           NEXT_PUBLIC_BASE_PATH: /yonetim

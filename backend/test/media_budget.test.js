@@ -78,41 +78,64 @@ test('svga: sınır içindeki dosyaya dokunulmaz', { skip }, async () => {
   assert.equal(r.changed, false);
 });
 
-test('mp4 (VAP): büyük çözünürlük ve kare hızı sınıra iner, şeffaflık düzeni korunur', { skip }, async () => {
-  const buf = await vap(720, 1280, 30);
-  const before = await analyze(buf, 'mp4', 'gift', L);
-  assert.equal(before.std, true);
-  assert.ok(before.over.length >= 2);
-  const r = await optimize(buf, 'mp4', 'gift', L);
+// Dar sınır: testler küçük dosyayla hızlı koşsun (kural sınırın değerinden bağımsız).
+const S = limitsFrom({ ...CONFIG_DEFAULTS, mediaMp4MaxWidth: 270, mediaMp4MaxHeight: 480, mediaMp4MaxFps: 24, mediaSmallMaxSide: 200 });
+
+/** VAP ayarı dosyayla tutarlı mı: bölgeler dosyanın içinde, maske oranı görüntüyle aynı. */
+async function sane(buf) {
+  const v = vapcInfo(buf); assert.ok(v, 'vapc korunmalı');
+  const o = await withTemp(buf, 'mp4', (f) => probe(f));
+  assert.deepEqual([v.videoW, v.videoH], [o.w, o.h]);
+  for (const [x, y, w, h] of [v.aFrame, v.rgbFrame]) assert.ok(x + w <= o.w && y + h <= o.h, 'bölge dosyanın dışında');
+  assert.ok(Math.abs(v.aFrame[2] / v.aFrame[3] - v.rgbFrame[2] / v.rgbFrame[3]) < 0.02, 'maske oranı farklı');
+  const [a, c] = [v.aFrame, v.rgbFrame]; assert.ok(a[0] >= c[0] + c[2] || c[0] >= a[0] + a[2] || a[1] >= c[1] + c[3] || c[1] >= a[1] + a[3], 'renk ve maske çakışıyor');
+  return { v, o };
+}
+
+test('mp4 (VAP): büyük çözünürlük ve kare hızı sınıra iner, şeffaflık düzeni geçerli kalır', { skip }, async () => {
+  const buf = await vap(360, 640, 30);
+  const before = await analyze(buf, 'mp4', 'gift', S);
+  assert.ok(before.over.length >= 2 && before.fixable);
+  const r = await optimize(buf, 'mp4', 'gift', S);
   assert.equal(r.changed, true, r.note);
-  const v = vapcInfo(r.buf);
-  assert.ok(v, 'vapc korunmalı');
-  assert.ok(v.rgbFrame[2] <= L.mp4W && v.rgbFrame[3] <= L.mp4H);
-  assert.equal(v.aFrame[2], v.rgbFrame[2]);
-  assert.equal(v.videoW, v.rgbFrame[2] * 2);
-  assert.ok(v.aFrame[0] === 0 && v.rgbFrame[0] > 0, 'maske solda kalmalı');
-  assert.ok(r.after.fps <= L.fps + 0.5);
+  const { v, o } = await sane(r.buf);
+  assert.deepEqual([v.rgbFrame[2], v.rgbFrame[3]], [270, 480]);
+  assert.ok(r.after.fps <= S.fps + 0.5);
   assert.deepEqual(r.after.over, []);
-  const o = await withTemp(r.buf, 'mp4', (f) => probe(f));
   assert.ok(o.duration > 1.7 && o.duration < 2.3);
 });
 
-test('mp4 (VAP): maske sağdaysa sağda kalır; sınır içi dosya değişmez', { skip }, async () => {
-  const raw = await vap(720, 1280, 24);
+test('mp4 (VAP): maske sağdaysa ayarı değişmez; sınır içi dosya değişmez', { skip }, async () => {
+  const raw = await vap(360, 640, 24);
   const right = ensureVapc(raw.subarray(0, raw.length), 'right'); // vapc zaten var: dokunmaz
   assert.equal(right.injected, false);
   const small = await vap(200, 300, 20, 1);
+  assert.equal((await optimize(small, 'mp4', 'gift', S)).changed, false);
   assert.equal((await optimize(small, 'mp4', 'gift', L)).changed, false);
 });
 
+test('mp4 (VAP): satıcıların standart boyu (750x1624, 30 kare) küçültülmez; yalnız telefonun çözebileceği kareye sığmayan maske küçülür', { skip }, async () => {
+  const buf = await vap(752, 1624, 30, 0.2); // eşit yarılı: dosyanın karesi 1504x1624, 1080p çözücüsünün sınırını aşar
+  const a = await analyze(buf, 'mp4', 'gift', L);
+  assert.equal(a.over.length, 1); assert.match(a.over[0], /1504x1624/);
+  const r = await optimize(buf, 'mp4', 'gift', L);
+  assert.equal(r.changed, true, r.note);
+  assert.deepEqual(r.after.over, []);
+  const { v, o } = await sane(r.buf);
+  assert.deepEqual([v.rgbFrame[2], v.rgbFrame[3]], [752, 1624]); // görüntü aynı boyda
+  assert.ok(v.aFrame[2] >= 376 && v.aFrame[2] < 752);
+  assert.ok(Math.ceil(o.w / 16) * Math.ceil(o.h / 16) <= 8160);
+});
+
 test('mp4: küçük sınıfta (çerçeve) daha sıkı sınır uygulanır', { skip }, async () => {
-  const buf = await vap(520, 520, 20, 1);
-  assert.equal((await analyze(buf, 'mp4', 'gift', L)).over.length, 0);
-  const a = await analyze(buf, 'mp4', 'small', L);
+  const buf = await vap(260, 260, 20, 1);
+  assert.equal((await analyze(buf, 'mp4', 'gift', S)).over.length, 0);
+  const a = await analyze(buf, 'mp4', 'small', S);
   assert.ok(a.over.length > 0);
-  const r = await optimize(buf, 'mp4', 'small', L);
+  const r = await optimize(buf, 'mp4', 'small', S);
   assert.equal(r.changed, true);
-  assert.ok(vapcInfo(r.buf).rgbFrame[2] <= L.smallSide);
+  const { v } = await sane(r.buf);
+  assert.ok(v.rgbFrame[2] <= S.smallSide);
 });
 
 test('png: büyük görsel sınıra iner, şeffaflık korunur', { skip }, async () => {
@@ -153,15 +176,19 @@ test('Lottie json: sınır içi dokunulmaz, bozuk dosya çökertmez', async () =
   assert.equal(bad.fixable, false);
 });
 
-test('özel şeffaflık düzenli mp4 otomatik küçültülmez, nedeni söylenir', { skip }, async () => {
-  const raw = await vap(720, 1280, 24, 1);
-  // vapc içindeki bölgeleri bozarak özel düzen taklidi
-  const s = raw.toString('latin1'); const i = s.indexOf('"aFrame":[0,0,720,1280]');
-  assert.ok(i > 0);
-  const hacked = Buffer.from(s.replace('"aFrame":[0,0,720,1280]', '"aFrame":[0,0,360,1280]'), 'latin1');
-  const r = await optimize(hacked, 'mp4', 'gift', L);
-  assert.equal(r.changed, false);
-  assert.equal(r.manual, true);
+test('maskesi yarım boy olan (satıcı düzeni) mp4 de küçültülür; içine ad yazılan dosya küçültülmez, nedeni söylenir', { skip }, async () => {
+  const raw = await vap(360, 640, 24, 1);
+  const at = raw.toString('latin1').indexOf('"aFrame":[0,0,360,640]'); assert.ok(at > 0);
+  const edit = (from, to) => { assert.equal(from.length, to.length); return Buffer.from(raw.toString('latin1').replace(from, to), 'latin1'); };
+  const half = edit('"aFrame":[0,0,360,640]', '"aFrame":[0,0,180,320]');
+  const r = await optimize(half, 'mp4', 'gift', S);
+  assert.equal(r.changed, true, r.note);
+  await sane(r.buf);
+  assert.deepEqual(r.after.over, []);
+  const named = await optimize(edit('"isVapx":0', '"isVapx":1'), 'mp4', 'gift', S);
+  assert.equal(named.changed, false);
+  assert.equal(named.manual, true);
+  assert.match(named.note, /kullanıcı adı/);
 });
 
 test('crypto kullanımı: aynı görsel iki kez ölçeklenmez (önbellek anahtarı kararlı)', () => {

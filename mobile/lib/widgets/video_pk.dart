@@ -14,6 +14,9 @@ import 'room_pk.dart';
 /// yalnızca izleme bağlantısıyla). Altında sayarak artan skorlar, kayan skor çizgisi, geri sayım, iki tarafın en çok
 /// destekleyenleri; bitince yarıların üstüne KAZANDI / KAYBETTİ / BERABERE damgası.
 class VideoPkStage extends StatefulWidget {
+  /// Görüntülerin yüksekliği / ekran genişliği (iki dikey yarım, 3:4'e yakın).
+  static const double aspect = 0.66;
+
   final Map<String, dynamic> pk;
   final String roomId;
   /// Bizim yayıncının görüntüsü (oda ekranındaki LiveKit bağlantısından).
@@ -155,7 +158,7 @@ class _VideoPkStageState extends State<VideoPkStage> with SingleTickerProviderSt
 
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
-      final h = w * 0.66; // iki dikey yarım (3:4'e yakın)
+      final h = w * VideoPkStage.aspect;
       Widget half({required Widget child, required bool left, required Map<String, dynamic>? host, required BigInt score, String? stamp}) => Expanded(
             child: Container(
               height: h,

@@ -129,12 +129,25 @@ ve sunucudaki yetki denetimidir.
 bu sunucunun IP'sine yönlendirin. Sunucu panelinde **PAY_DOMAIN** alanına yazıp kaydedin. Birkaç dakika içinde `https://odeme.alanadi.com`
 yalnızca Coin yükleme sayfasını açar; panel ve API o adreste yoktur. Ödeme anahtarları (PayTR, USDT) da aynı bölümdedir.
 
-## 11. Disk dolduysa (uygulama 503 veriyorsa)
-Sunucu normalde kendi yerini kendisi açar (`disk.sh`). Disk tamamen dolmuşsa yeni sürüm de inemez; bir kez elle yer açmak gerekir.
+## 11. Disk: büyütme ve dolduysa kurtarma
+Sunucu yerini kendisi açar (`disk.sh`): boş alan 3 GB'ın altına inince artıkları ve en eski yedekleri siler, sığmayan sürümü indirmez.
+5 GB'ın altında işletme sahibine ve yöneticilere bildirim gider (`ALERT_DISK_GB`), 2 GB'ın altında bir kez daha.
+
+**Büyütme (bir kez yapılır, önerilir):** Oracle'ın ilk verdiği disk 47 GB'tır; ücretsiz hak, hesaptaki bütün diskler için toplam 200 GB'tır.
+Oracle sayfasının sağ üstündeki **Cloud Shell**'de çalıştırın (SSH anahtarı gerekmez, sunucu kapanmaz, veri silinmez):
+```
+curl -fsSL https://raw.githubusercontent.com/Trlive/Tr-Live/main/deploy/oracle/disk_buyut.sh | bash -s -- SUNUCU_IP
+```
+Disk 150 GB olur (hesapta başka disk varsa toplam 200 GB'ı aşmayacak kadar). Sunucu yeni alanı 5 dakika içinde kendisi kullanır; sunucu
+panelindeki Disk satırında görünür. Disk Oracle sayfasından elle büyütülürse de aynısı olur. Oracle'da büyütülen disk küçültülemez.
+
+**Disk tamamen dolduysa (uygulama 503 veriyorsa)** yeni sürüm de inemez; bir kez elle yer açmak gerekir.
 Sunucuya SSH ile girip (kullanıcı adı Oracle Linux'ta `opc`, Ubuntu'da `ubuntu`; anahtar sunucu açılırken indirilen dosyadır):
-`sudo sh -c 'rm -rf /opt/trlive/src/hediyeler /opt/trlive/src/.git/objects/pack/tmp_*; docker start trlive-postgres-1 trlive-backend-1; systemctl start trlive-update'`
-Kod klasöründeki her şey GitHub'da olduğundan bu komut veri silmez. Kalıcı çözüm: Oracle → Boot volume → Edit → boyutu büyütün
-(Always Free toplam 200 GB), ardından `sudo /usr/libexec/oci-growfs -y`.
+```
+sudo bash -c 'cd /opt/trlive/src || exit 1; rm -rf hediyeler .git/objects/pack/tmp_*; docker builder prune -af >/dev/null; git fetch -q --depth 1 origin main && git reset -q --hard origin/main; docker start trlive-postgres-1 trlive-backend-1; systemctl start --no-block trlive-update; df -h /'
+```
+Yeni kod önce elle indirilir: eski güncelleme betiği indirme sonrası toplama yaparken diski bir kez daha doldurabilir (denendi).
+Kod klasöründeki her şey GitHub'da olduğundan bu komut veri silmez.
 
 ## Notlar
 - Google/Facebook girişinde yönlendirme adresleri yeni adresle (`https://…sslip.io/api/auth/oauth/google/callback`

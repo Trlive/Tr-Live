@@ -220,8 +220,11 @@ if [ -n "$LK_EXT_URL$LK_EXT_KEY$LK_EXT_SECRET" ]; then
 fi
 unset LK_EXT_SECRET
 # </lk-external>
+# Hazır hediye paketleri imaja girmez: klasör değişince bu ayar da değişir, compose uygulama sunucusunu yeniden açar ve paket kurulur.
+GIFT_PACK_REV=$(git -C "$SRC" rev-parse -q --verify HEAD:hediyeler/hazir 2>/dev/null || true)
 cat > "$ENVD/stack.env" <<EOF
 NODE_ENV='production'
+GIFT_PACK_REV='${GIFT_PACK_REV}'
 PORT='3000'
 DATABASE_URL='${DB_APP_URL}'
 ${DB_MIG_LINES}

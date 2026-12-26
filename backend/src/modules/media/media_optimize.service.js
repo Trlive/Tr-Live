@@ -1,8 +1,10 @@
 import zlib from 'node:zlib';
 import crypto from 'node:crypto';
+import fs from 'node:fs/promises';
 import path from 'node:path';
 import { run, withTemp, ffmpegAvailable, probe, heavy } from './media_tools.service.js';
-import { vapcInfo, ensureVapc, isAnimatedImage } from './media.service.js';
+import { vapcInfo, isAnimatedImage } from './media.service.js';
+import { CARE_VERSION, FRAME_BLOCKS, shrinkVap, SLACK } from './media_vap.service.js';
 
 // Medya bütçesi: hediye / çerçeve / efekt dosyalarının telefonu zorlamaması için üst sınırlar ve otomatik küçültme.
 // Telefonun belleğini asıl dolduran şey dosya boyutu değil, dosyanın AÇILINCA kaplayacağı yerdir (svga içindeki
@@ -17,7 +19,8 @@ export function limitsFrom(cfg) {
     svgaBytes: n('mediaSvgaMaxKb') * KB, svgaSide: n('mediaSvgaMaxSide'), svgaDecoded: n('mediaSvgaMaxDecodedMb') * MB,
     imgSide: n('mediaImageMaxSide'), imgBytes: n('mediaImageMaxKb') * KB, smallSide: n('mediaSmallMaxSide'), iconSide: n('mediaIconMaxSide'),
   };
-  L.hash = crypto.createHash('sha1').update(JSON.stringify(L)).digest('hex').slice(0, 10);
+  // Bakım yönteminin sürümü de özete girer: yöntem değişince kayıtlı dosyalar yeniden gözden geçirilir.
+  L.hash = crypto.createHash('sha1').update(JSON.stringify([L, CARE_VERSION])).digest('hex').slice(0, 10);
   return L;
 }
 
@@ -36,6 +39,12 @@ export function forClass(L, cls) {
     imgSide: icon ? L.iconSide : small ? Math.min(L.imgSide, L.smallSide) : L.imgSide,
     imgBytes: icon ? Math.min(L.imgBytes, 512 * KB) : L.imgBytes,
   };
+}
+
+/** Şeffaf video için sınırlar (media_vap.service.js biçiminde). */
+export function videoLimits(L, cls) {
+  const c = forClass(L, cls);
+  return { w: c.mp4W, h: c.mp4H, fps: c.fps, bytes: c.mp4Bytes };
 }
 
 // ---- Görsel boyutu (başlıktan; ffmpeg gerekmez) ----
@@ -144,16 +153,18 @@ export async function analyze(buf, kind, cls, L) {
     if (kind === 'mp4') {
       const v = vapcInfo(buf);
       if (v && Array.isArray(v.aFrame) && Array.isArray(v.rgbFrame)) {
-        const [ax, ay, aw, ah] = v.aFrame; const [rx, ry, rw, rh] = v.rgbFrame;
-        a.vap = true; a.w = rw; a.h = rh; a.fps = Number(v.fps) || 0;
-        a.std = ay === 0 && ry === 0 && aw === rw && ah === rh && rh === v.videoH && aw * 2 === v.videoW && ax !== rx && (ax === 0 || rx === 0) && aw % 2 === 0;
-        if (!a.std) { a.fixable = false; a.why = 'Özel şeffaflık düzeni; otomatik küçültülemez.'; }
+        a.vap = true; a.w = v.rgbFrame[2]; a.h = v.rgbFrame[3]; a.fps = Number(v.fps) || 0;
+        const blocks = Math.ceil((Number(v.videoW) || 0) / 16) * Math.ceil((Number(v.videoH) || 0) / 16);
+        if (blocks > FRAME_BLOCKS) a.over.push(`Video karesi ${v.videoW}x${v.videoH} (zayıf telefonlar açamayabilir)`);
+        // İçine kullanıcı adı / fotoğrafı yazılan dosyada yerler piksel piksel yazılıdır: ölçüsü değiştirilemez.
+        if (v.isVapx === 1) { a.fixable = false; a.why = 'İçine kullanıcı adı yazılan efekt; ölçüsü değiştirilemez.'; }
       } else if (await ffmpegAvailable()) {
         const info = await withTemp(buf, 'mp4', (f) => probe(f));
         a.vap = false; a.w = info.w; a.h = info.h; a.fps = info.fps;
       } else { a.fixable = false; a.why = 'Sunucuda ffmpeg yok.'; }
-      if (a.w > c.mp4W) a.over.push(`Genişlik ${a.w} px (sınır ${c.mp4W})`);
-      if (a.h > c.mp4H) a.over.push(`Yükseklik ${a.h} px (sınır ${c.mp4H})`);
+      const slack = a.vap ? SLACK : 1;
+      if (a.w > c.mp4W * slack) a.over.push(`Genişlik ${a.w} px (sınır ${c.mp4W})`);
+      if (a.h > c.mp4H * slack) a.over.push(`Yükseklik ${a.h} px (sınır ${c.mp4H})`);
       if (a.fps > c.fps + 0.5) a.over.push(`${Math.round(a.fps)} kare/sn (sınır ${c.fps})`);
       bytesOver(c.mp4Bytes);
       if (a.over.length && !(await ffmpegAvailable())) { a.fixable = false; a.why = 'Sunucuda ffmpeg yok.'; }
@@ -191,36 +202,26 @@ const even = (n) => Math.max(2, Math.round(n) & ~1);
 
 async function fixMp4(buf, a, c) {
   if (!(await ffmpegAvailable())) throw new Error('ffmpeg yok');
-  const vapc = vapcInfo(buf);
-  const alphaSide = a.vap ? (vapc.aFrame[0] > vapc.rgbFrame[0] ? 'right' : 'left') : null;
+  if (a.vap) return (await shrinkVap(buf, { w: c.mp4W, h: c.mp4H, fps: c.fps, bytes: c.mp4Bytes })) ?? buf;
   return withTemp(buf, 'mp4', async (file, dir) => {
     const info = await probe(file);
-    const hw = a.vap ? a.w : info.w; const H = a.vap ? a.h : info.h;
-    const base = Math.min(1, c.mp4W / hw, c.mp4H / H);
+    const base = Math.min(1, c.mp4W / info.w, c.mp4H / info.h);
     const fps = Math.min(info.fps, c.fps);
-    const needResize = base < 1;
-    const ladder = [[base, needResize ? 24 : 26], [base, needResize ? 28 : 30], [base, needResize ? 32 : 34], [base * 0.85, 30], [base * 0.7, 32]];
+    const ladder = base < 1 ? [[base, 24], [base, 28], [base, 32], [base * 0.85, 30], [base * 0.7, 32]] : [[1, 26], [1, 30], [1, 34], [0.85, 30], [0.7, 32]];
     let best = null;
     for (const [s, crf] of ladder) {
-      const nhw = a.vap ? even(hw * s) : even(hw * s); const nH = even(H * s);
-      const fpsF = fps < info.fps - 0.5 ? `fps=${fps},` : '';
-      const graph = a.vap
-        ? `[0:v]${fpsF}split[a][b];[a]crop=${hw}:${H}:0:0,scale=${nhw}:${nH}:flags=lanczos[l];[b]crop=${hw}:${H}:${hw}:0,scale=${nhw}:${nH}:flags=lanczos[r];[l][r]hstack=inputs=2,format=yuv420p[v]`
-        : `[0:v]${fpsF}scale=${nhw}:${nH}:flags=lanczos,format=yuv420p[v]`;
+      const w = even(info.w * s); const h = even(info.h * s);
       const out = path.join(dir, `o${Math.round(s * 100)}_${crf}.mp4`);
-      await run('ffmpeg', ['-v', 'error', '-y', '-i', file, '-filter_complex', graph, '-map', '[v]', '-map', '0:a?',
+      await run('ffmpeg', ['-v', 'error', '-y', '-i', file, '-vf', `${fps < info.fps - 0.5 ? `fps=${fps},` : ''}scale=${w}:${h}:flags=lanczos,format=yuv420p`, '-map', '0:v:0', '-map', '0:a?',
         '-c:v', 'libx264', '-preset', 'veryfast', '-threads', '2', '-crf', String(crf), '-profile:v', 'main', '-level', '4.0',
         '-pix_fmt', 'yuv420p', '-c:a', 'copy', '-movflags', '+faststart', out], { timeoutMs: 200000 });
       const o = await probe(out);
-      const wantW = a.vap ? nhw * 2 : nhw;
-      if (o.w !== wantW || o.h !== nH) throw new Error('çıktı boyutu beklenenden farklı');
+      if (o.w !== w || o.h !== h) throw new Error('çıktı boyutu beklenenden farklı');
       if (info.duration > 0 && Math.abs(o.duration - info.duration) > Math.max(0.3, info.duration * 0.06)) throw new Error('çıktı süresi farklı');
       await run('ffmpeg', ['-v', 'error', '-i', out, '-f', 'null', '-'], { timeoutMs: 120000 });
-      const fs = await import('node:fs/promises');
-      let data = await fs.readFile(out);
-      if (a.vap) data = ensureVapc(data, alphaSide).buf;
+      const data = await fs.readFile(out);
       if (!best || data.length < best.length) best = data;
-      if (data.length <= c.mp4Bytes) { best = data; break; }
+      if (data.length <= c.mp4Bytes) break;
     }
     return best;
   });

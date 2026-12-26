@@ -13,5 +13,8 @@ class SeatFx {
   final Offset center;
   final double diameter;
   final bool sound;
-  SeatFx(this.id, this.url, this.format, this.center, this.diameter, {this.sound = false});
+
+  /// true: koltuk dairesinin içinde kesilir. false: görüntü penceresinin / yayıncının üstünde, kesilmeden oynar.
+  final bool round;
+  SeatFx(this.id, this.url, this.format, this.center, this.diameter, {this.sound = false, this.round = true});
 }

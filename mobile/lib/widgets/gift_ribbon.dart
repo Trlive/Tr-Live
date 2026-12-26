@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../services/api.dart';
 import '../services/effect_prefs.dart';
 import '../services/fx_load.dart';
+import '../services/fx_place.dart';
 import '../services/error_log.dart';
 import '../services/room_dock.dart';
 import '../services/session.dart';
@@ -21,7 +22,10 @@ import 'wip_items.dart';
 class GiftRibbonOverlay extends StatefulWidget {
   final Widget child;
   final String? roomId;
-  const GiftRibbonOverlay({super.key, required this.child, this.roomId});
+
+  /// Tam ekran efektlerin bu odadaki alanı (görüntülü yayında yüz açık kalır). Boşsa ekranın tamamı.
+  final FxStageOf? stage;
+  const GiftRibbonOverlay({super.key, required this.child, this.roomId, this.stage});
 
   @override
   State<GiftRibbonOverlay> createState() => _GiftRibbonOverlayState();
@@ -36,6 +40,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
   StreamSubscription? _sub;
   Timer? _timer;
   Timer? _entranceTimer;
+  Timer? _labelTimer;
   // Tam ekran hediye animasyonu (şeffaf mp4 = Tencent VAP, lottie, webp/gif). Sırayla, tek tek oynar.
   // 10'lu atılan hediyenin animasyonu 10 kez arka arkaya oynar: her tekrar bir önceki bitince hemen başlar
   // (iç içe girmesin diye aynı anda tek animasyon).
@@ -102,6 +107,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     _sub?.cancel();
     _timer?.cancel();
     _entranceTimer?.cancel();
+    _labelTimer?.cancel();
     _pumpTimer?.cancel();
     for (final t in _animTimers.values) {
       t.cancel();
@@ -210,11 +216,20 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     _lastStart = DateTime.now();
     setState(() => _active.add(a));
     final seq = a['seq'] as int;
-    // Güvenlik süresi: oynatıcı bitiş bildirmese de katman ekranda kalmasın.
-    final still = !AnimAsset.reportsEnd(a['url'] as String, a['format'] as String);
-    _animTimers[seq] = Timer(Duration(seconds: still ? 4 : 20), () => _animDone(seq));
+    // Dosya bu sürede inip başlamazsa sıra ilerler; başlayınca süre baştan sayılır ([_animShown]).
+    _animTimers[seq] = Timer(const Duration(seconds: 20), () => _animDone(seq));
     if (_anims.isNotEmpty && _active.length < _maxLayers) _pumpTimer = Timer(_repeatGap, _pump);
   }
+
+  /// Güvenlik süresi: oynatıcı bitiş bildirmese de katman ekranda kalmasın. İlk kareden sayılır; eskiden indirme süresi
+  /// de içindeydi ve yavaş bağlantıda uzun hediye yarıda kesiliyordu.
+  void _animShown(int seq, bool still) {
+    if (!mounted || !_animTimers.containsKey(seq)) return;
+    _animTimers.remove(seq)?.cancel();
+    _animTimers[seq] = Timer(Duration(seconds: still ? 4 : 20), () => _animDone(seq));
+  }
+
+  FxStage _stageFor(Size screen) => widget.stage?.call(screen) ?? const FxStage();
 
   void _animDone(int seq) {
     _animTimers.remove(seq)?.cancel();
@@ -235,6 +250,8 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
           key: ValueKey(seq),
           sound: a['sound'] == true,
           fusion: a['fusion'] as GiftFusionInfo?,
+          stage: _stageFor,
+          onShow: (_) => _animShown(seq, !AnimAsset.reportsEnd(a['url'] as String, a['format'] as String)),
           onDone: () => _animDone(seq),
           onFail: (m) {
             ErrorLog.add('Hediye animasyonu oynatılamadı', '$m ${a['url']}');
@@ -363,24 +380,58 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
 
   int _entranceSeq = 0;
 
+  /// Duran görselli araç: kodla sağdan sola sürülür (dosyanın kendisi oynamaz).
+  static bool _drivenPicture(Map<String, dynamic> effect) =>
+      (effect['kind'] == 'vehicle' || effect['kind'] == 'wip_vehicle') && const {'png', 'jpg', 'jpeg', 'webp'}.contains(AnimAsset.extOf('${effect['animationUrl'] ?? ''}'));
+
+  static int _entranceMs(Map<String, dynamic> effect) => ((effect['durationMs'] as num?)?.toInt() ?? 4000).clamp(1000, 10000);
+
   void _showEntrance(Map<String, dynamic> e, Map<String, dynamic> effect) {
     // Oda küçültülmüşken giriş aracı / efekti oynatılmaz.
     if (widget.roomId != null && RoomDock.minimized.value) return;
     _entranceTimer?.cancel();
-    setState(() => _entrance = {'user': e['user'], 'effect': effect, 'seq': ++_entranceSeq});
-    final ms = ((effect['videoMs'] ?? effect['durationMs']) as num?)?.toInt() ?? 4000;
-    // WIP 8+ aracı (video) ilk seferde indirilir: süreye pay eklenir; video bitince zaten kapanır.
-    final slack = effect['kind'] == 'wip_vehicle' && effect['animationUrl'] != null ? 4000 : 0;
-    _entranceTimer = Timer(Duration(milliseconds: ms.clamp(1000, 10000) + slack), () {
-      if (mounted) setState(() => _entrance = null);
+    _labelTimer?.cancel();
+    final seq = ++_entranceSeq;
+    // Dosyadan oynayan efekt: süre ilk karede başlar ([_entranceShown]); inmezse bu sürede kapanır. Eskiden süre olay
+    // geldiği anda başlıyordu: indirme süresi efektten kesiliyor, uzun efekt yarıda kalıyordu.
+    final file = Api.absoluteUrl(effect['animationUrl'] as String?) != null && !_drivenPicture(effect);
+    // Animasyon hemen gelmezse kimin girdiği yine de yazılır; ad animasyonun içinde yazıyorsa sonradan kalkar.
+    setState(() => _entrance = {'user': e['user'], 'effect': effect, 'seq': seq, 'label': !file});
+    if (file) {
+      _labelTimer = Timer(const Duration(milliseconds: 900), () {
+        if (mounted && _entrance?['seq'] == seq && _entrance?['shown'] == null) setState(() => _entrance!['label'] = true);
+      });
+    }
+    _entranceTimer = Timer(Duration(milliseconds: file ? 15000 : _entranceMs(effect)), () => _closeEntrance(seq));
+  }
+
+  /// Giriş efektinin ilk karesi ekranda. [named]: girenin adı animasyonun içinde yazıyor, alttaki yazı gerekmez.
+  void _entranceShown(int seq, bool named) {
+    if (!mounted || _entrance?['seq'] != seq) return;
+    final effect = mapOf(_entrance!['effect']) ?? {};
+    final ends = AnimAsset.reportsEnd('${effect['animationUrl']}');
+    _entranceTimer?.cancel();
+    _entranceTimer = Timer(Duration(milliseconds: ends ? 20000 : _entranceMs(effect)), () => _closeEntrance(seq));
+    setState(() {
+      _entrance!['shown'] = DateTime.now();
+      _entrance!['label'] = !named;
     });
   }
 
-  /// Video bitince giriş gösterimi kapanır (bu arada yeni bir giriş başladıysa ona dokunulmaz).
-  void _endEntrance(Object? seq) {
-    if (!mounted || seq == null || _entrance?['seq'] != seq) return;
+  /// Animasyon bitti: gösterim kapanır; çok kısa animasyonda (ya da açılamayan dosyada) alttaki yazı okunacak kadar kalır.
+  void _endEntrance(int seq) {
+    if (!mounted || _entrance?['seq'] != seq) return;
     _entranceTimer?.cancel();
-    setState(() => _entrance = null);
+    final shown = _entrance!['shown'] as DateTime?;
+    final left = 2500 - (shown == null ? 0 : DateTime.now().difference(shown).inMilliseconds);
+    if (left <= 0 || _entrance!['label'] != true && shown != null) return _closeEntrance(seq);
+    setState(() => _entrance!['label'] = true);
+    _entranceTimer = Timer(Duration(milliseconds: left), () => _closeEntrance(seq));
+  }
+
+  /// Bu arada yeni bir giriş başladıysa ona dokunulmaz.
+  void _closeEntrance(int seq) {
+    if (mounted && _entrance?['seq'] == seq) setState(() => _entrance = null);
   }
 
   @override
@@ -391,7 +442,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     return Stack(children: [
       widget.child,
       for (final a in _active) _buildAnim(a),
-      if (_entrance != null) _buildEntrance(top),
+      if (_entrance != null) _buildEntrance(),
       if (_current != null)
         Positioned(
           top: widget.roomId != null ? ribbonTop : top,
@@ -665,18 +716,17 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
   }
 
   /// Giriş aracı / özel giriş efekti. Araç sabit bir görselse (png/webp/jpg) odanın ortasından sağdan sola geçer;
-  /// animasyonsa (svga, Lottie, şeffaf mp4, gif) tam ekran oynar. Altında "X, Araç ile geldi" yazar.
-  Widget _buildEntrance(double top) {
+  /// animasyonsa (svga, Lottie, şeffaf mp4, gif) hediyeler gibi yerleşir, basık dosya sohbetin üstünde şerittir.
+  /// Altında "X, Araç ile geldi" yazar; dosyada ad yeri varsa girenin adı ve fotoğrafı animasyonun içine yazılır.
+  Widget _buildEntrance() {
     final user = mapOf(_entrance!['user']);
-    final seq = _entrance!['seq'];
+    final seq = _entrance!['seq'] as int;
     final effect = mapOf(_entrance!['effect']) ?? {};
     final url = Api.absoluteUrl(effect['animationUrl'] as String?);
     final wipVehicle = effect['kind'] == 'wip_vehicle';
     final wipLevel = wipVehicle ? wipLevelOf(effect['level']) : null;
     final vehicle = effect['kind'] == 'vehicle' || wipVehicle;
-    final ext = url == null ? '' : AnimAsset.extOf(url);
-    final still = const {'png', 'jpg', 'jpeg', 'webp'}.contains(ext);
-    final ms = ((effect['durationMs'] as num?)?.toInt() ?? 4000).clamp(1000, 10000);
+    final ms = _entranceMs(effect);
     final name = (user?['displayName'] ?? tx('Biri')).toString();
     // WIP 8+ aracı sunucudan araçlı hediyenin animasyonuyla gelir (adı da hediyenin adı).
     final itemName = wipVehicle && url == null ? tx(WipStyle.of(wipLevel)?.vehicleName ?? '') : (effect['itemName'] ?? tx(WipStyle.of(wipLevel)?.vehicleName ?? '')).toString();
@@ -685,38 +735,47 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
         child: Stack(alignment: Alignment.center, children: [
           // WIP aracı: kodla çizilir (dosya gerekmez).
           if (wipVehicle && wipLevel != null && url == null)
-            WipVehicleDrive(key: ValueKey('wipveh-${_entrance!['seq']}'), level: wipLevel, durationMs: ms)
-          else if (url != null && vehicle && still)
-            _VehicleDrive(key: ValueKey('veh-${_entrance!['seq']}'), url: url, durationMs: ms)
+            WipVehicleDrive(key: ValueKey('wipveh-$seq'), level: wipLevel, durationMs: ms)
+          else if (url != null && _drivenPicture(effect))
+            _VehicleDrive(key: ValueKey('veh-$seq'), url: url, durationMs: ms)
           else if (url != null)
-            // WIP 8+ aracı araçlı hediyenin videosudur: hediyeler gibi telefona indirilip oynatılır (takılmasın).
-            AnimAsset(
-              key: ValueKey('ent-${_entrance!['seq']}'),
-              url: url,
-              cache: true, // ses de dosyadan, görüntüyle aynı anda başlar (ağdan akışta geriden geliyordu)
-              sound: true,
-              onDone: wipVehicle ? () => _endEntrance(seq) : null,
+            // Hediyeler gibi telefona indirilip oynatılır (takılmasın); ses de dosyadan, görüntüyle aynı anda başlar.
+            Positioned.fill(
+              child: AnimAsset(
+                key: ValueKey('ent-$seq'),
+                url: url,
+                sound: true,
+                stage: (s) => _stageFor(s).forEntrance(),
+                fusion: GiftFusionInfo.fromEntrance(user, Api.absoluteUrl, action: tx('odaya girdi'), sentence: (n) => tx('{v1} odaya girdi', {'v1': n})),
+                onShow: (named) => _entranceShown(seq, named),
+                onDone: () => _endEntrance(seq),
+                onFail: (m) => ErrorLog.add('Giriş efekti oynatılamadı', '$m $url'),
+              ),
             ),
           Positioned(
             bottom: 140,
-            child: Material(
-              color: Colors.black54,
-              borderRadius: BorderRadius.circular(20),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  UserAvatar(user: user, radius: 14),
-                  const SizedBox(width: 8),
-                  ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.62),
-                    child: Text(
-                      vehicle && itemName.isNotEmpty ? tx('{v1}, {v2} ile geldi', {'v1': name, 'v2': itemName}) : tx('{v1} odaya girdi', {'v1': name}),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+            child: AnimatedOpacity(
+              opacity: _entrance!['label'] == true ? 1 : 0,
+              duration: const Duration(milliseconds: 200),
+              child: Material(
+                color: Colors.black54,
+                borderRadius: BorderRadius.circular(20),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    UserAvatar(user: user, radius: 14),
+                    const SizedBox(width: 8),
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.62),
+                      child: Text(
+                        vehicle && itemName.isNotEmpty ? tx('{v1}, {v2} ile geldi', {'v1': name, 'v2': itemName}) : tx('{v1} odaya girdi', {'v1': name}),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                      ),
                     ),
-                  ),
-                ]),
+                  ]),
+                ),
               ),
             ),
           ),

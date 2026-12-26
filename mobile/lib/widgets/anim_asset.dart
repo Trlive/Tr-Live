@@ -1,6 +1,7 @@
 import 'style_cosmetics.dart';
 import 'dart:async';
 import '../l10n/l10n.dart';
+import 'dart:convert' show latin1;
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_vap_kit/flutter_vap_kit.dart';
@@ -9,10 +10,13 @@ import 'package:lottie/lottie.dart';
 import '../services/call_guard.dart';
 import '../services/effect_prefs.dart';
 import '../services/fx_load.dart';
+import '../services/fx_place.dart';
+import '../services/fx_sound.dart';
 import '../services/api.dart';
 import '../services/media_cache.dart';
 import '../services/room_audio.dart';
 import 'common.dart' show kFrameScale, frameScaleOf;
+import 'fx_avatar.dart';
 import 'gift_fusion.dart';
 import 'net_image.dart';
 import 'svga_lite.dart';
@@ -36,13 +40,23 @@ class AnimAsset extends StatefulWidget {
   final ValueChanged<String>? onFail;
   /// true: dosya telefon belleğine indirilir (hediyeler). false: doğrudan internetten oynar (çerçeveler).
   final bool cache;
-  /// true: sesli MP4'lerin sesi de çalınır (hediye ve giriş efektleri; "Hediye ve araç sesleri" ayarı açıksa).
+  /// true: dosyanın (mp4, svga) sesi de çalınır (hediye ve giriş efektleri; "Hediye ve araç sesleri" ayarı açıksa).
   final bool sound;
   /// true: ikincil efekt (koltuk içi animasyon). MP4 çözücülerinden biri her zaman tam ekran hediyeye ayrılır.
   final bool lowPriority;
-  /// VAP füzyon: dosyada avatar / ad alanı varsa gönderenin (ve tek alıcının) avatarı ve adı yerleştirilir.
-  /// Yalnızca telefona indirilen (cache: true) MP4'lerde; avatar yetişmezse alan boş kalır, animasyon yine oynar.
+  /// Dosyada (mp4, svga) avatar / ad alanı varsa gönderenin (ve tek alıcının) avatarı ve adı yerleştirilir.
+  /// Yalnızca telefona indirilen (cache: true) dosyalarda; fotoğraf yetişmezse baş harfi çizilir.
   final GiftFusionInfo? fusion;
+
+  /// Tam ekran efekt (hediye, oda girişi): verilen alanın tamamı değil, dosyanın kendi ölçüsü ve çizimin yeri esas
+  /// alınır ([FxPlace]). Boşsa kutu [fit] ile doldurulur.
+  final FxStageOf? stage;
+
+  /// Görüntü penceresinin üstünde oynayan koltuk hediyesi: çizimin kendisi kutuya sığar ([FxPlace.seat]).
+  final bool seat;
+
+  /// Efektin ilk karesi ekranda. Değer true ise kişinin adı animasyonun içinde yazıyor.
+  final ValueChanged<bool>? onShow;
   const AnimAsset({
     super.key,
     required this.url,
@@ -56,6 +70,9 @@ class AnimAsset extends StatefulWidget {
     this.sound = false,
     this.lowPriority = false,
     this.fusion,
+    this.stage,
+    this.seat = false,
+    this.onShow,
   });
 
   static String extOf(String url) {
@@ -74,16 +91,35 @@ class AnimAsset extends StatefulWidget {
   State<AnimAsset> createState() => _AnimAssetState();
 }
 
+/// Dosya oynatılmadan önce okunanlar.
+class _Parts {
+  const _Parts({this.canvas, this.fusion, this.fill});
+  final FxCanvas? canvas;
+  final VapFusion? fusion;
+  final SvgaFill? fill;
+
+  bool get named => (fusion?.texts.isNotEmpty ?? false) || (fill?.texts.isNotEmpty ?? false);
+}
+
 class _AnimAssetState extends State<AnimAsset> {
   File? _file;
-  VapFusion? _vapFusion;
+  _Parts _parts = const _Parts();
+
+  // Oynarken yer değişmez: ölçü birkaç piksel oynasa da (sistem çubuğu, klavye) oynatıcı baştan başlatılmaz.
+  FxSpot? _spot;
 
   bool _failed = false;
+  bool _started = false;
   bool _done = false;
   Timer? _doneTimer;
 
   AudioPlayer? _audio;
   bool _soundSlot = false;
+  Duration _soundDelay = Duration.zero;
+  Timer? _soundTimer;
+
+  /// Açılamayan animasyonun yerine hediyenin simgesi bu kadar görünür, sonra sıra ilerler.
+  static const _iconTime = Duration(seconds: 2);
 
   bool get _isMp4 => AnimAsset.extOf(widget.url) == 'mp4' || widget.format == 'mp4';
 
@@ -111,7 +147,6 @@ class _AnimAssetState extends State<AnimAsset> {
           _resolve();
         } else {
           setState(() {});
-          _startSound(_file?.path);
         }
       });
     } else {
@@ -147,12 +182,7 @@ class _AnimAssetState extends State<AnimAsset> {
     // Kodla çizilen eşya ('style:'): indirilecek dosya yok.
     if (isStyleUrl(widget.url)) return;
     _claimMp4();
-    if (_mp4Denied) return;
-    if (widget.cache) {
-      _resolve();
-    } else if (_isMp4) {
-      _startSound(null);
-    }
+    if (!_mp4Denied && widget.cache) _resolve();
   }
 
   /// Aynı parça başka bir dosyayla yeniden kurulursa (anahtarsız kullanım) yer, ses ve dosya baştan alınır.
@@ -166,24 +196,18 @@ class _AnimAssetState extends State<AnimAsset> {
       _mp4Slot = false;
       FxLoad.releaseMp4(loop: old.repeat);
     }
-    _audio?.dispose();
-    _audio = null;
-    if (_soundSlot) {
-      _soundSlot = false;
-      FxLoad.releaseSound();
-    }
+    _dropSound();
+    _doneTimer?.cancel();
+    _parts.fill?.dispose();
+    _parts = const _Parts();
     _file = null;
-    _vapFusion = null;
+    _spot = null;
     _done = false;
+    _started = false;
     _failed = false;
     _mp4Denied = false;
     _claimMp4();
-    if (_mp4Denied) return;
-    if (widget.cache) {
-      _resolve();
-    } else if (_isMp4) {
-      _startSound(null);
-    }
+    if (!_mp4Denied && widget.cache) _resolve();
   }
 
   @override
@@ -195,41 +219,45 @@ class _AnimAssetState extends State<AnimAsset> {
     EffectPrefs.version.removeListener(_onCall);
     _doneTimer?.cancel();
     _releaseMp4();
+    _dropSound();
+    _parts.fill?.dispose();
+    super.dispose();
+  }
+
+  void _dropSound() {
+    _soundTimer?.cancel();
     _audio?.dispose();
     _audio = null;
+    _soundDelay = Duration.zero;
     if (_soundSlot) {
       _soundSlot = false;
       FxLoad.releaseSound();
     }
-    super.dispose();
-  }
-
-  /// MP4 animasyon oynatıcısı (VAP) yalnızca görüntüyü çizer; dosyadaki ses ayrıca çalınır (aynı anda başlar).
-  /// Sessiz dosyada bir şey duyulmaz. Arama sürerken ya da ayar kapalıysa çalınmaz.
-  Future<void> _startSound(String? path) async {
-    await _prepareSound(path);
-    _playSound();
   }
 
   bool get _soundAllowed => !(EffectPrefs.giftSound == false || EffectPrefs.roomMuted.value || CallGuard.instance.inCall.value || RoomAudio.systemSilent.value);
 
-  /// Sesi önceden yükler (dosya açılır); görüntü ile birlikte [_playSound] ile başlatılır → ses geriden gelmez.
-  Future<void> _prepareSound(String? path) async {
-    if (!widget.sound || !_isMp4 || _audio != null || widget.repeat) return;
-    if (!_soundAllowed) return;
+  /// Animasyon oynatıcısı yalnızca görüntüyü çizer; dosyadaki ses ayrıca çalınır. Ses önceden yüklenir ve ilk kareyle
+  /// birlikte başlar ([_onStart]). Sessiz dosyada oynatıcı hiç açılmaz. Arama sürerken ya da ayar kapalıysa çalınmaz.
+  Future<void> _loadSound(Future<FxSound?> Function() find) async {
+    if (!widget.sound || widget.repeat || _audio != null || !_soundAllowed) return;
+    FxSound? s;
+    try {
+      s = await find();
+    } catch (_) {
+      // Ses okunamadı: animasyon sessiz oynar.
+    }
+    if (s == null || !mounted || _audio != null) return;
     // Aynı anda en çok birkaç hediye sesi (her ses ayrı bir oynatıcıdır; hediye yağmurunda üst üste yığılmasın).
     if (!FxLoad.acquireSound()) return;
     _soundSlot = true;
+    _soundDelay = s.delay;
     final p = _audio = AudioPlayer();
     p.setVolume(RoomAudio.effectVolume).catchError((_) {});
     try {
-      if (path != null) {
-        await p.setFilePath(path);
-      } else {
-        await p.setUrl(widget.url, headers: Api.mediaHeaders(widget.url));
-      }
+      await p.setFilePath(s.path, initialPosition: s.from).timeout(const Duration(milliseconds: 1500));
     } catch (_) {
-      // Ses izi yok ya da açılamadı: animasyon sessiz oynar.
+      // Ses açılamadı ya da gecikti: animasyon beklemez.
     }
   }
 
@@ -244,6 +272,18 @@ class _AnimAssetState extends State<AnimAsset> {
     p.play().catchError((_) {});
   }
 
+  /// İlk kare ekranda: ses şimdi başlar (görüntüden önce ya da sonra değil).
+  void _onStart() {
+    if (_started || !mounted) return;
+    _started = true;
+    widget.onShow?.call(!_failed && _parts.named);
+    if (_soundDelay > Duration.zero) {
+      _soundTimer = Timer(_soundDelay, _playSound);
+    } else {
+      _playSound();
+    }
+  }
+
   /// Oynatma bitti: yalnızca bir kez ve bu parça hâlâ ekrandayken bildirilir
   /// (eski bir zamanlayıcı sıradaki hediyenin animasyonunu erken kesmesin).
   void _finish() {
@@ -252,49 +292,106 @@ class _AnimAssetState extends State<AnimAsset> {
     widget.onDone?.call();
   }
 
-  /// Hata bir kez ve çizim bittikten sonra bildirilir (build sırasında bildirim/kayıt açmak sorun çıkarır).
+  /// Hata bir kez ve çizim bittikten sonra bildirilir (build sırasında bildirim/kayıt açmak sorun çıkarır). Yedek simge
+  /// kısa süre görünür, sonra efekt "bitti" sayılır: sıradaki hediye beklemez.
   void _fail(String message) {
     if (_failed) return;
     _failed = true;
+    _dropSound();
     // Yedek görsel varsa gösterilebilsin diye yeniden çiziliyor. setState doğrudan
     // çağrılamaz: _fail çoğu zaman bir errorBuilder'ın İÇİNDEN, yani çizim sırasında
     // geliyor ve orada setState çağırmak Flutter'da hata.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       widget.onFail?.call(message);
-      if ((widget.fallbackUrl ?? '').isNotEmpty) setState(() {});
+      if (!mounted || !_failed) return;
+      if ((widget.fallbackUrl ?? '').isEmpty) return _finish();
+      setState(() {});
+      _onStart();
+      _doneTimer?.cancel();
+      _doneTimer = Timer(_iconTime, _finish);
     });
   }
 
   Future<void> _resolve() async {
     final url = widget.url;
+    bool stale() => !mounted || widget.url != url;
     try {
       final f = await MediaCache.get(url);
-      if (mounted && widget.url == url) {
-        // Avatar / ad yerleştirme ve ses aynı anda hazırlanır; avatar en çok GiftFusionBuilder.timeout bekler.
-        await Future.wait([_prepareSound(f.path), _prepareFusion(f.path)]);
-        if (!mounted || widget.url != url) return;
-        setState(() => _file = f);
-        _playSound();
+      if (stale()) return;
+      final parts = await _read(f);
+      if (stale()) {
+        parts.fill?.dispose();
+        return;
       }
+      setState(() {
+        _parts = parts;
+        _file = f;
+      });
+      // Duran / hareketli resim ilk kareyi bildirmez: dosya hazır olunca başlamış sayılır.
+      if (_kind == _Kind.image) WidgetsBinding.instance.addPostFrameCallback((_) => _onStart());
     } catch (e) {
-      if (mounted && widget.url == url) {
-        _fail(tx('İndirilemedi: {v1}', {'v1': e}));
-        _finish();
-      }
+      if (!stale()) _fail(tx('İndirilemedi: {v1}', {'v1': e}));
     }
   }
 
-  /// Dosyada füzyon alanı (avatar / ad) varsa içeriği hazırlar. Hata ya da zaman aşımı animasyonu durdurmaz.
-  Future<void> _prepareFusion(String path) async {
-    final info = widget.fusion;
-    if (info == null || info.isEmpty || !_isMp4) return;
+  _Kind get _kind {
+    final ext = AnimAsset.extOf(widget.url);
+    if (ext == 'svga' || widget.format == 'svga') return _Kind.svga;
+    if (_isMp4) return _Kind.mp4;
+    return ext == 'json' || widget.format == 'lottie' ? _Kind.lottie : _Kind.image;
+  }
+
+  /// Oynatmadan önce: tuval ve çizimin yeri, ad / avatar içeriği ve ses (üçü aynı anda; fotoğraf en çok
+  /// [GiftFusionBuilder.timeout] bekletir). Okunamayan bilgi animasyonu durdurmaz.
+  Future<_Parts> _read(File f) async {
+    final w = widget;
+    if (w.stage == null && !w.seat && w.fusion == null && (!w.sound || w.repeat)) return const _Parts();
     try {
-      final slots = await VapFusionReader.slotsOf(path);
-      final fusion = await GiftFusionBuilder.build(slots, info, loadImage: (u) async => (await MediaCache.get(u)).readAsBytes());
-      if (mounted) _vapFusion = fusion;
+      switch (_kind) {
+        case _Kind.mp4:
+          final clip = await VapFusionReader.clipOf(f.path);
+          final (fusion, _) = await (_fusion(clip.slots), _loadSound(() => Mp4Audio.of(f.path))).wait;
+          return _Parts(canvas: FxCanvas.ofVap(clip), fusion: fusion);
+        case _Kind.svga:
+          final head = await SvgaMovie.headOf(f);
+          final (fusion, _) = await (_fusion(head.slots), _loadSound(() async => head.sound?.save('${f.path}.mp3'))).wait;
+          final own = w.fusion != null && head.slots.isNotEmpty;
+          return _Parts(canvas: head.canvas, fill: own ? await SvgaFill.of(head.slots, images: fusion?.images ?? const {}, texts: fusion?.texts ?? const {}) : null);
+        case _Kind.lottie:
+          return _Parts(canvas: await _lottieCanvas(f));
+        case _Kind.image:
+          return const _Parts();
+      }
     } catch (_) {
-      _vapFusion = null;
+      return const _Parts();
+    }
+  }
+
+  Future<VapFusion?> _fusion(List<VapFusionSlot> slots) async {
+    final info = widget.fusion;
+    if (info == null || slots.isEmpty) return null;
+    try {
+      return await GiftFusionBuilder.build(slots, info, loadImage: FxAvatar.load, drawImage: FxAvatar.draw);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Lottie tuvali dosyanın başında yazar ("w", "h"); dosyanın tamamı bunun için ayrıştırılmaz.
+  static Future<FxCanvas?> _lottieCanvas(File f) async {
+    final raf = await f.open();
+    try {
+      var head = latin1.decode(await raf.read(2048));
+      for (final key in const ['"assets"', '"layers"']) {
+        final i = head.indexOf(key);
+        if (i >= 0) head = head.substring(0, i);
+      }
+      double? of(String key) => double.tryParse(RegExp('"$key"\\s*:\\s*([0-9.]+)').firstMatch(head)?.group(1) ?? '');
+      final w = of('w'), h = of('h');
+      return w == null || h == null ? null : FxCanvas(w, h);
+    } finally {
+      await raf.close();
     }
   }
 
@@ -302,76 +399,111 @@ class _AnimAssetState extends State<AnimAsset> {
   @override
   Widget build(BuildContext context) {
     if (isStyleUrl(widget.url)) return StylePreview(url: widget.url);
-    final fb = widget.fallbackUrl ?? '';
-    // Animasyon açılamadıysa hediyenin simgesini göster. Simge de açılamazsa boş kalır;
-    // orada yapacak bir şey yok.
-    if (_failed && fb.isNotEmpty) {
-      return RepaintBoundary(
-        child: NetImg(fb, fit: widget.fit, gaplessPlayback: true, errorBuilder: (_, __, ___) => const SizedBox.shrink()),
-      );
-    }
-    return RepaintBoundary(child: _player());
+    return RepaintBoundary(child: _placed());
   }
 
-  Widget _player() {
+  /// Animasyon açılamadıysa hediyenin simgesi. Simge de açılamazsa boş kalır; orada yapacak bir şey yok.
+  Widget? _icon(BoxFit fit) {
+    final fb = widget.fallbackUrl ?? '';
+    if (!_failed || fb.isEmpty) return null;
+    return NetImg(fb, fit: fit, gaplessPlayback: true, errorBuilder: (_, __, ___) => const SizedBox.shrink());
+  }
+
+  /// Kutuyu dolduran animasyon ya da ekrana, çizimin yerine göre yerleştirilen efekt.
+  Widget _placed() {
     final w = widget;
-    final ext = AnimAsset.extOf(w.url);
-    final fmt = w.format ?? '';
-    if (_isMp4 && !_mp4Slot) return const SizedBox.shrink();
-    if (!w.cache) return _network(w, ext, fmt);
+    final stage = w.stage;
+    if (stage == null && !w.seat) return _icon(w.fit) ?? _player(w.fit);
+    final icon = _icon(BoxFit.contain);
+    if (icon == null && _file == null) return const SizedBox.shrink();
+    return LayoutBuilder(builder: (context, box) {
+      final size = box.biggest;
+      final FxSpot spot;
+      if (icon != null) {
+        spot = FxSpot(stage == null ? Offset.zero & size : FxPlace.icon(size, stage(size)), BoxFit.contain);
+      } else {
+        final dpr = MediaQuery.devicePixelRatioOf(context);
+        spot = _spot ??= (stage == null ? FxPlace.seat(size, _parts.canvas, w.fit) : FxPlace.place(size, _parts.canvas, stage(size))).snap(dpr);
+      }
+      return Stack(clipBehavior: Clip.none, children: [Positioned.fromRect(rect: spot.rect, child: icon ?? _player(spot.fit))]);
+    });
+  }
+
+  Widget _player(BoxFit fit) {
+    final w = widget;
+    final kind = _kind;
+    if (kind == _Kind.mp4 && !_mp4Slot) return const SizedBox.shrink();
+    if (!w.cache) return _network(w, kind);
     final file = _file;
     if (file == null) return const SizedBox.shrink();
-    if (ext == 'svga' || fmt == 'svga') return SvgaLite(file: file, fit: w.fit, repeat: w.repeat, onDone: w.onDone == null ? null : _finish, onFail: w.onFail == null ? null : _fail);
-    if (ext == 'mp4' || fmt == 'mp4') {
-      return VapPlayer.file(file.path, fit: w.fit, loop: w.repeat, fusion: _vapFusion, onComplete: w.repeat ? null : _finish, onError: (err) {
-        _fail(tx('MP4 oynatılamadı: {v1}', {'v1': err}));
-        _finish();
-      });
-    }
-    if (ext == 'json' || fmt == 'lottie') {
-      return Lottie.file(
-        file,
-        fit: w.fit,
-        repeat: w.repeat,
-        onLoaded: (c) {
-          if (!w.repeat && w.onDone != null) {
-            _doneTimer?.cancel();
-            _doneTimer = Timer(c.duration + const Duration(milliseconds: 300), _finish);
-          }
-        },
-        errorBuilder: (_, err, ___) {
-          _fail(tx('Lottie açılamadı: {v1}', {'v1': err}));
+    switch (kind) {
+      case _Kind.svga:
+        return SvgaLite(file: file, fit: fit, repeat: w.repeat, fill: _parts.fill, onStart: _onStart, onDone: w.onDone == null ? null : _finish, onFail: _fail);
+      case _Kind.mp4:
+        return VapPlayer.file(
+          file.path,
+          fit: fit,
+          loop: w.repeat,
+          fusion: _parts.fusion,
+          // İlk karenin resmi ayrı bir video çözücüsüyle çıkarılır; yalnızca ekranda kalan (döngülü) eşyada değer.
+          showPoster: w.repeat,
+          onStart: _onStart,
+          onComplete: w.repeat ? null : _finish,
+          onError: (err) => _fail(tx('MP4 oynatılamadı: {v1}', {'v1': err})),
+        );
+      case _Kind.lottie:
+        return Lottie.file(
+          file,
+          fit: fit,
+          repeat: w.repeat,
+          onLoaded: (c) {
+            _onStart();
+            if (!w.repeat && w.onDone != null) {
+              _doneTimer?.cancel();
+              _doneTimer = Timer(c.duration + const Duration(milliseconds: 300), _finish);
+            }
+          },
+          errorBuilder: (_, err, ___) {
+            _fail(tx('Lottie açılamadı: {v1}', {'v1': err}));
+            return const SizedBox.shrink();
+          },
+        );
+      case _Kind.image:
+        return Image.file(file, fit: fit, gaplessPlayback: true, errorBuilder: (_, err, ___) {
+          _fail(tx('Görsel açılamadı: {v1}', {'v1': err}));
           return const SizedBox.shrink();
-        },
-      );
+        });
     }
-    return Image.file(file, fit: w.fit, gaplessPlayback: true, errorBuilder: (_, err, ___) {
-      _fail(tx('Görsel açılamadı: {v1}', {'v1': err}));
-      return const SizedBox.shrink();
-    });
   }
 
-  Widget _network(AnimAsset w, String ext, String fmt) {
-    if (ext == 'svga' || fmt == 'svga') return SvgaLite(url: w.url, fit: w.fit, repeat: w.repeat, onDone: w.onDone == null ? null : _finish, onFail: w.onFail == null ? null : _fail);
-    if (ext == 'mp4' || fmt == 'mp4') {
-      return VapPlayer.network(w.url, headers: Api.mediaHeaders(w.url), fit: w.fit, loop: w.repeat, onComplete: w.repeat ? null : _finish, onError: (err) {
-        _fail(tx('MP4 oynatılamadı: {v1}', {'v1': err}));
-        _finish();
-      });
+  Widget _network(AnimAsset w, _Kind kind) {
+    switch (kind) {
+      case _Kind.svga:
+        return SvgaLite(url: w.url, fit: w.fit, repeat: w.repeat, onDone: w.onDone == null ? null : _finish, onFail: w.onFail == null ? null : _fail);
+      case _Kind.mp4:
+        return VapPlayer.network(
+          w.url,
+          headers: Api.mediaHeaders(w.url),
+          fit: w.fit,
+          loop: w.repeat,
+          onComplete: w.repeat ? null : _finish,
+          onError: (err) => _fail(tx('MP4 oynatılamadı: {v1}', {'v1': err})),
+        );
+      case _Kind.lottie:
+        return Lottie.network(w.url, headers: Api.mediaHeaders(w.url), fit: w.fit, repeat: w.repeat, errorBuilder: (_, err, ___) {
+          _fail(tx('Lottie açılamadı: {v1}', {'v1': err}));
+          return const SizedBox.shrink();
+        });
+      case _Kind.image:
+        return NetImg(w.url, fit: w.fit, gaplessPlayback: true, errorBuilder: (_, err, ___) {
+          _fail(tx('Görsel açılamadı: {v1}', {'v1': err}));
+          return const SizedBox.shrink();
+        });
     }
-    if (ext == 'json' || fmt == 'lottie') {
-      return Lottie.network(w.url, headers: Api.mediaHeaders(w.url), fit: w.fit, repeat: w.repeat, errorBuilder: (_, err, ___) {
-        _fail(tx('Lottie açılamadı: {v1}', {'v1': err}));
-        return const SizedBox.shrink();
-      });
-    }
-    return NetImg(w.url, fit: w.fit, gaplessPlayback: true, errorBuilder: (_, err, ___) {
-      _fail(tx('Görsel açılamadı: {v1}', {'v1': err}));
-      return const SizedBox.shrink();
-    });
   }
 }
 
+enum _Kind { svga, mp4, lottie, image }
 
 /// Avatar çerçevesi: düzende her zaman avatar çapı × [kFrameScale] yer kaplar; çerçevenin kendi oranı
 /// daha büyükse taşarak çizilir (yerleşim kaymaz), avatarla aynı merkezde.

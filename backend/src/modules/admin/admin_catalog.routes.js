@@ -2,9 +2,10 @@
 // Yönetici paneli — katalog ve mağaza.
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
-import { COLORED_IDS, GIFT_TABS, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, ensureVapc, equipIfNone, express, fail, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packStatus, positiveInt, prepareMp4, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel } from './admin.shared.js';
+import { COLORED_IDS, GIFT_TABS, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, equipIfNone, express, fail, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packStatus, positiveInt, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { topDownloaders } from '../media/media_access.service.js';
+import { giftFormat } from '../media/media.service.js';
 import { getConfig } from '../system/app_config.service.js';
 import { currentRate } from '../finance/fx.service.js';
 import { storePriceCents, usdCentsOf } from '../../shared/rules/store_pricing.rules.js';
@@ -283,34 +284,19 @@ router.get('/asset-pack/status', requireSuperAdmin, async (_req, res) => {
 router.post('/media', requireSuperAdmin, express.raw({ type: () => true, limit: MEDIA_MAX_BYTES }), async (req, res) => {
   const buf = req.body;
   if (!Buffer.isBuffer(buf) || !buf.length) throw fail('Dosya gönderilmedi.');
-  const d = detectMedia(buf);
-  // alpha: 'auto' (varsayılan) sunucu anlar; 'left' / 'right' elle seçim.
-  const alpha = ['left', 'right'].includes(req.query.alpha) ? req.query.alpha : 'auto';
-  let data = buf; let note = null; let iconPng = null;
-  if (d.kind === 'mp4') {
-    let prepared = null;
-    try {
-      prepared = await prepareMp4(buf, alpha, { frame: req.query.purpose === 'frame' });
-    } catch (e) {
-      console.error('Video hazırlanamadı:', e.message);
-    }
-    if (prepared) {
-      data = ensureVapc(prepared.buf, prepared.alpha).buf;
-      iconPng = prepared.icon;
-      note = prepared.converted
-        ? (prepared.scene ? 'Arka planlı video tam ekran (kenarları yumuşak) şeffaf mp4\'e çevrildi.' : 'Siyah arka plan şeffaf yapıldı.')
-        : `Şeffaf mp4 (maske ${prepared.alpha === 'right' ? 'sağda' : 'solda'}).`;
-    } else {
-      const r = ensureVapc(buf, alpha === 'right' ? 'right' : 'left');
-      data = r.buf;
-      note = r.injected ? 'Şeffaflık ayarı eklendi.' : 'Dosyada şeffaflık ayarı zaten vardı.';
-    }
+  let d = detectMedia(buf, { convert: true });
+  const cls = req.query.purpose === 'frame' || req.query.purpose === 'seat' ? 'small' : req.query.purpose === 'icon' ? 'icon' : 'gift';
+  let data = buf; let note = null; let iconPng = null; let fx = null;
+  if (['mp4', 'webm', 'apng'].includes(d.kind)) {
+    // alpha: 'auto' (varsayılan) sunucu anlar; diğerleri maskenin yerini elle söyler, 'none' = maskesi olmayan video.
+    const alpha = ['left', 'right', 'top', 'bottom', 'none'].includes(req.query.alpha) ? req.query.alpha : 'auto';
+    const v = await budget.videoOnUpload(buf, d, cls, alpha);
+    data = v.buf; note = v.note; iconPng = v.icon; fx = v.fx; d = { kind: 'mp4', ext: 'mp4' };
   }
   // Medya bütçesi: sınırı aşan dosya otomatik sınıra indirilir (ayar kapatılabilir).
   let budgetMeta = null;
   if (['mp4', 'svga', 'json', 'png', 'jpg', 'webp', 'gif'].includes(d.kind) && req.query.purpose !== 'auto_icon') {
     try {
-      const cls = req.query.purpose === 'frame' || req.query.purpose === 'seat' ? 'small' : req.query.purpose === 'icon' ? 'icon' : 'gift';
       const fit = await budget.fitOnUpload(data, d.kind, cls);
       data = fit.buf; budgetMeta = fit.meta;
       if (fit.note) note = note ? `${note} ${fit.note}` : fit.note;
@@ -322,18 +308,21 @@ router.post('/media', requireSuperAdmin, express.raw({ type: () => true, limit: 
     `INSERT INTO media_files(kind, mime, ext, size_bytes, data, meta, created_by) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
     [kind, mime, ext, bytes.length, bytes, JSON.stringify(meta ?? {}), req.user.id],
   );
-  const ins = await save(d.kind, mimeFor(d.ext), d.ext, data, budgetMeta ? { ...(d.meta ?? {}), budget: budgetMeta } : d.meta);
+  const ins = await save(d.kind, mimeFor(d.ext), d.ext, data, { ...(d.meta ?? {}), ...(budgetMeta ? { budget: budgetMeta } : {}), ...(fx ? { fx } : {}) });
   const url = `/media/${ins.rows[0].id}.${d.ext}`;
   // Küçük resim (hediye ikonu): videodan otomatik; görsel dosyalarda dosyanın kendisi.
   let iconUrl = null;
   if (iconPng) iconUrl = `/media/${(await save('png', 'image/png', 'png', iconPng, { purpose: 'auto_icon' })).rows[0].id}.png`;
   else if (['png', 'jpg', 'webp', 'gif'].includes(d.kind)) iconUrl = url;
-  const format = { mp4: 'mp4', svga: 'svga', json: 'lottie', webp: 'webp', gif: 'gif', png: 'png', jpg: 'png' }[d.kind];
-  res.status(201).json({ url, kind: d.kind, format, size: data.length, note, iconUrl });
+  res.status(201).json({ url, kind: d.kind, format: giftFormat(d.kind), size: data.length, note, iconUrl, fx });
 });
-// Medya bütçesi: dosya boyutu / çözünürlük sınırları, otomatik küçültme, geri alma, sınır dışı hediyeler.
+// Panel ön izlemesi: dosya depoya (R2) taşınmış olsa da baytlar bu adresten verilir. /media depoya yönlendirir ve tarayıcı
+// başka adresten gelen videonun piksellerini (saydamlık maskesini) okuyamaz.
+router.get('/media/:id/raw', requireSuperAdmin, async (req, res) => {
+  const f = await budget.fileBytes(uuid(req.params.id, 'Dosya'));
+  res.set({ 'Content-Type': f.mime, 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' }).send(f.data);
+});
 
-// Medya bütçesi: dosya boyutu / çözünürlük sınırları, otomatik küçültme, geri alma, sınır dışı hediyeler.
 // Korumalı medya (hediye/çerçeve/efekt) indirme sayaçları: toplu çekme girişimleri burada görünür.
 router.get('/media-access', requireSuperAdmin, async (req, res) => {
   res.json(await topDownloaders(req.query.hours, req.query.limit));
@@ -342,8 +331,6 @@ router.get('/media-access', requireSuperAdmin, async (req, res) => {
 router.get('/media-budget', requireSuperAdmin, async (_req, res) => {
   res.json(await budget.status());
 });
-// Sıradaki dosyayı denetler / küçültür (her çağrıda bir dosya; uygulama "left" bitene kadar tekrar çağırır).
-
 // Sıradaki dosyayı denetler / küçültür (her çağrıda bir dosya; uygulama "left" bitene kadar tekrar çağırır).
 router.post('/media-budget/run', requireSuperAdmin, async (req, res) => {
   const r = await budget.runNext(req.user.id);
@@ -360,6 +347,13 @@ router.post('/media-budget/optimize/:id', requireSuperAdmin, async (req, res) =>
 router.post('/media-budget/revert/:id', requireSuperAdmin, async (req, res) => {
   const r = await budget.revert(String(req.params.id));
   await auditStaff({ query }, req.user.id, null, 'media_budget_revert', { id: String(req.params.id), restored: r.restored });
+  res.json({ ok: true, ...r });
+});
+
+// Onarılamayan ya da beğenilmeyen dosyanın yerine yeni yüklenen dosya: hediyenin adı, fiyatı ve sahipleri aynı kalır.
+router.post('/media-budget/replace/:id', requireSuperAdmin, async (req, res) => {
+  const r = await budget.replaceWith(uuid(req.params.id, 'Dosya'), String(req.body?.url ?? ''), req.user.id);
+  await auditStaff({ query }, req.user.id, null, 'media_budget_replace', { id: req.params.id, newId: r.newId });
   res.json({ ok: true, ...r });
 });
 

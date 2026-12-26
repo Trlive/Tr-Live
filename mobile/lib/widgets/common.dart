@@ -308,6 +308,30 @@ class HiddenAvatar extends StatelessWidget {
   }
 }
 
+/// Aynı görselin tuvale çizilmiş hali (hediye animasyonunun içindeki avatar yeri için).
+void paintHiddenAvatar(Canvas canvas, Size size) {
+  final all = Offset.zero & size;
+  canvas.drawOval(
+    all,
+    Paint()
+      ..shader = const RadialGradient(
+        center: Alignment(0, -0.4),
+        radius: 1.0,
+        colors: [Color(0xFF3A2A0C), Color(0xFF17110A), Color(0xFF0B0906)],
+        stops: [0, 0.55, 1],
+      ).createShader(all),
+  );
+  _MaskPainter().paint(canvas, size);
+  final line = size.shortestSide * 0.03;
+  canvas.drawOval(
+    all.deflate(line / 2),
+    Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = line
+      ..color = const Color(0xFFF2B92A),
+  );
+}
+
 /// Altın maske: iki göz boşluklu, uçları kıvrık maske + üstte küçük parıltı.
 class _MaskPainter extends CustomPainter {
   @override
