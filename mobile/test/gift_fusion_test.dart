@@ -210,6 +210,54 @@ void main() {
       expect(calls, 0);
     });
 
+    test('fotoğrafı olmayan ya da yetişmeyen kişiye baş harfi, gizli kullanıcıya maske çizilir', () async {
+      final drawn = <String>[];
+      Future<Uint8List?> draw(String name, bool hidden) async {
+        drawn.add('$name|$hidden');
+        return Uint8List.fromList([9]);
+      }
+
+      final a = await GiftFusionBuilder.build(slots, GiftFusionInfo.fromEvent(event(), abs), loadImage: (u) async => throw const SocketException('ağ yok'), drawImage: draw);
+      expect(a!.images, {'[sImg1]': [9], '[imgAnchor]': [9]});
+      final b = await GiftFusionBuilder.build(slots.sublist(0, 2), GiftFusionInfo.fromEvent(event(hidden: true, receivers: 0), abs), loadImage: (u) async => null, drawImage: draw);
+      expect(b!.images.keys, ['[sImg1]']);
+      expect(drawn, ['Ayşe|false', 'Mert0|false', 'Gizli Kullanıcı|true']);
+      // Alıcı yokken alıcı alanına kimse çizilmez.
+      final c = await GiftFusionBuilder.build(slots, GiftFusionInfo.fromEvent(event(receivers: 2), abs), loadImage: (u) async => Uint8List(4), drawImage: draw);
+      expect(c!.images.keys, ['[sImg1]']);
+    });
+
+    // Satıcının giriş şeridindeki alanlar (ölçüleriyle): ad, "odaya girdi", avatar, rozet.
+    const numbered = [
+      VapFusionSlot('01', VapFusionKind.text, width: 208, height: 29),
+      VapFusionSlot('02', VapFusionKind.text, width: 208, height: 28),
+      VapFusionSlot('04', VapFusionKind.image, width: 56, height: 26),
+      VapFusionSlot('03', VapFusionKind.image, width: 61, height: 61),
+    ];
+    GiftFusionInfo enter([Map<String, dynamic>? user]) => GiftFusionInfo.fromEntrance(user ?? {'displayName': 'Ayşe', 'avatarUrl': '/a/u1.png'}, abs, action: 'odaya girdi', sentence: (n) => '$n odaya girdi');
+
+    test('numaralı etiketler sıraya göre dolar: girişte ad ve söz, hediyede gönderen ve alıcı', () async {
+      Future<Uint8List?> load(String u) async => Uint8List.fromList(utf8.encode(u));
+      final e = await GiftFusionBuilder.build(numbered, enter(), loadImage: load);
+      expect(e!.texts, {'01': 'Ayşe', '02': 'odaya girdi'});
+      expect(e.images.keys, ['03'], reason: 'kare olmayan alan rozettir, avatar konmaz');
+      final g = await GiftFusionBuilder.build(numbered, GiftFusionInfo.fromEvent(event(), abs), loadImage: load);
+      expect(g!.texts, {'01': 'Ayşe', '02': 'Mert0'});
+      expect(utf8.decode(g.images['03']!), 'https://cdn.test/a/u1.png');
+    });
+
+    test('tek ve uzun yazı alanı girişte cümleyle, hediyede adla dolar', () async {
+      const slots = [VapFusionSlot('name', VapFusionKind.text, width: 470, height: 40), VapFusionSlot('avator', VapFusionKind.image, width: 85, height: 85)];
+      Future<Uint8List?> load(String u) async => Uint8List(4);
+      final e = await GiftFusionBuilder.build(slots, enter(), loadImage: load);
+      expect(e!.texts, {'name': 'Ayşe odaya girdi'});
+      expect(e.images.keys, ['avator']);
+      expect((await GiftFusionBuilder.build(slots, GiftFusionInfo.fromEvent(event(), abs), loadImage: load))!.texts, {'name': 'Ayşe'});
+      const narrow = [VapFusionSlot('name', VapFusionKind.text, width: 120, height: 40)];
+      expect((await GiftFusionBuilder.build(narrow, enter(), loadImage: load))!.texts, {'name': 'Ayşe'});
+      expect(await GiftFusionBuilder.build(slots, enter(const {}), loadImage: load), isNull, reason: 'kişi bilinmiyorsa boş cümle yazılmaz');
+    });
+
     test('uzun ad harf (emoji dahil) sayısına göre kısaltılır', () {
       expect(GiftFusionBuilder.shortName('Kısa'), 'Kısa');
       final long = GiftFusionBuilder.shortName('👑👑👑 Çok uzun kullanıcı adı');

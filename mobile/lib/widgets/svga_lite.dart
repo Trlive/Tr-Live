@@ -1,19 +1,24 @@
 import 'dart:async';
+import 'dart:convert' show utf8;
 import '../l10n/l10n.dart';
 import 'dart:io' show File, ZLibCodec;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import '../services/api.dart';
 import '../services/fx_load.dart';
+import '../services/fx_place.dart' show FxCanvas;
+import '../services/fx_sound.dart' show FxSound;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_vap_kit/flutter_vap_kit.dart' show VapFusionKind, VapFusionSlot;
+import 'gift_fusion.dart' show GiftFusionRole, GiftFusionTags;
 import 'svga_path.dart';
 
 // SVGA 2.x oynatıcısı (dış paket gerektirmez). Görsel katmanlar (konum, ölçek, dönüş, saydamlık), vektör şekiller
 // (yol / dikdörtgen / elips / önceki kareyi koru; dolgu, çizgi, uç, birleşim, kesikli çizgi), kırpma yolu ve
-// matte maskeleri (görsel ya da şekil maskesi) oynatılır.
-// Desteklenmeyenler: gömülü ses (hediye sesi ayrı oynatılır) ve SVGA 1.x (ZIP + JSON) biçimi — bu dosyalarda
-// hediyenin durağan simgesi gösterilir.
+// matte maskeleri (görsel ya da şekil maskesi) oynatılır. Dosyadaki ses izi ve ad / avatar yeri olan katmanlar
+// [SvgaMovie.headOf] ile okunur: sesi AnimAsset çalar, ad ve avatar [SvgaFill] ile o oynatmaya özel çizilir.
+// Desteklenmeyen: SVGA 1.x (ZIP + JSON) biçimi — bu dosyalarda hediyenin durağan simgesi gösterilir.
 
 class _Reader {
   final Uint8List d;
@@ -57,6 +62,16 @@ class _Reader {
   }
 
   String str() => String.fromCharCodes(bytes());
+
+  /// Katman / görsel adı: çoğu dosyada düz harf, satıcı dosyalarında Çince olabilir (UTF-8).
+  String name() {
+    final b = bytes();
+    try {
+      return utf8.decode(b);
+    } catch (_) {
+      return String.fromCharCodes(b);
+    }
+  }
 
   void skip(int wire) {
     if (wire == 0) {
@@ -133,9 +148,101 @@ class _SvgaData {
   final int frames;
   final List<_SvgaSprite> sprites;
   final Map<String, Uint8List> rawImages;
-  _SvgaData(this.vw, this.vh, this.fps, this.frames, this.sprites, this.rawImages);
+  final SvgaHead head;
+  _SvgaData(this.vw, this.vh, this.fps, this.frames, this.sprites, this.rawImages, this.head);
 
-  int get bytes => rawImages.values.fold(0, (a, b) => a + b.length);
+  int get bytes => rawImages.values.fold(0, (a, b) => a + b.length) + (head.sound?.bytes.length ?? 0);
+}
+
+/// SVGA dosyasındaki ses izi (MP3).
+class SvgaSound {
+  const SvgaSound(this.bytes, {this.delay = Duration.zero, this.from = Duration.zero});
+  final Uint8List bytes;
+
+  /// Efekt başladıktan ne kadar sonra ve sesin neresinden başlar.
+  final Duration delay;
+  final Duration from;
+
+  /// Sesi [path] dosyasına (bir kez) yazar: ses oynatıcısı dosyadan çalar.
+  Future<FxSound> save(String path) async {
+    final f = File(path);
+    if (!(await f.exists() && await f.length() == bytes.length)) {
+      final tmp = File('$path.part');
+      await tmp.writeAsBytes(bytes, flush: true);
+      await tmp.rename(path);
+    }
+    return FxSound(path, delay: delay, from: from);
+  }
+}
+
+/// Oynatmadan önce bilinmesi gerekenler (görseller çözülmeden okunur).
+class SvgaHead {
+  const SvgaHead(this.canvas, {this.slots = const [], this.sound});
+  final FxCanvas canvas;
+
+  /// Ad / avatar yeri olan katmanlar (etiket = katmanın görsel anahtarı).
+  final List<VapFusionSlot> slots;
+  final SvgaSound? sound;
+}
+
+/// Tek oynatmaya özel içerik: kişinin avatarı ve adı. Açılmış animasyonu ([SvgaMovie]) birçok oynatıcı paylaşır, bu
+/// yüzden orada değil burada tutulur. Sahibi [dispose] eder.
+class SvgaFill {
+  SvgaFill({this.images = const {}, this.texts = const {}, this.hidden = const {}});
+
+  /// Katman anahtarı → avatar (daire içinde çizilir) / yazı.
+  final Map<String, ui.Image> images;
+  final Map<String, String> texts;
+
+  /// İçeriği olmayan alanlar: dosyadaki örnek kişi resmi gösterilmez.
+  final Set<String> hidden;
+
+  final Map<String, TextPainter> _text = {};
+
+  /// Avatar baytlarını çözer (en çok 256 piksel); açılamayan avatarın alanı boş kalır.
+  static Future<SvgaFill> of(List<VapFusionSlot> slots, {Map<String, Uint8List> images = const {}, Map<String, String> texts = const {}}) async {
+    final faces = <String, ui.Image>{};
+    for (final e in images.entries) {
+      try {
+        final codec = await ui.instantiateImageCodec(e.value, targetWidth: 256);
+        faces[e.key] = (await codec.getNextFrame()).image;
+        codec.dispose();
+      } catch (_) {/* bozuk resim: alan boş */}
+    }
+    return SvgaFill(images: faces, texts: texts, hidden: {
+      for (final s in slots)
+        if (!faces.containsKey(s.tag) && !texts.containsKey(s.tag)) s.tag,
+    });
+  }
+
+  void dispose() {
+    for (final i in images.values) {
+      i.dispose();
+    }
+    for (final t in _text.values) {
+      t.dispose();
+    }
+    _text.clear();
+  }
+
+  /// Yazı alanın yüksekliğine göre boyutlanır; sığmazsa önce küçülür, yine sığmazsa "…" ile kısalır.
+  TextPainter _painter(String key, double w, double h) => _text.putIfAbsent('$key|${w.round()}|${h.round()}', () {
+        TextPainter lay(double size) => TextPainter(
+              text: TextSpan(
+                text: texts[key],
+                style: TextStyle(color: Colors.white, fontSize: size, height: 1.1, fontWeight: FontWeight.w700, shadows: [Shadow(color: Colors.black54, blurRadius: size * 0.12)]),
+              ),
+              textDirection: TextDirection.ltr,
+              maxLines: 1,
+              ellipsis: '…',
+            )..layout();
+        final base = h * 0.7;
+        final tp = lay(base);
+        if (tp.width <= w) return tp;
+        final size = base * math.max(0.55, w / tp.width);
+        tp.dispose();
+        return lay(size)..layout(maxWidth: w);
+      });
 }
 
 /// Ayrı iş parçacığında: zlib açma + protobuf ayrıştırma (büyük dosyada ana iş parçacığını yüzlerce ms kilitliyordu).
@@ -254,6 +361,10 @@ class SvgaMovie {
   static final Map<String, DateTime> _idleAt = {};
   static Timer? _sweepTimer;
   static bool _purgerAdded = false;
+
+  /// Dosyanın ölçüsü, sesi ve ad / avatar alanları. Dosya bir kez ayrıştırılır; hemen ardından gelen [acquire] aynı
+  /// sonucu kullanır.
+  static Future<SvgaHead> headOf(File file) async => (await _data(file: file)).head;
 
   /// Açılmış animasyonu verir (yoksa açar). Her [acquire] için bir kez [release] çağrılmalıdır.
   static Future<SvgaMovie> acquire({File? file, String? url}) async {
@@ -438,6 +549,7 @@ class SvgaMovie {
     var fps = 20, frames = 0;
     final rawImages = <String, Uint8List>{};
     final sprites = <_SvgaSprite>[];
+    final audios = <(String, int, int, int, int)>[]; // anahtar, ilk kare, son kare, sesin başlangıcı (ms), uzunluğu (ms)
     while (rd.more) {
       final tag = rd.varint();
       final field = tag >> 3;
@@ -467,7 +579,7 @@ class SvgaMovie {
         while (e.more) {
           final t = e.varint();
           if (t >> 3 == 1 && t & 7 == 2) {
-            key = e.str();
+            key = e.name();
           } else if (t >> 3 == 2 && t & 7 == 2) {
             val = e.bytes();
           } else {
@@ -477,13 +589,85 @@ class SvgaMovie {
         if (key != null && val != null) rawImages[key] = val;
       } else if (field == 4 && wire == 2) {
         sprites.add(_parseSprite(rd.sub(), frames));
+      } else if (field == 5 && wire == 2) {
+        final a = rd.sub();
+        var key = '';
+        final v = <int>[0, 0, 0, 0, 0, 0];
+        while (a.more) {
+          final t = a.varint();
+          final f = t >> 3;
+          if (f == 1 && t & 7 == 2) {
+            key = a.name();
+          } else if (f >= 2 && f <= 5 && t & 7 == 0) {
+            v[f] = a.varint();
+          } else {
+            a.skip(t & 7);
+          }
+        }
+        if (key.isNotEmpty) audios.add((key, v[2], v[3], v[4], v[5]));
       } else {
         rd.skip(wire);
       }
     }
     if (vw <= 0 || vh <= 0 || frames <= 0) throw Exception(tx('svga başlığı geçersiz'));
+    // Ses baytları da görsel tablosunda durur: resim diye çözülmeye çalışılmaz.
+    final tracks = {for (final a in audios) a.$1: rawImages.remove(a.$1)};
+    final head = SvgaHead(_canvasOf(vw, vh, sprites), slots: _slotsOf(sprites), sound: _soundOf(audios, tracks, fps));
     // Görsel baytları ana belleğin kopyası olarak taşınır (açılmış dosyanın tamamı tutulmasın).
-    return _SvgaData(vw, vh, fps, frames, sprites, {for (final e in rawImages.entries) e.key: Uint8List.fromList(e.value)});
+    return _SvgaData(vw, vh, fps, frames, sprites, {for (final e in rawImages.entries) e.key: Uint8List.fromList(e.value)}, head);
+  }
+
+  /// Çizimin tuvaldeki kutusu: bütün karelerde görünen katmanların kapladığı yer. Katman resimlerinin boş payı olduğundan
+  /// kutu gerçeğinden büyük çıkabilir; tuvalin kenarına değiyorsa "bilinmiyor" sayılır (kenarda kesik olup olmadığı
+  /// buradan anlaşılmaz).
+  static FxCanvas _canvasOf(double vw, double vh, List<_SvgaSprite> sprites) {
+    double l = vw, t = vh, r = 0, b = 0;
+    for (final s in sprites) {
+      for (final f in s.frames) {
+        if (f == null) continue;
+        if (f.w <= 0 || f.h <= 0) return FxCanvas(vw, vh); // yalnız vektör şekil: ölçülmez
+        final m = f.m4;
+        for (final (x, y) in [(0.0, 0.0), (f.w, 0.0), (0.0, f.h), (f.w, f.h)]) {
+          final px = m[0] * x + m[4] * y + m[12], py = m[1] * x + m[5] * y + m[13];
+          l = math.min(l, px);
+          r = math.max(r, px);
+          t = math.min(t, py);
+          b = math.max(b, py);
+        }
+      }
+    }
+    if (l <= 0 || t <= 0 || r >= vw || b >= vh || r <= l || b <= t) return FxCanvas(vw, vh);
+    return FxCanvas(vw, vh, box: Rect.fromLTRB(l / vw, t / vh, r / vw, b / vh), known: true);
+  }
+
+  static List<VapFusionSlot> _slotsOf(List<_SvgaSprite> sprites) {
+    final out = <VapFusionSlot>[];
+    for (final s in sprites) {
+      final role = GiftFusionTags.roles[VapFusionSlot(s.key, VapFusionKind.image).key];
+      final f = role == null ? null : s.frames.whereType<_SvgaFrame>().firstOrNull;
+      if (role == null || f == null) continue;
+      final image = role == GiftFusionRole.senderAvatar || role == GiftFusionRole.receiverAvatar;
+      final slot = VapFusionSlot(s.key, image ? VapFusionKind.image : VapFusionKind.text, width: f.w, height: f.h);
+      if (!out.contains(slot)) out.add(slot);
+    }
+    return out;
+  }
+
+  /// En uzun ses izi (dosyada birkaç kısa ses olabilir; aynı anda tek oynatıcı kullanılır).
+  static SvgaSound? _soundOf(List<(String, int, int, int, int)> audios, Map<String, Uint8List?> tracks, int fps) {
+    SvgaSound? best;
+    var longest = -1;
+    for (final (key, start, end, from, _) in audios) {
+      final bytes = tracks[key];
+      if (bytes == null || bytes.length < 128 || end - start <= longest) continue;
+      longest = end - start;
+      best = SvgaSound(
+        Uint8List.fromList(bytes),
+        delay: Duration(milliseconds: (start * 1000 / (fps <= 0 ? 20 : fps)).round().clamp(0, 60000)),
+        from: Duration(milliseconds: from.clamp(0, 600000)),
+      );
+    }
+    return best;
   }
 
   static _SvgaSprite _parseSprite(_Reader r, int total) {
@@ -497,14 +681,14 @@ class SvgaMovie {
       final f = t >> 3;
       final w = t & 7;
       if (f == 1 && w == 2) {
-        key = r.str();
+        key = r.name();
       } else if (f == 2 && w == 2) {
         final (frame, shapes) = _parseFrame(r.sub(), lastShapes);
         lastShapes = shapes;
         fr.add(frame);
       } else if (f == 3 && w == 2) {
         // SpriteEntity.matteKey — bu katmanı maskeleyen katmanın anahtarı.
-        matte = r.str();
+        matte = r.name();
       } else {
         r.skip(w);
       }
@@ -687,7 +871,8 @@ class _SvgaPainter extends CustomPainter {
   final SvgaMovie movie;
   final Animation<double> t;
   final BoxFit fit;
-  _SvgaPainter(this.movie, this.t, this.fit) : super(repaint: t);
+  final SvgaFill? fill;
+  _SvgaPainter(this.movie, this.t, this.fit, [this.fill]) : super(repaint: t);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -706,13 +891,23 @@ class _SvgaPainter extends CustomPainter {
       if (idx >= s.frames.length) return;
       final f = s.frames[idx];
       if (f == null) return;
+      final own = fill;
+      if (own != null && own.hidden.contains(s.key)) return;
       final img = movie.imageOf(s.key);
-      if (img == null && f.shapes.isEmpty) return;
+      final face = own?.images[s.key];
+      final text = own?.texts[s.key];
+      if (img == null && f.shapes.isEmpty && face == null && text == null) return;
       final alpha = f.alpha.clamp(0.0, 1.0);
       canvas.save();
       canvas.transform(f.m4);
       final clip = f.clip;
       if (clip != null) canvas.clipPath(movie.pathOf(clip));
+      if (face != null || text != null) {
+        // Kişiye özel katman: dosyadaki örnek resmin yerine avatar ya da ad.
+        if (f.w > 0 && f.h > 0) _drawOwn(canvas, own!, s.key, face, f.w, f.h, alpha);
+        canvas.restore();
+        return;
+      }
       if (img != null && f.w > 0 && f.h > 0) {
         paint.color = Color.fromRGBO(255, 255, 255, alpha);
         canvas.drawImageRect(
@@ -774,7 +969,30 @@ class _SvgaPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(covariant _SvgaPainter old) => old.movie != movie || old.fit != fit;
+  bool shouldRepaint(covariant _SvgaPainter old) => old.movie != movie || old.fit != fit || old.fill != fill;
+
+  static void _drawOwn(Canvas canvas, SvgaFill own, String key, ui.Image? face, double w, double h, double alpha) {
+    if (face != null) {
+      final side = math.min(face.width, face.height).toDouble();
+      final d = math.min(w, h);
+      final dst = Rect.fromCenter(center: Offset(w / 2, h / 2), width: d, height: d);
+      canvas.clipPath(ui.Path()..addOval(dst));
+      canvas.drawImageRect(
+        face,
+        Rect.fromLTWH((face.width - side) / 2, (face.height - side) / 2, side, side),
+        dst,
+        Paint()
+          ..filterQuality = FilterQuality.medium
+          ..color = Color.fromRGBO(255, 255, 255, alpha),
+      );
+      return;
+    }
+    final tp = own._painter(key, w, h);
+    final faded = alpha < 0.995;
+    if (faded) canvas.saveLayer(Rect.fromLTWH(0, 0, w, h), Paint()..color = Color.fromRGBO(255, 255, 255, alpha));
+    tp.paint(canvas, Offset((w - tp.width) / 2, (h - tp.height) / 2));
+    if (faded) canvas.restore();
+  }
 
   static final Paint _shapePaint = Paint()..isAntiAlias = true;
 
@@ -819,7 +1037,13 @@ class SvgaLite extends StatefulWidget {
   final bool repeat;
   final VoidCallback? onDone;
   final ValueChanged<String>? onFail;
-  const SvgaLite({super.key, this.file, this.url, this.fit = BoxFit.contain, this.repeat = false, this.onDone, this.onFail});
+
+  /// İlk kare çizilirken (ses bununla başlar).
+  final VoidCallback? onStart;
+
+  /// Bu oynatmaya özel avatar / ad.
+  final SvgaFill? fill;
+  const SvgaLite({super.key, this.file, this.url, this.fit = BoxFit.contain, this.repeat = false, this.onDone, this.onFail, this.onStart, this.fill});
 
   @override
   State<SvgaLite> createState() => _SvgaLiteState();
@@ -844,6 +1068,7 @@ class _SvgaLiteState extends State<SvgaLite> with SingleTickerProviderStateMixin
       }
       _c.duration = m.duration;
       setState(() => _movie = m);
+      widget.onStart?.call();
       if (widget.repeat) {
         _c.repeat();
       } else {
@@ -872,15 +1097,15 @@ class _SvgaLiteState extends State<SvgaLite> with SingleTickerProviderStateMixin
     final m = _movie;
     if (m == null) return const SizedBox.shrink();
     // Ayrı katman: her karede yalnızca animasyon yeniden çizilir, çevresindeki ekran değil.
-    return RepaintBoundary(child: CustomPaint(painter: _SvgaPainter(m, _c, widget.fit), size: Size.infinite));
+    return RepaintBoundary(child: CustomPaint(painter: _SvgaPainter(m, _c, widget.fit, widget.fill), size: Size.infinite));
   }
 }
 
 /// Testler için: açılmış animasyonun [frame] numaralı karesini [size] boyutunda çizer.
 @visibleForTesting
-Future<ui.Image> svgaRenderFrame(SvgaMovie movie, int frame, Size size) {
+Future<ui.Image> svgaRenderFrame(SvgaMovie movie, int frame, Size size, {SvgaFill? fill}) {
   final rec = ui.PictureRecorder();
   final t = movie.frames <= 1 ? 0.0 : (frame + 0.5) / movie.frames;
-  _SvgaPainter(movie, AlwaysStoppedAnimation<double>(t), BoxFit.fill).paint(Canvas(rec), size);
+  _SvgaPainter(movie, AlwaysStoppedAnimation<double>(t), BoxFit.fill, fill).paint(Canvas(rec), size);
   return rec.endRecording().toImage(size.width.round(), size.height.round());
 }

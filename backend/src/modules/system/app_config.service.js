@@ -127,9 +127,9 @@ export const CONFIG_DEFAULTS = Object.freeze({
   // Medya bütçesi: hediye / çerçeve / efekt dosyalarının üst sınırları. Telefonun belleği ve video çözücüsü sınırlı;
   // sınırı aşan dosya yüklenirken (ve "Medya bütçesi" ekranından mevcutlarda) otomatik olarak bu sınıra indirilir.
   mediaBudgetAuto: true, // yüklenen dosyayı otomatik sınıra indir
-  mediaMp4MaxWidth: 540, // mp4: görüntü (renk) kısmının en büyük genişliği; dosya yan yana şeffaflık içerir, toplam genişlik 2 katıdır
-  mediaMp4MaxHeight: 960, // mp4: en büyük yükseklik
-  mediaMp4MaxFps: 24, // mp4: en çok kare/sn
+  mediaMp4MaxWidth: 750, // mp4: görüntü (renk) kısmının en büyük genişliği; maske aynı dosyada, yanında durur (media_vap.service.js)
+  mediaMp4MaxHeight: 1624, // mp4: en büyük yükseklik (uzun ekranlı telefon oranı; satıcıların standart boyu)
+  mediaMp4MaxFps: 30, // mp4: en çok kare/sn
   mediaMp4MaxKb: 6144, // mp4: en büyük dosya boyutu (KB)
   mediaSvgaMaxKb: 10240, // svga: en büyük dosya boyutu (KB)
   mediaSvgaMaxSide: 720, // svga: içindeki görsellerin en uzun kenarı (px)

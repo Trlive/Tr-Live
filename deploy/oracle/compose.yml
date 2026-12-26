@@ -43,6 +43,8 @@ services:
       - uploads:/app/uploads
       # Güncelleme / kurulum kayıtları ve "şimdi güncelle" isteği (uygulamadaki yönetim sayfası için).
       - /opt/trlive/state:/srv/state
+      # Hazır hediye paketleri (hediyeler/hazir/packN): imaja girmez, açılışta bir kez veritabanına alınır.
+      - ../../hediyeler/hazir:/srv/hediyeler:ro
     networks: [internal]
 
   panel:

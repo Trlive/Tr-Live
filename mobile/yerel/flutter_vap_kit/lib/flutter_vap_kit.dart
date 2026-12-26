@@ -7,7 +7,13 @@ library;
 
 export 'src/vap_controller.dart' show VapController, VapPlaybackState;
 export 'src/vap_fusion.dart'
-    show VapFusion, VapFusionKind, VapFusionReader, VapFusionSlot;
+    show
+        VapClip,
+        VapFusion,
+        VapFusionKind,
+        VapFusionReader,
+        VapFusionSlot,
+        VapPlacement;
 export 'src/vap_kit.dart' show VapKit;
 export 'src/vap_player.dart' show VapPlayer;
 export 'src/vap_source.dart' show VapSource;

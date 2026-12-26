@@ -1,9 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_vap_kit/flutter_vap_kit.dart';
 import 'package:tr_live/widgets/svga_lite.dart';
 import 'package:tr_live/widgets/svga_path.dart';
 
@@ -21,7 +23,7 @@ List<int> _varint(int v) {
 List<int> _f32(int field, double v) => [..._varint(field << 3 | 5), ...(ByteData(4)..setFloat32(0, v, Endian.little)).buffer.asUint8List()];
 List<int> _vi(int field, int v) => [..._varint(field << 3), ..._varint(v)];
 List<int> _ld(int field, List<int> body) => [..._varint(field << 3 | 2), ..._varint(body.length), ...body];
-List<int> _str(int field, String s) => _ld(field, s.codeUnits);
+List<int> _str(int field, String s) => _ld(field, utf8.encode(s));
 
 List<int> _transform(List<double> m) => [for (var i = 0; i < 6; i++) ..._f32(i + 1, m[i])];
 const _id = <double>[1, 0, 0, 1, 0, 0];
@@ -51,12 +53,16 @@ List<int> _sprite(String key, List<List<int>> frames, {String? matte}) => [
       if (matte != null) ..._str(3, matte),
     ];
 
-Uint8List _svga({required int frames, Map<String, List<int>> images = const {}, required List<List<int>> sprites}) {
+/// Ses izi: baytları görsel tablosunda [key] adıyla durur, [start]..[end] kareleri arasında çalar.
+List<int> _audio(String key, int start, int end, {int from = 0}) => [..._str(1, key), ..._vi(2, start), ..._vi(3, end), ..._vi(4, from), ..._vi(5, 900)];
+
+Uint8List _svga({required int frames, Map<String, List<int>> images = const {}, required List<List<int>> sprites, List<List<int>> audios = const []}) {
   final movie = <int>[
     ..._str(1, '2.0.0'),
     ..._ld(2, [..._f32(1, 100), ..._f32(2, 100), ..._vi(3, 20), ..._vi(4, frames)]),
     for (final e in images.entries) ..._ld(3, [..._str(1, e.key), ..._ld(2, e.value)]),
     for (final s in sprites) ..._ld(4, s),
+    for (final a in audios) ..._ld(5, a),
   ];
   return Uint8List.fromList(ZLibCodec().encode(movie));
 }
@@ -71,9 +77,9 @@ Future<List<int>> _png(int w, int h, Color c) async {
 }
 
 /// [frame] karesindeki (x, y) pikselinin RGBA değeri (100×100 tuval).
-Future<List<int> Function(int x, int y)> _render(File f, int frame) async {
+Future<List<int> Function(int x, int y)> _render(File f, int frame, {SvgaFill? fill}) async {
   final m = await SvgaMovie.acquire(file: f);
-  final img = await svgaRenderFrame(m, frame, const Size(100, 100));
+  final img = await svgaRenderFrame(m, frame, const Size(100, 100), fill: fill);
   final data = (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
   img.dispose();
   m.release();
@@ -194,6 +200,91 @@ void main() {
         expect(px(20, 20), red);
         expect(px(80, 80), red);
         expect(px(50, 50), clear);
+      });
+    });
+  });
+
+  group('SVGA içindeki ses, ad ve avatar', () {
+    testWidgets('ses izi okunur, resim sanılmaz; en uzun iz ve başlama anı seçilir', (tester) async {
+      await tester.runAsync(() async {
+        final long = List.generate(400, (i) => i & 255), short = List.filled(300, 7);
+        final f = await write(_svga(
+          frames: 40,
+          images: {'pic': await _png(10, 10, const Color(0xFFFF0000)), 'ding': short, 'muzik': long},
+          sprites: [_sprite('pic', [_frame(w: 100, h: 100)])],
+          audios: [_audio('ding', 0, 5), _audio('muzik', 10, 40, from: 250), _audio('yok', 0, 40)],
+        ));
+        final head = await SvgaMovie.headOf(f);
+        expect(head.sound!.bytes, long);
+        expect(head.sound!.delay, const Duration(milliseconds: 500), reason: '10. kare, saniyede 20 kare');
+        expect(head.sound!.from, const Duration(milliseconds: 250));
+        final path = '${dir.path}/s.mp3';
+        final s = await head.sound!.save(path);
+        expect((s.path, s.delay, s.from), (path, const Duration(milliseconds: 500), const Duration(milliseconds: 250)));
+        expect(await File(path).readAsBytes(), long);
+        expect((await _render(f, 0))(50, 50), red);
+        final silent = await write(_svga(frames: 1, images: {'pic': await _png(4, 4, const Color(0xFFFF0000))}, sprites: [_sprite('pic', [_frame(w: 9, h: 9)])]));
+        expect((await SvgaMovie.headOf(silent)).sound, isNull);
+      });
+    });
+
+    testWidgets('avatar daire içinde, ad yazıyla çizilir; içeriği olmayan alanda örnek kişi görünmez', (tester) async {
+      await tester.runAsync(() async {
+        final sample = await _png(10, 10, const Color(0xFF00FF00));
+        final f = await write(_svga(frames: 1, images: {'avatar_left': sample, 'avatar_right': sample, '昵称': sample, 'pic': sample}, sprites: [
+          _sprite('avatar_left', [_frame(w: 40, h: 40)]),
+          _sprite('avatar_right', [_frame(w: 40, h: 40, m: const [1, 0, 0, 1, 60, 0])]),
+          _sprite('昵称', [_frame(w: 100, h: 30, m: const [1, 0, 0, 1, 0, 60])]),
+          _sprite('pic', [_frame(w: 10, h: 10, m: const [1, 0, 0, 1, 45, 45])]),
+        ]));
+        final slots = (await SvgaMovie.headOf(f)).slots;
+        expect(slots, const [
+          VapFusionSlot('avatar_left', VapFusionKind.image),
+          VapFusionSlot('avatar_right', VapFusionKind.image),
+          VapFusionSlot('昵称', VapFusionKind.text),
+        ]);
+        final fill = await SvgaFill.of(slots, images: {'avatar_left': Uint8List.fromList(await _png(8, 8, const Color(0xFFFF0000)))}, texts: const {'昵称': 'Ayşe'});
+        final px = await _render(f, 0, fill: fill);
+        expect(px(20, 20), red, reason: 'avatar');
+        expect(px(1, 1), clear, reason: 'daire dışı');
+        expect(px(80, 20), clear, reason: 'alıcı yok: örnek resim gizlenir');
+        expect(px(50, 50), green, reason: 'süsleme aynen');
+        expect(px(2, 62), clear, reason: 'örnek yazı resmi gizlenir');
+        var ink = 0;
+        for (var x = 0; x < 100; x++) {
+          for (var y = 60; y < 90; y++) {
+            if (px(x, y)[3] > 128) ink++;
+          }
+        }
+        expect(ink, greaterThan(60), reason: 'ad yazılmalı');
+        fill.dispose();
+        expect((await _render(f, 0))(80, 20), green, reason: 'kişi bilgisi yoksa dosya olduğu gibi');
+      });
+    });
+
+    testWidgets('bozuk avatar animasyonu durdurmaz', (tester) async {
+      await tester.runAsync(() async {
+        const slots = [VapFusionSlot('avatar', VapFusionKind.image)];
+        final fill = await SvgaFill.of(slots, images: {'avatar': Uint8List.fromList([1, 2, 3])});
+        expect(fill.images, isEmpty);
+        expect(fill.hidden, {'avatar'});
+      });
+    });
+
+    testWidgets('çizimin yeri ölçülür; kenara değen ya da vektör dosyada bilinmiyor sayılır', (tester) async {
+      await tester.runAsync(() async {
+        final pic = {'pic': await _png(4, 4, const Color(0xFFFF0000))};
+        final f = await write(_svga(frames: 2, images: pic, sprites: [
+          _sprite('pic', [_frame(w: 20, h: 20, m: const [1, 0, 0, 1, 10, 30]), _frame(w: 20, h: 20, m: const [2, 0, 0, 2, 40, 50])]),
+          _sprite('pic', [_frame(alpha: 0, w: 100, h: 100), _frame(alpha: 0, w: 100, h: 100)]), // görünmeyen katman
+        ]));
+        final c = (await SvgaMovie.headOf(f)).canvas;
+        expect((c.width, c.height, c.known), (100, 100, true));
+        expect([c.box.left, c.box.top, c.box.right, c.box.bottom], [for (final v in const [.1, .3, .8, .9]) closeTo(v, 1e-6)]);
+        final edge = await write(_svga(frames: 1, images: pic, sprites: [_sprite('pic', [_frame(w: 100, h: 20)])]));
+        expect((await SvgaMovie.headOf(edge)).canvas.known, isFalse);
+        final vector = await write(_svga(frames: 1, sprites: [_sprite('v', [_frame(shapes: [_shape(type: 1, rect: [10, 10, 9, 9, 0], fill: _rgba(1, 0, 0, 1))])])]));
+        expect((await SvgaMovie.headOf(vector)).canvas.known, isFalse);
       });
     });
   });

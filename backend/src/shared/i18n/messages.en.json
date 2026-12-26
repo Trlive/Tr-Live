@@ -1057,5 +1057,12 @@
 "Bu anahtar yalnız Finans kilidi ekranından (önizleme + onay) değişir.": "This switch can only be changed from the Finance lock screen (preview + confirm).",
 "Önizleme güncel değil: bekleyen işlemler veya kontroller değişti. Önizlemeyi yenileyip tekrar onaylayın.": "The preview is out of date: pending items or checks changed. Refresh the preview and confirm again.",
 "Hazırlık kontrolü başarısız: {0}": "Readiness check failed: {0}",
-"Bildirim jetonu geçersiz.": "Invalid notification token."
+"Bildirim jetonu geçersiz.": "Invalid notification token.",
+"PAG biçimi desteklenmiyor. Aynı efektin şeffaf MP4 (VAP) ya da SVGA sürümünü yükleyin; satıcının paketinde genellikle birlikte gelir.": "The PAG format is not supported. Upload the transparent MP4 (VAP) or SVGA version of the same effect; it usually comes in the same vendor package.",
+"Dosya bulunamadı.": "File not found.",
+"Dosya adresi geçersiz.": "Invalid file address.",
+"Yeni dosya bulunamadı; yeniden yükleyin.": "The new file was not found; upload it again.",
+"Bu dosya artık kullanılmıyor; sayfayı yenileyin.": "This file is no longer in use; refresh the page.",
+"Bu dosya şeffaf videoya çevrilemedi. Aynı efektin MP4 (VAP) ya da SVGA sürümünü yükleyin.": "This file could not be converted to a transparent video. Upload the MP4 (VAP) or SVGA version of the same effect.",
+"Sunucuda video dönüştürücü yok. Aynı efektin MP4 (VAP) ya da SVGA sürümünü yükleyin.": "The server has no video converter. Upload the MP4 (VAP) or SVGA version of the same effect."
 }

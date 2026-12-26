@@ -3,32 +3,40 @@
 import { AppConfig } from "@/modules/admin/settings/settings";
 import { isFullAdmin } from "@/shared/components/kit";
 import { useRef, useState } from "react";
-import { Gauge, Undo2, Zap } from "lucide-react";
+import { Gauge, Play, Replace, Undo2, Zap } from "lucide-react";
 import { api } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, Notice, PageHeader, StatCard, inputCls } from "@/shared/components/ui";
 import { ActionMsg, Tabs, btnGhost, btnSmall, useAction } from "@/shared/components/kit";
 import { ConfigForm } from "@/modules/admin/settings/config-form";
+import { FxPreview, type FxMode } from "./fx-preview";
+import { MediaInput, type Media } from "./upload";
 
 type Item = {
   id: string; kind: string | null; cls: string; bytes: number; state: string; names: string[]; uses: string[];
   over: string[]; note: string | null; manual: boolean; failed: boolean; w: number | null; h: number | null; fps: number | null;
-  decodedMb: number | null; from: string | null; beforeBytes: number | null; kept: boolean;
+  decodedMb: number | null; from: string | null; beforeBytes: number | null; kept: boolean; action: string | null; url: string;
 };
 type Status = {
   ffmpeg: boolean;
-  summary: { files: number; ok: number; over: number; unchecked: number; exempt: number; totalBytes: number; savedBytes: number; backupFiles: number; backupBytes: number };
+  careLeft: number;
+  summary: { files: number; ok: number; over: number; unchecked: number; exempt: number; failed: number; totalBytes: number; savedBytes: number; backupFiles: number; backupBytes: number };
   items: Item[];
   gifts: { id: string; name: string; exempt: boolean }[];
 };
 
 const mb = (b?: number | null) => (b == null ? "—" : b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
 const clsText: Record<string, string> = { gift: "tam ekran", small: "çerçeve / mik", icon: "küçük resim" };
+const doneText: Record<string, string> = { mask: "Onarıldı", restored: "Orijinalinden yenilendi", vap: "Dönüştürüldü", replaced: "Değiştirildi" };
+
+/** Dosyanın uygulamada oynadığı yer (ön izleme için). */
+const modeOf = (it: Item): FxMode => (it.cls !== "gift" ? "seat" : it.uses.some((u) => u.startsWith("gifts.")) ? "full" : "entrance");
 
 function stateOf(it: Item): [string, "green" | "red" | "gold" | "gray" | "blue"] {
+  if (it.failed) return ["Onarılamadı", "red"];
   switch (it.state) {
     case "ok":
-      return [it.from ? "Küçültüldü" : it.kept ? "Geri alındı" : "Sınır içinde", "green"];
+      return [it.kept ? "Geri alındı" : it.from ? doneText[it.action ?? ""] ?? "Küçültüldü" : "Sınır içinde", "green"];
     case "over":
       return [it.manual ? "Elle çözülmeli" : "Sınırı aşıyor", "red"];
     case "exempt":
@@ -50,9 +58,13 @@ export default function AdminMediaBudget() {
         icon={<Gauge size={18} />}
         kicker="Katalog"
         title="Medya Bütçesi"
-        description="Hediye, çerçeve ve efekt dosyalarının üst sınırları. Sınırı aşan dosya yüklenirken ve buradan toplu olarak otomatik küçültülür; orijinali yedek kalır."
+        description="Hediye, çerçeve ve efekt dosyaları. Kayıtlı videolar sunucuda kendiliğinden gözden geçirilir: saydamlığı bozuk olan onarılır, fazla küçültülmüş olan yedekteki orijinalinden yenilenir. Sınırı aşan dosya küçültülür. Eskisi hep yedekte kalır."
       />
       {st.data && !st.data.ffmpeg && <Notice tone="error">Sunucuda ffmpeg yok: dosyalar ölçülebilir ama küçültülemez.</Notice>}
+      <div className="mb-4 grid gap-3 empty:hidden">
+        {st.data && st.data.ffmpeg && st.data.careLeft > 0 && <Notice>Dosyalar arka planda gözden geçiriliyor: {st.data.careLeft} dosya kaldı. Bir şey yapmanız gerekmez.</Notice>}
+        {s && s.failed > 0 && <Notice tone="error">{s.failed} dosya onarılamadı; aşağıda en üstte adıyla görünüyor. Orijinalini “Dosyayı değiştir” ile yükleyin: hediyenin adı, fiyatı ve sahipleri aynı kalır.</Notice>}
+      </div>
       {s && (
         <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard label="Dosya" value={String(s.files)} note={`Toplam ${mb(s.totalBytes)}`} />
@@ -109,7 +121,7 @@ function Files({ data, reload }: { data: Status; reload: () => void }) {
   const [running, setRunning] = useState(false);
   const [progress, setProgress] = useState("");
   const stop = useRef(false);
-  const [filter, setFilter] = useState<"all" | "over" | "fixed">("all");
+  const [filter, setFilter] = useState<"all" | "failed" | "over" | "fixed">("all");
   const s = data.summary;
 
   async function runAll() {
@@ -131,9 +143,9 @@ function Files({ data, reload }: { data: Status; reload: () => void }) {
           fixed++;
           saved += (r.result.beforeBytes ?? 0) - (r.result.afterBytes ?? 0);
         } else if (r.result?.over?.length) manual++;
-        setProgress(`Kalan ${r.left} · küçültülen ${fixed} · kazanılan ${mb(saved)}`);
+        setProgress(`Kalan ${r.left} · düzeltilen ${fixed}${saved > 0 ? ` · kazanılan ${mb(saved)}` : ""}`);
       }
-      setMsg({ tone: "ok", text: `${fixed} dosya küçültüldü, ${mb(saved)} kazanıldı${manual ? ` · ${manual} dosya elle çözülmeli` : ""}.` });
+      setMsg({ tone: "ok", text: `${fixed} dosya düzeltildi${saved > 0 ? `, ${mb(saved)} kazanıldı` : ""}${manual ? ` · ${manual} dosya elle çözülmeli` : ""}.` });
     } catch (e) {
       setMsg({ tone: "error", text: e instanceof Error ? e.message : "İşlem durdu." });
     } finally {
@@ -143,14 +155,16 @@ function Files({ data, reload }: { data: Status; reload: () => void }) {
     }
   }
 
-  const items = data.items.filter((it) => (filter === "all" ? true : filter === "over" ? it.state === "over" || it.state === "unchecked" : !!it.from));
+  const items = data.items.filter((it) =>
+    filter === "all" ? true : filter === "failed" ? it.failed : filter === "over" ? it.state === "over" || it.state === "unchecked" : !!it.from
+  );
   return (
     <div className="space-y-4">
       <Card>
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" className="gold-button inline-flex items-center gap-2" onClick={() => (running ? (stop.current = true) : runAll())} disabled={!data.ffmpeg && !running}>
             <Zap size={16} />
-            {running ? "Durdur" : s.over + s.unchecked > 0 ? "Hepsini kontrol et ve sınıra indir" : "Yeniden kontrol et"}
+            {running ? "Durdur" : s.over + s.unchecked > 0 ? "Hepsini şimdi gözden geçir" : "Yeniden kontrol et"}
           </button>
           {s.backupFiles > 0 && (
             <button
@@ -168,10 +182,11 @@ function Files({ data, reload }: { data: Status; reload: () => void }) {
               Yedekleri temizle
             </button>
           )}
-          <select className={inputCls + " w-auto"} value={filter} onChange={(e) => setFilter(e.target.value as "all" | "over" | "fixed")}>
+          <select className={inputCls + " w-auto"} value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
             <option value="all">Tüm dosyalar</option>
+            <option value="failed">Onarılamayanlar</option>
             <option value="over">Sınırı aşan / denetlenmeyen</option>
-            <option value="fixed">Küçültülenler</option>
+            <option value="fixed">Onarılan / küçültülenler</option>
           </select>
         </div>
         {progress && <p className="mt-3 text-sm text-gray-400">{progress}</p>}
@@ -196,6 +211,8 @@ function Files({ data, reload }: { data: Status; reload: () => void }) {
 
 function FileRow({ it, disabled, reload }: { it: Item; disabled: boolean; reload: () => void }) {
   const { busy, msg, run } = useAction();
+  const [open, setOpen] = useState<"" | "show" | "replace">("");
+  const [file, setFile] = useState<Media | null>(null);
   const [label, tone] = stateOf(it);
   const meta = [
     (it.kind ?? "?").toUpperCase(),
@@ -217,17 +234,27 @@ function FileRow({ it, disabled, reload }: { it: Item; disabled: boolean; reload
           • {o}
         </div>
       ))}
-      {!it.over.length && it.note && it.state !== "ok" && <div className="text-xs text-gray-500">{it.note}</div>}
-      {(it.state === "over" || it.state === "unchecked" || (it.from && it.state === "ok")) && (
+      {it.note && (it.failed || (!it.over.length && (it.state !== "ok" || it.from))) && <div className={`text-xs ${it.failed ? "text-red-300" : "text-gray-500"}`}>{it.note}</div>}
+      {(it.cls !== "icon" || it.from || it.state === "over" || it.state === "unchecked") && (
         <div className="mt-2 flex flex-wrap justify-end gap-2">
-          {it.from && it.state === "ok" && (
+          {it.cls !== "icon" && (
+            <button type="button" className={btnSmall} onClick={() => setOpen(open === "show" ? "" : "show")}>
+              <Play size={13} /> {open === "show" ? "Kapat" : "Göster"}
+            </button>
+          )}
+          {it.cls !== "icon" && (
+            <button type="button" className={btnSmall} disabled={busy || disabled} onClick={() => setOpen(open === "replace" ? "" : "replace")}>
+              <Replace size={13} /> Dosyayı değiştir
+            </button>
+          )}
+          {it.from && (it.state === "ok" || it.failed) && (
             <button
               type="button"
               className={btnSmall}
               disabled={busy || disabled}
               onClick={() =>
-                run("Orijinal dosyaya dönüldü.", async () => {
-                  if (!window.confirm("Bu dosya orijinal haline döndürülsün mü? Hediye yeniden büyük dosyayı kullanır.")) return false;
+                run("Önceki dosyaya dönüldü.", async () => {
+                  if (!window.confirm("Önceki dosyaya dönülsün mü?")) return false;
                   await api(`/api/admin/media-budget/revert/${it.id}`, { method: "POST" });
                   reload();
                 })
@@ -236,7 +263,7 @@ function FileRow({ it, disabled, reload }: { it: Item; disabled: boolean; reload
               <Undo2 size={13} /> Geri al
             </button>
           )}
-          {(it.state === "over" || it.state === "unchecked") && (
+          {(it.state === "over" || it.state === "unchecked" || it.failed) && (
             <button
               type="button"
               className={btnSmall}
@@ -249,7 +276,28 @@ function FileRow({ it, disabled, reload }: { it: Item; disabled: boolean; reload
                 })
               }
             >
-              <Zap size={13} /> Şimdi küçült
+              <Zap size={13} /> {it.state === "over" && !it.failed ? "Şimdi küçült" : "Şimdi gözden geçir"}
+            </button>
+          )}
+        </div>
+      )}
+      {open === "show" && <FxPreview url={it.url} mode={modeOf(it)} />}
+      {open === "replace" && (
+        <div className="mt-3 rounded-xl border border-[#30291e] p-3">
+          <MediaInput label="Yeni dosya" purpose={it.cls === "small" ? "seat" : "gift"} preview={modeOf(it)} value={file} onChange={setFile} />
+          {file && (
+            <button
+              type="button"
+              className="gold-button mt-3"
+              disabled={busy || disabled}
+              onClick={() =>
+                run("Dosya değiştirildi.", async () => {
+                  await api(`/api/admin/media-budget/replace/${it.id}`, { method: "POST", body: { url: file.url } });
+                  reload();
+                })
+              }
+            >
+              Bu dosyayı kullan
             </button>
           )}
         </div>

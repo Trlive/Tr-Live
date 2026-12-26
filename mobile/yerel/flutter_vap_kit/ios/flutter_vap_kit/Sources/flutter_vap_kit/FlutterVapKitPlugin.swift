@@ -352,10 +352,11 @@ enum VapPoster {
         // The mask is greyscale; its red channel carries the alpha value.
         let a = Int(source[(my * sw + mx) * 4])
         let o = (y * width + x) * 4
-        // Output is premultiplied.
-        out[o] = UInt8(Int(source[c]) * a / 255)
-        out[o + 1] = UInt8(Int(source[c + 1]) * a / 255)
-        out[o + 2] = UInt8(Int(source[c + 2]) * a / 255)
+        // Output is premultiplied, and so is the colour half of the clip (TR Live: it was multiplied twice here,
+        // which darkened the soft edges of the still).
+        out[o] = UInt8(min(Int(source[c]), a))
+        out[o + 1] = UInt8(min(Int(source[c + 1]), a))
+        out[o + 2] = UInt8(min(Int(source[c + 2]), a))
         out[o + 3] = UInt8(a)
       }
     }

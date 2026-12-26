@@ -6,16 +6,20 @@ import { api, apiBinary, absoluteUrl, fmtNumber } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Card, Notice, PageHeader, inputCls } from "@/shared/components/ui";
 import { ActionMsg, Field, Tabs, btnGhost, selectCls, useAction } from "@/shared/components/kit";
+import { FxPreview, type FxMode } from "./fx-preview";
 
-type Media = { url: string; kind: string; format: string; size: number; note: string | null; iconUrl: string | null };
-const ANIM_ACCEPT = ".mp4,.svga,.json,.webp,.gif,.png,.jpg,.jpeg";
+export type Media = { url: string; kind: string; format: string; size: number; note: string | null; iconUrl: string | null };
+const ANIM_ACCEPT = ".mp4,.webm,.mov,.svga,.json,.apng,.webp,.gif,.png,.jpg,.jpeg";
+const ALPHA: [string, string][] = [
+  ["auto", "Şeffaflık: otomatik"], ["left", "Maske solda"], ["right", "Maske sağda"], ["top", "Maske üstte"], ["bottom", "Maske altta"], ["none", "Maskesi yok (siyah zemin)"],
+];
 const mb = (b: number) => (b >= 1048576 ? `${(b / 1048576).toFixed(1)} MB` : `${Math.round(b / 1024)} KB`);
 
-/** Dosyayı sunucuya yükler; mp4 şeffaflığı, otomatik küçük resim ve medya bütçesi sunucuda uygulanır. */
-function MediaInput({ label, purpose, accept = ANIM_ACCEPT, value, onChange }: { label: string; purpose: string; accept?: string; value: Media | null; onChange: (m: Media | null) => void }) {
+/** Dosyayı sunucuya yükler; şeffaflık, otomatik küçük resim ve medya bütçesi sunucuda uygulanır. [preview]: telefondaki yeri gösterilir. */
+export function MediaInput({ label, purpose, accept = ANIM_ACCEPT, preview, value, onChange }: { label: string; purpose: string; accept?: string; preview?: FxMode; value: Media | null; onChange: (m: Media | null) => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
-  const [alpha, setAlpha] = useState<"auto" | "left" | "right">("auto");
+  const [alpha, setAlpha] = useState("auto");
   async function pick(f: File | undefined) {
     if (!f) return;
     setBusy(true);
@@ -30,14 +34,21 @@ function MediaInput({ label, purpose, accept = ANIM_ACCEPT, value, onChange }: {
     }
   }
   return (
-    <Field label={label} hint="mp4 (şeffaf / VAP), svga, Lottie json, webp, gif, png. En fazla 40 MB. Büyük dosya otomatik sınıra indirilir.">
+    <Field
+      label={label}
+      hint={preview ? "En temiz sonuç: şeffaf MP4 (VAP / maskeli) ya da şeffaf WebM, MOV, APNG. SVGA ve Lottie de olur; siyah zeminli video da çevrilir ama kenarları daha az temiz çıkar. En fazla 40 MB." : "png, webp, jpg, gif. En fazla 40 MB."}
+    >
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <input type="file" accept={accept} disabled={busy} onChange={(e) => pick(e.target.files?.[0])} className="text-sm text-gray-300 file:mr-3 file:rounded-lg file:border-0 file:bg-[#292114] file:px-3 file:py-2 file:text-[#d7b56d]" />
-        <select className={selectCls} value={alpha} onChange={(e) => setAlpha(e.target.value as "auto" | "left" | "right")} title="mp4 şeffaflık maskesi">
-          <option value="auto">mp4 maskesi: otomatik</option>
-          <option value="left">Maske solda</option>
-          <option value="right">Maske sağda</option>
-        </select>
+        {preview && (
+          <select className={selectCls} value={alpha} onChange={(e) => setAlpha(e.target.value)} title="Videodaki şeffaflık maskesinin yeri">
+            {ALPHA.map(([v, l]) => (
+              <option key={v} value={v}>
+                {l}
+              </option>
+            ))}
+          </select>
+        )}
       </div>
       {busy && <p className="mt-2 text-sm text-gray-400">Yükleniyor ve hazırlanıyor… (videolar biraz sürebilir)</p>}
       {err && <p className="mt-2 text-sm text-red-300">{err}</p>}
@@ -53,6 +64,7 @@ function MediaInput({ label, purpose, accept = ANIM_ACCEPT, value, onChange }: {
           </span>
         </div>
       )}
+      {value && preview && <FxPreview url={value.url} mode={preview} />}
     </Field>
   );
 }
@@ -121,7 +133,7 @@ function GiftForm() {
             </select>
           </Field>
         </div>
-        <MediaInput key={`a-${mode}`} label="Animasyon dosyası" purpose={mode === "seat" ? "seat" : "gift"} value={anim} onChange={setAnim} />
+        <MediaInput key={`a-${mode}`} label="Animasyon dosyası" purpose={mode === "seat" ? "seat" : "gift"} preview={mode} value={anim} onChange={setAnim} />
         <MediaInput label="Küçük resim (isteğe bağlı; boşsa animasyondan otomatik)" purpose="icon" accept=".png,.webp,.jpg,.jpeg,.gif" value={icon} onChange={setIcon} />
         <ActionMsg msg={msg} />
         <button
@@ -159,7 +171,7 @@ function SimpleForm({ kind }: { kind: "frame" | "effect" }) {
         <Field label="Ad">
           <input className={inputCls} value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
         </Field>
-        <MediaInput label="Dosya" purpose={kind === "frame" ? "frame" : "gift"} value={file} onChange={setFile} />
+        <MediaInput label="Dosya" purpose={kind === "frame" ? "frame" : "gift"} preview={kind === "frame" ? "seat" : "entrance"} value={file} onChange={setFile} />
         {kind === "effect" && (
           <Field label="Süre (saniye)">
             <input className={inputCls} inputMode="numeric" value={secs} onChange={(e) => setSecs(e.target.value.replace(/\D/g, ""))} />
@@ -222,7 +234,14 @@ function StoreForm() {
             <input className={inputCls} inputMode="numeric" value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} />
           </Field>
         </div>
-        <MediaInput key={cat} label="Dosya" purpose={cat === "frame" || cat === "mic_wave" || cat === "badge" ? "frame" : "gift"} value={file} onChange={setFile} />
+        <MediaInput
+          key={cat}
+          label="Dosya"
+          purpose={cat === "frame" || cat === "mic_wave" || cat === "badge" ? "frame" : "gift"}
+          preview={cat === "entrance_effect" || cat === "vehicle" ? "entrance" : "seat"}
+          value={file}
+          onChange={setFile}
+        />
         <ActionMsg msg={msg} />
         <button
           type="button"
