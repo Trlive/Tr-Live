@@ -4,7 +4,7 @@
 
 Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek) · **👑** yalnızca yönetici · **🔑** yalnızca işletme sahibi (2FA) · açık: kapı uçun içinde denetlenir ya da herkese açıktır · **⏱** hız sınırı adı. (?) = ön eki çözülemeyen (dinamik bağlanan) router.
 
-**Toplam 729 uç** (74 dosya).
+**Toplam 731 uç** (74 dosya).
 
 ## modules/admin/admin_activity.routes.js
 
@@ -58,11 +58,13 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | POST | `/api/admin/server/update` | 👑 |  |  | `router` |
 | GET | `/api/admin/asset-pack/status` | 👑 |  |  | `router` |
 | POST | `/api/admin/media` | 👑 |  |  | `router` |
+| GET | `/api/admin/media/:id/raw` | 👑 |  | başka adresten gelen videonun piksellerini (saydamlık maskesini) okuyamaz. | `router` |
 | GET | `/api/admin/media-access` | 👑 |  | Korumalı medya (hediye/çerçeve/efekt) indirme sayaçları: toplu çekme girişimleri burada görünür. | `router` |
 | GET | `/api/admin/media-budget` | 👑 |  |  | `router` |
 | POST | `/api/admin/media-budget/run` | 👑 |  | Sıradaki dosyayı denetler / küçültür (her çağrıda bir dosya; uygulama "left" bitene kadar tekrar çağırır). | `router` |
 | POST | `/api/admin/media-budget/optimize/:id` | 👑 |  |  | `router` |
 | POST | `/api/admin/media-budget/revert/:id` | 👑 |  |  | `router` |
+| POST | `/api/admin/media-budget/replace/:id` | 👑 |  | Onarılamayan ya da beğenilmeyen dosyanın yerine yeni yüklenen dosya: hediyenin adı, fiyatı ve sahipleri aynı kalır. | `router` |
 | POST | `/api/admin/media-budget/exempt` | 👑 |  |  | `router` |
 | POST | `/api/admin/media-budget/cleanup` | 👑 |  |  | `router` |
 | POST | `/api/admin/gifts/fill-icons` | 👑 |  |  | `router` |

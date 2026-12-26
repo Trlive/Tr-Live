@@ -66,7 +66,14 @@ internal object VapPoster {
                 val colour = pixels[cy * sw + cx]
                 // The mask is greyscale; any channel carries the alpha value.
                 val a = (pixels[my * sw + mx] shr 16) and 0xFF
-                out[y * width + x] = (a shl 24) or (colour and 0x00FFFFFF)
+                // TR Live: the colour half is premultiplied (that is how the player composites it), while a Bitmap
+                // takes straight colour. Without dividing, the still had darker soft edges than the moving clip.
+                out[y * width + x] =
+                    if (a == 0) 0
+                    else (a shl 24) or
+                        (straight((colour shr 16) and 0xFF, a) shl 16) or
+                        (straight((colour shr 8) and 0xFF, a) shl 8) or
+                        straight(colour and 0xFF, a)
             }
         }
 
@@ -79,6 +86,8 @@ internal object VapPoster {
         frame.recycle()
         return bytes.toByteArray()
     }
+
+    private fun straight(channel: Int, alpha: Int): Int = minOf(255, (channel * 255 + alpha / 2) / alpha)
 
     /** The `info` object of the file's `vapc` box, or null if there is none. */
     private fun readInfo(file: File): JSONObject? {

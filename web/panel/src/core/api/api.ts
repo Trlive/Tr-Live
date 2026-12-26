@@ -295,6 +295,21 @@ export async function apiBinary<T = Record<string, unknown>>(path: string, file:
   return (await parse(res)) as T;
 }
 
+/** Dosyayı oturumla indirir (ön izleme). */
+export async function apiFile(path: string): Promise<Blob> {
+  const s = getSession();
+  if (!s) throw new ApiError("Oturum bulunamadı. Lütfen yeniden giriş yapın.", 401);
+  let res: Response;
+  try {
+    res = await raw(path, { token: s.token });
+    if (res.status === 401 && (await refresh())) res = await raw(path, { token: getSession()?.token });
+  } catch {
+    throw new ApiError("Sunucuya ulaşılamadı. İnternet bağlantınızı kontrol edin.", 0);
+  }
+  if (!res.ok) await parse(res);
+  return res.blob();
+}
+
 /** Uygulama içi sayfa: köprüden alınan biletle oturum kurar. panel "agency" ise ajans bilgisi de eklenir. */
 export async function appSession(panel: PanelType): Promise<PanelSession> {
   const tok = await bridgeToken();

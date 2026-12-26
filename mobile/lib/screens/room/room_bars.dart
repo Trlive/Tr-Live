@@ -20,16 +20,23 @@ extension _RoomBars on _RoomScreenState {
       return stage.globalToLocal(box.localToGlobal(box.size.center(Offset.zero)));
     }
 
-    Offset? centerOf(String? userId) => userId == null ? null : centerOfBox(_seatKeys[userId]);
-
-    // Koltuktaki avatarın çapı (koltuk kutusu − kenar boşluğu).
-    double? seatDiameter(String? userId) {
-      final box = userId == null ? null : _seatKeys[userId]?.currentContext?.findRenderObject();
-      if (box is! RenderBox || !box.attached) return null;
-      return math.max(24.0, box.size.shortestSide - 8);
+    // Kişinin koltuğu: merkez, efektin çapı ve daire içinde kesilip kesilmeyeceği.
+    //  * sesli oda: avatar dairesi (koltuk kutusu − kenar boşluğu),
+    //  * görüntü penceresi: pencerenin içine sığar, kesilmez,
+    //  * tek yayıncılı yayın: yayıncının "koltuğu" bütün ekrandır. Ekran boyu bir efekt yüzü kapatırdı; yüzün altında,
+    //    göğüs hizasında oynar.
+    (Offset, double, bool)? seatOf(String? userId) {
+      final key = userId == null ? null : _seatKeys[userId];
+      final center = centerOfBox(key);
+      if (center == null) return null;
+      final box = key!.currentContext!.findRenderObject()! as RenderBox;
+      final w = stage.size.width;
+      if (_isLive && box.size.width > w * 0.7) return (Offset(w * 0.5, stage.size.height * 0.55), w * 0.45, false);
+      if (_isVideo) return (center, box.size.shortestSide * 0.8, false);
+      return (center, math.max(24.0, box.size.shortestSide - 8), true);
     }
 
-    final from = centerOf(mapOf(e['sender'])?['id']?.toString()) ?? Offset(stage.size.width / 2, stage.size.height * 0.86);
+    final from = seatOf(mapOf(e['sender'])?['id']?.toString())?.$1 ?? Offset(stage.size.width / 2, stage.size.height * 0.86);
     final receivers = e['receivers'] is List ? (e['receivers'] as List) : const [];
     final fresh = <GiftFlightData>[];
     final seatFx = <SeatFx>[];
@@ -41,13 +48,14 @@ extension _RoomBars on _RoomScreenState {
     for (final r in receivers.take(math.min(20, room))) {
       final rid = mapOf(r is Map ? r['user'] : null)?['id']?.toString();
       // Mikrofonda değilse (odadaysa) seyirci sayısı rozetine uçar.
-      final to = centerOf(rid) ?? (rid == null ? null : centerOfBox(_viewersKey));
+      final seat = seatOf(rid);
+      final to = seat?.$1 ?? (rid == null ? null : centerOfBox(_viewersKey));
       final qty = _asInt(r is Map ? r['quantity'] : null) ?? _asInt(e['quantity']) ?? 1;
       if (to != null) fresh.add(GiftFlightData(++_flightSeq, icon, from, to, qty < 1 ? 1 : qty, lite));
       // Yalnızca mikteki alıcının dairesinde oynar (seyirci rozetinde oynamaz).
-      final seatAt = centerOf(rid);
-      if (onSeat && anim != null && seatAt != null && _seatFx.length + seatFx.length < FxLoad.maxSeatFx) {
-        seatFx.add(SeatFx(++_flightSeq, anim, animFormat, seatAt, seatDiameter(rid) ?? 56, sound: seatFx.isEmpty));
+      if (onSeat && anim != null && seat != null && _seatFx.length + seatFx.length < FxLoad.maxSeatFx) {
+        final (at, size, round) = seat;
+        seatFx.add(SeatFx(++_flightSeq, anim, animFormat, at, size, sound: seatFx.isEmpty, round: round));
       }
     }
     if (fresh.isEmpty) return;

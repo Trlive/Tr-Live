@@ -1,15 +1,18 @@
 import fs from 'node:fs';
+import { pathToFileURL } from 'node:url';
 import zlib from 'node:zlib';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { ensureVapc } from '../media/media.service.js';
+import { supersede } from '../media/media_budget.service.js';
 
 // Hazır paket: siyah arka planlı videolardan şeffaf yapılmış çerçeveler (hareketli webp) ve hediyeler (şeffaf mp4 / VAP,
 // renkler oynatıcının beklediği ön-çarpımlı biçimde). Dosyalar iki yoldan gelir:
-//  1) Depodaki backend/src/samples/packN/ klasörleri (sunucu açılışında uygulanır),
+//  1) Depodaki hediyeler/hazir/packN/ klasörleri (sunucuya salt okunur bağlanır, açılışta uygulanır; bkz. deploy/oracle/compose.yml),
 //  2) Yönetim panelinden yüklenen TR-Live-paket-N.zip dosyaları (anında uygulanır, GitHub gerekmez).
 // N = sürüm. Her öğenin kurulu sürümü asset_items tablosunda tutulur; daha yeni sürüm gelince yalnızca görüntü
 // dosyaları yenilenir (ad, fiyat, sekme ve geçmiş kayıtlar korunur). Yöneticinin sildiği öğe yeniden eklenmez.
 const SAMPLES = new URL('../../samples/', import.meta.url);
+const packDirs = () => [SAMPLES, pathToFileURL(`${process.env.GIFT_PACK_DIR || '/srv/hediyeler'}/`)];
 const FRAME_PRICE = 5000;
 const FRAME_DAYS = 30;
 // Alıcının mikindeki dairede oynayanlar.
@@ -173,9 +176,19 @@ async function dropAssetMedia(c, url) {
     `DELETE FROM media_files WHERE id = $1 AND meta->>'purpose' = 'asset_pack'
        AND NOT EXISTS (SELECT 1 FROM gifts WHERE icon_url LIKE $2 OR animation_url LIKE $2)
        AND NOT EXISTS (SELECT 1 FROM frames WHERE image_url LIKE $2)
-       AND NOT EXISTS (SELECT 1 FROM store_items WHERE image_url LIKE $2)`,
+       AND NOT EXISTS (SELECT 1 FROM store_items WHERE image_url LIKE $2)
+       AND NOT EXISTS (SELECT 1 FROM entrance_effects WHERE animation_url LIKE $2)
+       AND NOT EXISTS (SELECT 1 FROM inventory_items WHERE metadata->>'assetUrl' LIKE $2)`,
     [m[1], like],
   );
+}
+
+/** Simge pakete ya da videodan otomatik çıkarmaya ait değilse yönetici elle seçmiştir. */
+async function customIcon(c, url) {
+  if (!url) return false;
+  const m = MEDIA_ID.exec(url);
+  const purpose = m && (await c.query(`SELECT meta->>'purpose' AS p FROM media_files WHERE id = $1`, [m[1]])).rows[0]?.p;
+  return !['asset_pack', 'auto_icon'].includes(purpose);
 }
 
 /** Eski paket sistemiyle (asset_seeds) kurulmuş en yüksek sürüm; hiç kurulmadıysa 0. */
@@ -239,7 +252,8 @@ async function applyGift(key, version, mp4, icon) {
       await remember(c, key, 'gift', old.id, legacy);
       return 'same';
     }
-    const iconUrl = await putMedia(c, 'png', 'image/png', 'png', typeof icon === 'function' ? icon() : icon, key);
+    const newIcon = () => putMedia(c, 'png', 'image/png', 'png', typeof icon === 'function' ? icon() : icon, key);
+    const iconUrl = old && await customIcon(c, old.icon_url) ? old.icon_url : await newIcon(); // elle yüklenmiş simge korunur
     const raw = typeof mp4 === 'function' ? mp4() : mp4;
     const animUrl = await putMedia(c, 'mp4', 'video/mp4', 'mp4', ensureVapc(raw, 'left').buf, key);
     if (old) {
@@ -248,8 +262,8 @@ async function applyGift(key, version, mp4, icon) {
            play_mode = CASE WHEN $4 THEN 'seat' ELSE play_mode END WHERE id = $1`,
         [old.id, iconUrl, animUrl, seat],
       );
-      await dropAssetMedia(c, old.icon_url);
-      await dropAssetMedia(c, old.animation_url);
+      if (iconUrl !== old.icon_url) await dropAssetMedia(c, old.icon_url);
+      await supersede(c, old.animation_url, animUrl);
       giftId = old.id;
     } else {
       giftId = (await c.query(
@@ -350,18 +364,14 @@ async function fixFrameScales() {
   }
 }
 
-/** Sunucu açılışında: depodaki samples/packN klasörlerini uygular. */
+/** Sunucu açılışında: paket klasörlerini (packN) uygular. */
 export async function seedAssetPacks() {
   await fixFrameScales().catch((e) => console.error('[paket] çerçeve oranı:', e.message));
   const entries = [];
-  let dirs = [];
-  try { dirs = fs.readdirSync(SAMPLES).filter((d) => /^pack\d+$/.test(d)); } catch { return 0; }
-  for (const d of dirs) {
-    let files = [];
-    try { files = fs.readdirSync(new URL(`${d}/`, SAMPLES)); } catch { continue; }
-    for (const f of files) {
-      const url = new URL(`${d}/${f}`, SAMPLES);
-      entries.push([`${d}/${f}`, () => fs.readFileSync(url)]);
+  const list = (url) => { try { return fs.readdirSync(url); } catch { return []; } };
+  for (const base of packDirs()) {
+    for (const d of list(base).filter((x) => /^pack\d+$/.test(x))) {
+      for (const f of list(new URL(`${d}/`, base))) entries.push([`${d}/${f}`, () => fs.readFileSync(new URL(`${d}/${f}`, base))]);
     }
   }
   const res = await applyFiles(entries);

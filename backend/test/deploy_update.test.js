@@ -47,6 +47,8 @@ echo baslik; echo "x 0 0 $(( $(cat ${d}/bos-kb) - $(ls ${root}/backups | wc -l) 
 echo "$*" >> ${d}/docker.log
 [ "$1" = ps ] && { cd ${d}; ls durdu-* 2>/dev/null | cut -d- -f2-; }
 [ "$1" = start ] && rm -f "${d}/durdu-$2"; exit 0\n`, { mode: 0o755 });
+  // Testi çalıştıran makinenin kendi diskine ve sistem kayıtlarına dokunulmasın.
+  for (const f of ['findmnt', 'journalctl', 'dnf']) fs.writeFileSync(path.join(bin, f), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
   const free = (gb) => fs.writeFileSync(path.join(d, 'bos-kb'), String(Math.round(gb * 1048576))); free(50);
   fs.writeFileSync(st('update'), ''); fs.chmodSync(st('update'), 0o666);   // systemctl hiç çağrılmasın
   const run = ({ backup = 'true', args = [], env = {} } = {}) => {
@@ -154,6 +156,30 @@ test('güncelleme betiği', { concurrency: true }, async (t) => {
       assert.deepEqual(s.backups().filter((f) => f.includes('-pre-')).length, 4); assert.equal(s.backups().filter((f) => /\d\.sql\.gz$/.test(f) && !f.includes('-pre-')).length, 7);
       s.free(1); s.run();       // hiç yetmiyor: en yeni 2 sürüm öncesi + 3 günlük yedek ve anahtar yedeği yine kalır
       assert.deepEqual(s.backups(), ['trlive-2026-11-05.sql.gz', 'trlive-2026-11-06-pre-abc5.sql.gz', 'trlive-2026-11-06.sql.gz', 'trlive-2026-11-07-pre-abc6.sql.gz', 'trlive-2026-11-07.sql.gz', 'trlive-finkeys.enc']);
+    }),
+    c('Oracle diski büyütülünce yeni alan kendiliğinden kullanılır; yarım kalan sürer, başka düzene dokunulmaz', (x) => {
+      const s = sandbox(x); s.first(); const f = (n) => path.join(s.d, n); const set = (n, v) => fs.writeFileSync(f(n), String(v));
+      const get = (n) => Number(fs.readFileSync(f(n), 'utf8')); const mb = 2048;   // 512 baytlık birim
+      fs.mkdirSync(f('sys/sda/device'), { recursive: true }); fs.mkdirSync(f('sys/sda3'), { recursive: true });
+      set('sys/sda/size', 47000 * mb); set('sys/sda3/start', 2000 * mb); set('sys/sda3/size', 45000 * mb); set('sys/sda3/partition', 3);
+      set('pv', 45000 * 1024); set('lv', 45000 * 1024); set('sys/sda/device/rescan', '');
+      const tool = (n, body) => fs.writeFileSync(path.join(s.d, 'bin', n), `#!/bin/bash\ncd ${s.d}\n${body}\n`, { mode: 0o755 });
+      const log = (n) => `echo ${n} >> disk.log`; const steps = () => { const t = fs.existsSync(f('disk.log')) ? fs.readFileSync(f('disk.log'), 'utf8').split('\n').filter(Boolean) : []; fs.rmSync(f('disk.log'), { force: true }); return t; };
+      tool('findmnt', 'echo /dev/mapper/ocivolume-root'); tool('dd', 'exit 0'); tool('lvs', 'echo "  ocivolume"');
+      tool('lsblk', '[ "$2" = PKNAME ] && echo sda || { [ -e duz ] && echo part || echo lvm; }');
+      tool('pvs', 'case "$*" in *pv_name*) echo "  /dev/sda3";; *) echo "  $(($(cat sys/sda3/size) / 2)).00 $(cat pv).00";; esac');
+      tool('vgs', 'echo "  $(($(cat pv) - $(cat lv))).00"');
+      tool('growpart', `${log('bölüm')}; [ -e bozuk ] && exit 1; [ "$TMPDIR $*" = "/run /dev/sda 3" ] && echo $(($(cat sys/sda/size) - $(cat sys/sda3/start))) > sys/sda3/size; [ ! -e dolu ] || exit 2`);
+      tool('pvresize', `${log('birim')}; echo $(($(cat sys/sda3/size) / 2)) > pv`); tool('lvextend', `${log('kök')}; cat pv > lv`);
+      const run = () => s.run({ env: { TRLIVE_SYSFS: f('sys') } }).log;
+      run(); assert.deepEqual(steps(), [], 'disk büyümediyse hiçbir şey yapılmaz');
+      set('sys/sda/size', 150000 * mb); assert.match(run(), /Disk büyütüldü/); assert.deepEqual(steps(), ['bölüm', 'birim', 'kök']); assert.equal(get('lv'), 148000 * 1024);
+      run(); assert.deepEqual(steps(), [], 'sonraki turda yinelenmez');
+      set('dolu', ''); set('sys/sda/size', 160000 * mb); run(); assert.deepEqual(steps(), ['bölüm', 'birim', 'kök'], 'disk doluyken growpart hata dönse de bölüm büyümüştür'); fs.rmSync(f('dolu'));
+      set('sys/sda/size', 180000 * mb); set('sys/sda3/size', 178000 * mb); run(); assert.deepEqual(steps(), ['birim', 'kök'], 'yarım kalan adımdan sürer');
+      set('sys/sda/size', 200000 * mb); set('bozuk', ''); run(); const { length } = run().match(/henüz kullanılamadı/g); assert.equal(length, 1, 'aynı uyarı her turda yazılmaz');
+      fs.rmSync(f('bozuk')); run(); assert.equal(get('lv'), 198000 * 1024); assert.ok(!fs.existsSync(s.st('disk-grow'))); steps();
+      set('duz', ''); set('sys/sda/size', 300000 * mb); set('sys/sda/device/rescan', ''); run(); assert.deepEqual(steps(), []); assert.equal(fs.readFileSync(f('sys/sda/device/rescan'), 'utf8'), '', 'LVM değilse diske dokunulmaz');
     }),
     c('disk dolunca acil alan bırakılır; yer açılınca duran servisler başlar (LiveKit ve aktarma sırasında uygulama hariç)', (x) => {
       const s = sandbox(x); s.first(); const reserve = path.join(s.root, 'acil-alan');

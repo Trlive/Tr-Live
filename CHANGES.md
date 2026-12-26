@@ -1,3 +1,40 @@
+## 2.192.0 — Hediyeler: saydamlık, kalite, boyut ve ekrandaki yer (26.12.2026)
+
+Hediye adları, fiyatları, tasarımları ve satın alınmış eşyalar değişmedi. Kurallar, ölçümler ve sınırlar: `docs/HEDIYE_MEDYA.md`.
+
+**Orijinallerden yeniden yapılan hediyeler (elle iş yok)**
+- Uygulamadaki 107 hediyeden 105'i `hediyeler/videolar` altındaki orijinal videolardan baştan üretildi: nesnenin gövdesi dolu, ışığı saydam, kenarı temiz; bina ve manzaralarda yalnız siyah gökyüzü saydam. Düşük kare hızlı kaynaklara (saniyede 10-15 kare) ara kare eklendi, çok küçük olanlar netleştirildi.
+- Paket (218 MB) sunucu diski büyütüldükten sonra ayrı bir yüklemeyle gelir (`hediyeler/hazir/pack30`); sunucu kendisi kurar. Hediyenin adı, fiyatı, sırası ve satın alınmış eşyalar aynı kalır, eski video yedekte durur (panel: **Geri al**).
+
+**Öteki kayıtlı videolar (elle iş yok)**
+- Güncellemeden sonra sunucu kayıtlı bütün hediye, çerçeve, araç ve giriş efekti videolarını boş zamanında teker teker gözden geçirir. Cam gibi görünen gövde doldurulur, fazla küçültülmüş dosya yedekteki orijinalinden yenilenir. Eskisi yedekte durur, panelden geri alınır.
+- Onarılamayan dosya panelde adıyla görünür ("Onarılamayanlar") ve yerine yenisi yüklenebilir.
+
+**Yeni yüklenen dosyalar**
+- Şeffaf MP4 (VAP ya da yan yana maskeli), WebM, MOV ve hareketli PNG tek biçime çevrilir: ekran boyunda (750x1624), doğru renk, temiz kenar, telefonun açabileceği kare boyu.
+- Siyah zeminli videoda nesnenin gövdesi dolu, ışığı saydam kalır. Eskiden koyu yerler saydam oluyordu. Siyah gökyüzlü manzarada bina dolu kalır; siyahtan açılan ve siyaha sönen sahnede ekranda siyah kutu görünmez.
+
+**Ekrandaki yer**
+- Sesli odada hediye ortada oynar. Görüntülü yayında yayıncının yüzünün, PK'da iki görüntünün altına iner. Basık giriş efektleri sohbetin üstünde şerittir.
+- Tek yayıncılı yayında koltuk hediyesi yüzü kapatmaz; görüntü penceresindeki hediye daire içinde kesilmez.
+
+**Oynatma** (gerçek telefonda denenmesi gerekir)
+- Her hediye videosu iki kez çözülüyordu (bir de ses için). Artık ses ayrı dosyadan çalar; sessiz hediye ses oynatıcısı açmaz.
+- Süre ilk kareden sayılır: yavaş internette hediye ve giriş efekti yarıda kesilmez.
+- SVGA dosyasının kendi sesi çalar; ad ve fotoğraf yeri olan SVGA ve MP4 dosyalarında gönderenin, giriş efektinde girenin adı ve fotoğrafı görünür.
+- Açılamayan hediyede simge küçük ve iki saniye görünür, sıra beklemez.
+
+**Panel**
+- Medya Bütçesi ve İçerik Yükle: "Göster" ile dosyanın telefondaki yeri (sesli oda, yayın, açık zemin) yayına almadan görülür. "Dosyayı değiştir" hediyenin adını, fiyatını ve sahiplerini korur.
+
+**Sunucu diski: bir daha dolup uygulamayı kapatmasın**
+- `deploy/oracle/disk_buyut.sh`: Oracle Cloud Shell'de tek satırla diski 47 GB'tan 150 GB'a çıkarır (hesaptaki bütün diskler için 200 GB'lık ücretsiz hakkı aşmaz, sunucu kapanmaz). Sunucu yeni alanı 5 dakika içinde kendisi kullanır; disk ağzına kadar doluyken de.
+- Boş alan 5 GB'ın altına inince işletme sahibine ve yöneticilere bildirim gider, 2 GB'ın altında bir kez daha. Yüklenen sürüm kurulamadıysa da bildirim gider. Eskiden veritabanında yönetici görünmeyen işletme sahibine hiçbir sistem uyarısı gitmiyordu.
+- Yer azalınca sistem günlükleri ve paket önbelleği de temizlenir.
+- Deneme: Oracle Linux 9'un kendi çekirdeği ve araçlarıyla sanal makinede; dosya yazılırken, disk tamamen doluyken ve yarım kalmış büyütmede. Sunucunun kendisinde denenmedi.
+
+Migration 168 yalnız eski varsayılan video sınırlarını (540x960, 24 kare) kaldırır; elle değiştirilmiş sınıra dokunmaz. Geri alma: `tools/sql/geri_al_168_gift_video_quality.sql`.
+
 ## Sunucu düzeltmesi: disk dolunca uygulama kapanmasın (26.12.2026)
 
 Uygulama ve panel sürümü değişmedi (2.191.0); yalnız sunucu betikleri.

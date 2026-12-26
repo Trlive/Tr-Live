@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui' show Rect;
 
 import 'package:flutter/foundation.dart';
 
@@ -10,12 +11,17 @@ enum VapFusionKind { image, text }
 /// ("fusion", Tencent VAP's `vapc.src` entry), e.g. the sender's avatar.
 @immutable
 class VapFusionSlot {
-  const VapFusionSlot(this.tag, this.kind);
+  const VapFusionSlot(this.tag, this.kind, {this.width = 0, this.height = 0});
 
   /// The tag the designer gave the slot (`srcTag`), as written in the clip,
   /// e.g. `[sImg1]` or `sender_avatar`.
   final String tag;
   final VapFusionKind kind;
+
+  /// Size of the slot in the clip's own pixels; 0 when the clip does not say.
+  /// Not part of equality: a slot is identified by its tag and kind.
+  final double width;
+  final double height;
 
   /// [tag] in the form used for matching: see [VapFusion.normalizeTag].
   String get key => VapFusion.normalizeTag(tag);
@@ -29,6 +35,83 @@ class VapFusionSlot {
 
   @override
   String toString() => 'VapFusionSlot($tag, ${kind.name})';
+}
+
+/// Where the artwork sits inside a clip's canvas, as fractions (0..1) of its
+/// width and height, and which canvas edges it runs off.
+///
+/// Gift clips use a tall canvas with a lot of empty space around the object.
+/// An app that only knows the canvas cannot place the object: it does not know
+/// whether the visible part is in the middle or at the bottom, or whether a
+/// scene reaches the edge and would show a hard cut when it is not lined up
+/// with the edge of the screen. The TR Live converter measures this and stores
+/// it in the clip's `vapc` box (`info.tr`); other players ignore the key.
+@immutable
+class VapPlacement {
+  const VapPlacement({
+    required this.box,
+    required this.body,
+    this.bleedLeft = false,
+    this.bleedTop = false,
+    this.bleedRight = false,
+    this.bleedBottom = false,
+  });
+
+  /// Box around everything that is ever visible in the clip.
+  final Rect box;
+
+  /// Box around the main object: where most of the light stays for most of the
+  /// time, without sparkles and faint decoration.
+  final Rect body;
+
+  /// The artwork touches this edge of the canvas and is cut off there.
+  final bool bleedLeft, bleedTop, bleedRight, bleedBottom;
+
+  /// Reads `info.tr` (`{b: box, m: body, e: 'ltrb'}`, boxes are
+  /// `[x0, y0, x1, y1]` in thousandths); null when it is missing or makes no
+  /// sense.
+  static VapPlacement? parse(Object? raw) {
+    if (raw is! Map) return null;
+    final box = _rect(raw['b']);
+    if (box == null) return null;
+    final e = raw['e'] is String ? raw['e'] as String : '';
+    return VapPlacement(
+      box: box,
+      body: _rect(raw['m']) ?? box,
+      bleedLeft: e.contains('l'),
+      bleedTop: e.contains('t'),
+      bleedRight: e.contains('r'),
+      bleedBottom: e.contains('b'),
+    );
+  }
+
+  static Rect? _rect(Object? raw) {
+    if (raw is! List || raw.length != 4 || raw.any((v) => v is! num)) return null;
+    final v = [
+      for (final x in raw) ((x as num).toDouble() / 1000).clamp(0.0, 1.0),
+    ];
+    if (v[2] - v[0] < 0.01 || v[3] - v[1] < 0.01) return null;
+    return Rect.fromLTRB(v[0], v[1], v[2], v[3]);
+  }
+}
+
+/// What a VAP clip says about itself.
+@immutable
+class VapClip {
+  const VapClip({
+    this.width = 0,
+    this.height = 0,
+    this.slots = const [],
+    this.placement,
+  });
+
+  static const VapClip none = VapClip();
+
+  /// Canvas the clip is drawn on, in pixels; 0 when it could not be read.
+  final double width;
+  final double height;
+  final List<VapFusionSlot> slots;
+  final VapPlacement? placement;
 }
 
 /// Pictures and text to draw into a clip's fusion slots.
@@ -106,7 +189,8 @@ class VapFusion {
   }
 }
 
-/// Reads the fusion slots a VAP clip declares, without starting a player.
+/// Reads what a VAP clip declares about itself (canvas size, fusion slots,
+/// placement), without starting a player.
 ///
 /// The layout is a top-level MP4 box of type `vapc` holding UTF-8 JSON
 /// (Tencent VAP `AnimConfigManager`); its `src` list names the slots.
@@ -116,17 +200,22 @@ abstract final class VapFusionReader {
   static const int _scanLimit = 4 * 1024 * 1024;
   static const int _maxConfigBytes = 256 * 1024;
 
-  static final Map<String, Future<List<VapFusionSlot>>> _cache = {};
+  static final Map<String, Future<VapClip>> _cache = {};
 
   /// Slots in the clip at [path]; empty when it declares none or cannot be
   /// read. Results are remembered per path.
-  static Future<List<VapFusionSlot>> slotsOf(String path) =>
+  static Future<List<VapFusionSlot>> slotsOf(String path) async =>
+      (await clipOf(path)).slots;
+
+  /// Everything the clip at [path] declares; [VapClip.none] when it has no
+  /// readable `vapc` box. Results are remembered per path.
+  static Future<VapClip> clipOf(String path) =>
       _cache.putIfAbsent(path, () => _read(path));
 
   @visibleForTesting
   static void clear() => _cache.clear();
 
-  static Future<List<VapFusionSlot>> _read(String path) async {
+  static Future<VapClip> _read(String path) async {
     RandomAccessFile? raf;
     try {
       raf = await File(path).open();
@@ -154,30 +243,31 @@ abstract final class VapFusionReader {
         if (size < headerSize) break;
         if (type == 'vapc') {
           final bodySize = size - headerSize;
-          if (bodySize <= 0 || bodySize > _maxConfigBytes) return const [];
+          if (bodySize <= 0 || bodySize > _maxConfigBytes) return VapClip.none;
           final body = await raf.read(bodySize);
           return parseConfig(utf8.decode(body, allowMalformed: true));
         }
         pos += size;
       }
-      return const [];
+      return VapClip.none;
     } catch (_) {
-      return const [];
+      return VapClip.none;
     } finally {
       await raf?.close();
     }
   }
 
-  /// Slots listed in a `vapc` JSON document.
+  /// Contents of a `vapc` JSON document.
   @visibleForTesting
-  static List<VapFusionSlot> parseConfig(String json) {
+  static VapClip parseConfig(String json) {
     try {
       final doc = jsonDecode(json);
-      if (doc is! Map) return const [];
+      if (doc is! Map) return VapClip.none;
+      final info = doc['info'];
+      double size(Object? v) => v is num && v.isFinite && v > 0 ? v.toDouble() : 0;
+      final slots = <VapFusionSlot>[];
       final src = doc['src'];
-      if (src is! List) return const [];
-      final out = <VapFusionSlot>[];
-      for (final s in src) {
+      for (final s in src is List ? src : const []) {
         if (s is! Map) continue;
         final tag = s['srcTag'];
         final type = s['srcType'];
@@ -188,12 +278,17 @@ abstract final class VapFusionReader {
           _ => null,
         };
         if (kind == null) continue;
-        final slot = VapFusionSlot(tag, kind);
-        if (!out.contains(slot)) out.add(slot);
+        final slot = VapFusionSlot(tag, kind, width: size(s['w']), height: size(s['h']));
+        if (!slots.contains(slot)) slots.add(slot);
       }
-      return out;
+      return VapClip(
+        width: info is Map ? size(info['w']) : 0,
+        height: info is Map ? size(info['h']) : 0,
+        slots: slots,
+        placement: VapPlacement.parse(doc['tr']),
+      );
     } catch (_) {
-      return const [];
+      return VapClip.none;
     }
   }
 }

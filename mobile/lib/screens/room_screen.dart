@@ -71,6 +71,7 @@ import '../widgets/seat_picker.dart';
 import '../widgets/chat_merge.dart';
 import '../widgets/lucky_win_fx.dart';
 import '../services/fx_load.dart';
+import '../services/fx_place.dart';
 import '../widgets/video_grid.dart';
 import 'gift_sheet.dart';
 import 'pk_sheet.dart';
@@ -928,6 +929,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   final Map<String, Timer> _micEmojiTimers = {};
   static const kCryEmoji = -1;
 
+  /// Tam ekran hediye ve giriş efektlerinin alanı. Görüntülü odada üst kısım açık kalır: tek yayıncıda yüz, çoklu
+  /// yayında ilk pencereler, PK'da iki yayıncının görüntüsü. Hediye onun altında, sohbetin hizasında oynar.
+  FxStage _fxStage(Size s) {
+    if (!_isVideo) return const FxStage();
+    final g = RoomGeom(s.width);
+    final header = MediaQuery.paddingOf(context).top + g.headerH;
+    final top = _pk != null && _pkLive ? math.min(header + s.width * VideoPkStage.aspect, s.height * 0.45) : math.max(header, s.height * 0.36);
+    return FxStage(keepTop: top, keepBottom: g.barH);
+  }
+
   @override
   Widget build(BuildContext context) => ScreenTag(screen: 'room', roomId: widget.roomId, child: _guardedBuild(context));
 
@@ -951,6 +962,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 imageUrl: _room?['themeImageUrl']?.toString(),
                 child: GiftRibbonOverlay(
                 roomId: widget.roomId,
+                stage: _fxStage,
                 // Oda gövdesinin ölçüsü klavyeden etkilenmez (resizeToAvoidBottomInset: false); koltuk ölçeği buna bağlı.
                 child: LayoutBuilder(builder: (context, box) {
                 // Klavye açılınca alt sistem çubuğu payı (appFrame SafeArea) düşer; çıkarılınca değer sabit kalır.
@@ -1061,10 +1073,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                             width: fx.diameter,
                             height: fx.diameter,
                             child: ClipOval(
+                              clipBehavior: fx.round ? Clip.antiAlias : Clip.none,
                               child: AnimAsset(
                                 url: fx.url,
                                 format: fx.format,
-                                fit: BoxFit.cover,
+                                fit: fx.round ? BoxFit.cover : BoxFit.contain,
+                                seat: !fx.round,
                                 sound: fx.sound,
                                 lowPriority: true,
                                 onDone: () {

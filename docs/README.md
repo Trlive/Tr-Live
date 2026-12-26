@@ -11,6 +11,6 @@ sürüm sürüm ne değiştiği `../CHANGES.md` içinde.
 | Kararlar | [KARAR_DOSYASI.md](KARAR_DOSYASI.md), [KARAR_SON_NETLESTIRME.md](KARAR_SON_NETLESTIRME.md) |
 | Yetki ve güvenlik | [YETKILER.md](YETKILER.md), [YETKI_MATRISI.md](YETKI_MATRISI.md), [GUVENLIK.md](GUVENLIK.md), [security/](security/) |
 | Yayın | [ANDROID_IMZA_VE_DERLEME.md](ANDROID_IMZA_VE_DERLEME.md), [GOOGLE_PLAY_YAYIN.md](GOOGLE_PLAY_YAYIN.md), [BAYI_PLAY_UYUM.md](BAYI_PLAY_UYUM.md), [IPHONE.md](IPHONE.md), [DENETIM_2191.md](DENETIM_2191.md) (son bütün sistem denetimi ve telefon testleri), [NIHAI_URETIM_HAZIRLIK.md](NIHAI_URETIM_HAZIRLIK.md), [OPEN_RISKS.md](OPEN_RISKS.md) |
-| Özellikler | [SOSYAL_OZELLIKLER.md](SOSYAL_OZELLIKLER.md), [ODA_ROKETI.md](ODA_ROKETI.md), [KING_KEDI_GAME_CENTER.md](KING_KEDI_GAME_CENTER.md), [SDUI_LAYOUT_GUIDE.md](SDUI_LAYOUT_GUIDE.md), [SDUI_SCREEN_MAP.md](SDUI_SCREEN_MAP.md) |
+| Özellikler | [SOSYAL_OZELLIKLER.md](SOSYAL_OZELLIKLER.md), [HEDIYE_MEDYA.md](HEDIYE_MEDYA.md), [ODA_ROKETI.md](ODA_ROKETI.md), [KING_KEDI_GAME_CENTER.md](KING_KEDI_GAME_CENTER.md), [SDUI_LAYOUT_GUIDE.md](SDUI_LAYOUT_GUIDE.md), [SDUI_SCREEN_MAP.md](SDUI_SCREEN_MAP.md) |
 | Diğer | [VERITABANI.md](VERITABANI.md), [GITHUB.md](GITHUB.md), [figma_notlari.md](figma_notlari.md), [sozlesmeler/](sozlesmeler/), `../docs.md` (API özeti) |
 | Otomatik (koddan) | [generated/database.md](generated/database.md), [generated/api.md](generated/api.md), [generated/realtime.md](generated/realtime.md) — `cd backend && node scripts/gen_docs.mjs` |
