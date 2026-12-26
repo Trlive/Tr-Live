@@ -6,6 +6,7 @@ import { fail } from '../../shared/errors/http.js';
 import { getConfig } from '../system/app_config.service.js';
 import { readMediaBytes } from './media_bytes.service.js';
 import { r2Config } from '../../infrastructure/storage/storage.js';
+import { freeBytes } from '../../infrastructure/storage/disk.js';
 import { ensureVapc, giftFormat, MEDIA_MAX_BYTES } from './media.service.js';
 import { analyze, videoLimits, limitsFrom, optimize } from './media_optimize.service.js';
 import { careVap, prepareVideo, vapIcon } from './media_vap.service.js';
@@ -294,6 +295,8 @@ export async function runOne(mediaId, adminId) {
 
 const CARE_TRIES = 3; // dosya sunucuyu çökertiyorsa sonsuz döngüye girilmez
 const CARE_CLAIM_SEC = 900;
+const CARE_MIN_FREE = 5 * 1024 ** 3; // onarılan videonun eskisi yedekte kalır: yer azken yeni dosya yazılmaz, yer açılınca sürer
+export const careDeps = { freeBytes }; // testte değiştirilir
 
 const givenUp = (c, hash) => c?.hash === hash && c.tries >= CARE_TRIES;
 /** Dosya şu an (bu ya da öteki sunucuda) işleniyor mu? */
@@ -306,7 +309,7 @@ function needsCare(x, hash) {
 
 /** Sıradaki dosyayı gözden geçirir (önce videolar). Döner: { left, light, result } ya da null (iş yok). Panelden iş sürüyorsa beklemez. */
 export async function careNext() {
-  if (busy || caring) return null;
+  if (busy || caring || careDeps.freeBytes() < CARE_MIN_FREE) return null;
   const work = (async () => {
     const cfg = await getConfig();
     const L = limitsFrom(cfg);
