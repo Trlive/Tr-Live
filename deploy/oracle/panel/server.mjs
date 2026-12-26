@@ -118,6 +118,8 @@ function readEnv(f) {
 }
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const touch = (name) => fs.writeFileSync(`${STATE}/${name}`, new Date().toISOString());
+/** Ayar dosyası yarım kalmasın: önce yanına yazılır, sonra yerine konur (disk doluysa eski ayarlar durur). */
+const saveEnv = (name, text, mode) => { const f = `${ENV_DIR}/${name}`; fs.writeFileSync(`${f}.yeni`, text, { mode }); fs.renameSync(`${f}.yeni`, f); };
 
 function psql(url, sql) {
   return new Promise((resolve) => {
@@ -742,10 +744,10 @@ async function handle(req, res) {
       const dom = String(f.get('DOMAIN')).trim().toLowerCase();
       if (!/^[a-z0-9-]+(\.[a-z0-9-]+)+$/.test(dom) || dom.length > 120) return back('Kaydedilmedi: alan adı geçersiz.');
       if (dom === DOMAIN()) return back('Alan adı zaten bu; değişiklik yapılmadı.');
-      fs.writeFileSync(`${ENV_DIR}/domain`, `${dom}\n`);
+      saveEnv('domain', `${dom}\n`, 0o644);
     }
     // Tek tırnak içinde: docker compose $ ve # işaretlerini yorumlamasın.
-    fs.writeFileSync(`${ENV_DIR}/extra.env`, Object.entries(next).map(([k, v]) => `${k}='${String(v).replace(/'/g, '')}'`).join('\n') + '\n', { mode: 0o600 });
+    saveEnv('extra.env', Object.entries(next).map(([k, v]) => `${k}='${String(v).replace(/'/g, '')}'`).join('\n') + '\n', 0o600);
     touch('apply');
     const warn = owner.missing.length ? ` DİKKAT: owner alanındaki ${owner.missing.join(', ')} ID'siyle eşleşen hesap yok; profilinizde şu an görünen ID'yi yazın.` : '';
     return done(`Kaydedildi. Sunucu 1-2 dakika içinde yeni ayarlarla açılır.${warn}`);

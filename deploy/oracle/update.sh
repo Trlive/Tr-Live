@@ -17,6 +17,20 @@ else
 fi
 
 changed=false
+free_kb() { df -Pk "$ROOT" | awk 'NR==2{print $4}'; }
+# Git, disk doluyken yarım kalan indirmeyi (tmp_*), yarım açılan sürümün dosyalarını ve eski sürümleri kendisi silmez. Kilit bizde
+# olduğundan süren bir indirme yoktur. Sıkıştırma geçici bir kopya yazar; o da diski dolduramasın diye boyutu sınırlıdır.
+drop_partial() { find "$SRC/.git/objects" -type f \( -name 'tmp_*' -o -name '.tmp-*' \) -delete 2>/dev/null || true; }
+git_tidy() {
+  local room
+  git -C "$SRC" reflog expire --expire=now --all >/dev/null 2>&1 || true
+  room=$(( $(free_kb) - 524288 ))
+  if [ "$room" -gt 0 ]; then ( ulimit -c 0; ulimit -f "$room"; git -C "$SRC" gc -q --prune=now ) >/dev/null 2>&1 || true; fi
+  drop_partial
+}
+drop_partial
+if [ "$(free_kb)" -lt 3145728 ]; then git -C "$SRC" clean -fdq 2>/dev/null || true; git_tidy; fi
+bash "$SRC/deploy/oracle/disk.sh" >/dev/null 2>&1 || true
 # Depo gizliyse: uygulamadaki yönetim sayfasından girilen GitHub erişim anahtarı (yalnızca okuma) kullanılır.
 # Anahtar komut satırında görünmesin diye git ayarı ortam değişkeniyle verilir.
 [ -e "$STATE/git-token" ] || install -m 622 /dev/null "$STATE/git-token" 2>/dev/null || true
@@ -30,11 +44,33 @@ if [ -n "$GH_TOKEN_VALUE" ]; then
   export GIT_CONFIG_VALUE_0
 fi
 unset GH_TOKEN_VALUE
+# İndirme diski dolduramaz: tek dosya olarak iner (unpackLimit=1) ve boyutu sınırlıdır. Kod klasörü ve git'in geçici kopyası da yer
+# tuttuğundan sınır, 3 GB ayrıldıktan sonra kalan boş alanın üçte biridir (en az 100 MB: küçük düzeltme hep inebilsin).
+tip() { git -C "$SRC" ls-remote origin "refs/heads/$BRANCH" 2>/dev/null | cut -f1; }
+fetch_main() {
+  local limit err got
+  limit=$(( ($(free_kb) - 3145728) / 3 )); [ "$limit" -ge 102400 ] || limit=102400
+  limit=${TRLIVE_FETCH_MAX_KB:-$limit}
+  err=$(ulimit -c 0; ulimit -f "$limit"
+        git -C "$SRC" -c fetch.unpackLimit=1 -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=120 fetch -q --depth 1 origin "$BRANCH" 2>&1) && return 0
+  printf '%s\n' "$err" >> "$STATE/update.log"
+  # Git sınıra takıldığını yazmaz; yarım kalan dosyanın sınıra dayanmış olması gösterir.
+  got=$(find "$SRC/.git/objects" -type f -name 'tmp_*' -size +$((limit * 9 / 10))k -print -quit 2>/dev/null)
+  drop_partial
+  if [ -n "$got" ] || [[ $err == *'No space left'* ]]; then
+    tip > "$STATE/too-big"
+    note "HATA: GitHub'daki yeni sürüm diske sığmayacak kadar büyük; indirilmedi, çalışan sürüm sürüyor."
+  fi
+  return 1
+}
+# Sığmayan sürüm 5 dakikada bir baştan indirilmesin: yeni bir yükleme gelene kadar (en çok 6 saat) beklenir.
+too_big() { [ -s "$STATE/too-big" ] && [ -z "$(find "$STATE/too-big" -mmin +360)" ] && [ "$(tip)" = "$(cat "$STATE/too-big")" ]; }
 # Anahtarla indirilemezse (süresi dolmuş / silinmiş) anahtarsız da denenir (depo açıksa yine güncellenir).
-if git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" 2>>"$STATE/update.log" \
-   || { [ -n "${GIT_CONFIG_COUNT:-}" ] && note "anahtarla indirilemedi (süresi dolmuş olabilir); anahtarsız deneniyor" \
+if too_big; then :
+elif rm -f "$STATE/too-big"; fetch_main \
+   || { [ -n "${GIT_CONFIG_COUNT:-}" ] && [ ! -e "$STATE/too-big" ] && note "anahtarla indirilemedi (süresi dolmuş olabilir); anahtarsız deneniyor" \
         && unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0 \
-        && git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" 2>>"$STATE/update.log"; }; then
+        && fetch_main; }; then
   ORIGIN="$(git -C "$SRC" rev-parse "origin/$BRANCH" 2>/dev/null || echo yok)"
   # İndirme / derleme hatası geçici olabilir (ağ, paket deposu): aynı sürüm 3 saat sonra yeniden denenir. Açılıp sağlıksız çıkan sürüm denenmez.
   if [ -n "$(find "$STATE/bad-commit.gecici" -mmin +180 2>/dev/null)" ]; then rm -f "$STATE/bad-commit" "$STATE/bad-commit.gecici"; fi
@@ -53,11 +89,10 @@ if git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" 2>>"$STATE/update.log" \
       git -C "$SRC" reset -q --hard "origin/$BRANCH" && changed=true
       rm -f "$STATE/bad-commit" "$STATE/bad-commit.gecici"
       # Eski sürümlerin dosyaları diskte birikmesin (disk dolarsa kurulum yapılamaz). trlive-last-good referansı korunur.
-      git -C "$SRC" reflog expire --expire=now --all >/dev/null 2>&1 || true
-      git -C "$SRC" gc -q --prune=now >/dev/null 2>&1 || true
+      git_tidy
     fi
   fi
-else
+elif [ ! -e "$STATE/too-big" ]; then
   note "GitHub'a ulaşılamadı (depo gizliyse uygulamadan GitHub erişim anahtarı girin); mevcut sürümle devam ediliyor"
 fi
 unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
