@@ -70,6 +70,13 @@ if [ "${1:-}" = --keys-only ]; then
   { [ "$ENC_REQUIRED" = 1 ] && [ -s "$PUB" ]; } || { log "Yedek şifrelemesi kurulu değil; finans anahtar yedeği alınamaz."; exit 1; }
   backup_finkeys; exit $?
 fi
+# Yedek diski doldurup veritabanını durdurmasın: gereken yer (son yedek kadar, şifrelide iki katı, artı 512 MB) yoksa önce
+# en eski yedekler silinir, yine yetmezse yedek alınmaz.
+LAST=$(find "$ROOT/backups" -maxdepth 1 \( -name 'trlive-*.sql.gz' -o -name 'trlive-*.sql.gz.enc' \) -printf '%T@ %s\n' | sort -rn | awk 'NR==1{print $2}')
+if ! bash "$(dirname "$0")/disk.sh" $(( ${LAST:-0} / 1024 * (1 + ENC_REQUIRED) + 524288 )) 2>/dev/null; then
+  log "HATA: diskte yedek için yer yok; yedek alınmadı."
+  status "HATA: disk dolu — yedek ALINMADI"; trap - EXIT; rm -f "$ROOT/state/backup-request"; exit 1
+fi
 if [ "$ENC_REQUIRED" = 1 ]; then
   if ! { [ -s "$PUB" ] && openssl pkey -pubin -in "$PUB" -noout 2>/dev/null; }; then
     log "HATA: yedek şifrelemesi kurulu ama açık anahtar yok ya da bozuk. Yedek ALINMADI (şifresiz yedek alınmaz)."

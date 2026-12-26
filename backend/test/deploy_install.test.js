@@ -39,6 +39,7 @@ function machine(t) {
 
   // Kod deposu: güvenlik duvarı ve sahip eşitlemesi sahte.
   for (const f of ['firewall.sh', 'finance_owners.sh']) fs.writeFileSync(path.join(d, 'depo/deploy/oracle', f), 'exit 0\n');
+  fs.copyFileSync(path.join(DIR, 'disk.sh'), path.join(d, 'depo/deploy/oracle/disk.sh'));
   const git = (cwd, ...a) => {
     const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main', ...a], { cwd, encoding: 'utf8' });
     assert.equal(r.status, 0, `git ${a.join(' ')}: ${r.stderr}`);
@@ -53,7 +54,7 @@ function machine(t) {
     return { code: r.status, out: r.stdout + r.stderr, calls: fs.readFileSync(path.join(d, 'calls'), 'utf8') };
   };
   return {
-    run, git, repo: `file://${depo}`, src: path.join(d, 'opt/src'),
+    run, git, stub, repo: `file://${depo}`, src: path.join(d, 'opt/src'),
     read: (f) => fs.readFileSync(path.join(d, f), 'utf8'),
     has: (f) => fs.existsSync(path.join(d, f)),
   };
@@ -73,6 +74,14 @@ test('bomboş makinede kurulum sonuna kadar gider; ikinci çalıştırma sırlar
   assert.equal(again.code, 0, again.out);
   assert.equal(m.read('opt/env/secrets.env'), secrets, 'sırlar korunur');
   assert.doesNotMatch(again.calls, /restart livekit/, 'ayar değişmediyse ses sunucusu yeniden başlamaz');
+
+  const files = ['secrets.env', 'extra.env', 'stack.env', 'compose.env', 'gates.env', 'livekit.yaml', 'Caddyfile'];
+  const before = files.map((f) => m.read(`opt/env/${f}`));
+  m.stub('df', 'echo baslik; echo "x 0 0 1000 100% /"');
+  const full = m.run(['--apply'], { TRLIVE_REPO: m.repo });
+  assert.equal(full.code, 1); assert.match(full.out, /disk dolu; ayarlara dokunulmadı/);
+  assert.deepEqual(files.map((f) => m.read(`opt/env/${f}`)), before, 'disk doluyken hiçbir ayar dosyasına yazılmaz');
+  assert.doesNotMatch(full.calls, /compose .*up/);
 });
 
 test('eski GitHub adıyla kurulmuş sunucu bugünkü adrese geçer; elle verilen başka adrese dokunulmaz', (t) => {
