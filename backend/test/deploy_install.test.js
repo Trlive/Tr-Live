@@ -32,6 +32,7 @@ function machine(t) {
 
   const stub = (name, body) => fs.writeFileSync(path.join(d, 'stubs', name), `#!/bin/bash\necho "${name} $*" >> '${d}/calls'\n${body}\n`, { mode: 0o755 });
   for (const n of ['docker', 'systemctl', 'apt-get', 'mkswap', 'swapon', 'sysctl', 'sleep']) stub(n, 'exit 0');
+  for (const n of ['findmnt', 'journalctl', 'dnf']) stub(n, 'exit 0');   // disk.sh testi çalıştıran makinenin diskine dokunmasın
   stub('fallocate', 'touch "${@: -1}"');
   stub('fuser', 'exit 1');
   stub('id', 'echo 0');
@@ -74,6 +75,13 @@ test('bomboş makinede kurulum sonuna kadar gider; ikinci çalıştırma sırlar
   assert.equal(again.code, 0, again.out);
   assert.equal(m.read('opt/env/secrets.env'), secrets, 'sırlar korunur');
   assert.doesNotMatch(again.calls, /restart livekit/, 'ayar değişmediyse ses sunucusu yeniden başlamaz');
+
+  // Yalnız hediye paketi gelen sürümde imaj değişmez: ayar değişmezse uygulama sunucusu yeniden açılmaz ve paket kurulmaz.
+  assert.match(m.read('opt/env/stack.env'), /^GIFT_PACK_REV=''$/m);
+  fs.mkdirSync(path.join(m.src, 'hediyeler/hazir/pack30'), { recursive: true }); fs.writeFileSync(path.join(m.src, 'hediyeler/hazir/pack30/g_mic.mp4'), 'x');
+  m.git(m.src, 'add', '-A'); m.git(m.src, 'commit', '-qm', 'paket');
+  assert.equal(m.run(['--apply'], { TRLIVE_REPO: m.repo }).code, 0);
+  assert.match(m.read('opt/env/stack.env'), /^GIFT_PACK_REV='[0-9a-f]{40}'$/m);
 
   const files = ['secrets.env', 'extra.env', 'stack.env', 'compose.env', 'gates.env', 'livekit.yaml', 'Caddyfile'];
   const before = files.map((f) => m.read(`opt/env/${f}`));
