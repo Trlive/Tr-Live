@@ -37,8 +37,9 @@ export default function AdminActivities() {
               <li>Bağlantı boşsa uygulamada <b>Yakında</b> görünür; bağlantı yapıştırılınca dokununca açılır.</li>
               <li>Bağlantıda şu yer tutucular kullanılabilir (açılırken doldurulur): <code className="text-[#d7b56d]">{PLACEHOLDERS}</code></li>
               <li><code className="text-[#d7b56d]">{"{token}"}</code>: o kişiye ve yalnızca bu etkinliğe özel 2 saatlik oyun bileti (oturum bileti değildir).</li>
-              <li>Coin&apos;li oyun sağlayıcısı: imza anahtarını yalnız işletme sahibi girer (anahtar oyuncuya Coin yazabilir); sağlayıcı <code>/api/activity-provider/&lt;etkinlik-id&gt;/user</code> ve <code>/balance</code> uçlarını kullanır (belge: backend/src/routes/activities.js).</li>
+              <li>Coin&apos;li oyun sağlayıcısı: imza anahtarını yalnız işletme sahibi girer (anahtar oyuncuya Coin yazabilir); sağlayıcı <code>/api/activity-provider/&lt;etkinlik-id&gt;/user</code> ve <code>/balance</code> uçlarını kullanır (belge: backend/src/modules/games/activities.routes.js).</li>
               <li>Kendi HTML oyunların: her etkinlikte <b>Oyun dosyası (zip)</b> yükle; sunucu yayınlar, bağlantıyı yazar ve oyun sayfasına <code>TRGame</code> SDK&apos;sını ekler (oyuncu adı ve bakiyesi salt okunur).</li>
+              <li>Açtığın oyun hem Etkinlikler&apos;de hem <b>Oyun Merkezi</b>&apos;nde görünür. Dosyaları yalnız uygulamadan açılınca yüklenir; adresi bilen dışarıdan indiremez.</li>
               <li>&quot;Hafıza Kartları&quot; uygulamanın kendi oyunudur ve her zaman ilk sıradadır.</li>
             </ul>
           </Card>
@@ -263,9 +264,8 @@ const me = await TRGame.me();   // { uid, name, avatar, balance }  — salt okun
             kendisi (yani istemci) bildiriyordu, bileti eline geçiren oyuncu her turda azami çarpanı
             göndererek kasayı boşaltabilirdi.
             <br />
-            Coin ile oynanan oyunun sonucu <b>sunucuda</b> üretilmelidir:
-            <b> Etkinlik ve duyuru → Oyun Paketleri</b> (motor sunucuda çalışır) ya da imzalı sağlayıcı API&apos;si
-            (oyun kendi sunucusunda çalışır, istekleri yukarıdaki imza anahtarıyla imzalar).
+            Coin ile oynanan oyunun sonucu <b>sunucuda</b> üretilmelidir: oyun kendi sunucusunda çalışır, istekleri
+            yukarıdaki imza anahtarıyla imzalar ya da <b>Game Center → Sağlayıcılar</b> ekranından bağlanır.
           </p>
         </div>
       </details>

@@ -8,8 +8,8 @@ import 'support/secure_root.dart';
 
 const ludo = GcGame(id: 'g1', slug: 'ludo', title: 'Ludo', engine: 'ludo', providerKind: 'internal_room', playModes: ['room'], minPlayers: 2, maxPlayers: 4);
 // Masasız sağlayıcı oyunları: ad dışında içerik (açıklama, kapak) panelden gelir; burada uydurma metin yok.
-const king = GcGame(id: 'g2', slug: 'king', title: 'King', engine: 'king', providerKind: 'external', playModes: ['direct'], minPlayers: 2, maxPlayers: 4, economy: 'pool');
-const kedi = GcGame(id: 'g3', slug: 'kedi', title: 'Kedi', engine: 'kedi', providerKind: 'external', playModes: ['direct'], minPlayers: 2, maxPlayers: 4, economy: 'pool');
+const panel1 = GcGame(id: 'g2', slug: 'panel-oyunu-1', title: 'Panel Oyunu 1', engine: 'panel-oyunu-1', providerKind: 'external', playModes: ['direct'], minPlayers: 2, maxPlayers: 4, economy: 'pool');
+const panel2 = GcGame(id: 'g3', slug: 'panel-oyunu-2', title: 'Panel Oyunu 2', engine: 'panel-oyunu-2', providerKind: 'external', playModes: ['direct'], minPlayers: 2, maxPlayers: 4, economy: 'pool');
 // Ayrıntı sayfasının giriş/havuz hesabını sınamak için genel bir lobi oyunu (gerçek bir oyunu temsil etmez).
 const sample = GcGame(
   id: 'g9', slug: 'ornek', title: 'Örnek Oyun', engine: 'html5', providerKind: 'external', playModes: ['lobby', 'solo'], minPlayers: 2, maxPlayers: 4,
@@ -35,7 +35,7 @@ void main() {
       GcHomeView(
         user: const {'displayName': 'Aziz', 'publicId': '42'},
         coins: '1500',
-        games: const [ludo, king, kedi],
+        games: const [ludo, panel1, panel2],
         live: const GcLive(rooms: [room], byEngine: {'ludo': 3}),
         onGame: (g) => opened = g,
         onRoom: (r) => joined = r,
@@ -48,10 +48,10 @@ void main() {
     expect(find.text('3 oynuyor'), findsOneWidget);
     expect(find.text('Gece Ludo'), findsOneWidget);
     expect(find.text('Oyuncu bekleniyor 2/4'), findsOneWidget);
-    expect(find.text('2–4 oyuncu'), findsOneWidget, reason: 'yalnız Ludo kartında; King/Kedi kartında oyuncu sayısı yok');
-    await tester.tap(find.text('Kedi'));
+    expect(find.text('2–4 oyuncu'), findsOneWidget, reason: 'yalnız Ludo kartında; masasız oyun kartında oyuncu sayısı yok');
+    await tester.tap(find.text('Panel Oyunu 2'));
     expect(opened?.id, 'g3');
-    await tester.tap(find.text('King'));
+    await tester.tap(find.text('Panel Oyunu 1'));
     expect(opened?.id, 'g2');
     await tester.tap(find.text('Gece Ludo'));
     expect(joined?.id, 'r1');
@@ -92,8 +92,8 @@ void main() {
     expect(GcDetailView.playLabel(sample, 'solo', null), 'Tek kişi oyna');
   });
 
-  test('masasız oyun (King, Kedi): masa ve mod seçimi yok, ana ekrandan doğrudan açılır', () {
-    for (final g in [king, kedi]) {
+  test('masasız oyun: masa ve mod seçimi yok, ana ekrandan doğrudan açılır', () {
+    for (final g in [panel1, panel2]) {
       expect(g.canDirect, isTrue);
       expect(g.canRoom || g.canLobby || g.canSolo, isFalse);
       expect(g.startableOutsideRoom, isTrue);
@@ -112,7 +112,7 @@ void main() {
     expect(w.paid, isTrue);
     expect(w.spendMin, '10');
     expect(w.spendMax, '500');
-    expect(king.outcome, isFalse);
+    expect(panel1.outcome, isFalse);
     expect(GcGame.fromJson({'id': 'x', 'slug': 'x', 'title': 'X'}).spendMin, '');
   });
 

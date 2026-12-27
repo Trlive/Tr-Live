@@ -21,22 +21,22 @@ test('apiBase yalnız https kökeni (yerelde http://localhost) kabul eder', () =
 });
 
 test('istemci zayıf yapılandırmayı reddeder', () => {
-  assert.throws(() => createProviderClient({ api: 'http://x.com', providerId: 'king', secret: SECRET }));
-  assert.throws(() => createProviderClient({ api: 'https://x.com', providerId: 'King!', secret: SECRET }));
-  assert.throws(() => createProviderClient({ api: 'https://x.com', providerId: 'king', secret: 'kısa' }));
+  assert.throws(() => createProviderClient({ api: 'http://x.com', providerId: 'deneme', secret: SECRET }));
+  assert.throws(() => createProviderClient({ api: 'https://x.com', providerId: 'Deneme!', secret: SECRET }));
+  assert.throws(() => createProviderClient({ api: 'https://x.com', providerId: 'deneme', secret: 'kısa' }));
 });
 
 test('uçlar, başlıklar ve imzalı sonuç gövdesi doğru; Coin çağrısı yoktur', async () => {
   const calls = [];
   const fetchImpl = async (url, init) => { calls.push({ url, init }); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
-  const kit = createProviderClient({ api: 'https://api.example.com', providerId: 'king', secret: SECRET, fetchImpl, now: () => 1700000000123 });
+  const kit = createProviderClient({ api: 'https://api.example.com', providerId: 'deneme', secret: SECRET, fetchImpl, now: () => 1700000000123 });
   await kit.exchange('c'.repeat(32));
   await kit.player('tok');
   await kit.reportResult({ sessionId: SID, eventId: 'ev-1', ranking: ['pA', 'pB'] });
   assert.deepEqual(calls.map((c) => `${c.init.method} ${c.url}`), [
     'POST https://api.example.com/api/game-center/play/exchange',
     'GET https://api.example.com/api/game-center/play/me',
-    'POST https://api.example.com/api/game-center/providers/king/result',
+    'POST https://api.example.com/api/game-center/providers/deneme/result',
   ]);
   assert.equal(calls[1].init.headers.Authorization, 'Bearer tok');
   assert.ok(calls.every((c) => c.init.redirect === 'error'), 'yönlendirme izlenmez');
@@ -49,7 +49,7 @@ test('uçlar, başlıklar ve imzalı sonuç gövdesi doğru; Coin çağrısı yo
 
 test('geçersiz sıralama, olay kimliği ve hata yanıtı', async () => {
   const fetchImpl = async () => ({ ok: false, status: 401, json: async () => ({ error: 'İmza geçersiz.' }) });
-  const kit = createProviderClient({ api: 'https://api.example.com', providerId: 'king', secret: SECRET, fetchImpl });
+  const kit = createProviderClient({ api: 'https://api.example.com', providerId: 'deneme', secret: SECRET, fetchImpl });
   await assert.rejects(kit.reportResult({ sessionId: SID, eventId: '', ranking: ['a'] }));
   await assert.rejects(kit.reportResult({ sessionId: SID, eventId: 'e', ranking: ['a,b'] }), /Sıralama/);
   await assert.rejects(kit.reportResult({ sessionId: 'x', eventId: 'e', ranking: ['a'] }), /sessionId/);
@@ -69,11 +69,11 @@ test('masasız tur işlemi imzası TR Live ile aynı; işlemler doğru uca gider
 
   const calls = [];
   const fetchImpl = async (url, init) => { calls.push({ url, body: JSON.parse(init.body) }); return { ok: true, status: 200, json: async () => ({ ok: true }) }; };
-  const kit = createProviderClient({ api: 'https://api.example.com', providerId: 'king', secret: SECRET, fetchImpl, now: () => 1700000000000 });
+  const kit = createProviderClient({ api: 'https://api.example.com', providerId: 'deneme', secret: SECRET, fetchImpl, now: () => 1700000000000 });
   await kit.roundEntry({ sessionId: SID, pid: 'pA', round: 'r-1', amount: 500, eventId: 'e1' });
   await kit.roundRefund({ sessionId: SID, round: 'r-1', eventId: 'e2' });
   await kit.roundSettle({ sessionId: SID, round: 'r-1', ranking: ['pA', 'pB'], eventId: 'e3' });
-  assert.ok(calls.every((c) => c.url === 'https://api.example.com/api/game-center/providers/king/ops'));
+  assert.ok(calls.every((c) => c.url === 'https://api.example.com/api/game-center/providers/deneme/ops'));
   assert.deepEqual(calls.map((c) => c.body.op), ['entry', 'refund', 'settle']);
   assert.equal(calls[0].body.amount, '500');
   assert.equal(calls[0].body.sign, providerOpSignature(SECRET, { op: 'entry', eventId: 'e1', ts: 1700000000, round: 'r-1', sessionId: SID, pid: 'pA', amount: '500' }));

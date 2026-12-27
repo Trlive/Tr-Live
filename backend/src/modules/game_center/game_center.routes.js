@@ -21,6 +21,7 @@ import { openDirect, providerOp, providerOpSignature } from './direct.service.js
 import { checkHealth, validateCatalog, CONTRACT_VERSION, SUPPORTED_API_VERSIONS, ERROR_CODES } from './provider_contract.js';
 import { canSeeActivities, issueGameToken, fillLink } from '../games/activities.routes.js';
 import { linkBase } from '../../shared/game_origin.js';
+import { withGamePass } from '../games/game_files_gate.js';
 import { getConfig } from '../system/app_config.service.js';
 import { hasLegacyTerm } from '../../shared/legacy_terms.js';
 import { isPluginLinkPlayable } from '../games/plugins.service.js';
@@ -61,7 +62,7 @@ router.get('/live', userLimit('gc_live', 60, 60e3), async (req, res) => {
   res.json(await liveRooms());
 });
 
-// Etkinlik oyunları (Kedi Çarkı vb.): Game Center yalnız GİRİŞ KAPISIDIR. Oyun, Coin ve sonuç mevcut Etkinlikler sistemindedir
+// Panelden eklenen etkinlik oyunları: Game Center yalnız GİRİŞ KAPISIDIR. Oyun, Coin ve sonuç mevcut Etkinlikler sistemindedir
 // (imzalı sağlayıcı API'si, activity_ledger); Game Center burada Coin'e hiç dokunmaz. Kimin göreceğine yönetimin verdiği
 // etkinlik izni karar verir (sunucuda). Eski adlı kayıtlar listelenmez ve açılmaz (migration 131 kararı).
 async function activityVisible(userId) {
@@ -83,7 +84,7 @@ router.get('/activities', userLimit('gc_acts', 60, 60e3), async (req, res) => {
 
 /**
  * Etkinlik oyununu açar. Adres, Etkinlikler ekranındakiyle BİREBİR aynı doldurulur ({uid} {publicId} {name} {avatar} {token} ...):
- * oyun sayfaları bu değerleri adresten okuyor; boş verildiğinde (ilk sürüm) Kedi Çarkı açılmıyordu. Game Center yalnız kapıdır.
+ * oyun sayfaları bu değerleri adresten okur, boş verilirse oyun açılmaz. Game Center yalnız kapıdır.
  */
 router.post('/activities/:id/launch', userLimit('gc_act_launch', 60, 60e3), async (req, res) => {
   if (!(await activityVisible(req.user.id))) throw fail('Etkinlikler için izniniz yok.', 403);
@@ -98,10 +99,10 @@ router.post('/activities/:id/launch', userLimit('gc_act_launch', 60, 60e3), asyn
   const base = `${req.protocol}://${req.get('host')}`;
   const avatar = u.avatar_url ? (u.avatar_url.startsWith('http') ? u.avatar_url : base + u.avatar_url) : '';
   // Bizim oyun dosyalarımız ({base}/g/, {base}/games/) ayrı oyun kökeninden açılır; avatar ve diğer sayfalar API adresinden.
-  const url = fillLink(item.link_url, {
+  const url = withGamePass(fillLink(item.link_url, {
     base: linkBase(item.link_url, base), uid: u.id, publicId: u.public_id ?? '', name: u.display_name || u.username, avatar, lang, roomId,
     token: issueGameToken(u.id, item.id), ts: String(Math.floor(Date.now() / 1000)),
-  });
+  }), base);
   res.json({ url, openMode: item.open_mode, title: item.title });
 });
 
@@ -138,9 +139,13 @@ router.post('/match', userLimit('gc_match', 20, 60e3), async (req, res) => {
   res.json({ session: await sessions.quickMatch(req.user, { gameId: uuid(b.gameId, 'Oyun'), entry: entryOf(b.entry), ctx: ctxOf(req) }) });
 });
 
+/** Oyunun sayfası bizim sunucumuzda duruyorsa açılış adresine dosya geçişi eklenir; dış oyun sunucusunun adresi değişmez. */
+const passed = (req, launch) => (launch?.url ? { ...launch, url: withGamePass(launch.url, `${req.protocol}://${req.get('host')}`) } : launch);
+
 // Masasız oyun: dokununca doğrudan açılır (ziyaret oturumu + tek kullanımlık açılış). Bu adımda Coin hareketi yok.
 router.post('/open', userLimit('gc_open', 30, 60e3), async (req, res) => {
-  res.json(await openDirect(req.user, { gameId: uuid(req.body?.gameId, 'Oyun'), ctx: ctxOf(req) }));
+  const o = await openDirect(req.user, { gameId: uuid(req.body?.gameId, 'Oyun'), ctx: ctxOf(req) });
+  res.json({ ...o, launch: passed(req, o.launch) });
 });
 
 // ?rev=N: oturum o sürümden beri değişmediyse yalnız { unchanged: true, rev } döner (yoklama trafiği azalır).
@@ -194,7 +199,7 @@ router.post('/sessions/:id/kick', userLimit('gc_kick', 30, 60e3), async (req, re
 });
 
 router.post('/sessions/:id/launch', userLimit('gc_launch', 30, 60e3), async (req, res) => {
-  res.json({ launch: await sessions.launch(req.user.id, uuid(req.params.id)) });
+  res.json({ launch: passed(req, await sessions.launch(req.user.id, uuid(req.params.id))) });
 });
 
 router.post('/sessions/:id/invite', userLimit('gc_invite', 20, 60e3), async (req, res) => {

@@ -1068,5 +1068,6 @@
 "Bu dosya artık kullanılmıyor; sayfayı yenileyin.": "This file is no longer in use; refresh the page.",
 "Bu dosya şeffaf videoya çevrilemedi. Aynı efektin MP4 (VAP) ya da SVGA sürümünü yükleyin.": "This file could not be converted to a transparent video. Upload the MP4 (VAP) or SVGA version of the same effect.",
 "Sunucuda video dönüştürücü yok. Aynı efektin MP4 (VAP) ya da SVGA sürümünü yükleyin.": "The server has no video converter. Upload the MP4 (VAP) or SVGA version of the same effect.",
-"Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "This app has been modified. For your security, use only the official TR Live app."
+"Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "This app has been modified. For your security, use only the official TR Live app.",
+"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "This game opens from the TR Live app. Please try again from the Game Center."
 }

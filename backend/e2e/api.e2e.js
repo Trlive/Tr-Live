@@ -2499,9 +2499,19 @@ test('oyun paketi (v2.174.0): yalnız statik içerik; sunucu kodu ve db.sql çal
     assert.equal(up.body.error, null);
     const card = (await sql(`SELECT enabled FROM activity_items WHERE link_url LIKE $1`, [`%/g/${sid}/%`])).rows[0];
     assert.equal(card?.enabled, false, 'kurulumda oluşan etkinlik kartı kapalı başlar');
-    const page = await fetch(`${BASE}/g/${sid}/`);
+    status(await fetch(`${BASE}/g/${sid}/`), 403, 'adresi bilen, uygulamadan açmadan sayfayı alamaz');
+    // Kart yayına alınır, izinli kullanıcı uygulamadan açar: açılış adresi geçişi taşır, sayfa ve dosyaları gelir.
+    const cardId = (await sql(`UPDATE activity_items SET enabled = TRUE WHERE link_url LIKE $1 RETURNING id`, [`%/g/${sid}/%`])).rows[0].id;
+    await sql(`INSERT INTO activity_access(user_id) VALUES($1) ON CONFLICT DO NOTHING`, [U.b.id]);
+    const lp = await api('POST', `/api/activities/${cardId}/launch`, { token: U.b.token, body: {} });
+    ok(lp, 'oyun açıldı');
+    const page = await fetch(lp.body.url);
     assert.equal(page.status, 200);
     assert.equal(await page.text(), '<html>ok</html>');
+    const ck = page.headers.get('set-cookie').split(';')[0];
+    status(await fetch(`${BASE}/g/${sid}/index.html`, { headers: { cookie: ck } }), 200, 'sayfanın dosyaları çerezle gelir');
+    status(await fetch(`${BASE}/g/${sid}/index.html`), 403, 'çerezsiz dosya verilmez');
+    assert.ok((await api('GET', '/api/game-center/activities', { token: U.b.token })).body.items.some((x) => x.id === cardId), 'panelden eklenen oyun Oyun Merkezi\'nde görünür');
     const csp = page.headers.get('content-security-policy') ?? '';
     assert.match(csp, /frame-src 'none'/);
     assert.match(csp, /object-src 'none'/);
@@ -2548,8 +2558,13 @@ test('oyun paketi (v2.174.0): yalnız statik içerik; sunucu kodu ve db.sql çal
     assert.equal(aud[0].admin_id, U.d.id);
     assert.equal(aud[0].sha256, sha);
     assert.equal(aud[0].files, 1);
-    const gp = await fetch(`${BASE}/games/${actId}/v${gup.body.version}/index.html`);
+    status(await fetch(`${BASE}/games/${actId}/v${gup.body.version}/index.html`), 403, 'zip oyunu da uygulamadan açılmadan alınamaz');
+    ok(await api('PATCH', `/api/admin/activities/${actId}`, { token: U.d.token, body: { enabled: true } }), 'oyun yayına alındı');
+    const gl = await api('POST', `/api/game-center/activities/${actId}/launch`, { token: U.b.token, body: {} });
+    ok(gl, 'zip oyunu Oyun Merkezi\'nden açıldı');
+    const gp = await fetch(gl.body.url);
     assert.equal(gp.status, 200);
+    assert.match(await gp.text(), /_sdk\.js.*zip/s);
     assert.match(gp.headers.get('content-security-policy') ?? '', /frame-src 'none'/);
     ok(await api('DELETE', `/api/admin/activities/${actId}/game`, { token: U.d.token }), 'oyun silindi');
     const aud2 = (await sql(`SELECT action, version FROM game_plugin_audit WHERE plugin_id = $1 ORDER BY id`, [`activity:${actId}`])).rows;
@@ -2558,6 +2573,7 @@ test('oyun paketi (v2.174.0): yalnız statik içerik; sunucu kodu ve db.sql çal
   } finally {
     for (const id of [sid, vid]) await api('DELETE', `/api/admin/plugins/${id}`, { token: U.d.token });
     if (actId) await api('DELETE', `/api/admin/activities/${actId}`, { token: U.d.token });
+    await sql(`DELETE FROM activity_access WHERE user_id = $1`, [U.b.id]);
   }
 });
 
@@ -3950,7 +3966,7 @@ test('Game Center: yönetici taslağı / owner yayını, Coin girişi, tek kulla
     const sec = await api('GET', '/api/admin/game-center/events?source=security', { token: adm.token });
     ok(sec); assert.ok(sec.body.items.some((x) => x.type === 'provider.bad_signature'));
     status(await api('POST', `/api/admin/game-center/sessions/${psid}/cancel`, { token: adm.token }), 403, 'oturum iptali yalnız owner');
-    // Oyun sunucusu (King/Kedi gibi motoru sunucuda çalışan oyun) sağlayıcı kitiyle bağlanır: kodu kendisi değiştirir,
+    // Oyun sunucusu (motoru sunucuda çalışan oyun) sağlayıcı kitiyle bağlanır: kodu kendisi değiştirir,
     // oyuncuyu TR Live'a doğrulatır, motorun sıralamasını imzalı bildirir. Coin'i yalnız TR Live hareket ettirir.
     {
       const { createProviderClient } = await import('../game_host/provider_kit.js');
@@ -3974,21 +3990,21 @@ test('Game Center: yönetici taslağı / owner yayını, Coin girişi, tek kulla
         tokens[u.id] = who.me.pid;
       }
       await assert.rejects(kit.player(U.b.token), (e) => e.status === 401, 'uygulama bileti oyun sunucusunda geçmez');
-      const kr = await kit.reportResult({ sessionId: ksid, eventId: 'king-1', ranking: [tokens[U.b.id], tokens[U.e.id]] });
+      const kr = await kit.reportResult({ sessionId: ksid, eventId: 'sonuc-1', ranking: [tokens[U.b.id], tokens[U.e.id]] });
       assert.equal(kr.outcome, 'settled');
-      assert.equal((await kit.reportResult({ sessionId: ksid, eventId: 'king-1', ranking: [tokens[U.b.id], tokens[U.e.id]] })).duplicate, true);
+      assert.equal((await kit.reportResult({ sessionId: ksid, eventId: 'sonuc-1', ranking: [tokens[U.b.id], tokens[U.e.id]] })).duplicate, true);
       assert.equal(await coins(U.b), b1 - 100n + 180n, 'dağıtım sunucuda, imzalı sonuca göre');
       assert.equal(await coins(U.e), e1 - 100n);
     }
-    // Masasız oyun (King, Kedi): masa yok, dokununca açılır; açılışta Coin hareketi yok. Oyun sunucusu yalnız imzalı tur
+    // Masasız oyun: masa yok, dokununca açılır; açılışta Coin hareketi yok. Oyun sunucusu yalnız imzalı tur
     // talebini iletir; giriş düşme, iade ve havuz dağıtımını TR Live finans yolu yapar. Ödül tutarı sağlayıcıdan alınmaz.
     {
       const { createProviderClient } = await import('../game_host/provider_kit.js');
       const kit = createProviderClient({ api: BASE, providerId: 'e2e_ext', secret: 'e2e-game-center-provider-secret-key' });
       const dg = await api('POST', '/api/admin/game-center/games', { token: adm.token, body: {
-        slug: `e2e-king-${tag}`, providerId: 'e2e_ext', engine: 'king', title: 'E2E King', categoryId: 'skill',
+        slug: `e2e-direct-${tag}`, providerId: 'e2e_ext', engine: 'remote', title: 'E2E Masasız', categoryId: 'skill',
         playModes: ['direct'], minPlayers: 2, maxPlayers: 4, economy: 'pool', mechanic: 'skill', entryOptions: [100, 500], houseFeeBps: 1000,
-        payoutBps: [7000, 3000], resultSource: 'provider_signed', entryUrl: `${GAME_ORIGIN}/king/`, allowedOrigins: [GAME_ORIGIN] } });
+        payoutBps: [7000, 3000], resultSource: 'provider_signed', entryUrl: `${GAME_ORIGIN}/masasiz/`, allowedOrigins: [GAME_ORIGIN] } });
       status(dg, 201);
       const dgid = dg.body.game.id;
       ok(await api('PUT', `/api/admin/game-center/games/${dgid}/compliance`, { token: U.d.token, body: { approved: true, legalRef: 'E2E', storeNote: 'Beceri' } }));
@@ -4035,11 +4051,11 @@ test('Game Center: yönetici taslağı / owner yayını, Coin girişi, tek kulla
       const rec2 = await api('GET', '/api/admin/game-center/reconcile?days=1', { token: adm.token });
       ok(rec2); assert.deepEqual(rec2.body.mismatches.filter((m) => [B.sid, E.sid].includes(m.id)), [], 'masasız tur defteri oturum kayıtlarıyla birebir');
     }
-    // Etkinlik oyunları (Kedi Çarkı vb.) Game Center'dan açılır: yalnız giriş kapısı; adreste kişisel bilgi yok; izin sunucuda.
+    // Panelden eklenen etkinlik oyunları Game Center'dan açılır: yalnız giriş kapısı; adreste kişisel bilgi yok; izin sunucuda.
     {
       const act = (await sql(
         `INSERT INTO activity_items(title, subtitle, link_url, open_mode, app_secret) VALUES($1, 'e2e', $2, 'sheet', 'e2e-secret') RETURNING id`,
-        [`Kedi Çarkı E2E ${tag}`, `${GAME_ORIGIN}/cark/?uid={uid}&publicId={publicId}&name={name}&avatar={avatar}&t={token}&room={roomId}`],
+        [`Renk Çarkı E2E ${tag}`, `${GAME_ORIGIN}/cark/?uid={uid}&publicId={publicId}&name={name}&avatar={avatar}&t={token}&room={roomId}`],
       )).rows[0].id;
       const old = (await sql(`INSERT INTO activity_items(title, link_url) VALUES($1, $2) RETURNING id`, [`King Bahsi ${tag}`, `${GAME_ORIGIN}/old/?t={token}`])).rows[0].id;
       const nopkg = (await sql(`INSERT INTO activity_items(title, link_url) VALUES($1, $2) RETURNING id`, [`Paketsiz ${tag}`, '{base}/g/e2e-yok-paket/?token={token}'])).rows[0].id;
@@ -4052,7 +4068,7 @@ test('Game Center: yönetici taslağı / owner yayını, Coin girişi, tek kulla
         const hidden = await api('GET', '/api/activities', { token: U.b.token });
         ok(hidden);
         assert.deepEqual(hidden.body.items, [], 'izinsiz kullanıcıya Etkinlikler listesi boş');
-        assert.ok(!JSON.stringify(hidden.body).includes('Kedi'), 'izinsiz yanıtta oyun adı yok');
+        assert.ok(!JSON.stringify(hidden.body).includes('Renk Çarkı'), 'izinsiz yanıtta oyun adı yok');
         await sql(`INSERT INTO activity_access(user_id) VALUES($1)`, [U.b.id]);
         const list = await api('GET', '/api/game-center/activities', { token: U.b.token });
         ok(list);
@@ -4070,7 +4086,7 @@ test('Game Center: yönetici taslağı / owner yayını, Coin girişi, tek kulla
         ok(l);
         const u = new URL(l.body.url);
         assert.equal(u.origin, GAME_ORIGIN);
-        // Etkinlikler ekranıyla birebir aynı: oyun sayfası kimliği ve adı adresten okur (boş verilince Kedi Çarkı açılmıyordu).
+        // Etkinlikler ekranıyla birebir aynı: oyun sayfası kimliği ve adı adresten okur (boş verilirse oyun açılmaz).
         assert.equal(u.searchParams.get('uid'), U.b.id, 'uid Etkinlikler ile aynı');
         assert.ok(u.searchParams.get('name'), 'ad dolu');
         const same = await api('POST', `/api/activities/${act}/launch`, { token: U.b.token, body: { roomId: '11111111-2222-3333-4444-555555555555' } });

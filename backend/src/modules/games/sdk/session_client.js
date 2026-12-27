@@ -18,14 +18,13 @@ var m=location.pathname.match(/^\\/(?:games|g)\\/([0-9a-f-]{36}|[a-z0-9-]{2,31})
 var id=m?m[1]:'';
 var token=q.get('token')||'';
 try{
-  if(token){
-    sessionStorage.setItem('trg_'+id,token);
-    // Bilet adres satırından silinir (geçmiş, yer imi, paylaşma menüsü).
-    q.delete('token');
+  if(token)sessionStorage.setItem('trg_'+id,token);
+  else token=sessionStorage.getItem('trg_'+id)||'';
+  if(q.has('token')||q.has('gp')){
+    // Bilet ve dosya geçişi adres satırından silinir (geçmiş, yer imi, paylaşma menüsü).
+    q.delete('token');q.delete('gp');
     var rest=q.toString();
     history.replaceState(null,'',location.pathname+(rest?'?'+rest:'')+location.hash);
-  } else {
-    token=sessionStorage.getItem('trg_'+id)||'';
   }
 }catch(e){}
 

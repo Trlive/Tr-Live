@@ -11,7 +11,7 @@ import 'gc_launcher.dart';
 import 'gc_lobby.dart';
 import 'gc_models.dart';
 
-/// Odadaki Game Center: masasız oyunlar (King, Kedi), odanın açık masası (varsa) ve oda yetkilisinin Ludo/TEK masası açması.
+/// Odadaki Game Center: masasız oyunlar (panelden eklenenler), odanın açık masası (varsa) ve oda yetkilisinin Ludo/TEK masası açması.
 ///
 /// * Oda sesi (LiveKit) bu pencereden ETKİLENMEZ: pencere odanın üstünde açılır, oda bağlantısına dokunulmaz.
 /// * Masasız oyunlar dokununca alttan pencerede açılır (eski Etkinlikler gibi); masa ve giriş seçimi yoktur. Coin'i oyun

@@ -1,4 +1,4 @@
-// Game Center: masasız (doğrudan açılan) sağlayıcı oyunları (King, Kedi gibi).
+// Game Center: masasız (doğrudan açılan) sağlayıcı oyunları (panelden eklenir).
 //
 // Ürün kararı: Coin'li sağlayıcı oyunlarında masa yoktur. Oyuncu oyuna dokununca oyun doğrudan açılır (odada alttan
 // WebView, oda dışında tam ekran). Eşleştirme ve tur, oyun sunucusundadır. Coin hareketinin TAMAMI TR Live'dadır:

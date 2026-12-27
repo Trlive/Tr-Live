@@ -46,7 +46,7 @@ test('web panelinin kaynak kodunda çağırdığı HER /api/<parça> izin listes
 
 test('sağlayıcı sunucusu ve oyun sayfası yolları zorunlu güncellemeden muaf; uygulama oyun yolları değil', async () => {
   const { isNonAppPath } = await import('../src/middleware/security/update_gate.js');
-  for (const p of ['/activity-provider/kedi/balance', '/activity-play/x/state', '/game-center/play/exchange', '/game-center/play/me',
+  for (const p of ['/activity-provider/deneme/balance', '/activity-play/x/state', '/game-center/play/exchange', '/game-center/play/me',
     '/game-center/providers/acme/ops', '/game-center/wallet/acme/v2/debit']) {
     assert.equal(isNonAppPath(p), true, p);
   }

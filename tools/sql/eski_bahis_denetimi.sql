@@ -38,7 +38,7 @@ SELECT action AS eylem, metadata->>'game' AS oyun, count(*) AS adet, sum(amount_
     OR metadata::text ~* '(bahis|\mbahsi\M|\mbahse\M|\mbets?\M|\mbetting\M|\mwager|wild[ _-]*king|king[ _-]*(bah|bet))'
  GROUP BY 1, 2 ORDER BY adet DESC;
 
--- E) MALİ KAYIT — sağlayıcı (harici oyun) Coin siparişleri, etkinlik başına. KEDİ ÇARKI'NA AİT OLMAYANLARI burada ayırt edin: etkinlik adı Kedi Çarkı olmayan her satır başka bir oyundur.
+-- E) MALİ KAYIT — sağlayıcı (harici oyun) Coin siparişleri, etkinlik başına. Hangi oyunun kaç sipariş ve ne kadar Coin hareketi yaptığı etkinlik adıyla ayrılır.
 -- amount: bakiye değişimi (eksi = oyuncudan düşen, artı = oyuncuya yatan). reason: SAĞLAYICININ gönderdiği serbest metin (ham hali burada durur).
 SELECT i.title AS etkinlik, i.enabled, (to_jsonb(i) ->> 'archived_at') AS arsiv, count(*) AS siparis, sum(o.amount) AS net_coin,
        sum(o.amount) FILTER (WHERE o.amount < 0) AS dusen, sum(o.amount) FILTER (WHERE o.amount > 0) AS yatan,

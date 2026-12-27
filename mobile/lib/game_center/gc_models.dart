@@ -106,11 +106,11 @@ class GcGame {
   bool get canLobby => playModes.contains('lobby');
   bool get canSolo => playModes.contains('solo');
 
-  /// Masasız oyun (King, Kedi): dokununca doğrudan açılır; odada alttan pencere, oda dışında tam ekran. Masa ve
+  /// Masasız oyun: dokununca doğrudan açılır; odada alttan pencere, oda dışında tam ekran. Masa ve
   /// giriş seçimi yoktur; Coin'i oyun içindeki tura katılınca TR Live sunucusu düşer (oyun sunucusunun imzalı talebiyle).
   bool get canDirect => playModes.contains('direct');
 
-  /// Etkinlikler sistemindeki oyun (Kedi Çarkı vb.): Game Center yalnız giriş kapısıdır; Coin ve sonuç etkinlik sistemindedir.
+  /// Etkinlikler sistemindeki oyun (panelden eklenir): Game Center yalnız giriş kapısıdır; Coin ve sonuç etkinlik sistemindedir.
   bool get isActivity => providerKind == 'activity';
 
   /// Uygulamanın ana Game Center ekranından başlatılabilir mi (oda oyunları yalnız odadan başlar).

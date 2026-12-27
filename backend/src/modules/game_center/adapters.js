@@ -16,7 +16,7 @@
 //                   tek.rules.js). Sonuç motordan gelir (result_source = 'engine').
 //   internal_html5  TR Live'ın ayrı kökendeki HTML5 oyunları (game_host). Sonuç kaynağı yoksa Coin dağıtılmaz.
 //   external        Lisanslı sağlayıcı oyunları. Sonuç yalnız imzalı sunucu bildirimiyle (provider_signed) gelir.
-//                   King ve Kedi bu bağdaştırıcıya masasız (direct) olarak bağlanacak; kaynakları bu depoda yok.
+//                   Motoru kendi sunucusunda çalışan oyun panelden buraya masasız (direct) bağlanır (docs/OYUN_EKLEME.md).
 //   activity        Eski Etkinlikler sistemindeki oyunlar: Game Center yalnız giriş kapısıdır (oturum yok).
 import { fail } from '../../shared/errors/http.js';
 import { getConfig } from '../system/app_config.service.js';

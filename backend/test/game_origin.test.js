@@ -27,16 +27,16 @@ test('geçersiz GAME_BASE_URL kapalı sayılır (oyunlar ana adreste kalır)', (
 });
 
 test('{base}: yalnız bizim oyun dosyalarımız oyun kökenine gider', () => {
-  assert.equal(isHostedGameLink('{base}/g/kedi/?uid={uid}'), true);
+  assert.equal(isHostedGameLink('{base}/g/deneme/?uid={uid}'), true);
   assert.equal(isHostedGameLink('{base}/games/abc/v3/index.html?token={token}'), true);
   assert.equal(isHostedGameLink('{base}/room-activities?x=1'), false);
   assert.equal(isHostedGameLink('https://oyun.ornek.com/?uid={uid}'), false);
   assert.equal(isHostedGameLink('{base}/gx/'), false);
 
   withBase(undefined);
-  assert.equal(linkBase('{base}/g/kedi/', 'https://api.x'), 'https://api.x', 'yapılandırma yoksa davranış aynı');
+  assert.equal(linkBase('{base}/g/deneme/', 'https://api.x'), 'https://api.x', 'yapılandırma yoksa davranış aynı');
   withBase('https://oyun.x');
-  assert.equal(linkBase('{base}/g/kedi/', 'https://api.x'), 'https://oyun.x');
+  assert.equal(linkBase('{base}/g/deneme/', 'https://api.x'), 'https://oyun.x');
   assert.equal(linkBase('{base}/games/a/v1/index.html', 'https://api.x'), 'https://oyun.x');
   assert.equal(linkBase('{base}/room-activities', 'https://api.x'), 'https://api.x');
 });
@@ -55,17 +55,17 @@ function run(guard, { host, path, method = 'GET', url }) {
 test('yapılandırma yoksa ayırma devre dışı', () => {
   withBase(undefined);
   const g = gameHostGuard();
-  assert.equal(run(g, { host: 'api.x', path: '/g/kedi/' }).next, true);
+  assert.equal(run(g, { host: 'api.x', path: '/g/deneme/' }).next, true);
   assert.equal(run(g, { host: 'api.x', path: '/api/me' }).next, true);
 });
 
 test('oyun kökeninde yalnız oyun yolları açık; panel ve API 404', () => {
   withBase('https://oyun.x');
   const g = gameHostGuard();
-  for (const p of ['/g/kedi/', '/g/kedi/index.html', '/games/a/v1/index.html', '/games/_sdk.js', '/api/activity-play/abc/me']) {
+  for (const p of ['/g/deneme/', '/g/deneme/index.html', '/games/a/v1/index.html', '/games/_sdk.js', '/api/activity-play/abc/me']) {
     assert.equal(run(g, { host: 'oyun.x', path: p }).next, true, p);
   }
-  for (const p of ['/', '/api/me', '/api/auth/login', '/yonetim/admin/', '/uploads/a.png', '/api/admin/plugins', '/api/g/kedi/x', '/health', '/gx', '/g']) {
+  for (const p of ['/', '/api/me', '/api/auth/login', '/yonetim/admin/', '/uploads/a.png', '/api/admin/plugins', '/api/g/deneme/x', '/health', '/gx', '/g']) {
     const r = run(g, { host: 'oyun.x', path: p });
     assert.equal(r.next, false, p);
     assert.equal(r.err?.status ?? r.err?.statusCode, 404, p);
@@ -80,8 +80,8 @@ test('ana adresteki oyun dosyası isteği oyun kökenine yönlenir (yalnız GET/
   const r = run(g, { host: 'api.x', path: '/games/a/v1/index.html', url: '/games/a/v1/index.html?uid=1&token=t' });
   assert.deepEqual(r.redirect, [302, 'https://oyun.x/games/a/v1/index.html?uid=1&token=t']);
   assert.equal(r.headers['Cache-Control'], 'no-store');
-  assert.deepEqual(run(g, { host: 'api.x', path: '/g/kedi/', method: 'HEAD' }).redirect, [302, 'https://oyun.x/g/kedi/']);
-  assert.equal(run(g, { host: 'api.x', path: '/g/kedi/', method: 'POST' }).err != null, true);
+  assert.deepEqual(run(g, { host: 'api.x', path: '/g/deneme/', method: 'HEAD' }).redirect, [302, 'https://oyun.x/g/deneme/']);
+  assert.equal(run(g, { host: 'api.x', path: '/g/deneme/', method: 'POST' }).err != null, true);
   // Ana adresin diğer yolları dokunulmadan geçer.
   for (const p of ['/api/me', '/api/activity-play/abc/me', '/room-activities', '/yonetim/admin/', '/api/rooms/games/1']) {
     assert.equal(run(g, { host: 'api.x', path: p }).next, true, p);
