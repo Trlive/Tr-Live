@@ -5,6 +5,7 @@ import '../screens/event_screen.dart';
 import '../services/api.dart';
 import 'app_theme.dart';
 import 'common.dart';
+import 'ornaments.dart';
 
 /// Ana sayfa üstündeki banner'lar: haftalık etkinlik kartları (Çift, Kral & Kraliçe, Yıldız; dokununca etkinlik
 /// sayfası açılır) ve yönetici panelinden eklenen banner'lar (bağlantısı varsa dokununca açılır).
@@ -35,6 +36,7 @@ class _BannerCarouselState extends State<BannerCarousel> {
       final events = <Map<String, dynamic>>[];
       try {
         final ov = await Api.get('/api/events');
+        setCrowned(ov['crowned']);
         final ev = listOf(ov['events']);
         Map<String, dynamic>? first(bool Function(String k) test) => ev.where((e) => test(e['kind'].toString())).firstOrNull;
         final couple = first((k) => k == 'couple');

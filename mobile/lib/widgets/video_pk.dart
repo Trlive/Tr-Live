@@ -8,6 +8,7 @@ import 'package:livekit_client/livekit_client.dart' as lk;
 import '../services/api.dart';
 import '../services/rtc_config.dart';
 import 'common.dart';
+import 'ornaments.dart';
 import 'room_pk.dart';
 
 /// Görüntülü PK (Bigo tarzı): iki tekli yayın yan yana. Solda bizim yayıncı, sağda rakip yayıncı (rakip odaya görünmez,
@@ -207,7 +208,7 @@ class _VideoPkStageState extends State<VideoPkStage> with SingleTickerProviderSt
                 host: myHost,
                 score: sMe,
                 stamp: myResult,
-                child: widget.hostVideo ?? Center(child: UserAvatar(user: myHost, radius: 34)),
+                child: widget.hostVideo ?? CameraOff(user: myHost, radius: 34),
               ),
               const SizedBox(width: 2),
               half(
@@ -226,7 +227,7 @@ class _VideoPkStageState extends State<VideoPkStage> with SingleTickerProviderSt
                         muted: widget.muted,
                         paused: widget.paused,
                       )
-                    : Center(child: UserAvatar(user: theirHost, radius: 34)),
+                    : CameraOff(user: theirHost, radius: 34),
               ),
             ]),
             // Üstte ortada Micolive gibi "PK 02:13" hapı (hareketli PK logosu + geri sayım; son 10 sn yanıp söner).
@@ -491,12 +492,13 @@ class _PkPeerVideoState extends State<PkPeerVideo> {
         }
       }
     }
-    return Center(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        UserAvatar(user: widget.fallback, radius: 34),
-        const SizedBox(height: 8),
-        Text(room == null ? tx('Bağlanıyor...') : tx('Kamera kapalı'), style: const TextStyle(fontSize: 11, color: Colors.white60)),
-      ]),
+    return CameraOff(
+      user: widget.fallback,
+      radius: 34,
+      caption: Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(room == null ? tx('Bağlanıyor...') : tx('Kamera kapalı'), style: const TextStyle(fontSize: 11, color: Colors.white70)),
+      ),
     );
   }
 }

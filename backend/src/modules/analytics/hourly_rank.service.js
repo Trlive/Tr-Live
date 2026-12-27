@@ -1,6 +1,7 @@
 import { query, tx } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
+import { shortCache } from '../../shared/utils/load_guard.js';
 import { publicUser } from '../../shared/utils/views.js';
 import { loadPublicRows, equipIfNone, announceUserChange } from '../users/users.service.js';
 
@@ -244,6 +245,43 @@ export async function settleDueHours(now = new Date()) {
   return total;
 }
 
+// ---------------------------------------------------------------- odadaki "Saatlik No.N"
+// Süren saatin ilk 10 yayıncısından biri oda sahibiyse odadakiler sırasını başlıkta görür. Yalnız görünümdür; ödül kapanışta verilir.
+const liveHosts = shortCache(15e3, 2);
+
+/** Map(yayıncı kimliği → sıra). Gizli kullanıcı sıradaki yerini korur ama haritaya girmez (odası sıralamayla eşleşmesin). */
+export function liveHostRanks(now = new Date()) {
+  const start = hourStart(now);
+  return liveHosts.get(start.toISOString(), async () => {
+    const top = await hourlyRanking('receivers', start, new Date(start.getTime() + HOUR_MS));
+    if (!top.length) return new Map();
+    const open = new Set((await query(`SELECT id FROM users WHERE id = ANY($1::uuid[]) AND is_hidden = FALSE`, [top.map((x) => x.user_id)])).rows.map((x) => x.id));
+    return new Map(top.map((x, i) => [x.user_id, i + 1]).filter(([id]) => open.has(id)));
+  });
+}
+export const clearLiveHostRanks = () => liveHosts.clear();
+
+let shownRanks = new Map(); // oda → bu sunucunun odaya son bildirdiği saat ve sıra
+/** Sırası değişen odalara bildirir (yoklama yok: telefonlar sormaz, yalnız değişince haber alır). Dönüş: bildirilen oda sayısı. */
+export async function announceHostRanks(now = new Date()) {
+  const ranks = await liveHostRanks(now);
+  const rooms = ranks.size
+    ? (await query(`SELECT id, owner_id FROM rooms WHERE is_active = TRUE AND owner_id = ANY($1::uuid[])`, [[...ranks.keys()]])).rows
+    : [];
+  const endsAt = new Date(hourStart(now).getTime() + HOUR_MS).toISOString();
+  // Saat de karşılaştırılır: telefon saat bitince sırayı kendisi kaldırır, yeni saatte aynı sırayı alan oda yeniden bildirilmeli.
+  const next = new Map(rooms.map((r) => [r.id, { rank: ranks.get(r.owner_id), endsAt }]));
+  let sent = 0;
+  for (const roomId of new Set([...next.keys(), ...shownRanks.keys()])) {
+    const cur = next.get(roomId), old = shownRanks.get(roomId);
+    if (cur?.rank === old?.rank && cur?.endsAt === old?.endsAt) continue;
+    hub.broadcastRoom(roomId, { type: 'room_host_rank', roomId, rank: cur?.rank ?? null, endsAt });
+    sent += 1;
+  }
+  shownRanks = next;
+  return sent;
+}
+
 export function startHourlyRankTicker() {
   const run = nonOverlapping(() => settleDueHours().then((n) => {
     if (n) console.log(`[saatlik] saat kapatıldı, ${n} ödül sahibi.`);
@@ -252,6 +290,11 @@ export function startHourlyRankTicker() {
   // Dakikada bir: saat başından en geç ~1 dakika sonra sonuç açıklanır.
   const t = setInterval(run, 60e3);
   t.unref();
+  const live = nonOverlapping(async () => {
+    if (!hub.onlineUserCount()) return; // kimse bağlı değilken sorgu yok
+    await announceHostRanks().catch((e) => console.error('[saatlik] canlı sıra hatası:', e.message));
+  });
+  setInterval(live, 20e3).unref();
   return t;
 }
 

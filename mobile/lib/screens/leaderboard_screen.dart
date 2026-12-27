@@ -16,7 +16,9 @@ import 'user_screens.dart';
 /// Saatlik yalnız Yayıncı ve Destekçi sekmelerinde: geri sayım, ödül kademeleri, geçen saat sonuçları, ödül geçmişi.
 /// Her sekmenin kendi rengi; ilk 3 kürsüde (taçlı çerçeve + sancak), devamı liste; altta kendi sıran.
 class LeaderboardScreen extends StatefulWidget {
-  const LeaderboardScreen({super.key});
+  /// Açılışta seçili dönem ('hourly', 'daily', 'weekly', 'monthly').
+  final String initialPeriod;
+  const LeaderboardScreen({super.key, this.initialPeriod = 'weekly'});
 
   @override
   State<LeaderboardScreen> createState() => _LeaderboardScreenState();
@@ -54,7 +56,7 @@ String _short(String s, int n) => s.characters.length <= n ? s : '${s.characters
 
 class _LeaderboardScreenState extends State<LeaderboardScreen> {
   int _tab = 0;
-  String _period = 'weekly';
+  late String _period = widget.initialPeriod;
 
   _Tab get _t => _tabs[_tab];
   bool get _hourly => _period == 'hourly' && _hourlyTypes.contains(_t.type);
@@ -63,6 +65,12 @@ class _LeaderboardScreenState extends State<LeaderboardScreen> {
   // Saatlik canlı yenileme: liste 15 sn'de bir sessizce yenilenir (eski içerik ekranda kalır); saat bitince hemen.
   Timer? _live;
   int _liveTick = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _syncLive();
+  }
 
   void _syncLive() {
     if (_hourly && _live == null) {

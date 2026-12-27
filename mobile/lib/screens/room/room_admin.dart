@@ -478,7 +478,7 @@ extension _RoomAdmin on _RoomScreenState {
                             colors: const [Color(0xFF1A237E), Color(0xFF0D0D1A), Color(0xFFB71C1C)],
                           ),
                         tile(
-                          Image.asset('assets/images/lucky_pouch.webp', width: 48, height: 48),
+                          const Fig('kese', width: 50, height: 50),
                           tx('Şanslı Çanta'),
                           () => run(() => showBagSend(context, widget.roomId)),
                           colors: const [Color(0xFF3A1010), Color(0xFF1A0808)],

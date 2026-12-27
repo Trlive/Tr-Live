@@ -6,6 +6,8 @@ import '../services/api.dart';
 import 'anim_asset.dart';
 import 'level_badge.dart';
 import 'common.dart';
+import 'fig.dart';
+import 'ornaments.dart';
 
 /// Giriş şeridinin ekranda kalma süresi: WIP kademesine göre, WIP yoksa kısa.
 int entranceHoldMs(Map<String, dynamic> user) => WipStyle.of(wipLevelOf(user['wipEntrance'] ?? user['wipLevel']))?.entranceMs ?? 2200;
@@ -123,6 +125,30 @@ class _EntranceBannerState extends State<EntranceBanner> with SingleTickerProvid
     return RepaintBoundary(child: _banner());
   }
 
+  /// Bandın içinden geçen parıltı ve yıldızlar (yalnız WIP).
+  Widget _barFx(int lvl, double barH, double k) => AnimatedBuilder(
+        animation: _c,
+        builder: (_, _) {
+          final sec = _c.value * _total / 1000;
+          return Stack(fit: StackFit.expand, children: [
+            CapsuleShine(t: sec * (lvl >= 8 ? 0.9 : 0.6), width: barH * 1.6, opacity: lvl >= 8 ? 0.5 : 0.32),
+            // WIP 4+: bandın üstünde parıldayan yıldızlar
+            if (lvl >= 4)
+              for (var i = 0; i < (lvl >= 8 ? 9 : 5); i++)
+                () {
+                  final v = math.sin((((sec * 0.8) + i * 0.37) % 1.0) * math.pi);
+                  return Align(
+                    alignment: Alignment(((i * 0.618 + 0.15) % 1.0) * 1.7 - 0.8, i.isEven ? -0.92 : 0.9),
+                    child: Opacity(
+                      opacity: (v * v).clamp(0.0, 1.0),
+                      child: Transform.scale(scale: 0.5 + 0.7 * v, child: Icon(Icons.auto_awesome, size: 7.5 * k, color: lvl >= 10 ? const Color(0xFFFFF59D) : Colors.white)),
+                    ),
+                  );
+                }(),
+          ]);
+        },
+      );
+
   Widget _banner() {
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth.isFinite ? box.maxWidth : MediaQuery.sizeOf(context).width;
@@ -135,59 +161,89 @@ class _EntranceBannerState extends State<EntranceBanner> with SingleTickerProvid
       final k = (w / 400).clamp(0.82, 1.15).toDouble();
       final barH = 34 * k;
       final avR = 21 * k;
-      // Şerit rengi: WIP kademesinin koyu tonu; WIP yoksa lacivert. Kenarlar altın (WIP) / gümüş.
-      final dark = s?.bubble ?? const [Color(0xFF13285A), Color(0xFF0B1636)];
-      final edge = s == null ? const [Color(0x00CFD8DC), Color(0xFFCFD8DC), Color(0x00CFD8DC)] : const [Color(0x00FFD54F), Color(0xFFFFE082), Color(0xFFFFB300), Color(0x00FFB300)];
+      final stripH = avR * 2 * 1.3;
+      // WIP 6+: fotoğrafın arkasında altın kanatlar (soldan taşmasın diye fotoğraf biraz içeride durur).
+      final wings = lvl >= 6;
+      final lead = avR * (wings ? 1.05 : 0.3);
+      final barLeft = lead + avR; // kapsül fotoğrafın ortasından başlar
+      // Kapsülün ucundaki taşlı süs (yalnız WIP): ametist, 6+ safir, 10+ yakut.
+      final tip = s == null ? null : (lvl >= 10 ? 'uc_yakut' : (lvl >= 6 ? 'uc_safir' : 'uc_ametist'));
+      final tipW = barH * 1.8;
+      final tipOut = tip == null ? 0.0 : tipW * 0.48;
+      final maxBar = w * 0.985 - barLeft - tipOut;
+      // Kapsül rengi: WIP kademesinin koyu tonu; WIP yoksa lacivert.
+      final dark = s?.bubble ?? const [Color(0xFF1A2F6B), Color(0xFF0C1740)];
       final frameUrl = Api.absoluteUrl(u['frameUrl'] as String?);
       final coin = (u['coinLevel'] as num?)?.toInt();
       final gift = (u['giftLevel'] as num?)?.toInt();
-      final strip = SizedBox(
-        width: w * 0.92,
-        height: avR * 2 * 1.3,
-        child: Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
-          // Bant
-          Positioned(
-            left: avR * 1.1,
-            right: 0,
-            child: Container(
-              height: barH,
-              padding: EdgeInsets.only(left: avR * 1.15, right: 10 * k),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(colors: [dark.first.withValues(alpha: 0.95), dark.last.withValues(alpha: 0.9), dark.last.withValues(alpha: 0)], stops: const [0, 0.75, 1]),
-                boxShadow: s != null && lvl >= 6 ? [BoxShadow(color: s.color.withValues(alpha: 0.55), blurRadius: 12)] : null,
-              ),
-              child: Row(children: [
+      final nameStyle = TextStyle(fontWeight: FontWeight.w900, fontSize: 14 * k + math.min(lvl, 10) * 0.15, shadows: const [Shadow(blurRadius: 4, color: Colors.black87)]);
+      final actionStyle = TextStyle(color: Colors.white, fontSize: 12.5 * k, fontWeight: FontWeight.w700, shadows: const [Shadow(blurRadius: 3, color: Colors.black54)]);
+      final action = tx('odaya girdi');
+      // Ad her şeyden önce gelir: yer dar ise hediye seviyesi rozeti gösterilmez (sohbetteki giriş satırında zaten var).
+      final padL = avR * 1.2, padR = tip == null ? 14 * k : barH * 0.9;
+      final pill = 40 * k;
+      final used = padL + padR + (s != null ? pill : 0) + (coin != null ? pill : 0) + 14 * k + textWidth(name, nameStyle) + textWidth(action, actionStyle);
+      final showGift = gift != null && gift > 1 && used + pill <= maxBar;
+      final bar = Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
+        CustomPaint(
+          painter: GemCapsulePainter(colors: [dark.first, dark.last], gold: s != null),
+          child: SizedBox(
+            height: barH,
+            child: Padding(
+              padding: EdgeInsets.only(left: padL, right: padR),
+              child: Row(mainAxisSize: MainAxisSize.min, children: [
                 if (s != null) WipChip(level: u['wipBadge'] ?? u['wipLevel'], height: 15 * k),
                 if (coin != null) Padding(padding: EdgeInsets.only(left: 4 * k), child: LevelPill(level: coin, send: true, height: 15 * k)),
-                if (gift != null && gift > 1) Padding(padding: EdgeInsets.only(left: 3 * k), child: LevelPill(level: gift, send: false, height: 15 * k)),
+                if (showGift) Padding(padding: EdgeInsets.only(left: 3 * k), child: LevelPill(level: gift, send: false, height: 15 * k)),
                 SizedBox(width: 6 * k),
-                Flexible(
-                  child: WipNameText(
-                    name,
-                    level: s?.level,
-                    color: s == null ? const Color(0xFF7DD3FC) : const Color(0xFFFFE082),
-                    style: TextStyle(fontWeight: FontWeight.w900, fontSize: 14 * k + math.min(lvl, 10) * 0.15, shadows: const [Shadow(blurRadius: 4, color: Colors.black87)]),
-                  ),
-                ),
+                Flexible(child: WipNameText(name, level: s?.level, color: s == null ? const Color(0xFFFFE9A8) : const Color(0xFFFFE082), style: nameStyle)),
                 SizedBox(width: 5 * k),
-                Text(tx('odaya girdi'), style: TextStyle(color: Colors.white, fontSize: 12.5 * k, fontWeight: FontWeight.w700, shadows: const [Shadow(blurRadius: 3, color: Colors.black54)])),
+                Text(action, style: actionStyle),
               ]),
             ),
           ),
-          // Üst ve alt parlak kenar çizgileri
-          Positioned(left: avR * 1.1, right: 0, top: (avR * 2 * 1.3 - barH) / 2 - 1, child: Container(height: 1.6, decoration: BoxDecoration(gradient: LinearGradient(colors: edge)))),
-          Positioned(left: avR * 1.1, right: 0, bottom: (avR * 2 * 1.3 - barH) / 2 - 1, child: Container(height: 1.6, decoration: BoxDecoration(gradient: LinearGradient(colors: edge)))),
+        ),
+        if (s != null) Positioned.fill(child: ClipRRect(borderRadius: BorderRadius.circular(barH / 2), child: _barFx(lvl, barH, k))),
+        // WIP 8+: kenarda dolaşan ışık
+        if (lvl >= 8)
+          Positioned.fill(
+            child: AnimatedBuilder(
+              animation: _c,
+              builder: (_, _) => CustomPaint(
+                painter: CapsuleFlowPainter(
+                  _c.value * _total / 1000 * 0.7,
+                  lvl >= kSwipLevel ? const [Color(0xFFFF4F9A), Color(0xFFFFE082), Color(0xFF7DD3FC), Color(0xFFB388FF)] : const [Color(0xFFFFE082), Color(0xFFFFFFFF), Color(0xFFFFE082)],
+                ),
+              ),
+            ),
+          ),
+        if (tip != null) Positioned(right: -tipOut, top: (barH - tipW) / 2, child: Fig(tip, width: tipW, height: tipW)),
+      ]);
+      final strip = SizedBox(
+        width: w,
+        height: stripH,
+        child: Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
+          if (wings) Positioned(left: lead + avR - avR * 2.05, top: stripH / 2 - avR * 1.5, child: Fig('kanat', width: avR * 4.1, height: avR * 2.05)),
+          Padding(padding: EdgeInsets.only(left: barLeft), child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxBar), child: bar)),
           // Çerçeveli fotoğraf
           Positioned(
-            left: avR * 0.3,
+            left: lead,
             child: SizedBox(
               width: avR * 2,
               height: avR * 2,
               child: Stack(clipBehavior: Clip.none, children: [
                 Container(
-                  padding: const EdgeInsets.all(1.5),
-                  decoration: BoxDecoration(shape: BoxShape.circle, color: s?.color ?? const Color(0xFFCFD8DC)),
-                  child: UserAvatar(user: u, radius: avR - 1.5),
+                  padding: EdgeInsets.all(1.8 * k),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: s == null ? const [Color(0xFFF4F7FF), Color(0xFF8C9CC0)] : const [Color(0xFFFFF6C2), Color(0xFFF2B92A), Color(0xFFA8680F)],
+                    ),
+                    boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 4, offset: Offset(0, 1))],
+                  ),
+                  child: UserAvatar(user: u, radius: avR - 1.8 * k),
                 ),
                 if (frameUrl == null) WipFrame.around(wipLevelOf(u['wipFrame'] ?? u['wipLevel']), avR),
                 if (frameUrl != null)
@@ -203,9 +259,6 @@ class _EntranceBannerState extends State<EntranceBanner> with SingleTickerProvid
           ),
         ]),
       );
-      final stripH = avR * 2 * 1.3;
-      final bandTop = (stripH - barH) / 2;
-      final bandW = w * 0.92 - avR * 1.1;
       final ms = _total.toDouble();
       return AnimatedBuilder(
         animation: _c,
@@ -225,25 +278,22 @@ class _EntranceBannerState extends State<EntranceBanner> with SingleTickerProvid
           final pulse = 0.5 + 0.5 * math.sin(sec * math.pi * 2 * 1.2);
           final c = s?.color ?? const Color(0xFFFFD54F);
           final banner = SizedBox(
-            width: w * 0.92,
+            width: w,
             height: stripH,
             child: Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
               // WIP 6+: fotoğrafın arkasında dönen ışınlar
               if (lvl >= 6)
                 Positioned(
-                  left: avR * 0.3 + avR - avR * 1.9,
+                  left: lead + avR - avR * 1.9,
                   top: stripH / 2 - avR * 1.9,
                   width: avR * 3.8,
                   height: avR * 3.8,
-                  child: Transform.rotate(
-                    angle: sec * (lvl >= 10 ? 1.4 : 0.9),
-                    child: CustomPaint(painter: _EntryRays(color: c.withValues(alpha: 0.55 + 0.3 * pulse), count: lvl >= 10 ? 16 : 10)),
-                  ),
+                  child: CustomPaint(painter: RayBurstPainter(color: c.withValues(alpha: 0.55 + 0.3 * pulse), count: lvl >= 10 ? 16 : 10, angle: sec * (lvl >= 10 ? 1.4 : 0.9))),
                 ),
               // WIP: fotoğrafın çevresinde atan ışık
               if (s != null)
                 Positioned(
-                  left: avR * 0.3,
+                  left: lead,
                   child: Container(
                     width: avR * 2,
                     height: avR * 2,
@@ -253,87 +303,12 @@ class _EntranceBannerState extends State<EntranceBanner> with SingleTickerProvid
                   ),
                 ),
               child!,
-              // Bandın üzerinden geçen parıltı (tüm WIP'ler; 8+ daha parlak ve sık)
-              if (s != null)
-                Positioned(
-                  left: avR * 1.1,
-                  top: bandTop,
-                  width: bandW,
-                  height: barH,
-                  child: ClipRect(
-                    child: Stack(children: [
-                      Positioned(
-                        left: ((sec * (lvl >= 8 ? 0.9 : 0.6)) % 1.0) * (bandW + barH * 2) - barH * 2,
-                        top: 0,
-                        bottom: 0,
-                        width: barH * 1.6,
-                        child: Transform(
-                          transform: Matrix4.skewX(-0.5),
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(colors: [
-                                Colors.white.withValues(alpha: 0),
-                                Colors.white.withValues(alpha: lvl >= 8 ? 0.5 : 0.32),
-                                Colors.white.withValues(alpha: 0),
-                              ]),
-                            ),
-                          ),
-                        ),
-                      ),
-                      // WIP 4+: bandın üstünde parıldayan yıldızlar
-                      if (lvl >= 4)
-                        for (var i = 0; i < (lvl >= 8 ? 9 : 5); i++)
-                          () {
-                            final ph = ((sec * 0.8) + i * 0.37) % 1.0;
-                            final v = math.sin(ph * math.pi);
-                            final x = ((i * 0.618 + 0.15) % 1.0) * (bandW - 20 * k) + avR * 0.9;
-                            final y = (i.isEven ? 0.18 : 0.62) * barH;
-                            return Positioned(
-                              left: x,
-                              top: y,
-                              child: Opacity(
-                                opacity: (v * v).clamp(0.0, 1.0),
-                                child: Transform.scale(
-                                  scale: 0.5 + 0.7 * v,
-                                  child: Icon(Icons.auto_awesome, size: 9 * k, color: lvl >= 10 ? const Color(0xFFFFF59D) : Colors.white),
-                                ),
-                              ),
-                            );
-                          }(),
-                    ]),
-                  ),
-                ),
-              // WIP 8+: üst ve alt kenarda akan altın ışık
-              if (lvl >= 8)
-                for (final top in [true, false])
-                  Positioned(
-                    left: avR * 1.1,
-                    width: bandW,
-                    top: top ? bandTop - 1.2 : null,
-                    bottom: top ? null : bandTop - 1.2,
-                    height: 2.4,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment(-1 + ((sec * 0.7) % 1.0) * 4 - 2, 0),
-                          end: Alignment(((sec * 0.7) % 1.0) * 4 - 2 + 0.6, 0),
-                          tileMode: TileMode.mirror,
-                          colors: lvl >= kSwipLevel
-                              ? const [Color(0xFFFF4F9A), Color(0xFFFFE082), Color(0xFF7DD3FC), Color(0xFFB388FF)]
-                              : const [Color(0x00FFB300), Color(0xFFFFF8E1), Color(0xFFFFB300)],
-                        ),
-                      ),
-                    ),
-                  ),
               // WIP 10+: fotoğrafın üstünde sallanan taç
               if (lvl >= 10)
                 Positioned(
-                  left: avR * 0.3 + avR - 9 * k,
-                  top: stripH / 2 - avR - 15 * k + 2 * math.sin(sec * math.pi * 2),
-                  child: Transform.rotate(
-                    angle: 0.12 * math.sin(sec * math.pi * 2 * 0.8),
-                    child: Text('👑', style: TextStyle(fontSize: 16 * k, height: 1, shadows: [Shadow(color: c, blurRadius: 8)])),
-                  ),
+                  left: lead + avR - avR * 0.62,
+                  top: stripH / 2 - avR * 1.86 + 1.5 * math.sin(sec * math.pi * 2),
+                  child: Transform.rotate(angle: 0.08 * math.sin(sec * math.pi * 2 * 0.8), child: Fig('tac_kral', width: avR * 1.24, height: avR * 1.24)),
                 ),
               // WIP 8+: giriş sırasında arkasında bıraktığı yıldız tozu
               if (lvl >= 8 && t < inEnd + 0.08)
@@ -353,30 +328,4 @@ class _EntranceBannerState extends State<EntranceBanner> with SingleTickerProvid
       );
     });
   }
-}
-
-/// Giriş şeridinde fotoğrafın arkasındaki ışın demeti.
-class _EntryRays extends CustomPainter {
-  final Color color;
-  final int count;
-  _EntryRays({required this.color, required this.count});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    final r = size.width / 2;
-    final paint = Paint()..shader = RadialGradient(colors: [color, color.withValues(alpha: 0)]).createShader(Rect.fromCircle(center: c, radius: r));
-    for (var i = 0; i < count; i++) {
-      final a = i * math.pi * 2 / count;
-      final path = Path()
-        ..moveTo(c.dx, c.dy)
-        ..lineTo(c.dx + r * math.cos(a - 0.1), c.dy + r * math.sin(a - 0.1))
-        ..lineTo(c.dx + r * math.cos(a + 0.1), c.dy + r * math.sin(a + 0.1))
-        ..close();
-      canvas.drawPath(path, paint);
-    }
-  }
-
-  @override
-  bool shouldRepaint(covariant _EntryRays old) => old.color != color || old.count != count;
 }

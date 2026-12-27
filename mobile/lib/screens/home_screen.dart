@@ -26,6 +26,8 @@ import '../services/socket_service.dart';
 import '../widgets/common.dart';
 import '../widgets/cp_widgets.dart';
 import '../widgets/gift_ribbon.dart';
+import '../widgets/ornaments.dart';
+import 'event_screen.dart';
 import 'feed_screen.dart';
 import 'go_live_screen.dart';
 import 'leaderboard_screen.dart';
@@ -807,6 +809,34 @@ class RoomsTabState extends State<RoomsTab> {
     );
   }
 
+  /// Geçen haftanın Kralı ve Kraliçesi (yalnız Popüler sekmesinde). Kişinin odası listedeyse oda, değilse profili açılır.
+  Widget _royalPair(double side, double gap) => ValueListenableBuilder(
+        valueListenable: crownedPair,
+        builder: (_, pair, _) {
+          if (pair.king == null && pair.queen == null) return const SizedBox.shrink();
+          return Padding(
+            padding: EdgeInsets.only(top: side * RoomOrnament.overflow * 0.5, bottom: 14 + side * RoomOrnament.overflow),
+            child: RoyalPair(
+              king: pair.king,
+              queen: pair.queen,
+              side: side,
+              gap: gap,
+              onUser: (u) {
+                final id = u['id']?.toString();
+                if (id == null) return;
+                final room = _rooms.where((r) => mapOf(r['owner'])?['id'] == id).firstOrNull;
+                if (room != null) {
+                  _open(room['id'] as String, (room['name'] ?? '').toString(), locked: room['locked'] == true);
+                } else {
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => UserProfileScreen(userId: id)));
+                }
+              },
+              onEmpty: (kind) => Navigator.push(context, MaterialPageRoute(builder: (_) => EventScreen(group: EventGroup.royal, initialKind: kind))),
+            ),
+          );
+        },
+      );
+
   @override
   Widget build(BuildContext context) {
     final w = MediaQuery.sizeOf(context).width;
@@ -825,6 +855,7 @@ class RoomsTabState extends State<RoomsTab> {
         const SizedBox(height: 12),
         MediaQuery(data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling), child: _regionBar(m)),
         SizedBox(height: gap + 6),
+        _royalPair(cw, gap),
       ] else
         // Banner ile odalar arasında bir satırlık ek boşluk.
         SizedBox(height: gap + 16),

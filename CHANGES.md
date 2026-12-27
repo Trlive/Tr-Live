@@ -1,3 +1,19 @@
+## 2.193.0 — Yeni süslemeler: giriş bildirimi, yıldızlar, Kral & Kraliçe, Şanslı Çanta, oda çerçeveleri (26.12.2026)
+
+Fiyatlar, Coin tutarları, ödüller ve kurallar değişmedi; yalnız görünüm ve etiketler yenilendi. Çizimlerin hepsi TR Live için yapıldı.
+
+- **Odaya girdi bildirimi:** seviyeye göre altın kanatlı, taçlı kapsül; sohbetteki giriş satırı da yenilendi.
+- **Haftalık Yıldız / Saatlik No.1-10:** oda kartında çerçeve ve isimlik, oda başlığında dokununca sıralamayı açan etiket, saatlik rozetlerde yeni madalya.
+- **Kral & Kraliçe:** ana sayfada geçen haftanın kazananları ikili kartta; odalarının kartı taçlı çerçeveyle görünür.
+- **Şanslı Çanta:** açma, geri sayım, kazanç ve gönderme pencereleri, oda içi simge ve duyuru şeridi yeniden çizildi.
+- **Oda kartı çerçeveleri:** altın, kristal, kral, kraliçe, hafta ve saat çerçeveleri.
+- **Görüntülü oda ve konuk pencereleri:** WIP seviyesine göre kare çerçeve ve isimlik, konuşurken yeşil ışık, kamera kapalıyken bulanık zemin üzerinde profil fotoğrafı.
+- Gizli kullanıcının unvanı ve sırası hiçbir ekranda görünmez.
+- Görüntülü odada "Sohbeti gizle" düğmesi alt karedeki ismi örtmüyor.
+- Disk azken eski hediye videolarının onarımı bekler, yer açılınca kendiliğinden sürer.
+
+Gerçek telefonda denenmedi; görüntüler bilgisayarda gerçek ekran koduyla alındı.
+
 ## 2.192.0 — Hediyeler: saydamlık, kalite, boyut ve ekrandaki yer (26.12.2026)
 
 Hediye adları, fiyatları, tasarımları ve satın alınmış eşyalar değişmedi. Kurallar, ölçümler ve sınırlar: `docs/HEDIYE_MEDYA.md`.
