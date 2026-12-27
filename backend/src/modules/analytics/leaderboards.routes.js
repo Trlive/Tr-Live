@@ -1,12 +1,13 @@
 import { Router } from 'express';
 import { query } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
-import { fail, oneOf } from '../../shared/errors/http.js';
+import { fail, oneOf, uuid } from '../../shared/errors/http.js';
 import { periodStartIso } from '../../shared/utils/periods.js';
 import { loadPublicRows } from '../users/users.service.js';
 import { publicUser } from '../../shared/utils/views.js';
 import { cpLevelFor } from '../users/levels.rules.js';
-import { HOURLY_KINDS, HOURLY_ITEM_KINDS, KIND_TITLES, getHourlyConfig, hourlyRanking, hourResults, hourStart, myHourlyRewards, recentHours } from './hourly_rank.service.js';
+import { weeklyTitles } from '../events/weekly_titles.service.js';
+import { HOURLY_KINDS, HOURLY_ITEM_KINDS, KIND_TITLES, getHourlyConfig, hourlyRanking, hourResults, hourStart, liveHostRanks, myHourlyRewards, recentHours } from './hourly_rank.service.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -53,6 +54,18 @@ router.get('/hourly', async (req, res) => {
     rewardsEnabled: cfg.enabled,
     tiers: cfg.tiers.map((t) => ({ from: t.from, to: t.to, badgeHours: t.badgeHours, items: (t.items ?? []).map((it) => ({ kindLabel: HOURLY_ITEM_KINDS[it.category], name: it.name, imageUrl: it.assetUrl, hours: it.hours })) })),
   });
+});
+
+// Odaya girince: oda sahibinin süren saatteki sırası (ilk 10'da değilse null) ve geçen haftadan gelen unvanı. Sıranın sonraki
+// değişiklikleri odaya 'room_host_rank' ile gelir.
+router.get('/hourly/host/:userId', async (req, res) => {
+  const id = uuid(req.params.userId, 'Yayıncı');
+  const now = new Date();
+  const [ranks, titles] = await Promise.all([liveHostRanks(now), weeklyTitles()]);
+  let title = titles.get(id) ?? null;
+  // Gizli yayıncının unvanı verilmez (kim olduğu anlaşılmasın); sırası zaten haritada yoktur.
+  if (title && (await query(`SELECT 1 FROM users WHERE id = $1 AND is_hidden = TRUE`, [id])).rowCount) title = null;
+  res.json({ rank: ranks.get(id) ?? null, title, endsAt: new Date(hourStart(now).getTime() + 3600e3).toISOString() });
 });
 
 // Kapanmış saatlerin sonuçları (varsayılan: son kapanan saat) + seçilebilir son 24 saat.

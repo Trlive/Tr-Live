@@ -10,6 +10,7 @@
 //  B9 panelden dosya değiştirme: ad, fiyat ve sahipler aynı kalır, biçim değişir; bakım eskisine dönmez, "Geri al" döner
 //  B10 resim / svga yalnız ölçülür; depodan okunamayan dosya panelde adıyla görünür, deneme hakkı yanmaz
 //  B11 ön izleme baytları yalnız üst yöneticiye; kullanıcı yüklemesi bu yoldan verilmez
+//  B12 sunucu diskinde yer azken onarım bekler (yeni dosya yazılmaz, deneme hakkı yanmaz), yer açılınca sürer
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -231,5 +232,15 @@ describe('Hediye videolarının bakımı (PostgreSQL)', { skip, timeout: 120000 
     assert.equal((await call(await app.tokenFor(user), `/api/admin/media/${id}/raw`)).status, 403);
     const photo = (await q(`INSERT INTO media_files(kind, mime, ext, size_bytes, data, meta) VALUES('upload','image/png','png',$1,$2,'{"purpose":"avatar"}') RETURNING id`, [png.length, png]))[0].id;
     assert.equal((await call(owner, `/api/admin/media/${photo}/raw`)).status, 404);
+  });
+
+  test('B12 disk azken onarım bekler, yer açılınca sürer', async (t) => {
+    const id = await addFile(real); await only(await addGift(id));
+    const { freeBytes } = A.careDeps; t.after(() => { A.careDeps.freeBytes = freeBytes; });
+    const files = async () => (await q(`SELECT COUNT(*)::int AS n FROM media_files`))[0].n; const n = await files();
+    A.careDeps.freeBytes = () => 4.9 * 1024 ** 3;
+    assert.equal(await A.careNext(), null); assert.equal(await files(), n); assert.equal((await fileOf(id)).meta.care, undefined);
+    A.careDeps.freeBytes = () => 5.1 * 1024 ** 3;
+    assert.deepEqual((await drain()).map((x) => x.id), [id]);
   });
 });

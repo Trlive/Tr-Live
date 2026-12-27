@@ -3,13 +3,14 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../services/fx_load.dart';
 import '../l10n/l10n.dart';
+import 'ornaments.dart';
 
 // Kodla çizilen kozmetikler: sunucuda image_url = 'style:<anahtar>' (migration 160). Görsel dosyası yoktur: APK'ya resim
 // eklenmez, indirme yapılmaz; her çizim ekran ölçüsüne göre keskin kalır. Animasyonlar "hareketi azalt" açıkken durur.
 //
 //  wave_blue / wave_pink           mikrofon dalgası (konuşurken, ses seviyesine göre büyüyen halkalar + ses çubukları)
 //  card_aurora / card_royal         oda içi açılır profil kartı arka planı
-//  room_neon / room_gold            oda kartı (dışarıdan oda listesi + oda bilgisi)
+//  room_neon / room_gold            oda kartı (dışarıdan oda listesi + oda bilgisi); çerçevesi ornaments.dart'ta
 //  frame_champ_* / bubble_champ_* / badge_champ_*   saatlik şampiyon seti (mavi / pembe)
 
 bool isStyleUrl(String? url) => url != null && url.startsWith('style:');
@@ -45,7 +46,7 @@ bool _still(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context
 /// Telefon yükü gözetilir: bellek baskısında (FxLoad.pressure / soğuma) tüm döngüler durur ve sabit kare çizilir;
 /// zayıf telefonda (FxLoad.tier 0) yalnız [lowTierAnimates] olanlar (konuşma dalgası) oynar, çerçeve/kart sabit kalır.
 /// 20 koltuklu odada 20 sürekli animasyon düşük RAM'li telefonu kasıyordu.
-abstract class _LoopState<T extends StatefulWidget> extends State<T> with SingleTickerProviderStateMixin {
+abstract class StyleLoopState<T extends StatefulWidget> extends State<T> with SingleTickerProviderStateMixin {
   Duration get period;
   bool get lowTierAnimates => false;
   late final AnimationController loop = AnimationController(vsync: this, duration: period);
@@ -101,7 +102,7 @@ class StyleMicWave extends StatefulWidget {
   State<StyleMicWave> createState() => _StyleMicWaveState();
 }
 
-class _StyleMicWaveState extends _LoopState<StyleMicWave> {
+class _StyleMicWaveState extends StyleLoopState<StyleMicWave> {
   @override
   Duration get period => const Duration(milliseconds: 1600);
   @override
@@ -199,7 +200,7 @@ class StyleFrame extends StatefulWidget {
   State<StyleFrame> createState() => _StyleFrameState();
 }
 
-class _StyleFrameState extends _LoopState<StyleFrame> {
+class _StyleFrameState extends StyleLoopState<StyleFrame> {
   @override
   Duration get period => const Duration(seconds: 4);
 
@@ -261,7 +262,7 @@ class _FramePainter extends CustomPainter {
       final a = (t + i / 6) * math.pi * 2;
       final p = c + Offset(math.cos(a), math.sin(a)) * (r + w * 0.2);
       final s = w * (0.45 + 0.35 * math.sin(t * math.pi * 6 + i));
-      _sparkle(canvas, p, s, Colors.white);
+      styleSparkle(canvas, p, s, Colors.white);
     }
     _crown(canvas, Offset(c.dx, c.dy - r - avatarR * 0.42), avatarR * 0.62, pal);
   }
@@ -270,7 +271,7 @@ class _FramePainter extends CustomPainter {
   bool shouldRepaint(_FramePainter o) => o.t != t || o.pal != pal || o.avatarR != avatarR;
 }
 
-void _sparkle(Canvas canvas, Offset p, double s, Color color) {
+void styleSparkle(Canvas canvas, Offset p, double s, Color color) {
   if (s <= 0) return;
   final path = Path()
     ..moveTo(p.dx, p.dy - s)
@@ -331,7 +332,7 @@ class StyleCardBackdrop extends StatefulWidget {
   State<StyleCardBackdrop> createState() => _StyleCardBackdropState();
 }
 
-class _StyleCardBackdropState extends _LoopState<StyleCardBackdrop> {
+class _StyleCardBackdropState extends StyleLoopState<StyleCardBackdrop> {
   @override
   Duration get period => const Duration(seconds: 9);
 
@@ -435,7 +436,7 @@ class _RoyalPainter extends CustomPainter {
         ..moveTo(x + 6 * sx, 40)
         ..quadraticBezierTo(x + 8 * sx, 18, x + 28 * sx, 16);
       canvas.drawPath(p, Paint()..style = PaintingStyle.stroke..strokeWidth = 1.4..color = const Color(0xFFF2B92A));
-      _sparkle(canvas, Offset(x + 10 * sx, 20), 4, const Color(0xFFFFF3B0));
+      styleSparkle(canvas, Offset(x + 10 * sx, 20), 4, const Color(0xFFFFF3B0));
     }
   }
 
@@ -445,96 +446,10 @@ class _RoyalPainter extends CustomPainter {
 
 // ---------------------------------------------------------------- Oda kartı
 
-/// Oda kartı (dışarıdan oda listesi): kartın üstüne çizilen ışıklı çerçeve.
-/// room_neon: dönen neon (mor-pembe-turkuaz) kenar + köşe parıltıları. room_gold: altın kenar, akan parıltı, üstte taç.
-class StyleRoomFrame extends StatefulWidget {
-  final String url;
-  final double radius;
-  const StyleRoomFrame({super.key, required this.url, this.radius = 10});
-
-  @override
-  State<StyleRoomFrame> createState() => _StyleRoomFrameState();
-}
-
-class _StyleRoomFrameState extends _LoopState<StyleRoomFrame> {
-  @override
-  Duration get period => const Duration(milliseconds: 3200);
-
-  @override
-  Widget build(BuildContext context) {
-    final key = styleKeyOf(widget.url) ?? '';
-    return IgnorePointer(
-      child: RepaintBoundary(
-        child: AnimatedBuilder(
-          animation: loop,
-          builder: (_, _) => CustomPaint(painter: _RoomFramePainter(key == 'room_gold', loop.value, widget.radius), size: Size.infinite),
-        ),
-      ),
-    );
-  }
-}
-
-class _RoomFramePainter extends CustomPainter {
-  final bool gold;
-  final double t;
-  final double radius;
-  _RoomFramePainter(this.gold, this.t, this.radius);
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final rr = RRect.fromRectAndRadius(rect.deflate(1.5), Radius.circular(radius));
-    final pal = gold ? kStyleGold : kStyleNeon;
-    final w = size.shortestSide * 0.022 + 1.2;
-    final shader = SweepGradient(colors: [...pal.sweep, pal.light], transform: GradientRotation(t * math.pi * 2)).createShader(rect);
-    canvas.drawRRect(rr, Paint()..style = PaintingStyle.stroke..strokeWidth = w * 2.4..shader = shader..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 1.6));
-    canvas.drawRRect(rr, Paint()..style = PaintingStyle.stroke..strokeWidth = w..shader = shader);
-    // İç köşe vinyeti (renk kartın içine hafifçe vurur).
-    canvas.drawRRect(rr.deflate(w), Paint()..style = PaintingStyle.stroke..strokeWidth = w * 3..color = pal.main.withValues(alpha: 0.16)..maskFilter = MaskFilter.blur(BlurStyle.normal, w * 3));
-    final s = size.shortestSide * 0.05;
-    final blink = (math.sin(t * math.pi * 4) + 1) / 2;
-    // Parıltılar kenar çizgisinin üstünde (köşelerdeki etiketlerin üstüne binmez).
-    for (final p in [Offset(size.width * 0.28, 1.5), Offset(size.width * 0.72, 1.5), Offset(size.width * 0.5, size.height - 1.5), Offset(1.5, size.height * 0.5), Offset(size.width - 1.5, size.height * 0.5)]) {
-      _sparkle(canvas, p, s * (0.5 + 0.45 * blink), pal.light);
-    }
-    if (gold) _crown(canvas, Offset(size.width / 2, -size.shortestSide * 0.02), size.shortestSide * 0.16, kStyleGold);
-  }
-
-  @override
-  bool shouldRepaint(_RoomFramePainter o) => o.t != t || o.gold != gold || o.radius != radius;
-}
-
 /// Oda bilgi kartının (oda içinden açılan) arka plan degradesi.
 Gradient styleRoomSheetGradient(String url) => styleKeyOf(url) == 'room_gold'
     ? const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF4A3410), Color(0xFF1C140A), Color(0xFF0B0906)])
     : const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF3B1366), Color(0xFF1A0B33), Color(0xFF0B1A33)]);
-
-// ---------------------------------------------------------------- Saatlik 1 şeridi
-
-/// Oda kartında "Saatlik 1" şeridi (saatin 1. yayıncısının odası, 15 dk).
-class HourlyTopRibbon extends StatelessWidget {
-  final double height;
-  const HourlyTopRibbon({super.key, this.height = 18});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: height,
-      padding: EdgeInsets.symmetric(horizontal: height * 0.45),
-      decoration: BoxDecoration(
-        gradient: const LinearGradient(colors: [Color(0xFFFFE27A), Color(0xFFF2B92A), Color(0xFFFF8A00)]),
-        borderRadius: BorderRadius.circular(height / 2),
-        boxShadow: const [BoxShadow(color: Color(0x99F2B92A), blurRadius: 8)],
-        border: Border.all(color: const Color(0xFFFFF6C2), width: 0.8),
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Icon(Icons.emoji_events_rounded, size: height * 0.78, color: const Color(0xFF5A3300)),
-        SizedBox(width: height * 0.15),
-        Text(tx('Saatlik 1'), style: TextStyle(color: const Color(0xFF3D2200), fontSize: height * 0.62, height: 1, fontWeight: FontWeight.w900)),
-      ]),
-    );
-  }
-}
 
 // ---------------------------------------------------------------- Küçük önizleme (mağaza, çanta, rozet listesi, panel)
 
@@ -565,9 +480,14 @@ class StylePreview extends StatelessWidget {
       } else if (key.startsWith('card_')) {
         child = ClipRRect(borderRadius: BorderRadius.circular(s * 0.1), child: StyleCardBackdrop(url: url));
       } else if (key.startsWith('room_')) {
+        final ornament = RoomOrnament.ofStyle(url);
+        const over = RoomOrnament.overflow;
         child = Stack(fit: StackFit.expand, children: [
-          ClipRRect(borderRadius: BorderRadius.circular(s * 0.08), child: DecoratedBox(decoration: BoxDecoration(gradient: styleRoomSheetGradient(url)))),
-          StyleRoomFrame(url: url, radius: s * 0.08),
+          Padding(
+            padding: EdgeInsets.all(s * over / (1 + 2 * over)),
+            child: ClipRRect(borderRadius: BorderRadius.circular(s * 0.06), child: DecoratedBox(decoration: BoxDecoration(gradient: styleRoomSheetGradient(url)))),
+          ),
+          if (ornament != null) RoomOrnamentFrame(ornament: ornament),
         ]);
       } else {
         child = const SizedBox.shrink();

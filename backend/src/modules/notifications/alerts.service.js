@@ -19,17 +19,13 @@ import { errorWindow, snapshot } from '../../infrastructure/observability/metric
 import { log } from '../../infrastructure/observability/log.js';
 import { notifyUser } from './notify.service.js';
 import { livekitHealth } from '../../infrastructure/livekit/livekit.js';
+import { freeBytes, STATE_DIR } from '../../infrastructure/storage/disk.js';
 import { ownerIds } from '../../middleware/authentication/privilege.js';
 
 const num = (key, fallback) => Number(process.env[key] ?? fallback);
 
 // Dış bağımlılıklar testte değiştirilebilsin diye tek nesnede.
-export const deps = {
-  livekitHealth,
-  // Sunucudaki /opt/trlive/state (compose ile bağlı): boş alanı ana diskin boş alanıdır. Klasör yoksa (geliştirme) kural sessizdir.
-  stateDir: '/srv/state',
-  diskFree(dir) { const s = fs.statfsSync(dir); return s.bavail * s.bsize; },
-};
+export const deps = { livekitHealth, stateDir: STATE_DIR, diskFree: freeBytes };
 let mediaFails = 0;
 export function _resetAlertState() { mediaFails = 0; }
 
