@@ -98,16 +98,18 @@ koruması** kapatılıp eski davranışa anında dönülür (kod/APK değişmede
 | 5 | Süresi dolmuş bağlantı / token | M3, M4, M9 | Süresi dolmuş JWT 401. Başka anahtarla imzalı JWT 401. `alg:none` 401. 13 saatlik çerez 401. Süresi uzatılmış çerez 401. R2 adresi 10 dakikalık imzalı (`X-Amz-Expires=600`). İmza AWS resmî örneğiyle birebir aynı (`s3_presign.test.js`). (DOĞRULANDI) |
 | 6 | Başka hesap adına erişim | M4 | Çerezdeki hesap kimliği değiştirilince imza tutmuyor → 401 (DOĞRULANDI). Not: varlıklar kişiye özel değil, oturumu olan herkes görebilir. Hesap başına sınır ve sayaç bu yüzden var. |
 | 7 | Toplu indirme (giriş yapmış hesapla) | M6 | Saatte 1500 sonrası 429. Sayaç tabloya yazılıyor, aynı sayılar iki kez eklenmiyor, yönetim listesinde görünüyor. Kullanıcı içeriği sınırdan etkilenmiyor. (DOĞRULANDI) |
+| 7b | Bütün kataloğu tek tek çekmek (giriş yapmış hesapla) | M11 | 1200 farklı dosyadan sonrası 429, yönetim uyarısı. Aynı dosyaları tekrar isteyen hesap etkilenmiyor. (DOĞRULANDI) |
+| 7c | Hiç ayar yapılmamış sunucudan girişsiz almak | M10 | Koruma kendiliğinden açık: 401 (DOĞRULANDI). |
 | 8 | Değiştirilmiş (yeniden imzalı) APK | `app_integrity_test.dart` + CI gömme denetimi | Eşleştirme mantığı birim testli. Sertifika parmak izi CI'daki release APK'sının `libapp.so` dosyasında bulundu (DOĞRULANDI). Gerçek telefonda yeniden imzalı APK: **CİHAZDA DOĞRULANMADI**. |
 | 9 | Testler gerçekten hata yakalıyor mu? | Koruma geçici bozuldu | Girişsiz 401 kapatılınca 9 testten 5'i düştü. 304 denetimi kaldırılınca M5 düştü. Kod geri alındı. |
 
-Diğer test sonuçları:
-- Sunucu birim testleri: 789 test, 770 geçti, 0 hata, 19 atlandı.
-- PostgreSQL testleri (media_access, authz_probe, idor, totp): hepsi geçti.
-- Mobil: 259/259 geçti (yeni: şifreli görsel çözülüp çiziliyor; Game Center ve roket testleri artık şifreli gerçek
-  görselleri çiziyor). `flutter analyze` hatasız.
+Diğer test sonuçları (2.194.0, 27.12.2026, yerel):
+- Sunucu birim testleri: 892 test, 873 geçti, 0 hata, 19 atlandı (atlananlar veritabanı isteyenler; aşağıda koştu).
+- Uçtan uca testler: 76/76. PostgreSQL testleri (media_access, authz_probe, idor, totp dâhil): 283/283.
+- Mobil: 446 geçti, 0 hata. Bu koşuda atlanan ekran görüntüsü testleri (20) ve Google Play satın alma testi (10) ayrıca
+  koştu, hepsi geçti. `flutter analyze` hatasız.
 - Panel: `tsc` temiz.
-- CI (b3fcb22 + 5c727eb): backend birim (Node 20/22), PG testleri, e2e, mobil analiz/test, panel, native, eklenti,
+- 2.181.0 CI (b3fcb22 + 5c727eb): backend birim (Node 20/22), PG testleri, e2e, mobil analiz/test, panel, native, eklenti,
   emülatör ve Android derle-ve-kur (aynı anahtarla üzerine kurulum dahil) yeşil.
 
 ## 4. Performans ve maliyet
@@ -135,7 +137,7 @@ Diğer test sonuçları:
 | Sertifika sabitleme (pinning) | Uygulanmadı | Sunucu sertifikasını Caddy otomatik yeniliyor ve sağlayıcıyı (Let's Encrypt ↔ ZeroSSL) kendisi değiştirebiliyor. Sabitleme yanlış giderse bütün kullanıcıların uygulaması bağlanamaz hâle gelir ve güncelleme de inemez. TLS zaten zorunlu (`usesCleartextTraffic` kapalı). Sertifikayı kendimiz yönetmeye geçersek yeniden değerlendirilir. |
 | Önbellekteki dosyaların şifrelenmesi | Uygulanmadı | VAP oynatıcısı oynatma sırasında düz dosya ister. Tehdit yalnız root'lu cihaz; orada bellekten de alınabilir. |
 | Kişiye özel filigran | Uygulanmadı | Her kullanıcı için animasyonu yeniden kodlamak ciddi işlemci maliyeti demek ("gereksiz sunucu maliyeti oluşturma"). Bunun yerine her indirme hesaba bağlı: sızıntıda kim, ne kadar indirdi listeden görülür. |
-| Play Integrity | Uygulanmadı | Google Play dağıtımı ve Play Console ayarı gerektirir. APK doğrudan dağıtılıyor. |
+| Play Integrity | Henüz yok | Uygulama artık Google Play'de olduğu için yapılabilir. Play Console ve Google Cloud ayarı sahipte; GitHub'dan indirilen test APK'sı bu denetimden geçemeyeceği için yalnız Play sürümüne uygulanır. |
 | FLAG_SECURE oda/yayında (ekran görüntüsü engeli) | Uygulanmadı (2.194.0'da sahip kararıyla teyit edildi) | Kullanıcıların **şikâyet için kanıt** olarak ekran görüntüsü alması gerekiyor; odayı kilitlemek bunu ve oda paylaşımını bozar. Ayrıca ekranı gören birinin kayıt almasını tümden engellemek mümkün değil. Ekran kaydı yalnız düşük kaliteli, yeniden sıkıştırılmış bir kopya verir; **temiz kaynak dosya** sunucu + depo katmanıyla korunur. (Profil ekranlarında FLAG_SECURE açık kalır — orada paylaşım beklentisi yok.) |
 | Android Keystore cihaz anahtarı | Uygulanmadı | Yalnız bir cihaz anahtarı varlıkları korumaz: varlık yine ekranda çözülmüş hâlde olur. Oturum token'ı zaten güvenli depoda (`flutter_secure_storage`). |
 | R8 küçültme | Değişmedi | Eklenti/JNI kırılma riski. Varlık korumasına katkısı düşük. |
@@ -149,6 +151,9 @@ Diğer test sonuçları:
 1. **APK görsel anahtarı uygulamanın içinde.** Tersine mühendislik yapan kararlı biri anahtarı bulup arayüz
    görsellerini çözebilir. Bu katman yalnız zip ile açan ve dosya yöneticisiyle bakan kişiyi durdurur. (Depo gizli
    olunca anahtarın kaynaktan doğrudan okunması da biter; #0'a bağlı.)
+1b. **Google Play sürümünde "değiştirilmiş uygulama" denetimi yok.** Play uygulamayı kendi anahtarıyla yeniden imzaladığı
+   için parmak izi o derlemeye gömülmüyor (`app_integrity.dart`). Kapatmanın iki yolu var: Play Console'daki uygulama
+   imzalama sertifikasının SHA-256'sını Play derlemesine gömmek ya da Play Integrity.
 2. **Giriş yapmış kullanıcı görebildiğini kaydedebilir.** Saatte 1500 indirme / 1200 farklı dosya sınırı, ağ dinleme
    ya da ekran kaydı. Sınır, tarama tespiti, sayaç ve hesap bağlantısı bunu toplu çıkarmada zorlaştırır ve izlenebilir
    yapar, engellemez.
