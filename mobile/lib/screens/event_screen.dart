@@ -652,22 +652,30 @@ class _RoyalLeadersState extends State<_RoyalLeaders> {
       future: _future,
       builder: (context, snap) {
         final leaders = snap.data ?? const [null, null];
-        Widget slot(Map<String, dynamic>? e, double cx) {
+        // Fotoğraf çelengin altında, ad ve puan levhanın üstünde ve ortasında durur (hepsi altta olunca levha adları örtüyordu).
+        final r = 38 * k;
+        Widget photo(Map<String, dynamic>? e, double cx) =>
+            Positioned(left: cx - r, top: h * 0.322 - r, child: UserAvatar(user: mapOf(e?['user']), radius: r));
+        Widget label(Map<String, dynamic>? e, double cx) {
           final u = mapOf(e?['user']);
           return Positioned(
-            left: cx - 60 * k,
+            left: cx - 66 * k,
             top: 0,
-            width: 120 * k,
+            width: 132 * k,
             height: h,
             child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: () => onTap(u),
-              child: Column(children: [
-                SizedBox(height: h * 0.22),
-                UserAvatar(user: u, radius: 34 * k),
-                SizedBox(height: h * 0.15),
-                Text(u == null ? '-' : _short('${u['displayName'] ?? ''}', 12), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12 * k)),
-                Text(e == null ? '' : fmtCompact(e['score']), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 11 * k)),
-              ]),
+              child: Padding(
+                padding: EdgeInsets.only(top: h * 0.6, bottom: h * 0.2),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    Text(u == null ? '-' : _short('${u['displayName'] ?? ''}', 14), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14 * k, height: 1.2)),
+                    if (e != null) Text(fmtCompact(e['score']), style: TextStyle(color: const Color(0xFFFFE08A), fontWeight: FontWeight.w800, fontSize: 13 * k, height: 1.2)),
+                  ]),
+                ),
+              ),
             ),
           );
         }
@@ -676,9 +684,11 @@ class _RoyalLeadersState extends State<_RoyalLeaders> {
           width: w,
           height: h,
           child: Stack(children: [
-            slot(leaders[0], w * 0.25),
-            slot(leaders[1], w * 0.75),
+            photo(leaders[0], w * 0.245),
+            photo(leaders[1], w * 0.752),
             Positioned.fill(child: IgnorePointer(child: Fig('evr_winners', fit: BoxFit.fill))),
+            label(leaders[0], w * 0.245),
+            label(leaders[1], w * 0.752),
           ]),
         );
       },
@@ -820,7 +830,7 @@ class _EventRulesPageState extends State<_EventRulesPage> {
           child: Center(child: art),
         ),
         SizedBox(height: 4 * k),
-        if (r['kindLabel'] != null) Text('${r['kindLabel']}', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 10.5 * k)),
+        if (r['kindLabel'] != null) Text(tx('${r['kindLabel']}'), textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 10.5 * k)),
         Text('${r['label'] ?? ''}', textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 10.5 * k)),
       ]),
     );

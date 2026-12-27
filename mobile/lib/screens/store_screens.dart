@@ -7,18 +7,69 @@ import '../widgets/anim_asset.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/id_badge.dart';
+import '../widgets/ornaments.dart';
+import '../widgets/room_card.dart';
 import '../widgets/wip_items.dart';
 
 /// Kategoriler: [anahtar, Mağaza adı, Görünüm adı]
 const _cats = [
-  ['frame', 'Çerçeve', 'Çerçeve'],
+  ['frame', 'Profil Çerçevesi', 'Profil Çerçevesi'],
+  ['live_frame', 'Yayın Çerçevesi', 'Yayın Çerçevesi'],
+  ['room_card', 'Oda Kartı', 'Oda Kartı'],
   ['chat_bubble', 'Sohbet Balonu', 'Sohbet Balonu'],
   ['entrance_effect', 'Özel Giriş', 'Giriş Etkisi'],
   ['mini_card', 'Profil Kartı', 'Profil Kartı'],
-  ['room_card', 'Oda Kartı', 'Oda Kartı'],
   ['mic_wave', 'Mikrofon Dalgası', 'Mikrofon Dalgası'],
   ['vehicle', 'Araç', 'Araç'],
 ];
+
+/// Çerçeve türleri karışmasın: her birinin uygulamada nerede göründüğü.
+const _where = {
+  'frame': 'Profil fotoğrafının çevresinde görünür.',
+  'live_frame': 'Görüntülü odada ve konuk penceresinde görüntünün çevresinde görünür.',
+  'room_card': 'Ana sayfada odanın kartında görünür.',
+};
+
+Widget _whereLine(String category) {
+  final text = _where[category];
+  if (text == null) return const SizedBox.shrink();
+  return Padding(
+    padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
+    child: Row(children: [
+      const Icon(Icons.info_outline_rounded, size: 15, color: Pal.textDim),
+      const SizedBox(width: 6),
+      Expanded(child: Text(tx(text), style: const TextStyle(fontSize: 12, height: 1.25, color: Pal.textDim))),
+    ]),
+  );
+}
+
+/// Eşyanın uygulamadaki gerçek yeri (önizleme penceresi): oda kartı ana sayfa kartında, yayın çerçevesi görüntülü karede.
+Widget? _inPlace(String category, {String? url, int? wip}) {
+  final me = Session.me.value;
+  switch (category) {
+    case 'room_card':
+      return IgnorePointer(
+        child: SizedBox(
+          width: 206,
+          height: 250,
+          child: RoomCard(
+            onTap: () {},
+            room: {
+              'name': (me?['displayName'] ?? '').toString(),
+              'roomType': 'audio',
+              'memberCount': 24,
+              'owner': {'avatarUrl': me?['avatarUrl'], 'roomCardUrl': url},
+            },
+          ),
+        ),
+      );
+    case 'live_frame':
+      final user = {...?me, 'isHidden': false, 'liveFrameUrl': url, 'wipLiveFrame': wip ?? 0};
+      const size = Size(186, 248);
+      return IgnorePointer(child: SizedBox.fromSize(size: size, child: SquareProfile(user: user, size: size, content: CameraOff(user: user, radius: 44, alignment: const Alignment(0, -0.2)))));
+  }
+  return null;
+}
 
 String _fmtDate(dynamic iso) {
   final d = DateTime.tryParse((iso ?? '').toString())?.toLocal();
@@ -54,6 +105,8 @@ Widget _catBar(List<List<String>> cats, String sel, int labelIndex, ValueChanged
 Widget _itemImage(String? url, String category) {
   final u = Api.absoluteUrl(url);
   if (u == null) return const Icon(Icons.image_not_supported_outlined, color: Colors.white38, size: 40);
+  if (category == 'room_card') return FrameSample.room(RoomOrnament.of(u));
+  if (category == 'live_frame') return FrameSample.live(LiveFrame.ofItem(u));
   return AnimAsset(url: u, repeat: true, cache: false);
 }
 
@@ -115,9 +168,18 @@ class _Tile extends StatelessWidget {
           // Büyük yazı ayarında "30 gün" yerine "3…" görünüyordu: sığmazsa küçülür.
           Expanded(child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerStart, child: Text(topLeft, maxLines: 1, style: const TextStyle(fontSize: 10, color: Pal.textDim)))),
           const SizedBox(width: 4),
-          InkWell(onTap: () => _preview(context, category, name, url, art: previewArt), child: Text(tx('Önizleme'), style: TextStyle(fontSize: 10, color: Colors.greenAccent, fontWeight: FontWeight.w700))),
+          InkWell(onTap: () => _preview(context, category, name, url, art: previewArt ?? _inPlace(category, url: url)), child: Text(tx('Önizleme'), style: TextStyle(fontSize: 10, color: Colors.greenAccent, fontWeight: FontWeight.w700))),
         ]),
         Expanded(child: Padding(padding: const EdgeInsets.all(4), child: art ?? _itemImage(url, category))),
+        if (name.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 3),
+            // Ad tek satır da olsa iki satırlık yer: görseller her kutuda aynı boyda.
+            child: Stack(alignment: Alignment.center, children: [
+              const ExcludeSemantics(child: Text('\n', style: TextStyle(fontSize: 11, height: 1.15))),
+              Text(tx(name), maxLines: 2, textAlign: TextAlign.center, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, height: 1.15, fontWeight: FontWeight.w700)),
+            ]),
+          ),
         middle,
         const SizedBox(height: 6),
         buttons,
@@ -135,7 +197,7 @@ Widget _greenBtn(String label, VoidCallback? onTap, {Color color = const Color(0
       ),
     );
 
-SliverGridDelegate get _gridDelegate => const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 0.66);
+SliverGridDelegate get _gridDelegate => const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 8, crossAxisSpacing: 8, childAspectRatio: 0.58);
 
 /// Mağaza (AVM): kategori çubuğu, Coins Mağazası, Satın al / Gönder.
 class StoreScreen extends StatefulWidget {
@@ -217,6 +279,7 @@ class _StoreScreenState extends State<StoreScreen> {
             _toggle(tx('Puan Mağazası'), _points, () => setState(() => _points = true)),
           ]),
         ),
+        if (!_points) _whereLine(_cat),
         Expanded(
           child: _points
               ? Center(child: Text(tx('Puan Mağazası çok yakında.'), style: TextStyle(color: Pal.textDim)))
@@ -284,23 +347,35 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
 
   /// Etkinleştir / Kaldır düğmesi anında değişir; liste arkada sessizce tazelenir (aynı türdeki diğer ürünün
   /// kalkması dahil). Hata olursa eski haline döner. Art arda dokunuş tek istek gönderir.
-  Future<void> _toggle(Map<String, dynamic> item) async {
+  Future<void> _toggle(Map<String, dynamic> item, List<Map<String, dynamic>> sameType) async {
     if (!_busy.add(item['id'])) return;
     final equipped = item['equipped'] == true;
-    setState(() => item['equipped'] = !equipped);
+    final before = [for (final x in sameType) x['equipped'] == true];
+    setState(() {
+      // Bir türden yalnız biri takılıdır.
+      for (final x in sameType) {
+        x['equipped'] = !equipped && identical(x, item);
+      }
+    });
     final r = await guard<bool>(context, () async {
       await Api.post(equipped ? '/api/inventory/unequip' : '/api/inventory/equip', {'itemId': item['id']});
       return true;
     });
     _busy.remove(item['id']);
     if (!mounted) return;
-    if (r != true) setState(() => item['equipped'] = equipped);
+    if (r != true) {
+      for (final (i, x) in sameType.indexed) {
+        x['equipped'] = before[i];
+      }
+    } else {
+      unawaited(Session.refresh().catchError((_) {})); // profil fotoğrafının çevresi vb. hemen yeni eşyayla çizilsin
+    }
     setState(() => _version++);
   }
 
   @override
   Widget build(BuildContext context) {
-    final order = ['vehicle', 'frame', 'chat_bubble', 'entrance_effect', 'badge', 'colored_id', 'mic_wave', 'mini_card', 'room_card'];
+    final order = ['frame', 'live_frame', 'room_card', 'vehicle', 'chat_bubble', 'entrance_effect', 'badge', 'colored_id', 'mic_wave', 'mini_card'];
     // Rozet ve renkli ID mağazada satılmaz (yalnızca WIP / yönetim); Görünüm'de ayrı sekme.
     const extra = [
       ['badge', 'Rozet', 'Rozet'],
@@ -315,6 +390,7 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
       ),
       body: Column(children: [
         _catBar([for (final c in cats) [c[0], c[2]]], _cat, 1, (v) => setState(() => _cat = v)),
+        _whereLine(_cat),
         Expanded(
           child: AsyncBody<List<Map<String, dynamic>>>(
             version: _version,
@@ -367,11 +443,11 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                                   ? (vehUrl != null
                                       ? SizedBox(width: 260, height: 400, child: AnimAsset(key: UniqueKey(), url: vehUrl, repeat: true))
                                       : ClipRect(child: SizedBox(width: 260, height: 260, child: WipVehicleDrive(key: UniqueKey(), level: wipLvl))))
-                                  : FittedBox(child: wipItemArt(_cat, wipLvl, 200)),
+                                  : _inPlace(_cat, wip: wipLvl) ?? FittedBox(child: wipItemArt(_cat, wipLvl, 200)),
                           name: (it['itemName'] ?? '').toString(),
-                          topLeft: it['membership'] == true ? tx('WIP üyeliği') : (it['expiresAt'] == null ? tx('Süresiz') : tx('Son tarih')),
+                          topLeft: it['membership'] == true ? tx('WIP üyeliği') : it['prize'] == true ? tx('Ödül') : (it['expiresAt'] == null ? tx('Süresiz') : tx('Son tarih')),
                           middle: Text(it['expiresAt'] == null ? '' : _fmtDate(it['expiresAt']), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 9.5, color: Pal.textDim)),
-                          buttons: Row(children: [_greenBtn(on ? tx('Kaldır') : tx('Etkinleştir'), () => _toggle(it), color: on ? Colors.black : const Color(0xFF12C84A))]),
+                          buttons: Row(children: [_greenBtn(on ? tx('Kaldır') : tx('Etkinleştir'), () => _toggle(it, items), color: on ? Colors.black : const Color(0xFF12C84A))]),
                         ),
                       ),
                       if (on) const Positioned(left: 6, top: 22, child: Icon(Icons.check_circle, color: Colors.greenAccent, size: 18)),

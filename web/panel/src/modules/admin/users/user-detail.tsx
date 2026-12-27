@@ -23,6 +23,7 @@ import {
 } from "@/shared/components/kit";
 import UserActions from "./user-actions";
 import { UserAudit, UserDevices, UserGifts, UserSupport, UserWallet } from "./user-history";
+import { ITEM_TYPE_TEXT } from "@/modules/admin/item-types";
 
 export type Detail = {
   viewer: { full: boolean };
@@ -119,18 +120,6 @@ const yesNo = (b: boolean) => (b ? "Açık" : "Kapalı");
 const dmText: Record<string, string> = { everyone: "Herkes", following: "Takip ettikleri", nobody: "Kimse" };
 const familyRoleText: Record<string, string> = { owner: "Aile reisi", admin: "Yönetici", elder: "Kıdemli", member: "Üye" };
 export const strikeKindText: Record<string, string> = { link: "Bağlantı paylaşımı", phone: "Telefon paylaşımı", profanity: "Küfür / hakaret", flood: "Spam", auto_mute: "Otomatik susturma" };
-const itemTypeText: Record<string, string> = {
-  frame: "Çerçeve",
-  entrance_effect: "Giriş efekti",
-  badge: "Rozet",
-  profile_effect: "Profil efekti",
-  chat_bubble: "Sohbet balonu",
-  mini_card: "Mini kart",
-  mic_wave: "Mikrofon dalgası",
-  vehicle: "Araç",
-  room_card: "Oda kartı",
-  colored_id: "Renkli ID",
-};
 
 function age(iso?: string | null): string {
   if (!iso) return "—";
@@ -389,7 +378,7 @@ function Inventory({ data }: { data: Detail }) {
               <div key={i.id} className="rounded-xl border border-[#262117] bg-[#141210] px-4 py-3">
                 <p className="truncate text-sm font-medium text-white">{i.itemName}</p>
                 <p className="mt-1 text-xs text-gray-500">
-                  {itemTypeText[i.itemType] ?? i.itemType}
+                  {ITEM_TYPE_TEXT[i.itemType] ?? i.itemType}
                   {i.quantity > 1 ? ` · ${i.quantity} adet` : ""} · {i.expiresAt ? `bitiş ${fmtDate(i.expiresAt, false)}` : "süresiz"}
                 </p>
               </div>

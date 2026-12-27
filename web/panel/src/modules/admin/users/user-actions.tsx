@@ -8,6 +8,7 @@ import { Card, inputCls } from "@/shared/components/ui";
 import type { Detail } from "./user-detail";
 import { ActionMsg, Field, btnDanger, btnDangerOutline, btnGhost, btnOk, mayAct, selectCls, useAction, useMoneyPost } from "@/shared/components/kit";
 import { confirmTyped } from "@/modules/admin/shared/confirm-typed";
+import { ITEM_TYPES } from "@/modules/admin/item-types";
 
 type Run = (label: string, fn: () => Promise<void | false | string>) => Promise<void>;
 
@@ -28,17 +29,7 @@ function ActionCard({ title, icon, tone = "gold", children }: { title: string; i
   );
 }
 
-const GRANT_CATS: [string, string][] = [
-  ["frame", "Çerçeve"],
-  ["entrance_effect", "Giriş efekti"],
-  ["vehicle", "Araç"],
-  ["chat_bubble", "Sohbet balonu"],
-  ["badge", "Madalya / rozet"],
-  ["mini_card", "Mini kart"],
-  ["mic_wave", "Mikrofon dalgası"],
-  ["room_card", "Oda kartı"],
-  ["colored_id", "Renkli ID"],
-];
+const GRANT_CATS: [string, string][] = [...ITEM_TYPES, ["colored_id", "Renkli ID"]];
 
 const BADGES: [string, string][] = [
   ["bronz", "Bronz Yayıncı"],

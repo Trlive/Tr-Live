@@ -14,7 +14,7 @@ Durum etiketleri: **Tamamlandı ve test edildi** (otomatik test var) · **Kodlan
 | 7 | Mikrofon ses dalgası | Kodlandı ancak gerçek cihaz testi bekliyor | v2.183: mavi + pembe kodla çizilen dalga, gerçek ses seviyesiyle büyür (`style_cosmetics.dart` StyleMicWave, `room_livekit.dart` `_audioLevel`) |
 | 8 | Mini profil kartı | Kodlandı ancak gerçek cihaz testi bekliyor | v2.183: 2 kart (Aurora, Kraliyet) — `StyleCardBackdrop` |
 | 9 | Özel profil kartı | Kodlandı ancak gerçek cihaz testi bekliyor | Aynı 2 kart saatlik şampiyona 1 gün verilir |
-| 10 | Oda kartı (dışarıdan) | Kodlandı ancak gerçek cihaz testi bekliyor | v2.183: 2 kart (Neon, Altın) — `StyleRoomFrame`, `room_card.dart` |
+| 10 | Oda kartı (dışarıdan) | Kodlandı ancak gerçek cihaz testi bekliyor | v2.196: Neon, Altın + ödül kartları (Haftalık Kral / Kraliçe / Yıldız, Saatlik Yıldız). Kartta yalnız sahibinin seçtiği kart görünür — `RoomOrnament`, `room_card.dart` |
 | 11 | Saatlik sıralama + ödül | Tamamlandı ve test edildi | `analytics/hourly_rank.service.js`, migration 159–160, `test/hourly_rank_pg.test.js` (6 test) |
 | 12 | 5 saniyelik marka gösterimi | Kodlandı ancak gerçek cihaz testi bekliyor | `brand_intro.dart` (geçilebilir, panelden sıklık) |
 
@@ -23,8 +23,8 @@ Durum etiketleri: **Tamamlandı ve test edildi** (otomatik test var) · **Kodlan
 Her saat kapanınca, ödül açıksa (migration 160 açar):
 
 - **1. yayıncı:** cinsiyet kadınsa pembe, değilse mavi **çerçeve + sohbet balonu + rozet**, ayrıca **özel profil kartı**
-  (kadın: Aurora, diğer: Kraliyet) ve **özel oda kartı** (kadın: Neon, diğer: Altın). Süre 24 saat.
-- **İlk 3 destekçi:** cinsiyet rengine göre çerçeve + sohbet balonu + rozet, 24 saat.
+  (kadın: Aurora, diğer: Kraliyet), **yayın çerçevesi** (pembe / mavi) ve **Saatlik Yıldız oda kartı**. Süre 24 saat.
+- **İlk 3 destekçi:** cinsiyet rengine göre çerçeve + yayın çerçevesi + sohbet balonu + rozet, 24 saat.
 - **Coin:** saatlik puanı **1.000.000** ve üstüyse 1. yayıncıya ve 1. destekçiye **10.000 Coin** (bir kez; cüzdan
   geçmişinde "saatlik ödül" olarak görünür). Destekçi için de aynı eşik uygulanır.
 - **Oda listesinde üstte:** 1. yayıncının odası saat kapandıktan sonra **15 dakika** listenin başında, kartında

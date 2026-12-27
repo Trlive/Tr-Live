@@ -14,10 +14,13 @@ export async function equippedItems(userId, run = query) {
      LEFT JOIN frames f ON i.item_type = 'frame' AND f.id::text = i.item_key
      LEFT JOIN entrance_effects e ON i.item_type = 'entrance_effect' AND e.id::text = i.item_key
      WHERE i.user_id = $1 AND i.is_active = TRUE AND (i.expires_at IS NULL OR i.expires_at > NOW())
-       AND COALESCE(i.metadata->>'equipped' = 'true', FALSE)`,
+       AND COALESCE(i.metadata->>'equipped' = 'true', FALSE)
+     ORDER BY i.created_at DESC, i.id DESC`,
     [userId],
   );
-  return r.rows.map((x) => ({
+  // Tür başına görünen tek eşya: takılıların en yenisi (ödül kartı kişinin kendi kartının üstüne takılır, bkz. wearPrize).
+  const seen = new Set();
+  return r.rows.filter((x) => !seen.has(x.item_type) && seen.add(x.item_type)).map((x) => ({
     id: x.id, itemType: x.item_type, itemKey: x.item_key, itemName: x.item_name,
     expiresAt: x.expires_at, assetUrl: x.asset_url,
   }));

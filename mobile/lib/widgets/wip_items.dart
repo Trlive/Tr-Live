@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../services/api.dart';
 import 'common.dart';
+import 'ornaments.dart';
 import '../l10n/l10n.dart';
 
 /// WIP 8+ araçları araçlı hediyelerdir: adı, küçük resmi (png) ve videosu sunucudan bir kez alınır.
@@ -45,6 +46,8 @@ Widget wipItemArt(String type, int level, double size) {
           WipFrame.around(level, r),
         ]),
       );
+    case 'live_frame':
+      return SizedBox.square(dimension: size, child: FrameSample.live(LiveFrame.ofWip(level)));
     case 'badge':
       return WipChip(level: level, height: 20);
     case 'chat_bubble':

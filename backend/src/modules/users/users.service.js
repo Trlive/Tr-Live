@@ -108,6 +108,25 @@ export async function equipIfNone(run, userId, itemType, itemId) {
   );
 }
 
+// Ödül olarak verilince hemen görünen türler (kazananın kartı o hafta / o gün görünsün).
+const PRIZE_ON_TOP = new Set(['room_card', 'live_frame']);
+
+/**
+ * Etkinlik / sıralama ödülü: oda kartı ve yayın çerçevesi kişinin kendi seçtiğinin üstüne takılır, kendi seçimi silinmez. Süre
+ * bitince ya da kişi ödülü kaldırınca eski seçimi kendiliğinden geri gelir (görünen: takılıların en yenisi). Kişi başka bir kart
+ * seçerse o an o kart geçerli olur. Aynı anda birden çok ödül kazanan kişide ilk verilen görünür. Diğer türler: equipIfNone.
+ */
+export async function wearPrize(run, userId, itemType, itemId) {
+  if (!PRIZE_ON_TOP.has(itemType)) return equipIfNone(run, userId, itemType, itemId);
+  await run(
+    `UPDATE inventory_items i SET metadata = COALESCE(i.metadata, '{}'::jsonb) || '{"equipped": true}'::jsonb
+      WHERE i.id = $1 AND NOT EXISTS (
+        SELECT 1 FROM inventory_items o WHERE o.user_id = $2 AND o.item_type = $3 AND o.id <> $1 AND o.is_active = TRUE
+          AND o.created_at = i.created_at AND COALESCE(o.metadata->>'equipped' = 'true', FALSE))`,
+    [itemId, userId, itemType],
+  );
+}
+
 /**
  * v2.72: Seviye sınırı 160 → 300. Kayıtlı seviyesi 160 olan kullanıcıların gerçek seviyesi (exp + verilen fark) yeniden
  * hesaplanır; böylece sınırda takılı kalanlar bir sonraki hediyeyi beklemeden doğru görünür. Açılışta bir kez, zararsız.

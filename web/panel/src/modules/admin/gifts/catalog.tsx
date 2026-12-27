@@ -7,22 +7,13 @@ import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, inputCls } from "@/shared/components/ui";
 import { ActionMsg, Tabs, btnSmall, selectCls, useAction } from "@/shared/components/kit";
 import { GiftIcon } from "@/modules/admin/users/user-history";
+import { ITEM_TYPES, ITEM_TYPE_TEXT } from "@/modules/admin/item-types";
 
 type GiftItem = { id: string; name: string; coinPrice: string; iconUrl: string | null; category: string; playMode: string; isActive: boolean };
 type Frame = { id: string; name: string; imageUrl: string | null; isActive: boolean };
 type StoreItem = { id: string; category: string; name: string; imageUrl: string | null; priceCoins: string; durationDays: number | null; isActive: boolean; forSale: boolean };
 
 const giftTabText: Record<string, string> = { event: "Etkinlik", popular: "Popüler", private: "Özel", vip: "VIP", lucky: "Şanslı", cp: "CP" };
-const storeCatText: Record<string, string> = {
-  frame: "Çerçeve",
-  chat_bubble: "Sohbet balonu",
-  entrance_effect: "Giriş efekti",
-  mini_card: "Mini kart",
-  mic_wave: "Mikrofon dalgası",
-  vehicle: "Araç",
-  badge: "Madalya",
-  room_card: "Oda kartı",
-};
 
 type TabKey = "gifts" | "store" | "frames";
 
@@ -38,7 +29,7 @@ export default function AdminCatalog() {
         tabs={[
           { key: "gifts", label: `Hediyeler${catalog.data ? ` (${catalog.data.gifts.length})` : ""}` },
           { key: "store", label: "Mağaza ürünleri" },
-          { key: "frames", label: `Çerçeveler${catalog.data ? ` (${catalog.data.frames.length})` : ""}` },
+          { key: "frames", label: `Profil çerçeveleri${catalog.data ? ` (${catalog.data.frames.length})` : ""}` },
         ]}
         value={tab}
         onChange={setTab}
@@ -208,7 +199,7 @@ function Store({ items, q, onChanged }: { items: StoreItem[]; q: string; onChang
     <div>
       <select value={cat} onChange={(e) => setCat(e.target.value)} className={`${selectCls} mb-4`} aria-label="Kategori">
         <option value="">Tüm kategoriler</option>
-        {Object.entries(storeCatText).map(([k, l]) => (
+        {ITEM_TYPES.map(([k, l]) => (
           <option key={k} value={k}>
             {l}
           </option>
@@ -243,7 +234,7 @@ function StoreRow({ s, onChanged }: { s: StoreItem; onChanged: () => void }) {
         <div className="min-w-0 flex-1">
           <p className="truncate font-medium text-white">{s.name}</p>
           <p className="text-xs text-gray-500">
-            {storeCatText[s.category] ?? s.category} · {fmtNumber(s.priceCoins)} Coin · {s.durationDays ? `${s.durationDays} gün` : "süresiz"}
+            {ITEM_TYPE_TEXT[s.category] ?? s.category} · {fmtNumber(s.priceCoins)} Coin · {s.durationDays ? `${s.durationDays} gün` : "süresiz"}
           </p>
         </div>
         <div className="flex flex-col items-end gap-1">

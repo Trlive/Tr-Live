@@ -32,7 +32,7 @@ String _photo(String name) {
 
 Map<String, dynamic> _user(String name, String photo, [Map<String, dynamic> extra = const {}]) => {'id': name, 'displayName': name, 'avatarUrl': _photo(photo), ...extra};
 
-Map<String, dynamic> _room(String name, String photo, {String? title, bool top = false, String? card, int bags = 0, String type = 'audio', bool pk = false, bool hot = false}) => {
+Map<String, dynamic> _room(String name, String photo, {bool top = false, String? card, int bags = 0, String type = 'audio', bool pk = false, bool hot = false}) => {
       'id': name,
       'name': name,
       'coverUrl': _photo(photo),
@@ -44,26 +44,25 @@ Map<String, dynamic> _room(String name, String photo, {String? title, bool top =
       'hot': hot,
       'tags': <String>[],
       'avatars': [_photo('kisi2'), _photo('kisi3'), _photo('kisi4'), _photo('kisi5')],
-      'ownerTitle': ?title,
       if (top) 'hourlyTopUntil': '2030-01-01T00:00:00Z',
       'owner': {'roomCardUrl': ?card},
     };
 
 void main() {
-  testWidgets('ana sayfa: Kral & Kraliçe ve oda çerçeveleri', (tester) async {
+  testWidgets('ana sayfa: oda kartları', (tester) async {
     if (!shotsOn) return;
     const w = 393.0;
     final m = homeMargin(w), gap = homeGap(w);
     final cw = (w - 2 * m - gap) / 2;
     final rooms = [
-      _room('Haftanın Yıldızı', 'kisi1', title: 'star'),
-      _room('Saatin Birincisi', 'kisi2', top: true, bags: 1),
+      _room('Haftanın Yıldızı', 'kisi1', card: 'style:room_star'),
+      _room('Saatin Birincisi', 'kisi2', top: true, bags: 1, card: 'style:room_hourly'),
       _room('Altın Sohbet', 'kisi4', card: 'style:room_gold', hot: true),
       _room('Neon Gece', 'kisi5', card: 'style:room_neon', type: 'video', pk: true),
-      _room('Kral Sofrası', 'kral', title: 'king'),
-      _room('Kraliçe Köşkü', 'kralice', title: 'queen', type: 'video'),
+      _room('Kral Sofrası', 'kral', card: 'style:room_king'),
+      _room('Kraliçe Köşkü', 'kralice', card: 'style:room_queen', type: 'video'),
       _room('Sade Oda', 'kisi6'),
-      _room('Müzik Odası', 'kisi3', bags: 1),
+      _room('Müzik Odası', 'kisi3', bags: 1, top: true),
     ];
     await shot(
       tester,
@@ -73,8 +72,6 @@ void main() {
         body: Padding(
           padding: EdgeInsets.fromLTRB(m, 24, m, 0),
           child: Column(children: [
-            RoyalPair(king: _user('Emre', 'kral'), queen: _user('Duru', 'kralice'), side: cw, gap: gap, onUser: (_) {}, onEmpty: (_) {}),
-            const SizedBox(height: 14 + 12),
             Expanded(
               child: GridView.count(
                 physics: const NeverScrollableScrollPhysics(),
@@ -195,13 +192,13 @@ void main() {
     Widget cam(String photo) => Image(image: NetImage(_photo(photo)), fit: BoxFit.cover);
     final people = [
       (_user('Emre', 'kral', {'wipLevel': 10}), true, true, '💎 2.1M'),
-      (_user('Zeynep', 'kisi1', {'wipLevel': 5, 'frameUrl': 'style:frame_champ_pink'}), true, false, '💎 84K'),
+      (_user('Zeynep', 'kisi1', {'wipLevel': 5, 'liveFrameUrl': 'style:live_pink'}), true, false, '💎 84K'),
       (_user('Mert', 'kisi2', {'wipLevel': 2}), false, false, '💎 0'),
-      (_user('Kaan', 'kisi4', {'frameUrl': 'style:frame_champ_blue'}), true, true, '💎 1.2K'),
+      (_user('Kaan', 'kisi4', {'frameUrl': 'style:frame_champ_pink', 'liveFrameUrl': 'style:live_blue'}), true, true, '💎 1.2K'),
       (_user('Çok Uzun İsimli Kullanıcı', 'kisi3', {'wipLevel': 8}), false, true, '💎 640'),
       (_user('Melisa', 'kisi5'), true, false, '💎 0'),
       ({'id': 'gizli', 'displayName': 'Gizli Kullanıcı', 'isHidden': true, 'wipLevel': 9}, false, false, '💎 0'),
-      (_user('Selin', 'kisi6'), false, true, '💎 35'),
+      (_user('Selin', 'kisi6', {'frameUrl': 'style:frame_champ_pink'}), false, true, '💎 35'),
       (_user('Duru', 'kralice', {'wipLevel': 7}), true, false, '💎 9.9K'),
     ];
     Widget cell(int i, Size size, {bool pip = false, bool score = true}) {

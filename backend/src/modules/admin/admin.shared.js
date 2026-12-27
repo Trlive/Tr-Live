@@ -197,11 +197,11 @@ export async function autoIcon(animationUrl, userId) {
     return null;
   }
 }
-export const STORE_CATS = ['frame', 'chat_bubble', 'entrance_effect', 'mini_card', 'mic_wave', 'vehicle', 'badge', 'room_card'];
+export const STORE_CATS = ['frame', 'live_frame', 'room_card', 'chat_bubble', 'entrance_effect', 'mini_card', 'mic_wave', 'vehicle', 'badge'];
 // Yönetimden ayrı ayrı verilebilen WIP öğeleri (kategori → ad eki).
 
 // Yönetimden ayrı ayrı verilebilen WIP öğeleri (kategori → ad eki).
-export const WIP_GRANT_KIND = { frame: 'çerçevesi', chat_bubble: 'sohbet balonu', badge: 'rozeti', entrance_effect: 'giriş efekti', vehicle: 'aracı' };
+export const WIP_GRANT_KIND = { frame: 'çerçevesi', live_frame: 'yayın çerçevesi', chat_bubble: 'sohbet balonu', badge: 'rozeti', entrance_effect: 'giriş efekti', vehicle: 'aracı' };
 
 // Silme: geçmişte kullanılmışsa (satın alma/hediye kaydı) kayıtlar bozulmasın diye gizlenir, aksi halde tamamen silinir.
 export async function removeOrHide(res, table, id, usedBy) {

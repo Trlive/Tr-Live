@@ -1,7 +1,7 @@
 // Unvan ve canlı sıra (yalnız görünüm) — gerçek PostgreSQL + gerçek HTTP uçları, kendi geçici veritabanında.
 //  U1 geçen haftanın 1.leri: Kral / Kraliçe / Yıldız; 2. sıra, çift ve başka haftalar unvan vermez; Kral + Yıldız olan "king" görünür
-//  U2 GET /api/events crowned: Kral ve Kraliçe; gizli kullanıcı maskeli, banlı kullanıcı ve kapalı etkinlik yok
-//  U3 GET /api/rooms ownerTitle: sahibin unvanı; gizli sahibin unvanı HİÇ KİMSEYE (kendisine de) gönderilmez
+//  U2 GET /api/events Kral / Kraliçe çiftini GÖNDERMEZ: çerçeve yalnız kazananın oda kartı ödülüdür, ana sayfanın üstünde gösterilmez
+//  U3 GET /api/rooms: unvan tek başına karta çerçeve KOYMAZ (kart = sahibin taktığı oda kartı, bkz. frame_types_pg)
 //  U4 süren saatin sırası: ilk 10; gizli kullanıcının sırası gönderilmez ama yeri korunur
 //  U5 odaya yalnız değişince bildirilir; listeden düşünce / saat değişince null gider; yeni saatte aynı sıra yeniden bildirilir
 //  U6 hiçbiri Coin, Elmas ya da ödül yazmaz
@@ -57,38 +57,25 @@ describe('Unvan ve canlı sıra (PostgreSQL)', { skip: skipPg, timeout: 120000 }
       { king: 'king', queen: 'queen', star: 'star', second: null, old: null, mate: null });
   });
 
-  test('U2 ana sayfa: Kral ve Kraliçe', async () => {
-    let r = await get('/api/events');
+  test('U2 ana sayfanın üstünde Kral / Kraliçe çifti yok', async () => {
+    const r = await get('/api/events');
     assert.equal(r.status, 200);
-    assert.equal(r.body.crowned.king.id, U.king);
-    assert.equal(r.body.crowned.queen.id, U.queen);
-    assert.ok(Array.isArray(r.body.events), 'eski alanlar duruyor');
-    await app.q(`UPDATE users SET is_hidden = TRUE WHERE id = $1`, [U.king]);
-    await app.q(`UPDATE users SET account_status = 'banned' WHERE id = $1`, [U.queen]);
-    r = await get('/api/events');
-    assert.equal(r.body.crowned.king.isHidden, true);
-    assert.equal(r.body.crowned.king.avatarUrl, null);
-    assert.ok(!JSON.stringify(r.body.crowned).includes('tv_king'), 'gizli Kralın adı sızmaz');
-    assert.equal(r.body.crowned.queen, null, 'banlı Kraliçe gösterilmez');
-    await app.q(`UPDATE users SET is_hidden = FALSE, account_status = 'active' WHERE id = ANY($1::uuid[])`, [[U.king, U.queen]]);
-    await app.q(`UPDATE weekly_event_config SET enabled = FALSE WHERE kind = 'king'`);
-    r = await get('/api/events');
-    assert.equal(r.body.crowned.king, null, 'kapalı etkinlik gösterilmez');
-    await app.q(`UPDATE weekly_event_config SET enabled = TRUE WHERE kind = 'king'`);
+    assert.ok(r.body.events.some((e) => e.kind === 'king'), 'etkinlik bannerı duruyor');
+    assert.equal('crowned' in r.body, false, 'yüklü 2.193-2.195 uygulamalarda da çift kart görünmez');
   });
 
-  test('U3 oda listesi: sahibin unvanı, gizli sahip hariç', async () => {
+  test('U3 oda listesi: unvan kart çerçevesi değildir', async () => {
     await win('star4', 1, 'ghosty');
     await app.q(`UPDATE users SET is_hidden = TRUE WHERE id = $1`, [U.ghosty]);
     titles.clearWeeklyTitles();
     (await import('../src/modules/rooms/room_list.js')).roomList.clear();
     const list = (await get('/api/rooms?type=audio')).body.rooms;
     const of = (k) => list.find((x) => x.id === R[k]);
-    assert.equal(of('king').ownerTitle, 'king');
-    assert.equal(of('star').ownerTitle, 'star');
-    assert.equal(of('second').ownerTitle, undefined);
-    assert.ok(of('ghosty'), 'gizli sahibin odası listede');
-    assert.equal(of('ghosty').ownerTitle, undefined, 'gizli sahibin unvanı gönderilmez');
+    for (const k of ['king', 'star', 'second', 'ghosty']) {
+      assert.ok(of(k), `${k} odası listede`);
+      assert.equal(of(k).ownerTitle, undefined, `${k}: ödül kartı takılı değilken çerçeve gönderilmez`);
+      assert.equal(of(k).owner.roomCardUrl, null);
+    }
   });
 
   test('U4 + U5 + U6 süren saatin sırası ve odaya bildirim', async () => {

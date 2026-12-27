@@ -4,16 +4,18 @@ import { requireAuth } from '../../middleware/authentication/auth.js';
 import { fail, uuid } from '../../shared/errors/http.js';
 import { announceUserChange } from './users.service.js';
 import { wipLabel, wipVehicleGift } from '../system/wip.service.js';
+import { roomList } from '../rooms/room_list.js';
 
 // WIP üyeliğinin verdiği görünüm öğeleri: Görünüm sayfasında ayrı ayrı takılıp çıkarılabilir.
-const WIP_KINDS = { vehicle: 'aracı', frame: 'çerçevesi', chat_bubble: 'sohbet balonu', entrance_effect: 'giriş efekti', badge: 'rozeti' };
-const WIP_ITEM_RE = /^wip-(vehicle|frame|chat_bubble|entrance_effect|badge)$/;
+const WIP_KINDS = { vehicle: 'aracı', frame: 'çerçevesi', live_frame: 'yayın çerçevesi', chat_bubble: 'sohbet balonu', entrance_effect: 'giriş efekti', badge: 'rozeti' };
+const WIP_ITEM_RE = /^wip-(vehicle|frame|live_frame|chat_bubble|entrance_effect|badge)$/;
 
 export const router = Router();
 router.use(requireAuth);
 
 const ITEM_SELECT = `SELECT i.id, i.item_type, i.item_key, i.item_name, i.quantity, i.expires_at, i.created_at,
     COALESCE(i.metadata->>'equipped' = 'true', FALSE) AS equipped, (i.metadata->>'wipLevel')::int AS wip_level,
+    COALESCE(i.metadata ? 'eventReward' OR i.metadata ? 'hourlyReward' OR i.metadata ? 'rocketReward', FALSE) AS prize,
     COALESCE(f.image_url, e.animation_url, i.metadata->>'assetUrl') AS asset_url
   FROM inventory_items i
   LEFT JOIN frames f ON i.item_type = 'frame' AND f.id::text = i.item_key
@@ -21,17 +23,24 @@ const ITEM_SELECT = `SELECT i.id, i.item_type, i.item_key, i.item_name, i.quanti
 
 const view = (x) => ({
   id: x.id, itemType: x.item_type, itemKey: x.item_key, itemName: x.item_name, quantity: x.quantity,
-  expiresAt: x.expires_at, equipped: x.equipped, assetUrl: x.asset_url,
+  expiresAt: x.expires_at, equipped: x.equipped, prize: x.prize || undefined, assetUrl: x.asset_url,
   wipLevel: x.wip_level ?? (String(x.item_key).startsWith('wip:') ? Number(String(x.item_key).slice(4)) || null : null),
 });
 
 router.get('/', async (req, res) => {
   const r = await query(
     `${ITEM_SELECT} WHERE i.user_id = $1 AND i.is_active = TRUE AND (i.expires_at IS NULL OR i.expires_at > NOW())
-     ORDER BY i.created_at DESC`,
+     ORDER BY i.created_at DESC, i.id DESC`,
     [req.user.id],
   );
-  const items = r.rows.map(view);
+  // Ödül kartı, kişinin kendi takılı kartının ÜSTÜNE takılır (wearPrize): görünen yalnız en yenisidir, diğeri "takılı" yazmaz.
+  const worn = new Set();
+  const items = r.rows.map(view).map((x) => {
+    if (!x.equipped) return x;
+    if (worn.has(x.itemType)) return { ...x, equipped: false };
+    worn.add(x.itemType);
+    return x;
+  });
   // WIP üyeliği varsa her öğesi (araç, çerçeve, balon, giriş efekti, rozet) ayrı bir satır olarak eklenir.
   // Takılı sayılır: kullanıcı kapatmadıysa ve aynı türden başka takılı öğe yoksa.
   const w = (await query(
@@ -79,12 +88,13 @@ async function setWipEquipped(userId, type, equipped) {
 async function toggle(req, equipped) {
   const raw = String(req.body?.itemId ?? '');
   const m = WIP_ITEM_RE.exec(raw);
-  if (m) await setWipEquipped(req.user.id, m[1], equipped);
-  else await setEquipped(req.user.id, uuid(raw, 'Öğe'), equipped);
+  const type = m ? m[1] : await setEquipped(req.user.id, uuid(raw, 'Öğe'), equipped);
+  if (m) await setWipEquipped(req.user.id, type, equipped);
+  if (type === 'room_card') roomList.clear(); // ana sayfadaki kart hemen yeni çerçeveyle gelsin
 }
 
 async function setEquipped(userId, itemId, equipped) {
-  await tx(async (c) => {
+  return tx(async (c) => {
     await c.query(`SELECT id FROM users WHERE id = $1 FOR UPDATE`, [userId]); // aynı kullanıcının eşzamanlı işlemlerini sıraya sokar
     const item = (await c.query(
       `SELECT id, item_type FROM inventory_items WHERE id = $1 AND user_id = $2 AND is_active = TRUE
@@ -103,6 +113,7 @@ async function setEquipped(userId, itemId, equipped) {
       `UPDATE inventory_items SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('equipped', $2::boolean) WHERE id = $1`,
       [item.id, equipped],
     );
+    return item.item_type;
   });
 }
 

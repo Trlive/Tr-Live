@@ -22,23 +22,6 @@ async function configs() {
   }]));
 }
 
-/** Geçen haftanın Kralı ve Kraliçesi (ana sayfadaki çift kart; yalnız görünüm). Etkinlik kapalıysa ya da kazanan yoksa null. */
-async function crowned(cfg, viewerId) {
-  const out = { king: null, queen: null };
-  const kinds = Object.keys(out).filter((k) => cfg.get(k)?.enabled);
-  if (!kinds.length) return out;
-  const { start } = await weekBounds(-1);
-  const rows = (await query(
-    `SELECT w.kind, w.rank, w.user_id, NULL AS partner_id, w.score FROM weekly_event_results w
-       JOIN users u ON u.id = w.user_id AND u.account_status = 'active'
-      WHERE w.week_start = $1 AND w.rank = 1 AND w.kind = ANY($2::text[])`,
-    [start, kinds],
-  )).rows;
-  const views = await decorate(rows, viewerId);
-  rows.forEach((r, i) => { out[r.kind] = views[i].user; });
-  return out;
-}
-
 // Banner'lar ve sayfa başlığı için özet: hangi etkinlik açık, her birinin şimdiki lideri.
 router.get('/', async (req, res) => {
   const { start, end } = await weekBounds(0);
@@ -50,7 +33,7 @@ router.get('/', async (req, res) => {
     const top = await decorate((await liveRanking(kind, start, end, { giftId: c.gift_id })).slice(0, 1), req.user.id);
     events.push({ kind, title: EVENT_TITLES[kind], gift: c.gift, leader: top[0] ?? null });
   }
-  res.json({ weekStart: start, weekEnd: end, events, crowned: await crowned(cfg, req.user.id) });
+  res.json({ weekStart: start, weekEnd: end, events });
 });
 
 router.get('/:kind', async (req, res) => {

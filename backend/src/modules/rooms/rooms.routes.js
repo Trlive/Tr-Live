@@ -13,9 +13,11 @@ import { router as mediaRouter } from './rooms_media.routes.js';
 import { hourlyPinnedHost } from './hourly_pin.service.js';
 import { roomList } from './room_list.js';
 import { liveBanText, liveBanned } from './publish_policy.rules.js';
-import { weeklyTitles } from '../events/weekly_titles.service.js';
 
 export const router = Router();
+
+// 2.193–2.195 uygulamaları için: takılı ödül kartı → o sürümlerin çizdiği çerçeve adı (yeni uygulama kullanmaz).
+const OLD_APP_TITLE = { 'style:room_king': 'king', 'style:room_queen': 'queen', 'style:room_star': 'star' };
 
 const videoIsPublic = () => fail('Görüntülü yayın herkese açıktır; şifre konamaz ve gizlenemez.');
 
@@ -110,7 +112,6 @@ router.get('/', optionalAuth, async (req, res) => {
     const i = scored.findIndex((e) => e.x.owner_id === pinned.userId);
     if (i >= 0) scored.unshift({ ...scored.splice(i, 1)[0], hourlyTop: pinned.until });
   }
-  const titles = await weeklyTitles().catch(() => new Map()); // yalnız süs: okunamazsa oda listesi yine gelir
   // Kullanıcı sütunlarındaki "id" (= sahip kimliği) oda kimliğiyle karışmasın diye oda alanları takma adla alınır.
   res.json({
     rooms: scored.slice(0, 100).map(({ x, hot, hourlyTop }) => ({
@@ -120,8 +121,9 @@ router.get('/', optionalAuth, async (req, res) => {
       inPk: x.in_pk === true, hot, recentGiftCoins: String(x.gifts_30m ?? 0),
       // Saatlik 1: sabitleme bitiş zamanı (yalnız sabitlenen odada).
       hourlyTopUntil: hourlyTop ?? undefined,
-      // Kart çerçevesi: geçen haftanın Kralı / Kraliçesi / Yıldızı. Gizli sahibin unvanı gösterilmez (kim olduğu anlaşılmasın).
-      ownerTitle: (x.is_hidden ? null : titles.get(x.owner_id)) ?? undefined,
+      // Kartın çerçevesi sahibin TAKTIĞI oda kartıdır (owner.roomCardUrl). 2.193–2.195 uygulamaları ödül kartlarını adresinden
+      // tanımaz, bu alandan çizer: yalnız o kart takılıysa gönderilir, yani orada da kişinin seçimi geçerlidir.
+      ownerTitle: x.is_hidden ? undefined : OLD_APP_TITLE[x.cosmetics?.room_card],
       // Oda kartı oda bağlamıdır: gizli sahip "Gizli Kullanıcı" görünür.
       owner: roomUser(x, viewer),
     })),
