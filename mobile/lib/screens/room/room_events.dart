@@ -236,6 +236,9 @@ extension _RoomEvents on _RoomScreenState {
       case 'room_rocket_boom':
         _rocketKey.currentState?.onEvent(e);
         break;
+      case 'room_host_rank': // oda sahibinin süren saatteki sırası değişti
+        if (_standing != null) _set(() => _standing = _standing!.withRank(e));
+        break;
       case 'room_chat_cleared':
         _applyChatClear(e['clearedAt']);
         break;

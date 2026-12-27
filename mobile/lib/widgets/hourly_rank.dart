@@ -5,9 +5,10 @@ import '../l10n/l10n.dart';
 import '../services/api.dart';
 import 'app_theme.dart';
 import 'common.dart';
+import 'fig.dart';
 
 /// Saatlik sıralama bileşenleri: rozet, geri sayım, ödül şeridi, geçen saat sonuçları ve ödül geçmişi.
-/// Bütün çizimler kodla yapılır (APK'ya görsel eklenmez). Veriler sunucudan gelir; ödül kozmetiktir (Coin/Elmas yok).
+/// Veriler sunucudan gelir; ödül kozmetiktir (Coin/Elmas yok).
 
 /// Saat sınırları sunucuda UTC; burada telefonun yerel saatiyle gösterilir.
 String hourLabel(String? iso) {
@@ -51,20 +52,16 @@ class HourlyBadgeChip extends StatelessWidget {
     final h = height;
     return Container(
       height: h,
-      padding: EdgeInsets.only(right: h * 0.42),
+      padding: EdgeInsets.only(left: h * 0.08, right: h * 0.46),
       decoration: BoxDecoration(
-        gradient: LinearGradient(colors: s.colors, begin: Alignment.topLeft, end: Alignment.bottomRight),
+        gradient: LinearGradient(colors: s.colors, begin: Alignment.topCenter, end: Alignment.bottomCenter),
         borderRadius: BorderRadius.circular(h / 2),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.7), width: 0.8),
+        border: Border.all(color: rank <= 3 ? const Color(0xFFFFF3C4) : const Color(0xFFE3CCFF), width: 0.9),
+        boxShadow: [BoxShadow(color: s.colors[1].withValues(alpha: 0.45), blurRadius: 5)],
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: h,
-          height: h,
-          decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.black.withValues(alpha: 0.18)),
-          child: Icon(Icons.schedule_rounded, size: h * 0.66, color: s.text),
-        ),
-        SizedBox(width: h * 0.22),
+        SizedBox.square(dimension: h * 0.94, child: OverflowBox(maxWidth: h * 1.24, maxHeight: h * 1.24, child: Fig('rozet_saat', width: h * 1.2, height: h * 1.2))),
+        SizedBox(width: h * 0.2),
         Text(hourlyBadgeLabel(rank, badge?['kind']?.toString()), style: TextStyle(fontSize: h * 0.54, height: 1.0, fontWeight: FontWeight.w900, color: s.text)),
       ]),
     );
@@ -306,7 +303,7 @@ class _HourlyResultsSheetState extends State<_HourlyResultsSheet> {
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
                           decoration: BoxDecoration(color: Pal.surfaceHi, borderRadius: BorderRadius.circular(10)),
                           child: Row(children: [
-                            _rankDot((e['rank'] as num).toInt()),
+                            HourlyRankDot((e['rank'] as num).toInt()),
                             const SizedBox(width: 10),
                             UserAvatar(user: mapOf(e['user']), radius: 18),
                             const SizedBox(width: 10),
@@ -322,15 +319,25 @@ class _HourlyResultsSheetState extends State<_HourlyResultsSheet> {
   }
 }
 
-Widget _rankDot(int rank) {
-  final s = hourlyBadgeStyle(rank);
-  return Container(
-    width: 28,
-    height: 28,
-    alignment: Alignment.center,
-    decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: s.colors.take(2).toList())),
-    child: Text('$rank', style: TextStyle(color: s.text, fontWeight: FontWeight.w900, fontSize: 13)),
-  );
+/// Sıra madalyası: ilk üçte altın / gümüş / bronz, sonrakilerde mor; ince ışıklı halka.
+class HourlyRankDot extends StatelessWidget {
+  final int rank;
+  const HourlyRankDot(this.rank, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = hourlyBadgeStyle(rank);
+    return Container(
+      width: 28,
+      height: 28,
+      padding: const EdgeInsets.all(2.2),
+      decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [s.colors.first, s.colors.last, s.colors[1]])),
+      child: DecoratedBox(
+        decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(center: const Alignment(-0.35, -0.5), radius: 1.1, colors: s.colors)),
+        child: Center(child: Text('$rank', style: TextStyle(color: s.text, height: 1.0, fontWeight: FontWeight.w900, fontSize: rank > 9 ? 11.5 : 13.5))),
+      ),
+    );
+  }
 }
 
 /// Benim saatlik ödül geçmişim.
@@ -361,7 +368,7 @@ Future<void> showMyHourlyRewards(BuildContext context, {required Color accent}) 
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(color: Pal.surfaceHi, borderRadius: BorderRadius.circular(10)),
                   child: Row(children: [
-                    _rankDot((r['rank'] as num).toInt()),
+                    HourlyRankDot((r['rank'] as num).toInt()),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

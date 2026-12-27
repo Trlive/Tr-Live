@@ -7,6 +7,7 @@ import 'package:tr_live/services/fx_load.dart';
 import 'package:tr_live/widgets/anim_asset.dart';
 import 'package:tr_live/widgets/cosmetics.dart';
 import 'package:tr_live/widgets/net_image.dart';
+import 'package:tr_live/widgets/ornaments.dart';
 import 'package:tr_live/widgets/room_card.dart';
 import 'package:tr_live/widgets/style_cosmetics.dart';
 
@@ -84,19 +85,35 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('oda kartı: Neon/Altın çerçeve sahibinin takılı kartıyla; Saatlik 1 yalnız sabitlenen odada', (tester) async {
-    Map<String, dynamic> room(String? card, {bool top = false}) => {
-          'name': 'Oda', 'roomType': 'audio', 'memberCount': 3, 'tags': <String>[],
-          if (top) 'hourlyTopUntil': '2030-01-01T00:00:00Z',
-          'owner': {if (card != null) 'roomCardUrl': card},
-        };
-    await tester.pumpWidget(_app(SizedBox(width: 180, height: 220, child: RoomCard(room: room('style:room_neon', top: true), onTap: () {}))));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(StyleRoomFrame), findsOneWidget);
-    expect(find.text('Saatlik 1'), findsOneWidget);
-    await tester.pumpWidget(_app(SizedBox(width: 180, height: 220, child: RoomCard(room: room(null), onTap: () {}))));
-    await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(StyleRoomFrame), findsNothing);
+  testWidgets('oda kartı çerçevesi: Saatlik 1 > Kral / Kraliçe / Haftalık Yıldız > sahibinin takılı kartı', (tester) async {
+    Future<RoomOrnament?> frameOf(String? card, {bool top = false, String? title}) async {
+      final room = {
+        'name': 'Oda', 'roomType': 'audio', 'memberCount': 3, 'tags': <String>[],
+        if (top) 'hourlyTopUntil': '2030-01-01T00:00:00Z',
+        'ownerTitle': ?title,
+        'owner': {'roomCardUrl': ?card},
+      };
+      await tester.pumpWidget(_app(SizedBox(width: 180, height: 220, child: RoomCard(room: room, onTap: () {}))));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.takeException(), isNull);
+      final f = find.byType(RoomOrnamentFrame);
+      return f.evaluate().isEmpty ? null : tester.widget<RoomOrnamentFrame>(f).ornament;
+    }
+
+    expect(await frameOf('style:room_neon'), RoomOrnament.crystal);
     expect(find.text('Saatlik 1'), findsNothing);
+    expect(await frameOf('style:room_gold'), RoomOrnament.gold);
+    expect(await frameOf('style:room_neon', top: true, title: 'king'), RoomOrnament.hourly);
+    expect(find.text('Saatlik 1'), findsOneWidget);
+    expect(await frameOf('style:room_neon', title: 'king'), RoomOrnament.king);
+    expect(await frameOf(null, title: 'queen'), RoomOrnament.queen);
+    expect(await frameOf(null, title: 'star'), RoomOrnament.weekStar);
+    expect(find.text('Haftalık Yıldız'), findsOneWidget);
+    // Unvanı ve takılı kartı olmayan odada süs yok.
+    expect(await frameOf(null), isNull);
+    expect(find.text('Saatlik 1'), findsNothing);
+    expect(find.text('Haftalık Yıldız'), findsNothing);
+    // Kullanıcının yüklediği (style: olmayan) oda kartı adresi çerçeve sayılmaz.
+    expect(await frameOf('/uploads/x.webp'), isNull);
   });
 }

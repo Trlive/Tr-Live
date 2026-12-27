@@ -9,6 +9,8 @@ import '../l10n/l10n.dart';
 import '../services/screen_guard.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
+import '../widgets/ornaments.dart';
+import '../widgets/fig.dart';
 import '../widgets/anim_asset.dart';
 import '../widgets/image_pick.dart';
 import '../widgets/app_webview_modal.dart';
@@ -73,6 +75,8 @@ import '../widgets/lucky_win_fx.dart';
 import '../services/fx_load.dart';
 import '../services/fx_place.dart';
 import '../widgets/video_grid.dart';
+import 'event_screen.dart';
+import 'leaderboard_screen.dart';
 import 'gift_sheet.dart';
 import 'pk_sheet.dart';
 import '../widgets/reconnect_pill.dart';
@@ -542,7 +546,19 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     } catch (_) {/* sonraki denemede */}
   }
 
+  /// Oda sahibinin süren saatteki sırası ve haftalık unvanı (başlıktaki etiket). Alınamazsa etiket görünmez, oda etkilenmez.
+  HostStanding? _standing;
+  Future<void> _loadStanding() async {
+    final ownerId = _room?['ownerId']?.toString();
+    if (ownerId == null) return;
+    try {
+      final r = await Api.get('/api/leaderboards/hourly/host/$ownerId');
+      if (mounted) setState(() => _standing = HostStanding.of(r));
+    } catch (_) {/* eski sunucu ya da bağlantı */}
+  }
+
   Future<void> _loadExtras() async {
+    unawaited(_loadStanding());
     // 7 bağımsız istek AYNI ANDA (eskiden sırayla: odaya girişten sonra 1–2 sn ek bekleme). Biri hata verirse
     // diğerleri etkilenmez.
     Future<Map<String, dynamic>?> get(String path) => Api.get(path).then<Map<String, dynamic>?>((r) => r).catchError((_) => null);
@@ -1115,6 +1131,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     child: BagEnvelope(
                       size: 40,
                       count: _openBags.length,
+                      bag: _openBags.first,
                       isSuper: _openBags.any((b) => b['kind'] == 'super'),
                       onTap: () async {
                         final bag = _openBags.first;

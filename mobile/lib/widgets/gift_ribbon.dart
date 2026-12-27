@@ -13,6 +13,7 @@ import 'anim_asset.dart';
 import 'gift_fusion.dart';
 import 'common.dart';
 import 'fig.dart';
+import 'ornaments.dart';
 import 'room_rocket.dart';
 import 'global_gift_strip.dart';
 import 'wip_items.dart';
@@ -461,19 +462,20 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     ]);
   }
 
-  /// Çantadan pay alan kişi: pembe şerit, kese ve Coin.
+  /// Çantadan pay alan kişi: kadife kırmızı şerit, ince altın kenarlar, kese ve Coin.
   Widget _buildBagClaimRibbon(Map<String, dynamic> e) {
     final u = mapOf(e['user']);
     return IgnorePointer(
       child: Material(
         color: Colors.transparent,
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
           decoration: const BoxDecoration(
-            gradient: LinearGradient(colors: [Color(0x00FF4F9A), Color(0xEEFF4F9A), Color(0xEEB0127A), Color(0x00B0127A)]),
+            gradient: LinearGradient(colors: [Color(0x00A3122F), Color(0xF2C61F3F), Color(0xF28E0B2B), Color(0x008E0B2B)]),
           ),
+          foregroundDecoration: const _GoldHairlines(),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Image.asset('assets/images/lucky_pouch.webp', width: 30, height: 30),
+            const Fig('kese', width: 34, height: 34),
             const SizedBox(width: 6),
             UserAvatar(user: u, radius: 13),
             const SizedBox(width: 6),
@@ -486,7 +488,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
               ),
             ),
             const SizedBox(width: 6),
-            Image.asset('assets/images/lucky_coin.png', width: 18, height: 18),
+            const Fig('para', width: 19, height: 19),
             const SizedBox(width: 3),
             Text(fmtNumber(e['amount']), style: const TextStyle(fontWeight: FontWeight.w900, color: Color(0xFFFFE082), fontSize: 15)),
           ]),
@@ -758,23 +760,29 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
               opacity: _entrance!['label'] == true ? 1 : 0,
               duration: const Duration(milliseconds: 200),
               child: Material(
-                color: Colors.black54,
-                borderRadius: BorderRadius.circular(20),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                type: MaterialType.transparency,
+                child: CustomPaint(
+                  painter: const GemCapsulePainter(colors: [Color(0xF21A2F6B), Color(0xF20C1740)]),
+                  child: Padding(
+                  padding: const EdgeInsets.fromLTRB(5, 5, 18, 5),
                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    UserAvatar(user: user, radius: 14),
-                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.all(1.6),
+                      decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFF6C2), Color(0xFFF2B92A), Color(0xFFA8680F)])),
+                      child: UserAvatar(user: user, radius: 15),
+                    ),
+                    const SizedBox(width: 9),
                     ConstrainedBox(
                       constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.62),
                       child: Text(
                         vehicle && itemName.isNotEmpty ? tx('{v1}, {v2} ile geldi', {'v1': name, 'v2': itemName}) : tx('{v1} odaya girdi', {'v1': name}),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+                        style: const TextStyle(color: Color(0xFFFFF1C9), fontWeight: FontWeight.w800),
                       ),
                     ),
                   ]),
+                ),
                 ),
               ),
             ),
@@ -886,8 +894,25 @@ class _SlideStripState extends State<_SlideStrip> with SingleTickerProviderState
   }
 }
 
-/// Süper şanslı çanta global şeridi: çantanın kırmızı-pembe renkleri, ince uygulama sarısı çerçeve,
-/// üzerinden geçen parıltı; en sağda çanta ikonu.
+/// Şeridin üstünde ve altında uçlara doğru sönen ince altın çizgi.
+class _GoldHairlines extends Decoration {
+  const _GoldHairlines();
+  @override
+  BoxPainter createBoxPainter([VoidCallback? onChanged]) => _GoldHairlinePainter();
+}
+
+class _GoldHairlinePainter extends BoxPainter {
+  @override
+  void paint(Canvas canvas, Offset offset, ImageConfiguration configuration) {
+    final r = offset & configuration.size!;
+    final paint = Paint()..shader = const LinearGradient(colors: [Color(0x00F2B92A), Color(0xFFFFE9A6), Color(0xFFF2B92A), Color(0x00F2B92A)]).createShader(r);
+    canvas.drawRect(Rect.fromLTWH(r.left, r.top, r.width, 1.2), paint);
+    canvas.drawRect(Rect.fromLTWH(r.left, r.bottom - 1.2, r.width, 1.2), paint);
+  }
+}
+
+/// Süper şanslı çanta global şeridi: kadife kırmızı kapsül, altın kenar; üstte kanatlı yıldız madalyası, altta yıldız süsü,
+/// sağ uçta ışık huzmesi içinde kese.
 class _BagGlobalStrip extends StatefulWidget {
   final Map<String, dynamic> e;
   const _BagGlobalStrip({required this.e});
@@ -910,99 +935,87 @@ class _BagGlobalStripState extends State<_BagGlobalStrip> with SingleTickerProvi
     final sender = mapOf(e['sender']);
     final sw = MediaQuery.sizeOf(context).width;
     final k = (sw / 400).clamp(0.82, 1.15).toDouble();
-    final h = 50 * k;
-    const gold = Color(0xFFF2B92A);
+    final h = 52 * k;
+    final top = 27 * k; // üstteki madalyanın payı
+    final end = 30 * k; // kapsülün sağ ucu kesenin arkasında kalır
+    const cream = Color(0xFFFFF1C9);
+    const shadow = [Shadow(color: Colors.black54, blurRadius: 3)];
     return Material(
-      color: Colors.transparent,
+      type: MaterialType.transparency,
       child: Center(
         child: SizedBox(
-          width: sw * 0.94,
-          height: h + 10 * k,
-          child: Stack(clipBehavior: Clip.none, alignment: Alignment.centerLeft, children: [
-            Container(
+          width: sw * 0.955,
+          height: top + h + 10 * k,
+          child: Stack(clipBehavior: Clip.none, children: [
+            Positioned(
+              left: 0,
+              right: end,
+              top: top,
               height: h,
-              margin: EdgeInsets.only(right: 26 * k),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(h / 2),
-                gradient: const LinearGradient(colors: [Color(0xFF8E0B2B), Color(0xFFD81B43), Color(0xFFFF4D74), Color(0xFFE8258A)], stops: [0, 0.35, 0.7, 1]),
-                border: Border.all(color: gold, width: 1.2),
-                boxShadow: const [BoxShadow(color: Color(0x88FF1744), blurRadius: 14), BoxShadow(color: Color(0x55F2B92A), blurRadius: 4)],
-              ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(h / 2),
-                child: Stack(children: [
-                  // Üzerinden geçen parıltı
-                  AnimatedBuilder(
+              child: Stack(clipBehavior: Clip.none, children: [
+                const Positioned.fill(child: CustomPaint(painter: GemCapsulePainter(colors: [Color(0xFF6E0820), Color(0xFFB9163A), Color(0xFFD92B4E), Color(0xFF9C1034)]))),
+                // Üzerinden geçen parıltı ve kenarda dolaşan ışık
+                Positioned.fill(
+                  child: AnimatedBuilder(
                     animation: _c,
-                    builder: (_, __) => Positioned(
-                      left: (_c.value * 1.6 - 0.3) * sw * 0.94,
-                      top: 0,
-                      bottom: 0,
-                      width: 60 * k,
-                      child: Transform(
-                        transform: Matrix4.skewX(-0.4),
-                        child: const DecoratedBox(
-                          decoration: BoxDecoration(gradient: LinearGradient(colors: [Color(0x00FFFFFF), Color(0x55FFF8E1), Color(0x00FFFFFF)])),
-                        ),
-                      ),
+                    builder: (_, _) => CustomPaint(
+                      foregroundPainter: CapsuleFlowPainter(_c.value, const [Color(0xFFFFE9A6), Color(0xFFFFFFFF), Color(0xFFFFE9A6)]),
+                      child: ClipRRect(borderRadius: BorderRadius.circular(h / 2), child: CapsuleShine(t: _c.value, width: 60 * k)),
                     ),
                   ),
-                  Padding(
-                    padding: EdgeInsets.fromLTRB(4 * k, 4 * k, 48 * k, 4 * k),
-                    child: Row(children: [
-                      Container(
-                        padding: EdgeInsets.all(1.6 * k),
-                        decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(colors: [Color(0xFFFFF1A8), gold, Color(0xFFB37A10)])),
-                        child: UserAvatar(user: sender, radius: (h - 12 * k) / 2),
-                      ),
-                      SizedBox(width: 7 * k),
-                      Expanded(
-                        child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          Text.rich(
-                            TextSpan(children: [
-                              TextSpan(text: '${sender?['displayName'] ?? tx('Biri')} ', style: TextStyle(color: const Color(0xFFFFE082), fontWeight: FontWeight.w900, fontSize: 13 * k)),
-                              TextSpan(text: tx('Süper Şanslı Çanta gönderdi!'), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 12 * k)),
-                            ]),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(height: 1.15, shadows: [Shadow(color: Colors.black54, blurRadius: 3)]),
-                          ),
-                          SizedBox(height: 2 * k),
-                          Row(children: [
-                            Fig('bag_coin', width: 14 * k, height: 14 * k),
-                            SizedBox(width: 3 * k),
-                            Text(fmtNumber(e['totalCoins']), style: TextStyle(color: const Color(0xFFFFE082), fontWeight: FontWeight.w900, fontSize: 12 * k)),
-                            SizedBox(width: 6 * k),
-                            Flexible(
-                              child: Text(
-                                '• ${e['roomName'] ?? ''}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: Colors.white.withValues(alpha: 0.9), fontWeight: FontWeight.w600, fontSize: 11 * k),
-                              ),
-                            ),
+                ),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(5 * k, 5 * k, 40 * k, 5 * k),
+                  child: Row(children: [
+                    Container(
+                      padding: EdgeInsets.all(1.8 * k),
+                      decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFFFFF), Color(0xFFFFE9A6), Color(0xFFF2B92A)])),
+                      child: UserAvatar(user: sender, radius: (h - 13.6 * k) / 2),
+                    ),
+                    SizedBox(width: 8 * k),
+                    Expanded(
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text.rich(
+                          TextSpan(children: [
+                            TextSpan(text: '${sender?['displayName'] ?? tx('Biri')}', style: TextStyle(color: const Color(0xFFFFE27A), fontWeight: FontWeight.w900, fontSize: 14 * k)),
+                            if ('${e['roomName'] ?? ''}'.isNotEmpty)
+                              TextSpan(text: '  •  ${e['roomName']}', style: TextStyle(color: Colors.white.withValues(alpha: 0.85), fontWeight: FontWeight.w600, fontSize: 11 * k)),
                           ]),
-                        ]),
-                      ),
-                    ]),
-                  ),
-                ]),
-              ),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(height: 1.2, shadows: shadow),
+                        ),
+                        SizedBox(height: 1.5 * k),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(tx('Süper Şanslı Çanta gönderdi!'), maxLines: 1, style: TextStyle(color: Colors.white, height: 1.2, fontWeight: FontWeight.w700, fontSize: 12 * k, shadows: shadow)),
+                        ),
+                      ]),
+                    ),
+                    SizedBox(width: 6 * k),
+                    Fig('para', width: 19 * k, height: 19 * k),
+                    SizedBox(width: 3 * k),
+                    Text(fmtNumber(e['totalCoins']), style: TextStyle(color: cream, height: 1.1, fontWeight: FontWeight.w900, fontSize: 16 * k, shadows: shadow)),
+                  ]),
+                ),
+              ]),
             ),
-            // En sağda çanta: şeridin ucundan taşar, hafifçe sallanır.
+            // Üstte kanatlı madalya, altta yıldız süsü (metnin üstüne binmez).
+            Positioned(left: 0, right: end, top: top - 27 * k, child: Center(child: Fig('bant_ust', width: 82 * k, height: 41 * k))),
+            Positioned(left: 0, right: end, top: top + h - 11 * k, child: Center(child: Fig('bant_alt', width: 60 * k, height: 20 * k))),
+            // En sağda kese: şeridin ucundan taşar, arkasında ışık döner, hafifçe sallanır.
             Positioned(
-              right: 0,
-              top: 0,
-              bottom: 0,
+              right: -8 * k,
+              top: top + h / 2 - 41 * k,
+              width: 82 * k,
+              height: 82 * k,
               child: AnimatedBuilder(
                 animation: _c,
-                builder: (_, child) => Transform.rotate(angle: 0.08 * (1 - 2 * ((_c.value * 2) % 1 - 0.5).abs() * 2), child: child),
-                child: Container(
-                  width: 54 * k,
-                  alignment: Alignment.center,
-                  decoration: const BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [Color(0xAAFFE082), Color(0x00FFE082)])),
-                  child: Fig('bag_icon', width: 40 * k, height: 52 * k),
+                builder: (_, child) => CustomPaint(
+                  painter: RayBurstPainter(color: const Color(0xCCFFE082), count: 12, angle: _c.value * 3.141592653589793 * 2 / 12),
+                  child: Transform.rotate(angle: 0.07 * (1 - 2 * ((_c.value * 2) % 1 - 0.5).abs() * 2), child: child),
                 ),
+                child: Center(child: Fig('kese', width: 62 * k, height: 62 * k)),
               ),
             ),
           ]),
