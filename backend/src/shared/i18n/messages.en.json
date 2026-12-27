@@ -242,6 +242,9 @@
 "Bu mesajı silme yetkiniz yok.": "You are not authorised to delete this message.",
 "Bu numara bir kullanıcının ID'si.": "This number is a user's ID.",
 "Bu oda gizli; davet kodu gerekli.": "This room is private; an invite code is required.",
+"Görüntülü yayın herkese açıktır; şifre konamaz ve gizlenemez.": "Video broadcasts are public; they can't be hidden or locked with a password.",
+"Görüntülü yayında şifre ve gizleme kaldırıldı; odan artık herkese açık açılır. Yayını başlatmak için tekrar dokun.": "Passwords and hiding were removed from video broadcasts; your room will now open to everyone. Tap again to go live.",
+"Görüntülü yayında oda teması kullanılmaz.": "Room themes aren't used in video broadcasts.",
 "Bu odada sohbet kapalı.": "Chat is off in this room.",
 "Bu odanın üyesi değilsiniz.": "You are not a member of this room.",
 "Bu odaya girişiniz engellenmiş.": "You are banned from entering this room.",
@@ -1064,5 +1067,6 @@
 "Yeni dosya bulunamadı; yeniden yükleyin.": "The new file was not found; upload it again.",
 "Bu dosya artık kullanılmıyor; sayfayı yenileyin.": "This file is no longer in use; refresh the page.",
 "Bu dosya şeffaf videoya çevrilemedi. Aynı efektin MP4 (VAP) ya da SVGA sürümünü yükleyin.": "This file could not be converted to a transparent video. Upload the MP4 (VAP) or SVGA version of the same effect.",
-"Sunucuda video dönüştürücü yok. Aynı efektin MP4 (VAP) ya da SVGA sürümünü yükleyin.": "The server has no video converter. Upload the MP4 (VAP) or SVGA version of the same effect."
+"Sunucuda video dönüştürücü yok. Aynı efektin MP4 (VAP) ya da SVGA sürümünü yükleyin.": "The server has no video converter. Upload the MP4 (VAP) or SVGA version of the same effect.",
+"Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "This app has been modified. For your security, use only the official TR Live app."
 }

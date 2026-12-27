@@ -696,10 +696,11 @@ extension _RoomBars on _RoomScreenState {
       final sound = circle(_roomMuted ? Icons.volume_off : Icons.volume_up, _roomMuted ? tx('Oda sesini aç') : tx('Oda sesini kapat'), _toggleRoomSound,
           color: _roomMuted ? Colors.redAccent : null);
       final menu = circle(Icons.grid_view_rounded, tx('Oda araçları'), _openTools);
+      // Canlı yayında yayıncı uzun basarak yanlışlıkla yayın koltuğundan inmesin.
+      final canLeave = !_isLive || _myRole != 'owner';
       final micBtn = GestureDetector(
-        // Canlı yayında yayıncı uzun basarak yanlışlıkla yayın koltuğundan inmesin.
-        onLongPress: _isLive && _myRole == 'owner' ? null : _leaveMic,
-        child: circle(_micOn && !_seatMuted ? Icons.mic : Icons.mic_off, tx('Mikrofon (uzun bas: mikrofondan in)'), () {
+        onLongPress: canLeave ? _leaveMic : null,
+        child: circle(_micOn && !_seatMuted ? Icons.mic : Icons.mic_off, canLeave ? tx('Mikrofon (uzun bas: mikrofondan in)') : tx('Mikrofon'), () {
           if (_seatMuted) {
             toast(context, tx('Koltuğun yetkili tarafından susturuldu; mikrofonu açamazsın.'), error: true);
             return;

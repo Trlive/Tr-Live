@@ -144,7 +144,7 @@ app.get('/media/:file', async (req, res) => {
       countAnon(mustAuth);
       return mustAuth ? 401 : null;
     }
-    return countMediaHit(uid) ? null : 429;
+    return countMediaHit(uid, id) ? null : 429;
   };
   const deny = (code) => res.status(code).set({ 'Cache-Control': 'no-store', ...(code === 429 ? { 'Retry-After': '600' } : {}) }).end();
   // Dosyalar değişmez (yeni yükleme = yeni kimlik): istemcide varsa gövde gönderilmez. Korumalı olduğu bilinen dosyada

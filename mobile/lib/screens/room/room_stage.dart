@@ -459,11 +459,17 @@ extension _RoomStage on _RoomScreenState {
     );
   }
 
+  /// Canlı yayında konuk penceresinin eni.
+  double _pipW(double w) => (w * 0.27).clamp(88.0, 132.0).toDouble();
+  bool get _hasGuests => _bySeat.keys.any((i) => i > 0);
+
   Widget _liveStage(double w, double h) {
     final by = _bySeat;
     final guests = [for (var i = 1; i < _seatCount; i++) if (by[i] != null) i];
-    final pw = (w * 0.27).clamp(88.0, 132.0).toDouble();
-    final ph = pw * 4 / 3;
+    final pw = _pipW(w);
+    // Konuk pencereleri köşedeki roketin üstünden başlar; kısa ekranda hepsi sığsın diye boyları kısalır.
+    final pb = math.max(h * 0.12, 10 + RocketDockView.box.height);
+    final ph = math.min(pw * 4 / 3, (h - pb) / math.max(1, guests.length) - 6);
     return Stack(clipBehavior: Clip.hardEdge, children: [
       // Yayıncıya dokununca kartı açılır; hızlı dikey kaydırma odayı değiştirir.
       Positioned.fill(
@@ -480,7 +486,7 @@ extension _RoomStage on _RoomScreenState {
       // Konuk pencereleri (Figma): sağda, sohbetin hizasında alttan yukarı dizilir.
       Positioned(
         right: 8,
-        bottom: h * 0.12,
+        bottom: pb,
         width: pw,
         child: _fixedText(Column(mainAxisSize: MainAxisSize.min, children: [
           for (final i in guests)

@@ -1,7 +1,8 @@
 // Gizlilik Politikası metni (tek kaynak, İngilizce asıl metin): uygulama /api/legal/privacy.json'dan okur, herkese
 // açık sayfa /api/legal/privacy aynı metinden üretilir (Google Play ve Google/Facebook girişinde istenen adres).
 // Şirket bilgileri kesinleşince (LLC'nin tam unvanı, eyaleti ve adresi) yalnızca COMPANY değiştirilir; metin
-// değişince legal.js'deki TERMS_VERSION da artırılır (kullanıcılardan yeniden onay istenir).
+// değişince updated güncellenir, kullanıcının haklarını etkileyen değişiklikte legal.service.js'deki TERMS_VERSION da
+// artırılır (kullanıcılardan yeniden onay istenir).
 
 export const COMPANY = {
   name: 'TR Live LLC',
@@ -15,7 +16,7 @@ const C = COMPANY;
 export const PRIVACY_EN = {
   title: 'TR Live Privacy Policy',
   updatedLabel: 'Last updated',
-  updated: 'November 14, 2026',
+  updated: 'December 27, 2026',
   sections: [
     {
       blocks: [
@@ -43,6 +44,7 @@ export const PRIVACY_EN = {
         { h: 'Information collected automatically' },
         { list: [
           'Device information: device model, operating system and app version, whether the device appears to be an emulator, and a random installation identifier the app creates (not a hardware identifier such as IMEI).',
+          'App authenticity: to protect you from altered copies of the app, we check the signing certificate of the installed app and the program that installed it. On Android this check may use Google Play Integrity; Google then processes technical information about the app and the device for this purpose.',
           'Network information: IP address.',
           'Usage information: sign-in times, entering and leaving rooms, time spent on the microphone, gifts sent and received, searches and other in-app interactions.',
           'Error logs: technical records created when the app crashes or an action fails. These are kept in our own systems for a limited time.',

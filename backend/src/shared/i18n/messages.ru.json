@@ -189,6 +189,9 @@
 "Bu mesajı silme yetkiniz yok.": "У вас нет прав удалить это сообщение.",
 "Bu numara bir kullanıcının ID'si.": "Этот номер — ID пользователя.",
 "Bu oda gizli; davet kodu gerekli.": "Эта комната закрытая; нужен код приглашения.",
+"Görüntülü yayın herkese açıktır; şifre konamaz ve gizlenemez.": "Видеотрансляции открыты для всех; их нельзя скрыть или закрыть паролем.",
+"Görüntülü yayında şifre ve gizleme kaldırıldı; odan artık herkese açık açılır. Yayını başlatmak için tekrar dokun.": "Пароль и скрытие убраны из видеотрансляций; теперь ваша комната откроется для всех. Нажмите ещё раз, чтобы выйти в эфир.",
+"Görüntülü yayında oda teması kullanılmaz.": "Темы комнаты не используются в видеотрансляциях.",
 "Bu odada sohbet kapalı.": "Чат в этой комнате выключен.",
 "Bu odanın üyesi değilsiniz.": "Вы не участник этой комнаты.",
 "Bu odaya girişiniz engellenmiş.": "Вам запрещён вход в эту комнату.",
@@ -855,5 +858,6 @@
 "Bayi ID geçersiz: {0}": "Неверный ID дилера: {0}",
 "Bayi bulunamadı: {0}": "Дилер не найден: {0}",
 "Durdurulmuş bayiye ödül verilemez: {0}": "Приостановленного дилера нельзя наградить: {0}",
-"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Специальное начисление/списание монет владельцем бизнеса пользователю выполняется в серверной панели («Специальные операции владельца с монетами»). Там же 7-дневное хранение и удаление с подтверждением."
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Специальное начисление/списание монет владельцем бизнеса пользователю выполняется в серверной панели («Специальные операции владельца с монетами»). Там же 7-дневное хранение и удаление с подтверждением.",
+"Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "Это приложение было изменено. В целях безопасности используйте только официальное приложение TR Live."
 }

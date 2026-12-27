@@ -17,6 +17,8 @@ import { weeklyTitles } from '../events/weekly_titles.service.js';
 
 export const router = Router();
 
+const videoIsPublic = () => fail('Görüntülü yayın herkese açıktır; şifre konamaz ve gizlenemez.');
+
 // Ana sayfa ülke sekmeleri: en çok açık odası olan ülkeler (oda sahibinin ülkesi). Uygulama: Global · kendi ülken · ilk
 // ülkeler · Diğer (tüm dünya listesi).
 router.get('/countries', async (_req, res) => {
@@ -155,6 +157,16 @@ router.post('/', requireAuth, userLimit('room_create', 20, 3600e3), async (req, 
   const userId = req.user.id;
   if (liveBanned(req.user)) throw fail(liveBanText(req.user.live_banned_until), 403);
   let profile = await profileOf(userId, roomType);
+  const already = (await query(`SELECT id FROM rooms WHERE owner_id = $1 AND room_type = $2 AND is_active = TRUE LIMIT 1`, [userId, roomType])).rows[0];
+  if (roomType === 'video' && !already) {
+    if (b.hidden === true) throw videoIsPublic();
+    // Görüntülü odada şifre ve gizleme kaldırıldı. Odasını eskiden böyle bırakmış kişi fark etmeden herkese açık yayına
+    // girmesin: ilk açışta bir kez uyarılır, tekrar dokununca açılır.
+    if (profile && (profile.is_hidden || profile.password_hash)) {
+      await query(`UPDATE room_profiles SET is_hidden = FALSE, password_hash = NULL, updated_at = NOW() WHERE owner_id = $1 AND room_type = $2`, [userId, roomType]);
+      throw fail('Görüntülü yayında şifre ve gizleme kaldırıldı; odan artık herkese açık açılır. Yayını başlatmak için tekrar dokun.', 409);
+    }
+  }
   let setupThemeImage; // özel tema görseli (undefined: dokunma)
   if (!profile || b.setup === true) {
     const name = cleanPublic(text(b.name, 'Oda adı', { min: 2, max: 60, required: true }), 'Oda adı');
@@ -164,7 +176,7 @@ router.post('/', requireAuth, userLimit('room_create', 20, 3600e3), async (req, 
     if (layout === 'live') seatCount = LIVE_SEATS;
     if (!SUPPORTED_SEATS.has(seatCount)) throw fail('Geçersiz koltuk sayısı.');
     // Tema: sahibin kullanabildiği bir tema olmalı (Coin'li → süresi devam eden hak; özel → onaylı özel tema).
-    const rt = b.theme === undefined ? null : await resolveRoomTheme(userId, b.theme, query, { preferImage: profile?.theme === CUSTOM_KEY ? profile.theme_image_url : null });
+    const rt = b.theme === undefined || roomType === 'video' ? null : await resolveRoomTheme(userId, b.theme, query, { preferImage: profile?.theme === CUSTOM_KEY ? profile.theme_image_url : null });
     const theme = rt ? rt.theme : (profile?.theme ?? 'default');
     setupThemeImage = rt ? (rt.imageUrl ?? (profile?.theme === CUSTOM_KEY ? null : undefined)) : undefined;
     const announcement = b.announcement === undefined
@@ -182,7 +194,6 @@ router.post('/', requireAuth, userLimit('room_create', 20, 3600e3), async (req, 
     profile = (await query(`UPDATE room_profiles SET theme_image_url = $3, updated_at = NOW() WHERE owner_id = $1 AND room_type = $2 RETURNING *`, [userId, roomType, setupThemeImage])).rows[0] ?? profile;
   }
   // Tek oda kuralı: kendi odasını açan kişi bulunduğu diğer odalardan çıkar (açık odasına dönüyorsa o oda hariç).
-  const already = (await query(`SELECT id FROM rooms WHERE owner_id = $1 AND room_type = $2 AND is_active = TRUE LIMIT 1`, [userId, roomType])).rows[0];
   await leaveOtherRooms(userId, already?.id ?? null);
   const { room, created } = await openFromProfile(userId, profile, b.hidden === true);
   res.status(created ? 201 : 200).json({ room: roomJson(room, { showCode: true }), created });
@@ -443,6 +454,12 @@ router.patch('/:roomId', requireAuth, userLimit('room_settings', 20, 60e3), asyn
   if (b.tags !== undefined) set('tags', cleanTags(b.tags));
   if (b.announcement !== undefined) set('announcement', cleanPublic(text(b.announcement ?? '', 'Duyuru', { min: 0, max: 200 }), 'Duyuru') || null);
   if (b.chatEnabled !== undefined) { if (typeof b.chatEnabled !== 'boolean') throw fail('chatEnabled true/false olmalı.'); set('chat_enabled', b.chatEnabled); }
+  // Görüntülü odada şifre, gizleme ve tema yoktur. Kaldırma isteği ile değişmeyen değer (eski uygulama hepsini geri yollar) kabul edilir.
+  if (before.room_type === 'video') {
+    if ((b.hidden === true && !before.is_hidden) || (b.password !== undefined && b.password !== null && b.password !== '')) throw videoIsPublic();
+    const sameImage = (b.themeImageUrl || null) === localImage(before.theme_image_url);
+    if ((b.theme !== undefined && b.theme !== before.theme && b.theme !== 'default') || (b.themeImageUrl && !sameImage)) throw fail('Görüntülü yayında oda teması kullanılmaz.');
+  }
   // Tema hakları odanın sahibine aittir (yardımcı sahip, sahibin temalarını kullanabilir).
   let themeImg; // undefined: görsele dokunma
   // "custom:<id>": başka bir özel temaya geçiş (theme yine "custom", görsel değişir).

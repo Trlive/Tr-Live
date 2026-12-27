@@ -11,7 +11,9 @@ class DragBubble extends StatefulWidget {
   final Widget child;
   /// false: bırakıldığı yerde kalır (kenara yapışmaz).
   final bool snap;
-  const DragBubble({super.key, this.snap = true, required this.pos, required this.child, this.size = 60, this.initial = const Offset(-1, -200), this.safe = const EdgeInsets.fromLTRB(4, 80, 4, 90), this.onTap});
+  /// Balonun üstüne binmeyeceği yer (ör. köşedeki roket); üstüne bırakılırsa en yakın boş yere kayar. null: yok.
+  final Rect Function(Size area)? avoid;
+  const DragBubble({super.key, this.snap = true, this.avoid, required this.pos, required this.child, this.size = 60, this.initial = const Offset(-1, -200), this.safe = const EdgeInsets.fromLTRB(4, 80, 4, 90), this.onTap});
 
   @override
   State<DragBubble> createState() => _DragBubbleState();
@@ -37,11 +39,20 @@ class _DragBubbleState extends State<DragBubble> {
           final y = initial.dy < 0 ? c.maxHeight + initial.dy : initial.dy;
           return clamp(Offset(x, y));
         }
+        Offset clear(Offset o) {
+          final a = widget.avoid?.call(Size(c.maxWidth, c.maxHeight)).inflate(6);
+          if (a == null || !a.overlaps(o & Size.square(size))) return o;
+          // Sola, yukarı, sağa, aşağı: ekranda kalan yerlerden en yakını.
+          final free = [Offset(a.left - size, o.dy), Offset(o.dx, a.top - size), Offset(a.right, o.dy), Offset(o.dx, a.bottom)].where((x) => clamp(x) == x).toList()
+            ..sort((x, y) => (x - o).distance.compareTo((y - o).distance));
+          return free.isEmpty ? o : free.first;
+        }
 
         return ValueListenableBuilder<Offset?>(
           valueListenable: pos,
           builder: (context, p, _) {
-            final o = clamp(p ?? start());
+            final at = clamp(p ?? start());
+            final o = _dragging ? at : clear(at);
             return Stack(children: [
               AnimatedPositioned(
                 duration: _dragging ? Duration.zero : const Duration(milliseconds: 180),
@@ -53,13 +64,16 @@ class _DragBubbleState extends State<DragBubble> {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: widget.onTap,
-                  onPanStart: (_) => setState(() => _dragging = true),
+                  onPanStart: (_) => setState(() {
+                    pos.value = o; // kaydırılmış yerinden tutulur, zıplamaz
+                    _dragging = true;
+                  }),
                   onPanUpdate: (d) => pos.value = clamp((pos.value ?? o) + d.delta),
                   onPanEnd: (_) {
                     final cur = pos.value ?? o;
                     final snapX = (cur.dx + size / 2) < c.maxWidth / 2 ? safe.left : maxX;
                     setState(() => _dragging = false);
-                    pos.value = clamp(widget.snap ? Offset(snapX, cur.dy) : cur);
+                    pos.value = clear(clamp(widget.snap ? Offset(snapX, cur.dy) : cur));
                   },
                   onPanCancel: () => setState(() => _dragging = false),
                   child: widget.child,

@@ -30,6 +30,11 @@ describe('Korumalı medya erişimi (PostgreSQL + HTTP)', { skip, timeout: 120000
   const setKey = (k, v) => db.query(
     `INSERT INTO app_config(key, value) VALUES($1, to_jsonb($2::text)) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [k, v]);
   const setMin = async (v) => { await setKey('minAppVersion', v); cfgSvc.clearConfigCache(); };
+  // protectAssets gerçek JSON boolean olarak yazılmalı (to_jsonb(text) "false" dizgesi verirdi, bu da !== false olurdu).
+  const setProtect = async (on) => {
+    await db.query(`INSERT INTO app_config(key, value) VALUES('protectAssets', $1::jsonb) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`, [on ? 'true' : 'false']);
+    cfgSvc.clearConfigCache();
+  };
   const R2 = { r2AccountId: 'acc', r2Bucket: 'bkt', r2AccessKey: 'AK', r2SecretKey: 'SK', r2PublicBase: 'https://cdn.example.com' };
   let savedRows = [];
 
@@ -42,7 +47,7 @@ describe('Korumalı medya erişimi (PostgreSQL + HTTP)', { skip, timeout: 120000
     const { app } = await import('../src/app.js');
     await new Promise((r) => { server = app.listen(0, '127.0.0.1', r); });
     base = `http://127.0.0.1:${server.address().port}`;
-    savedRows = (await db.query(`SELECT key, value FROM app_config WHERE key = ANY($1)`, [['minAppVersion', ...Object.keys(R2)]])).rows;
+    savedRows = (await db.query(`SELECT key, value FROM app_config WHERE key = ANY($1)`, [['minAppVersion', 'protectAssets', ...Object.keys(R2)]])).rows;
     user = (await db.query(`INSERT INTO users(username, display_name) VALUES($1,$1) RETURNING *`, ['med_' + rnd()])).rows[0];
     token = signToken(user);
     const png = Buffer.from('RIFF\0\0\0\0WEBPVP8 test-bytes-' + rnd());
@@ -58,7 +63,7 @@ describe('Korumalı medya erişimi (PostgreSQL + HTTP)', { skip, timeout: 120000
   after(async () => {
     if (server) await new Promise((r) => server.close(r));
     if (!db) return;
-    await db.query(`DELETE FROM app_config WHERE key = ANY($1)`, [['minAppVersion', ...Object.keys(R2)]]).catch(() => {});
+    await db.query(`DELETE FROM app_config WHERE key = ANY($1)`, [['minAppVersion', 'protectAssets', ...Object.keys(R2)]]).catch(() => {});
     for (const r of savedRows) await db.query(`INSERT INTO app_config(key, value) VALUES($1,$2)`, [r.key, JSON.stringify(r.value)]).catch(() => {});
     cfgSvc.clearConfigCache();
     await db.query(`DELETE FROM media_access_stats WHERE user_id = $1`, [user?.id]).catch(() => {});
@@ -67,8 +72,9 @@ describe('Korumalı medya erişimi (PostgreSQL + HTTP)', { skip, timeout: 120000
     await db.closeDb?.();
   });
 
-  test('M8: zorunluluk kapalıyken eski uygulama (başlıksız) dosyayı alır ama istek sayılır', async () => {
-    await setMin('2.181.0');
+  test('M8: koruma KAPALI + eski uygulama (başlıksız) dosyayı alır', async () => {
+    await setProtect(false); // panelden koruma kapatılmış
+    await setMin('2.181.0');  // ve en düşük sürüm 2.182 altında → zorunluluk yok
     access._resetMediaAccess();
     const r = await get(giftId);
     assert.equal(r.status, 200);
@@ -147,7 +153,7 @@ describe('Korumalı medya erişimi (PostgreSQL + HTTP)', { skip, timeout: 120000
   test('M6: saatlik sınır aşılınca 429; sayaç tabloya yazılır ve yönetim listesinde görünür', async () => {
     access._resetMediaAccess();
     const now = Date.now();
-    for (let i = 0; i < access.HOURLY_LIMIT; i++) assert.equal(access.countHit(user.id, now), true);
+    for (let i = 0; i < access.HOURLY_LIMIT; i++) assert.equal(access.countHit(user.id, null, now), true);
     const r = await get(giftId, { Authorization: `Bearer ${token}` });
     assert.equal(r.status, 429);
     assert.ok(r.headers.get('retry-after'));
@@ -199,5 +205,23 @@ describe('Korumalı medya erişimi (PostgreSQL + HTTP)', { skip, timeout: 120000
       for (const r of savedRows.filter((x) => x.key in R2)) await db.query(`INSERT INTO app_config(key, value) VALUES($1,$2)`, [r.key, JSON.stringify(r.value)]);
       cfgSvc.clearConfigCache();
     }
+  });
+
+  test('M10: koruma VARSAYILAN AÇIK — hiç ayar yokken, eski sürümde bile kimliksiz korumalı dosya alınamaz', async () => {
+    await db.query(`DELETE FROM app_config WHERE key IN ('protectAssets', 'minAppVersion')`); // ayar yok → varsayılanlar
+    cfgSvc.clearConfigCache();
+    access._resetMediaAccess();
+    assert.equal((await get(giftId)).status, 401);                                        // kimliksiz → engellenir
+    assert.equal((await get(giftId, { Authorization: `Bearer ${token}` })).status, 200);  // oturumlu → alır
+    assert.equal((await get(uploadId)).status, 200);                                       // kullanıcı içeriği → açık
+  });
+
+  test('M11: katalog tarama — çok sayıda FARKLI dosya isteyen hesap benzersiz sınırında reddedilir', async () => {
+    access._resetMediaAccess();
+    const now = Date.now();
+    for (let i = 0; i < access.DISTINCT_LIMIT; i++) assert.equal(access.countHit(user.id, `id-${i}`, now), true);
+    assert.equal(access.countHit(user.id, 'id-0', now), true);     // önceden görülen dosya: sorun değil
+    assert.equal(access.countHit(user.id, 'id-yeni', now), false); // bir farklı dosya daha → eşik aşılır → 429
+    access._resetMediaAccess();
   });
 });

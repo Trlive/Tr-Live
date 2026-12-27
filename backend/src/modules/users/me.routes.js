@@ -17,13 +17,14 @@ import { announceUserChange, attachCurrentRooms } from './users.service.js';
 import { cleanPublic } from '../../middleware/security/safe_text.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { savePushToken } from '../notifications/fcm.service.js';
-import { userLimit } from '../../middleware/security/firewall.js';
+import { clientIp, logSecurityEvent, userLimit } from '../../middleware/security/firewall.js';
 import { listSessions, revokeSession, revokeAllSessions, revokeOtherSessions, signAccess, ACCESS_TTL_SEC } from './sessions.service.js';
 import { idempotent } from '../../middleware/validation/idempotency.js';
 import { ghostNow, refreshGhost } from '../rooms/ghost.service.js';
 
 import { familyDailyLogin } from '../families/family.service.js';
 import { TERMS_VERSION } from '../system/legal.service.js';
+import { checkApp } from '../system/app_check.service.js';
 import { deleteAccount } from './account_delete.service.js';
 import { cleanLedgerText } from '../../shared/legacy_terms.js';
 import { ACTIVITY_TX_TYPES } from '../../shared/rules/activity_tx.rules.js';
@@ -344,6 +345,17 @@ router.post('/sessions/revoke-others', userLimit('session_revoke', 30, 10 * 60e3
     return res.json({ ok: true, revoked: n, reloginRequired: true });
   }
   res.json({ ok: true, revoked: n, token: signAccess({ id: req.user.id, token_version: tv }, sid), expiresIn: ACCESS_TTL_SEC });
+});
+
+// Uygulama özgünlük denetimi (uygulama en çok günde bir gönderir): değiştirilip yeniden imzalanmış kopyanın bu cihazdaki oturumu
+// kapatılır. Hesaba dokunulmaz: kopyayı kuran kişi de mağdurdur, resmî uygulamayla girip devam eder.
+router.post('/app-check', userLimit('app_check', 20, 3600e3), async (req, res) => {
+  const r = await checkApp(req.user, req.body, req.get('x-app-channel'));
+  // days: uygulama kaç gün sonra yeniden sorsun (kurulu uygulamanın imzası değişemez; özgün bulunan haftada bir yeter).
+  if (r.state !== 'modified') return res.json({ ok: true, days: r.state === 'ok' ? 7 : 1 });
+  logSecurityEvent('app_modified', clientIp(req), req.user.id, { kanit: r.note, surum: String(req.get('x-app-version') ?? '').slice(0, 20) });
+  if (req.user.session_id) await revokeSession(req.user.id, req.user.session_id, 'app_modified');
+  res.status(403).json({ code: 'app_modified', message: 'Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.' });
 });
 
 // Kullanıcı Sözleşmesi ve Gizlilik Politikası onayı (kayıtta ve metinler güncellenince). Sürüm ve zaman saklanır.

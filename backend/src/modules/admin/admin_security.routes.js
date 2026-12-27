@@ -9,6 +9,7 @@ import { adminAuditMeta } from '../../shared/legacy_terms.js';
 import { coinRewardsChanged } from '../events/weekly_events.service.js';
 import { HOURLY_ITEM_KINDS, HOURLY_KINDS, getHourlyConfig, hourResults, recentHours, validateChampion, validateTiers } from '../analytics/hourly_rank.service.js';
 import { EXIT_SOURCE, LINK_SQL } from '../system/client_errors.rules.js';
+import { appCheckStatus } from '../system/app_check.service.js';
 import '../agencies/salary_loop_guard.service.js'; // kur değişikliğinde para döngüsü denetimi (saveConfig'e kendini kaydeder)
 
 export const router = Router();
@@ -28,6 +29,9 @@ router.get('/security/events', requireSuperAdmin, async (req, res) => {
 router.get('/security/blocks', requireSuperAdmin, async (req, res) => {
   res.json({ blocks: listBans().map((b) => ({ ip: b.ip, reason: b.reason, until: b.until ? new Date(b.until).toISOString() : null })) });
 });
+
+// Değiştirilmiş uygulama denetimi: Google bağlantısı çalışıyor mu, son 24 saatte ne görüldü.
+router.get('/security/app-check', requireSuperAdmin, async (_req, res) => { res.json(await appCheckStatus()); });
 
 router.post('/security/blocks', requireSuperAdmin, async (req, res) => {
   const ip = String(req.body?.ip ?? '').trim();

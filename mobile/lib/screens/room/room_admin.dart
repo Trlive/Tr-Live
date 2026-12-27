@@ -256,98 +256,79 @@ extension _RoomAdmin on _RoomScreenState {
           toast(context, tx('Bu aracı kullanma yetkiniz yok.'), error: true);
         }
 
-        // Temel araç: renkli yuvarlak düğme (beyaz simge) + iki satır etiket. [tint]: düğmenin rengi.
-        // [active]: açık durumdaki araç (kilitli, gizli, sohbet yasağı, sırada…) etiketin altında küçük çizgiyle gösterilir.
-        Widget feature(IconData icon, String label, VoidCallback onTap, {required Color tint, bool active = false}) => InkWell(
+        // Bütün düğmeler aynı ölçüdedir: 44'lük simge, altında en çok iki satır ad. Uzun ad bölünmez, sığana kadar küçülür.
+        Widget button(Widget art, String label, VoidCallback onTap, {bool active = false}) => InkWell(
           borderRadius: BorderRadius.circular(12),
           onTap: onTap,
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 5),
+            padding: const EdgeInsets.symmetric(vertical: 4),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    // Tüm araçlar uygulamanın sarısında (tint yalnızca "açık" çubuğunu boyar).
-                    gradient: const LinearGradient(
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                      colors: [Color(0xFFFFE082), Color(0xFFF2B92A), Color(0xFFB8860B)],
-                    ),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: active ? 0.95 : 0.3),
-                      width: active ? 1.8 : 0.8,
-                    ),
-                    boxShadow: const [BoxShadow(color: Color(0x66F2B92A), blurRadius: 8, offset: Offset(0, 2))],
-                  ),
-                  child: Icon(icon, size: 21, color: const Color(0xFF1A1405)),
+                SizedBox.square(dimension: 44, child: art),
+                const SizedBox(height: 4),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11, color: Color(0xFFDADADF), height: 1.15)),
                 ),
-                const SizedBox(height: 5),
-                Text(
-                  label,
-                  textAlign: TextAlign.center,
-                  maxLines: 2,
-                  style: const TextStyle(fontSize: 11, color: Color(0xFFDADADF), height: 1.15),
-                ),
-                const SizedBox(height: 3),
+                const SizedBox(height: 2),
                 Container(
                   width: 16,
-                  height: 3,
+                  height: 2.5,
                   decoration: BoxDecoration(color: active ? const Color(0xFFF2B92A) : Colors.transparent, borderRadius: BorderRadius.circular(2)),
                 ),
               ],
             ),
           ),
         );
-        // Araç renkleri (canlı, koyu zeminde okunur).
-        const cPink = Color(0xFFFF4F9A);
-        const cGreen = Color(0xFF22C987);
-        const cCyan = Color(0xFF14B8E6);
-        const cPurple = Color(0xFF7C5CFF);
-        const cRed = Color(0xFFEF4444);
-        const cBlue = Color(0xFF3B82F6);
-        const cOrange = Color(0xFFFF8A3D);
-        const cTeal = Color(0xFF14B8A6);
 
-        // İnteraktif özellik: kare görsel kutu + etiket.
-        Widget tile(Widget art, String label, VoidCallback onTap, {List<Color> colors = const [Color(0xFF2B2B30), Color(0xFF151518)], bool framed = true}) =>
-            InkWell(
-              borderRadius: BorderRadius.circular(10),
-              onTap: onTap,
-              child: SizedBox(
-                width: 64,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Container(
-                      width: 56,
-                      height: 56,
-                      clipBehavior: Clip.antiAlias,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(9),
-                        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
-                        // Ludo / TEK görselindeki altın çerçevenin aynısı tüm özelliklerde.
-                        border: framed ? Border.all(color: const Color(0xFFE9B63A), width: 2.2) : null,
-                        boxShadow: framed ? const [BoxShadow(color: Color(0x44F2B92A), blurRadius: 6)] : null,
-                      ),
-                      child: art,
-                    ),
-                    const SizedBox(height: 5),
-                    Text(
-                      label,
-                      textAlign: TextAlign.center,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 11.5, color: Color(0xFFDADADF)),
-                    ),
-                  ],
-                ),
+        // Temel araç: altın sarısı yuvarlak. [active]: açık durumdaki araç (kilitli, gizli, sohbet yasağı, sırada…) beyaz
+        // halkayla ve etiketin altında küçük çizgiyle gösterilir.
+        Widget feature(IconData icon, String label, VoidCallback onTap, {bool active = false}) => button(
+          Container(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Color(0xFFFFE082), Color(0xFFF2B92A), Color(0xFFB8860B)],
               ),
-            );
+              border: Border.all(color: Colors.white.withValues(alpha: active ? 0.95 : 0.3), width: active ? 1.8 : 0.8),
+              boxShadow: const [BoxShadow(color: Color(0x66F2B92A), blurRadius: 8, offset: Offset(0, 2))],
+            ),
+            child: Icon(icon, size: 21, color: const Color(0xFF1A1405)),
+          ),
+          label,
+          onTap,
+          active: active,
+        );
+
+        // İnteraktif özellik: altın çerçeveli kare görsel. Ludo ve TEK görselinin çerçevesi kendindendir.
+        Widget tile(Widget art, String label, VoidCallback onTap, [List<Color>? colors]) => button(
+          colors == null
+              ? ClipRRect(borderRadius: BorderRadius.circular(11), child: art)
+              : Container(
+                  clipBehavior: Clip.antiAlias,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(11),
+                    gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
+                    border: Border.all(color: const Color(0xFFE9B63A), width: 1.6),
+                  ),
+                  child: art,
+                ),
+          label.replaceFirst(' ', '\n'),
+          onTap,
+        );
+
+        // İki bölüm aynı ızgaradadır: satırda 6 düğme (çok dar telefonda 5).
+        Widget grid(List<Widget> items) => LayoutBuilder(
+          builder: (_, box) => Wrap(
+            runSpacing: 2,
+            children: [for (final item in items) SizedBox(width: box.maxWidth / (box.maxWidth < 324 ? 5 : 6), child: item)],
+          ),
+        );
+        const title = TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Colors.white);
 
         final chatOn = _room?['chatEnabled'] != false;
         final hidden = _room?['hidden'] == true;
@@ -357,28 +338,28 @@ extension _RoomAdmin on _RoomScreenState {
         final tools = <Widget>[
           // Sıra: Odayı temizle, Sohbet yasağı, Oda kilitleme, Oda gizleme, Ses ve efektler, Müzik, Mikrofon Modu, Tema,
           // Odayı paylaş, Odayı kapat. (Oda sesini kapatma alt çubukta.)
-          if (_isManager) feature(Icons.cleaning_services, tx('Odayı\nTemizle'), () => need(_isManager, _clearChat), tint: cPink),
+          // Görüntülü odada kilitleme, gizleme, tema ve "Mikrofondan in" yoktur: yayın herkese açıktır, zemini kameradır;
+          // konuk kendi penceresine dokunup "Koltuktan Kalk" ile iner. Sunucu da görüntülü odayı kilitsiz ve temasız açar.
+          if (_isManager) feature(Icons.cleaning_services, tx('Odayı\nTemizle'), () => need(_isManager, _clearChat)),
           if (_isOwnerOrCohost)
             feature(
               chatOn ? Icons.speaker_notes_off : Icons.chat,
               chatOn ? tx('Sohbet\nYasağı') : tx('Sohbeti\nAç'),
               () => need(_isOwnerOrCohost, () => _patchRoom({'chatEnabled': !chatOn})),
-              tint: cCyan,
               active: !chatOn,
             ),
-          if (_myRole == 'owner')
-            feature(locked ? Icons.lock : Icons.lock_open, tx('Oda\nKilitleme'), () => need(_myRole == 'owner', _roomPassword), tint: cGreen, active: locked),
-          if (_myRole == 'owner')
+          if (_myRole == 'owner' && !_isVideo)
+            feature(locked ? Icons.lock : Icons.lock_open, tx('Oda\nKilitleme'), () => need(_myRole == 'owner', _roomPassword), active: locked),
+          if (_myRole == 'owner' && !_isVideo)
             feature(
               hidden ? Icons.visibility_off : Icons.visibility,
               tx('Oda\nGizleme'),
               () => need(_myRole == 'owner', _toggleHidden),
-              tint: cPink,
               active: hidden,
             ),
-          feature(Icons.graphic_eq, tx('Ses ve\nEfektler'), () => run(_effectsAndSound), tint: cPurple),
+          feature(Icons.graphic_eq, tx('Ses ve\nEfektler'), () => run(_effectsAndSound)),
           if (_isManager)
-            feature(Icons.library_music, tx('Müzik'), () => run(_openMusic), tint: cGreen, active: MusicService.instance.state.value?['status'] == 'playing'),
+            feature(Icons.library_music, tx('Müzik'), () => run(_openMusic), active: MusicService.instance.state.value?['status'] == 'playing'),
           if (_isOwnerOrCohost && !_isLive)
             feature(Icons.mic_external_on, _isVideo ? tx('Yayın\nModu') : tx('Mikrofon\nModu'), () {
               Navigator.pop(sheet);
@@ -386,13 +367,13 @@ extension _RoomAdmin on _RoomScreenState {
               Future.delayed(const Duration(milliseconds: 300), () {
                 if (mounted) _micMode();
               });
-            }, tint: cPurple),
-          if (_isOwnerOrCohost) feature(Icons.palette, tx('Tema'), () => need(_isOwnerOrCohost, _roomThemes), tint: cPink),
+            }),
+          if (_isOwnerOrCohost && !_isVideo) feature(Icons.palette, tx('Tema'), () => need(_isOwnerOrCohost, _roomThemes)),
           // Yönetici kayıtları: süren yasaklar (atılan 24 saat giremez) ve yöneticilerin son işlemleri; yasak buradan kaldırılır.
           if (_isOwnerOrCohost)
-            feature(Icons.fact_check, tx('Yönetici\nKayıtları'), () => need(_isOwnerOrCohost, () => showRoomModeration(context, widget.roomId)), tint: cOrange),
-          feature(Icons.share, tx('Odayı\nPaylaş'), () => run(_shareRoom), tint: cBlue),
-          if (_myRole == 'owner') feature(Icons.power_settings_new, tx('Odayı\nKapat'), () => run(_closeRoom), tint: cRed),
+            feature(Icons.fact_check, tx('Yönetici\nKayıtları'), () => need(_isOwnerOrCohost, () => showRoomModeration(context, widget.roomId))),
+          feature(Icons.share, tx('Odayı\nPaylaş'), () => run(_shareRoom)),
+          if (_myRole == 'owner') feature(Icons.power_settings_new, tx('Odayı\nKapat'), () => run(_closeRoom)),
           // Koltuk / kamera araçları (duruma göre).
           if (_onSeat && _isVideo)
             feature(
@@ -402,24 +383,22 @@ extension _RoomAdmin on _RoomScreenState {
                 _set(() => _camOn = !_camOn);
                 _syncPublish();
               }),
-              tint: cOrange,
               active: _camOn,
             ),
-          if (_onSeat && _isVideo && _camOn) feature(Icons.cameraswitch, tx('Kamerayı\nÇevir'), () => run(_flipCamera), tint: cTeal),
-          if (_onSeat && _isVideo && _camOn) feature(Icons.face_retouching_natural, tx('Güzellik'), () => run(_openBeauty), tint: cPink),
+          if (_onSeat && _isVideo && _camOn) feature(Icons.cameraswitch, tx('Kamerayı\nÇevir'), () => run(_flipCamera)),
+          if (_onSeat && _isVideo && _camOn) feature(Icons.face_retouching_natural, tx('Güzellik'), () => run(_openBeauty)),
           if (queueMode)
             feature(
               _inQueue ? Icons.hourglass_bottom : Icons.front_hand,
               _inQueue ? (_micRequest ? tx('İsteği\nGeri Al') : tx('Sıradan\nÇık')) : (_micRequest ? tx('Mikrofon\nİste') : tx('Sıraya\nGir')),
               () => run(_toggleQueue),
-              tint: _inQueue ? cOrange : cGreen,
               active: _inQueue,
             ),
-          if (_onSeat) feature(Icons.mic_off, tx('Mikrofondan\nİn'), () => run(_leaveMic), tint: cRed),
-          if (_canSeatManage && _micRequest && !_isLive) feature(Icons.how_to_reg, tx('Mikrofon\nİstekleri'), () => run(_micRequestsSheet), tint: cGreen),
-          if (_canSeatManage && _isLive) feature(Icons.all_inclusive, tx('Konuk\nİstekleri'), () => run(_guestRequestsSheet), tint: cGreen),
+          if (_onSeat && !_isVideo) feature(Icons.mic_off, tx('Mikrofondan\nİn'), () => run(_leaveMic)),
+          if (_canSeatManage && _micRequest && !_isLive) feature(Icons.how_to_reg, tx('Mikrofon\nİstekleri'), () => run(_micRequestsSheet)),
+          if (_canSeatManage && _isLive) feature(Icons.all_inclusive, tx('Konuk\nİstekleri'), () => run(_guestRequestsSheet)),
           if (_isLive && !_canSeatManage && !_onSeat)
-            feature(Icons.all_inclusive, _inQueue ? tx('İsteği\nGeri Al') : tx('Konuk\nOl'), () => run(_guestTap), tint: cPink, active: _inQueue),
+            feature(Icons.all_inclusive, _inQueue ? tx('İsteği\nGeri Al') : tx('Konuk\nOl'), () => run(_guestTap), active: _inQueue),
         ];
         return ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.82),
@@ -438,121 +417,72 @@ extension _RoomAdmin on _RoomScreenState {
                   children: [
                     Row(
                       children: [
-                        Expanded(
-                          child: Text(
-                            tx('İnteraktif Özellikler'),
-                            style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white),
-                          ),
-                        ),
+                        Expanded(child: Text(tx('İnteraktif Özellikler'), style: title)),
                         InkResponse(
                           onTap: () => Navigator.pop(sheet),
                           radius: 18,
-                          child: const Icon(Icons.close, size: 22, color: Colors.white),
+                          child: const Icon(Icons.close, size: 20, color: Colors.white70),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 10),
-                    // Üst sıra: PK · Şanslı Çanta · Sayı tahtası. Alt sıra: Ludo · TEK (Uno) · Etkinlikler.
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      children: [
-                        // Sesli oda: oda içi PK (sahip / yardımcı sahip). Görüntülü: rakip yayına PK daveti (sahip).
-                        if (_isVideo ? _myRole == 'owner' : _isOwnerOrCohost)
-                          tile(
-                            const PkLogo(size: 46),
-                            'PK',
-                            () => !pkFree
-                                ? toast(
-                                    context,
-                                    _roomPk != null ? tx('PK modu zaten açık. Kapatmak için PK çubuğundaki X\'e dokunun.') : tx('Zaten bir PK sürüyor.'),
-                                    error: true,
-                                  )
-                                : (!_isVideo && _seatCount != kRoomPkSeats)
-                                ? toast(context, tx('PK modu yalnızca 9\'lu koltukta açılır. Önce Mikrofon Modu\'ndan 9 koltuğu seçin.'), error: true)
-                                : run(
-                                    () => _isVideo
-                                        ? showPkChallengeSheet(context, roomId: widget.roomId)
-                                        : showRoomPkSetup(context, roomId: widget.roomId, seatCount: _seatCount),
-                                  ),
-                            colors: const [Color(0xFF1A237E), Color(0xFF0D0D1A), Color(0xFFB71C1C)],
-                          ),
-                        tile(
-                          const Fig('kese', width: 50, height: 50),
-                          tx('Şanslı Çanta'),
-                          () => run(() => showBagSend(context, widget.roomId)),
-                          colors: const [Color(0xFF3A1010), Color(0xFF1A0808)],
-                        ),
-                        // Sayı tahtası (Yoho): süreli / elle sayım, sıfırlama kuralları, sonuç ve geçmiş.
-                        if (_canSeatManage)
-                          tile(
-                            const Icon(Icons.leaderboard_rounded, size: 32, color: Color(0xFFFFD54F)),
-                            tx('Sayı tahtası'),
-                            () => run(() => showScoreboardSetup(context, roomId: widget.roomId, session: _sbSession)),
-                            colors: const [Color(0xFF5A3B00), Color(0xFF0B0906)],
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 8,
-                      children: [
-                        tile(
-                          const LudoLogo(size: 56),
-                          'Ludo',
-                          () => run(() => _tekDockKey.currentState?.openPanel(type: 'ludo')),
-                          colors: kGoldDeep,
-                          framed: false,
-                        ),
-                        // TEK kart oyunu: odanın üstünde açılan oyun penceresi (herkes açabilir; oyunu oda yetkilisi kurar).
-                        if (_cardGameOn)
-                          tile(
-                            const TekLogo(size: 56),
-                            'TEK',
-                            () => run(() => _tekDockKey.currentState?.openPanel(type: 'tek')),
-                            colors: const [Color(0xFF2A2010), Color(0xFF0B0906)],
-                            framed: false,
-                          ),
-                        if (_activitiesOn)
-                          tile(
-                            const Icon(Icons.celebration, size: 30, color: Colors.white),
-                            tx('Etkinlikler'),
-                            () => run(_openRoomActivities),
-                            colors: const [Color(0xFF14506B), Color(0xFF0A1F2B)],
-                          ),
-                        // Game Center: odanın oyun masası. Ludo/TEK başlayınca mevcut oyun penceresi açılır.
-                        tile(
-                          const Icon(Icons.sports_esports, size: 30, color: Colors.white),
-                          tx('Game Center'),
-                          () => run(
-                            () => showRoomGameCenter(
+                    const SizedBox(height: 6),
+                    grid([
+                      // Sesli oda: oda içi PK (sahip / yardımcı sahip). Görüntülü: rakip yayına PK daveti (sahip).
+                      if (_isVideo ? _myRole == 'owner' : _isOwnerOrCohost)
+                        tile(const PkLogo(size: 36), 'PK', () {
+                          if (!pkFree) {
+                            toast(
                               context,
-                              roomId: widget.roomId,
-                              canManage: _canSeatManage,
-                              onOpenDock: (t) => _tekDockKey.currentState?.openPanel(type: t),
-                            ),
-                          ),
-                          colors: const [Color(0xFF0E4D64), Color(0xFF07131A)],
+                              _roomPk != null ? tx('PK modu zaten açık. Kapatmak için PK çubuğundaki X\'e dokunun.') : tx('Zaten bir PK sürüyor.'),
+                              error: true,
+                            );
+                          } else if (_isVideo) {
+                            run(() => showPkChallengeSheet(context, roomId: widget.roomId));
+                          } else if (_seatCount != kRoomPkSeats) {
+                            toast(context, tx('PK modu yalnızca 9\'lu koltukta açılır. Önce Mikrofon Modu\'ndan 9 koltuğu seçin.'), error: true);
+                          } else {
+                            run(() => showRoomPkSetup(context, roomId: widget.roomId, seatCount: _seatCount));
+                          }
+                        }, const [Color(0xFF1A237E), Color(0xFF0D0D1A), Color(0xFFB71C1C)]),
+                      tile(const Fig('kese', width: 38, height: 38), tx('Şanslı Çanta'), () => run(() => showBagSend(context, widget.roomId)), const [
+                        Color(0xFF3A1010),
+                        Color(0xFF1A0808),
+                      ]),
+                      // Sayı tahtası (Yoho): süreli / elle sayım, sıfırlama kuralları, sonuç ve geçmiş.
+                      if (_canSeatManage)
+                        tile(
+                          const Icon(Icons.leaderboard_rounded, size: 25, color: Color(0xFFFFD54F)),
+                          tx('Sayı tahtası'),
+                          () => run(() => showScoreboardSetup(context, roomId: widget.roomId, session: _sbSession)),
+                          const [Color(0xFF5A3B00), Color(0xFF0B0906)],
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 16),
-                    Text(
-                      tx('Temel Araçlar'),
-                      style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: Colors.white),
-                    ),
-                    const SizedBox(height: 8),
-                    LayoutBuilder(
-                      builder: (context, box) {
-                        final per = (box.maxWidth / 62).floor().clamp(4, 6);
-                        final w = box.maxWidth / per;
-                        return Wrap(
-                          runSpacing: 4,
-                          children: [for (final t in tools) SizedBox(width: w, child: t)],
-                        );
-                      },
-                    ),
+                      tile(const LudoLogo(size: 44), 'Ludo', () => run(() => _tekDockKey.currentState?.openPanel(type: 'ludo'))),
+                      // TEK kart oyunu: odanın üstünde açılan oyun penceresi (herkes açabilir; oyunu oda yetkilisi kurar).
+                      if (_cardGameOn) tile(const TekLogo(size: 44), 'TEK', () => run(() => _tekDockKey.currentState?.openPanel(type: 'tek'))),
+                      if (_activitiesOn)
+                        tile(const Icon(Icons.celebration, size: 24, color: Colors.white), tx('Etkinlikler'), () => run(_openRoomActivities), const [
+                          Color(0xFF14506B),
+                          Color(0xFF0A1F2B),
+                        ]),
+                      // Game Center: odanın oyun masası. Ludo/TEK başlayınca mevcut oyun penceresi açılır.
+                      tile(
+                        const Icon(Icons.sports_esports, size: 25, color: Colors.white),
+                        tx('Game Center'),
+                        () => run(
+                          () => showRoomGameCenter(
+                            context,
+                            roomId: widget.roomId,
+                            canManage: _canSeatManage,
+                            onOpenDock: (t) => _tekDockKey.currentState?.openPanel(type: t),
+                          ),
+                        ),
+                        const [Color(0xFF0E4D64), Color(0xFF07131A)],
+                      ),
+                    ]),
+                    const SizedBox(height: 10),
+                    Text(tx('Temel Araçlar'), style: title),
+                    const SizedBox(height: 6),
+                    grid(tools),
                   ],
                 ),
               ),
@@ -563,7 +493,10 @@ extension _RoomAdmin on _RoomScreenState {
     );
   }
 
+  /// Oda ayarları. Şifre, gizleme ve tema yalnız sesli odada (görüntülü yayında yoktur, bkz. [_openTools]).
   Future<void> _roomSettings() async {
+    final lockable = _myRole == 'owner' && !_isVideo;
+    final themed = !_isVideo;
     final pwCtl = TextEditingController();
     var img = (_room?['themeImageUrl'] ?? '').toString();
     var uploading = false;
@@ -588,7 +521,7 @@ extension _RoomAdmin on _RoomScreenState {
                   padding: EdgeInsets.only(bottom: 8),
                   child: Text(tx('Oda adı ve etiketleri için oda adına dokunun.'), style: TextStyle(color: Colors.white54, fontSize: 12)),
                 ),
-                if (_myRole == 'owner') ...[
+                if (lockable) ...[
                   TextField(
                     controller: pwCtl,
                     obscureText: true,
@@ -617,32 +550,34 @@ extension _RoomAdmin on _RoomScreenState {
                 ],
                 SwitchListTile(dense: true, title: Text(tx('Yazılı sohbet açık')), value: chatEnabled, onChanged: (v) => setS(() => chatEnabled = v)),
                 SwitchListTile(dense: true, title: Text(tx('Koltuk hediye sayacı')), value: scoreboard, onChanged: (v) => setS(() => scoreboard = v)),
-                const SizedBox(height: 8),
-                Text(tx('Oda teması')),
-                const SizedBox(height: 6),
-                ThemePicker(value: theme, imageUrl: _room?['themeImageUrl']?.toString(), onChanged: (v) => setS(() => theme = v)),
-                ListTile(
-                  dense: true,
-                  contentPadding: EdgeInsets.zero,
-                  title: Text(tx('Özel arka plan görseli (WIP)')),
-                  trailing: uploading
-                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4))
-                      : TextButton(
-                          onPressed: () async {
-                            if (img.isNotEmpty) return setS(() => img = '');
-                            final picked = await pickImage(c, crop: CropSpec.roomTheme);
-                            if (picked == null || !c.mounted) return;
-                            setS(() => uploading = true);
-                            final r = await guard(c, () => Api.putBytes('/api/rooms/${widget.roomId}/background', picked.bytes, picked.mime));
-                            if (!c.mounted) return;
-                            setS(() {
-                              uploading = false;
-                              img = (r?['url'] ?? img).toString();
-                            });
-                          },
-                          child: Text(img.isEmpty ? tx('Görsel seç') : tx('Kaldır')),
-                        ),
-                ),
+                if (themed) ...[
+                  const SizedBox(height: 8),
+                  Text(tx('Oda teması')),
+                  const SizedBox(height: 6),
+                  ThemePicker(value: theme, imageUrl: _room?['themeImageUrl']?.toString(), onChanged: (v) => setS(() => theme = v)),
+                  ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    title: Text(tx('Özel arka plan görseli (WIP)')),
+                    trailing: uploading
+                        ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4))
+                        : TextButton(
+                            onPressed: () async {
+                              if (img.isNotEmpty) return setS(() => img = '');
+                              final picked = await pickImage(c, crop: CropSpec.roomTheme);
+                              if (picked == null || !c.mounted) return;
+                              setS(() => uploading = true);
+                              final r = await guard(c, () => Api.putBytes('/api/rooms/${widget.roomId}/background', picked.bytes, picked.mime));
+                              if (!c.mounted) return;
+                              setS(() {
+                                uploading = false;
+                                img = (r?['url'] ?? img).toString();
+                              });
+                            },
+                            child: Text(img.isEmpty ? tx('Görsel seç') : tx('Kaldır')),
+                          ),
+                  ),
+                ],
                 if (scoreboard)
                   TextButton.icon(
                     onPressed: () async {
@@ -672,12 +607,12 @@ extension _RoomAdmin on _RoomScreenState {
       () => Api.patch('/api/rooms/${widget.roomId}', {
         'chatEnabled': chatEnabled,
         'scoreboardEnabled': scoreboard,
-        'theme': theme,
-        if (img != prevImg) 'themeImageUrl': img.isEmpty ? null : img,
-        if (_myRole == 'owner') 'hidden': hidden,
-        if (_myRole == 'owner' && hidden && regen) 'regenerateCode': true,
-        if (_myRole == 'owner' && removePw) 'password': null,
-        if (_myRole == 'owner' && !removePw && pw.isNotEmpty) 'password': pw,
+        if (themed) 'theme': theme,
+        if (themed && img != prevImg) 'themeImageUrl': img.isEmpty ? null : img,
+        if (lockable) 'hidden': hidden,
+        if (lockable && hidden && regen) 'regenerateCode': true,
+        if (lockable && removePw) 'password': null,
+        if (lockable && !removePw && pw.isNotEmpty) 'password': pw,
       }),
     );
     final room = mapOf(r?['room']);

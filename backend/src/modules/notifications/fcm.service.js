@@ -8,29 +8,13 @@
 // Jeton cihaz oturumuna bağlıdır: çıkış yapılan, kapatılan ya da süresi dolan oturuma bildirim gitmez.
 import { query } from '../../infrastructure/database/database.js';
 import { log } from '../../infrastructure/observability/log.js';
-import { serviceJwt, SCOPE_FCM } from '../../shared/utils/google_service_account.js';
+import { SCOPE_FCM, dropGoogleToken, googleToken } from '../../shared/utils/google_service_account.js';
 import { firebaseAccount, pushClientConfig } from '../../shared/utils/firebase_config.js';
 
 const TOPIC_ALL = 'duyuru';
 const PARALLEL = 20;
 
 let lastError = null;
-let cached = { token: null, until: 0 };
-async function accessToken() {
-  if (cached.token && Date.now() < cached.until) return cached.token;
-  const sa = firebaseAccount();
-  const r = await fetch(sa.token_uri || 'https://oauth2.googleapis.com/token', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: serviceJwt(sa, undefined, SCOPE_FCM) }),
-    signal: AbortSignal.timeout(15000),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!r.ok || !j.access_token) throw new Error(`Google girişi başarısız (${r.status} ${j.error ?? ''})`.trim());
-  cached = { token: j.access_token, until: Date.now() + (Number(j.expires_in ?? 3600) - 120) * 1000 };
-  return cached.token;
-}
-
 /** FCM iletisi (saf). target: { token } ya da { topic }. */
 export function buildMessage(target, n) {
   return {
@@ -56,7 +40,7 @@ async function send(projectId, target, n) {
   for (let attempt = 0; ; attempt += 1) {
     const r = await fetch(`https://fcm.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/messages:send`, {
       method: 'POST',
-      headers: { Authorization: `Bearer ${await accessToken()}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${await googleToken(firebaseAccount(), SCOPE_FCM)}`, 'Content-Type': 'application/json' },
       body: JSON.stringify(buildMessage(target, n)),
       signal: AbortSignal.timeout(15000),
     });
@@ -66,7 +50,7 @@ async function send(projectId, target, n) {
       await query(`DELETE FROM push_tokens WHERE token = $1`, [target.token]);
       return;
     }
-    if (r.status === 401) cached = { token: null, until: 0 };
+    if (r.status === 401) dropGoogleToken(firebaseAccount(), SCOPE_FCM);
     if (attempt === 0 && (r.status === 401 || r.status === 429 || r.status >= 500)) {
       await new Promise((ok) => { setTimeout(ok, r.status === 401 ? 0 : 1500); });
       continue;

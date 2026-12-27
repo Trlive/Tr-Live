@@ -17,14 +17,16 @@ import { log } from '../../infrastructure/observability/log.js';
 /// - Depo (R2) açıksa korumalı dosya kalıcı CDN adresi yerine 10 dakikalık imzalı adrese yönlendirilir.
 /// - Kullanıcı başına saatlik indirme sınırı + saatlik sayaç tablosu (`media_access_stats`) — toplu çekme izlenir.
 ///
-/// Uygulamanın eski sürümleri bu başlığı göndermez. Bu yüzden zorunluluk, panelde "en düşük sürüm" 2.182.0 veya
-/// üstüne çekildiğinde devreye girer (eski sürümler zaten o anda "güncelleme gerekli" ekranına düşer).
-/// O ana kadar korumalı dosyaya kimliksiz istekler yalnızca sayılır (denied_would).
+/// Zorunluluk varsayılan olarak açıktır (panel: Uygulama ayarları → Varlık koruması). 2.182'den eski uygulama bu başlığı
+/// göndermez, korumalı görselleri açamaz. Koruma kapatılırsa korumalı dosyaya kimliksiz istekler yalnızca sayılır (denied_would).
 
 export const MEDIA_AUTH_SINCE = '2.182.0';
 export const COOKIE = 'trl_media';
 export const COOKIE_TTL_S = 12 * 3600;
 export const HOURLY_LIMIT = 1500; // bir hesabın saatte indirebileceği korumalı dosya (tüm katalog ön indirmesi ~birkaç yüz)
+// Bir hesabın saatte isteyebileceği FARKLI korumalı dosya. Normal kullanıcı aynı birkaç yüz dosyayı görür; bütün kataloğu
+// sırayla çeken hesap bunu aşar: istek reddedilir (429), yönetim uyarısı düşer.
+export const DISTINCT_LIMIT = 1200;
 export const PRESIGN_TTL_S = 600;
 
 // Kullanıcı içeriği: koruma yok (her ekranda, web sayfalarında ve paylaşımlarda görünmesi gerekir).
@@ -37,7 +39,8 @@ export function isProtectedRow(row) {
   return !USER_PURPOSES.has(String(row.purpose ?? ''));
 }
 
-export const enforced = (cfg) => compareVersions(cfg?.minAppVersion ?? '0.0.0', MEDIA_AUTH_SINCE) >= 0;
+/// Korumalı medya oturum ister mi? `protectAssets` kapatılmadıkça (varsayılan açık) ya da "en düşük sürüm" 2.182+ iken evet.
+export const enforced = (cfg) => cfg?.protectAssets !== false || compareVersions(cfg?.minAppVersion ?? '0.0.0', MEDIA_AUTH_SINCE) >= 0;
 
 const cookieKey = () => crypto.createHash('sha256').update(`trlive-media-cookie-v1:${jwtSecret()}`).digest();
 
@@ -102,17 +105,21 @@ const counters = new Map(); // `${uid}|${hourStart}` -> { uid, hour, hits, denie
 let warned = new Set();
 const hourOf = (now) => Math.floor(now / 3_600_000) * 3_600_000;
 
-/** Korumalı dosya isteğini sayar; sınır aşıldıysa false döner (429). */
-export function countHit(uid, now = Date.now()) {
+/** Korumalı dosya isteğini sayar; sınır aşıldıysa false döner (429). [id]: istenen dosyanın kimliği (farklı dosya sayımı için). */
+export function countHit(uid, id = null, now = Date.now()) {
   const hour = hourOf(now);
   const k = `${uid}|${hour}`;
   let c = counters.get(k);
-  if (!c) counters.set(k, (c = { uid, hour, hits: 0, denied: 0, flushedHits: 0, flushedDenied: 0 }));
-  if (c.hits >= HOURLY_LIMIT) {
+  if (!c) counters.set(k, (c = { uid, hour, hits: 0, denied: 0, flushedHits: 0, flushedDenied: 0, seen: new Set() }));
+  // Farklı dosya sayısı: tarama bunu hızla şişirir. Bellek sınırı için küme en çok DISTINCT_LIMIT+1 kimlik tutar
+  // (eşiği aştığını bilmek yeter; aşıldıktan sonra yeni kimlik eklenmez).
+  if (id && c.seen.size <= DISTINCT_LIMIT && !c.seen.has(id)) c.seen.add(id);
+  const tooMany = c.hits >= HOURLY_LIMIT || c.seen.size > DISTINCT_LIMIT;
+  if (tooMany) {
     c.denied++;
     if (!warned.has(k)) {
       warned.add(k);
-      log.warn('media_abuse', { userId: uid, hits: c.hits, limit: HOURLY_LIMIT });
+      log.warn('media_abuse', { userId: uid, hits: c.hits, distinct: c.seen.size, limit: HOURLY_LIMIT, distinctLimit: DISTINCT_LIMIT });
     }
     return false;
   }

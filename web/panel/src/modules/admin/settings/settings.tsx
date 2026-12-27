@@ -45,6 +45,13 @@ const GROUPS: { title: string; note?: string; fields: FieldDef[] }[] = [
     ],
   },
   {
+    title: "Varlık koruması",
+    note: "Hediye, çerçeve, giriş efekti, rozet/tema gibi uygulamaya ait medya (kullanıcıların kendi yüklediği profil fotoğrafı / oda kapağı hariç) yalnızca oturumu olan isteğe verilir: kimliksiz indirme 401 alır, böylece katalog oturumsuz toplanamaz. Açık tutun. Çok eski bir sürümde (kimlik göndermeyen) korumalı görseller açılmazsa geçici olarak kapatıp eski davranışa dönebilirsiniz.",
+    fields: [
+      { key: "protectAssets", label: "Korumalı medyayı yalnızca oturumlu kullanıcıya ver (önerilir)", kind: "bool" },
+    ],
+  },
+  {
     title: "WebView güvenliği",
     note: "Oda etkinlikleri ve oyunlar uygulama içinde açılır ve bu pencereye bir JavaScript kanalı bağlanır. WebView'de adres çubuğu yoktur: kullanıcı neye baktığını anlayamaz. Buraya yazılan alan adları dışındaki hiçbir adres uygulama içinde açılmaz — telefonun tarayıcısına yönlendirilir. Boşken kısıt uygulanmaz. Yalnızca alan adı yazın (ör. oyun.alanadi.com ya da *.alanadi.com); https://, yol ve port yazılmaz. Joker alt alan adlarını kapsar, kökü kapsamaz — ikisini isteyen ikisini yazar.",
     fields: [

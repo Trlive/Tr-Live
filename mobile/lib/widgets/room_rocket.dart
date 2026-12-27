@@ -490,6 +490,9 @@ class _BoomPainter extends CustomPainter {
 
 /// Köşe roketinin görünümü (veri dışarıdan): görsel + Lv rozeti + ilerleme + "0 / 1M".
 class RocketDockView extends StatelessWidget {
+  /// Kutunun ölçüsü sabittir (dp): oda ekranı müzik kutusunu ve konuk pencerelerini buna göre yerleştirir, üst üste binmezler.
+  static const Size box = Size(58, 77);
+
   final Map<String, dynamic> rocket;
   final String? boom;
   final VoidCallback? onTap;
@@ -521,44 +524,51 @@ class RocketDockView extends StatelessWidget {
       GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
-        child: SizedBox(
-          width: 74,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
-              RocketArt(level: level, size: 66, glow: true),
-              Positioned(
-                top: -2,
-                right: -4,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: [t.accent, t.glow]),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 1),
+        child: MediaQuery.withNoTextScaling(
+          child: SizedBox.fromSize(
+            size: box,
+            child: Column(children: [
+              Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
+                RocketArt(level: level, size: 50, glow: true),
+                Positioned(
+                  top: -2,
+                  right: -5,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 0.5),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(colors: [t.accent, t.glow]),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.white.withValues(alpha: 0.85), width: 1),
+                    ),
+                    child: Text(done ? 'MAX' : 'Lv$level', style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900, height: 1.3)),
                   ),
-                  child: Text(done ? 'MAX' : 'Lv$level', style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, height: 1.3)),
+                ),
+                if (buff)
+                  Positioned(
+                    bottom: 2,
+                    left: -5,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 0.5),
+                      decoration: BoxDecoration(color: const Color(0xFFFF6A00), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white, width: 1)),
+                      child: const Text('x2', style: TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w900, height: 1.2)),
+                    ),
+                  ),
+              ]),
+              const SizedBox(height: 3),
+              RocketBar(value: pct, colors: t.bar, height: 4),
+              const SizedBox(height: 2),
+              Expanded(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(
+                    done ? tx('Tamamlandı') : '${fmtCompact(r['fuel'], decimals: 0)}/${fmtCompact(r['target'], trim: true)}',
+                    maxLines: 1,
+                    style: const TextStyle(color: Colors.white, fontSize: 9.5, height: 1.15, fontWeight: FontWeight.w800, shadows: [Shadow(color: Colors.black, blurRadius: 3)]),
+                  ),
                 ),
               ),
-              if (buff)
-                Positioned(
-                  bottom: 2,
-                  left: -4,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-                    decoration: BoxDecoration(color: const Color(0xFFFF6A00), borderRadius: BorderRadius.circular(8), border: Border.all(color: Colors.white, width: 1)),
-                    child: const Text('x2', style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w900, height: 1.2)),
-                  ),
-                ),
             ]),
-            const SizedBox(height: 4),
-            RocketBar(value: pct, colors: t.bar, height: 5),
-            const SizedBox(height: 3),
-            Text(
-              done ? tx('Tamamlandı') : '${fmtCompact(r['fuel'], decimals: 0)}/${fmtCompact(r['target'], trim: true)}',
-              maxLines: 1,
-              style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800, shadows: [Shadow(color: Colors.black, blurRadius: 3)]),
-            ),
-          ]),
+          ),
         ),
       ),
     ]);

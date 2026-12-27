@@ -56,6 +56,11 @@ export const CONFIG_DEFAULTS = Object.freeze({
   // gidericinin referansına girer (karşı tarafa yankı gitmez). Kapalı: eski davranış (medya yolu).
   // Bir cihazda ses bozulursa yeni APK beklemeden buradan kapatılabilir.
   voiceAudioPath: true,
+  // Varlık koruması: korumalı medya (hediye, çerçeve, giriş efekti, rozet/tema) yalnız oturumu olan isteğe verilsin mi.
+  // Açık (varsayılan): /media adresleri Authorization token'ı (ya da panel çerezi) ister; kimliksiz istek 401 alır, böylece
+  // katalog oturumsuz toplanamaz. Kapalı: eski davranış (yalnız "en düşük sürüm" 2.182+ ise zorunluluk yine devreye girer).
+  // Bir cihazda korumalı görsel açılmazsa (çok eski, token göndermeyen sürüm) yeni APK beklemeden buradan kapatılabilir.
+  protectAssets: true,
   // WebView'de açılmasına izin verilen alan adları (satır ya da virgülle ayrılmış).
   // Boşken kısıt yok (bugünkü davranış); doldurulduğu anda hem kayıt hem açılış denetlenir.
   webviewAllowlist: '',

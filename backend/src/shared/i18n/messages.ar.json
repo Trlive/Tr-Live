@@ -189,6 +189,9 @@
 "Bu mesajı silme yetkiniz yok.": "غير مصرّح لك بحذف هذه الرسالة.",
 "Bu numara bir kullanıcının ID'si.": "هذا الرقم هو معرّف مستخدم.",
 "Bu oda gizli; davet kodu gerekli.": "هذه الغرفة خاصة؛ يلزم رمز دعوة.",
+"Görüntülü yayın herkese açıktır; şifre konamaz ve gizlenemez.": "البث المرئي متاح للجميع؛ لا يمكن إخفاؤه أو قفله بكلمة مرور.",
+"Görüntülü yayında şifre ve gizleme kaldırıldı; odan artık herkese açık açılır. Yayını başlatmak için tekrar dokun.": "أُزيلت كلمة المرور والإخفاء من البث المرئي؛ ستُفتح غرفتك الآن للجميع. اضغط مرة أخرى لبدء البث.",
+"Görüntülü yayında oda teması kullanılmaz.": "لا تُستخدم سمات الغرفة في البث المرئي.",
 "Bu odada sohbet kapalı.": "الدردشة مغلقة في هذه الغرفة.",
 "Bu odanın üyesi değilsiniz.": "أنت لست عضوًا في هذه الغرفة.",
 "Bu odaya girişiniz engellenmiş.": "أنت ممنوع من دخول هذه الغرفة.",
@@ -855,5 +858,6 @@
 "Bayi ID geçersiz: {0}": "معرّف الوكيل غير صالح: {0}",
 "Bayi bulunamadı: {0}": "الوكيل غير موجود: {0}",
 "Durdurulmuş bayiye ödül verilemez: {0}": "لا يمكن مكافأة وكيل موقوف: {0}",
-"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "يتم شحن/خصم العملات الخاص من مالك العمل إلى المستخدم من لوحة الخادم (\"عمليات العملات الخاصة بالمالك\"). والاحتفاظ لمدة 7 أيام والحذف بالموافقة هناك أيضًا."
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "يتم شحن/خصم العملات الخاص من مالك العمل إلى المستخدم من لوحة الخادم (\"عمليات العملات الخاصة بالمالك\"). والاحتفاظ لمدة 7 أيام والحذف بالموافقة هناك أيضًا.",
+"Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "تم تعديل هذا التطبيق. من أجل أمانك، استخدم تطبيق TR Live الرسمي فقط."
 }

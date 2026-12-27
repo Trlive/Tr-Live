@@ -666,6 +666,9 @@ class _DjDiscState extends State<DjDisc> with SingleTickerProviderStateMixin {
 /// DJ paneli (yalnızca müziği çalan kişide): kapat (müziği durdurur), küçült, şarkı adı, ses düzeyi (odadaki herkes
 /// için), oynat/duraklat, sonraki ve şarkı listesi.
 class DjPanel extends StatelessWidget {
+  /// Panelin yüksekliği (dp): köşedeki roket panel açılınca bu kadar yukarı kayar.
+  static const double height = 140;
+
   final String roomId;
   final VoidCallback onMinimize;
   const DjPanel({super.key, required this.roomId, required this.onMinimize});
