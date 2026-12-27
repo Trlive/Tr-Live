@@ -83,7 +83,9 @@ describe('Alarm: ses sunucusu ve medya toplu indirme (PostgreSQL)', { skip, time
     process.env.OWNER_USER_IDS = String(user.id);
     alerts.deps.livekitHealth = async () => ({ configured: false, ok: false });
     let gb = 4.2; alerts.deps.diskFree = () => gb * 1024 ** 3;
-    const sent = async () => (await db.query(`SELECT title, body FROM user_notifications WHERE user_id = $1 AND kind = 'system_alert' ORDER BY id`, [user.id])).rows;
+    // Aynı veritabanında aynı anda koşan mutabakat testi bilerek fark oluşturur; onun alarmı bu sayıma girmesin.
+    const sent = async () => (await db.query(`SELECT title, body FROM user_notifications WHERE user_id = $1 AND kind = 'system_alert'
+      AND (body LIKE 'Sunucu diskinde%' OR body LIKE 'Yeni sürüm kurulamadı%') ORDER BY id`, [user.id])).rows;
     alerts.deps.stateDir = path.join(dir, 'yok'); await alerts.runAlertChecks(); assert.equal(await isOpen('disk_space'), null, 'durum klasörü yoksa sessiz');
 
     alerts.deps.stateDir = dir; await alerts.runAlertChecks(); await alerts.runAlertChecks();
