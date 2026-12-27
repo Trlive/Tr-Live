@@ -283,27 +283,64 @@ class FakePhone {
 
 /// Taklit uygulama sunucusu: tek oda ('r1'), kullanıcı 'u1'.
 class FakeRoomApi {
-  FakeRoomApi({this.type = 'audio', this.layout = 'grid', this.seat});
-  final String type, layout;
+  FakeRoomApi({this.type = 'audio', this.layout = 'grid', this.seat, this.role = 'user', this.others = 0, this.rocket = false});
+  final String type, layout, role;
   int? seat;
+
+  /// Koltuktaki diğer kişi sayısı (1. koltuktan başlar).
+  final int others;
+
+  /// Köşede roket görünsün mü.
+  final bool rocket;
+
+  /// Uygulamanın gönderdiği istekler (okuma dışında): yol ve gövde.
+  final List<(String, Map<String, dynamic>)> sent = [];
 
   void install() {
     Api.client = MockClient((r) async {
       http.Response j(Object o) => http.Response(jsonEncode(o), 200, headers: {'content-type': 'application/json'});
       final p = r.url.path;
+      if (r.method != 'GET') {
+        Object? body;
+        try {
+          body = jsonDecode(r.body);
+        } catch (_) {} // gövdesiz istek
+        sent.add(('${r.method} $p', body is Map<String, dynamic> ? body : {}));
+      }
       if (p.endsWith('/livekit-token')) return j({'url': 'ws://ses.example', 'token': 'x'});
+      if (rocket && p.endsWith('/rocket')) {
+        return j({
+          'rocket': {'enabled': true, 'level': 2, 'fuel': '1250000', 'target': '4000000', 'myFuel': '0', 'levels': [], 'top': []},
+        });
+      }
       if (p.endsWith('/join')) {
         return j({
-          'room': {'id': 'r1', 'name': 'Oda', 'type': type, 'roomType': type, 'seatCount': 8, 'ownerId': 'o1', if (type == 'video') 'layout': layout},
-          'me': {'role': 'user', 'seatIndex': seat, 'microphone': seat != null},
+          'room': {'id': 'r1', 'name': 'Oda', 'type': type, 'roomType': type, 'seatCount': layout == 'live' ? 4 : 8, 'ownerId': role == 'owner' ? 'u1' : 'o1', if (type == 'video') 'layout': layout},
+          'me': {'role': role, 'seatIndex': seat, 'microphone': seat != null},
         });
       }
       if (p.endsWith('/members')) {
         return j({
           'members': [
-            {'userId': 'u1', 'role': 'user', 'seatIndex': seat, 'microphone': seat != null, 'user': {'id': 'u1', 'displayName': 'Ben'}},
+            {'userId': 'u1', 'role': role, 'seatIndex': seat, 'microphone': seat != null, 'user': {'id': 'u1', 'displayName': 'Ben'}},
+            for (var i = 1; i <= others; i++) {'userId': 'k$i', 'role': 'user', 'seatIndex': i, 'microphone': true, 'user': {'id': 'k$i', 'displayName': 'Konuk $i'}},
           ],
           'seats': [],
+        });
+      }
+      // Koltuktaki kişinin profil kartı: bütün rozetleri, ilişkileri ve madalyası olan biri (en kalabalık hâli).
+      if (p.startsWith('/api/cp/wall/')) {
+        Map<String, dynamic> who(int i) => {'user': {'id': 'k$i', 'displayName': 'Konuk $i'}};
+        return j({'cp': who(2), 'friend': {'items': [who(3), who(4)]}, 'kanka': {'items': [who(5)]}});
+      }
+      if (r.method == 'GET' && p.startsWith('/api/users/k')) {
+        if (p.endsWith('/card')) return j({'medals': [{'name': 'Saatin 1.', 'assetUrl': 'style:badge_champ_blue'}]});
+        return j({
+          'profile': {
+            'id': p.split('/').last, 'displayName': 'Konuk 1', 'publicId': '51234567', 'gender': 'female', 'age': 24, 'city': 'Izmir', 'country': 'Turkiye',
+            'bio': 'Her aksam canli muzik ve sohbet, herkes davetlidir.', 'followers': 12840, 'following': 96, 'friends': 41, 'isFollowing': false,
+            'hostBadge': 'altin', 'hourlyBadge': {'rank': 1, 'kind': 'senders'}, 'family': {'name': 'Anadolu Kartallari'},
+          },
         });
       }
       return j({});

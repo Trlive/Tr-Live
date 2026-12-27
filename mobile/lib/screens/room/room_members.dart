@@ -2,367 +2,123 @@ part of '../room_screen.dart';
 
 /// Üye kartı ve yönetim işlemleri: rol, susturma, şikâyet, yetkili yaptırımları.
 extension _RoomMembers on _RoomScreenState {
+  /// Koltuktaki ya da üye listesindeki kişiye dokununca açılan profil kartı.
   void _memberSheet(Map<String, dynamic> m) {
     final userId = m['userId'].toString();
     final user = mapOf(m['user']);
+    final name = (user?['displayName'] ?? '').toString();
     final isSelf = userId == Session.id;
     final role = (m['role'] ?? 'user').toString();
-    final seat = m['seatIndex'] == null ? null : (m['seatIndex'] as num).toInt();
+    final seat = (m['seatIndex'] as num?)?.toInt();
     // Yetkiler: kendi rolüm hedefin rolünden yüksek olmalı (oda sahibine dokunulamaz).
     final canMod = !isSelf && _canModerate(role);
     final canRole = !isSelf && (_myRole == 'owner' || _myRole == 'cohost') && role != 'owner' && (_myRole == 'owner' || role != 'cohost');
     // Gizli kullanıcı (Yoho gizemli kişi): profili, ilişkileri, seviyesi gösterilmez; dokununca profil açılmaz.
     // Hediye, etiketleme, şikâyet ve oda yönetimi çalışır.
-    final hiddenUser = !isSelf && user?['isHidden'] == true;
+    final secret = !isSelf && user?['isHidden'] == true;
+    Future<Map<String, dynamic>?> load(String path) => Api.get(path).then<Map<String, dynamic>?>((r) => r).catchError((_) => null);
+    final info = secret ? null : Future.wait([load('/api/users/$userId'), load('/api/users/$userId/card'), load('/api/cp/wall/$userId')]);
+    bool? followed; // düğmeye basınca değişir; o ana kadar profildeki değer geçerlidir
+    var followBusy = false; // çift dokunuş iki istek gönderip düğmeyi yanlış yazıda bırakıyordu
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (c) {
-        void close() => Navigator.pop(c);
-        Widget action(IconData icon, String label, VoidCallback onTap, {Color color = Pal.amber}) => Expanded(
-              child: InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: onTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    CircleAvatar(radius: 22, backgroundColor: color, child: Icon(icon, color: Colors.black87, size: 24)),
-                    const SizedBox(height: 4),
-                    FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600))),
-                  ]),
-                ),
-              ),
-            );
-        Widget bigAction(IconData icon, String label, VoidCallback onTap) => Expanded(
-              child: InkWell(
-                onTap: onTap,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    Icon(icon, color: Pal.amber, size: 34),
-                    const SizedBox(height: 2),
-                    FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600))),
-                  ]),
-                ),
-              ),
-            );
-        return FutureBuilder<List<Map<String, dynamic>?>>(
-          future: hiddenUser
-              ? Future.value(const <Map<String, dynamic>?>[null, null, null])
-              : Future.wait([
-                  Api.get('/api/users/$userId').then<Map<String, dynamic>?>((r) => mapOf(r['profile'])).catchError((_) => null),
-                  Api.get('/api/users/$userId/card').then<Map<String, dynamic>?>((r) => r).catchError((_) => null),
-                  Api.get('/api/cp/wall/$userId').then<Map<String, dynamic>?>((r) => r).catchError((_) => null),
-                ]),
-          builder: (context, snap) {
-            final profile = snap.data?[0];
-            final card = snap.data?[1];
-            final wall = snap.data?[2];
-            final medals = listOf(card?['medals']);
-            // Yakın arkadaşlar: önce CP (pembe kalp), sonra En İyi Arkadaş (mor) ve Kanka (mavi) — profildeki ilişki duvarı.
-            final cpUser = mapOf(mapOf(wall?['cp'])?['user']);
-            final rels = <(String, Map<String, dynamic>)>[
-              for (final it in listOf(mapOf(wall?['friend'])?['items']))
-                if (mapOf(it['user']) != null) ('friend', mapOf(it['user'])!),
-              for (final it in listOf(mapOf(wall?['kanka'])?['items']))
-                if (mapOf(it['user']) != null) ('kanka', mapOf(it['user'])!),
-            ];
-            void openUser(Map<String, dynamic> u) {
-              final id = u['id']?.toString();
-              if (id == null || u['isHidden'] == true) return;
-              close();
-              Navigator.push(this.context, MaterialPageRoute(builder: (_) => UserProfileScreen(userId: id)));
-            }
-            var following = profile?['isFollowing'] == true;
-            var followBusy = false; // çift dokunuş iki istek gönderip düğmeyi yanlış yazıda bırakıyordu
-            final family = mapOf(profile?['family']);
-            final username = (profile?['publicId'] ?? user?['publicId'] ?? profile?['username'] ?? user?['username'] ?? '').toString();
-            return StatefulBuilder(
-              builder: (context, setS) => SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 48),
-                  child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
-                    Container(
-                      // Kompakt kart (Yoho / Mico ölçüsü): ekranın en fazla %66'sı; fazlası kaydırılır.
-                      constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.66),
-                      // Takılı profil kartı (mağaza) varsa kartın arka planı olur.
-                      clipBehavior: Clip.antiAlias,
-                      decoration: const BoxDecoration(
-                        color: Color(0xFF26262B),
-                        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
-                      ),
-                      child: Stack(children: [
-                        Positioned.fill(child: CardBackdrop(url: Api.absoluteUrl(user?['profileCardUrl'] as String?))),
-                        SingleChildScrollView(
-                        padding: const EdgeInsets.fromLTRB(16, 52, 16, 0),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          Text((user?['displayName'] ?? '').toString(), style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                          const SizedBox(height: 6),
-                          Wrap(alignment: WrapAlignment.center, spacing: 6, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                            if (user?['isHidden'] != true) ...[
-                              LevelPill(level: user?['coinLevel'] ?? 1, send: true, height: 20),
-                              LevelPill(level: user?['giftLevel'] ?? 1, send: false, height: 20),
-                            ],
-                            if (wipLevelOf(user?['wipBadge'] ?? user?['wipLevel']) != null)
-                              WipChip(level: user?['wipBadge'] ?? user?['wipLevel'], colorHex: user?['nameColor'] as String?, height: 20),
-                            if (role != 'user') pill(_roleLabels[role] ?? role, Pal.cyan),
-                            if (family != null) pill('${family['name']}', Pal.red),
-                            if ((profile?['hostBadge'] ?? user?['hostBadge']) != null) HostBadgeChip(badge: (profile?['hostBadge'] ?? user?['hostBadge'])?.toString(), height: 20),
-                            if (mapOf(profile?['hourlyBadge'] ?? user?['hourlyBadge']) != null) HourlyBadgeChip(badge: mapOf(profile?['hourlyBadge'] ?? user?['hourlyBadge']), height: 20),
-                            if (seat != null) pill(tx('{v1}. koltuk', {'v1': seat + 1}), Colors.white24),
-                            // Koruyucu ayrıcalığı: en yüksek puanlı koruyucu mini kartta görünür.
-                            if (mapOf(mapOf(profile?['guardian'])?['user']) != null)
-                              Container(
-                                padding: const EdgeInsets.fromLTRB(2, 2, 8, 2),
-                                decoration: BoxDecoration(color: const Color(0xFFFF4FA8), borderRadius: BorderRadius.circular(12)),
-                                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                  UserAvatar(user: mapOf(mapOf(profile?['guardian'])?['user']), radius: 9),
-                                  const SizedBox(width: 4),
-                                  Flexible(child: Text('${tx('Koruyucu')}: ${mapOf(mapOf(profile?['guardian'])?['user'])?['displayName'] ?? ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w700))),
-                                ]),
-                              ),
-                          ]),
-                          const SizedBox(height: 8),
-                          if (user?['isHidden'] == true) ...[
-                            IdBadge(user: user, fontSize: 13),
-                            if (hiddenUser)
-                              Padding(
-                                padding: EdgeInsets.only(top: 8),
-                                child: Text(tx('Bu kullanıcı kimliğini gizliyor; profili görüntülenemez.'),
-                                    textAlign: TextAlign.center, style: TextStyle(color: Colors.white54, fontSize: 12.5)),
-                              ),
-                          ] else if ((profile?['specialId'] ?? user?['specialId'] ?? profile?['publicId'] ?? user?['publicId']) != null)
-                            IdBadge(
-                              user: {
-                                'publicId': profile?['publicId'] ?? user?['publicId'],
-                                'specialId': profile?['specialId'] ?? user?['specialId'],
-                                'idColor': profile?['idColor'] ?? user?['idColor'],
-                                'wipLevel': user?['wipLevel'],
-                                'nameColor': user?['nameColor'],
-                              },
-                              fontSize: 13,
-                            )
-                          else if (username.isNotEmpty)
-                            InkWell(
-                              onTap: () {
-                                Clipboard.setData(ClipboardData(text: username));
-                                toast(context, tx('Kimlik kopyalandı.'));
-                              },
-                              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                Text('ID: $username', style: const TextStyle(color: Colors.white70)),
-                                const SizedBox(width: 4),
-                                const Icon(Icons.copy, size: 14, color: Colors.white54),
-                              ]),
-                            ),
-                          // Cinsiyet / yaş, konum ve kısa biyografi.
-                          if (profile != null) ...[
-                            const SizedBox(height: 8),
-                            Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 4, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                              if (profile['gender'] == 'male' || profile['gender'] == 'female')
-                                Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-                                  decoration: BoxDecoration(
-                                    color: profile['gender'] == 'female' ? const Color(0xFFFF4FA8) : const Color(0xFF3B9BFF),
-                                    borderRadius: BorderRadius.circular(10),
-                                  ),
-                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                    Icon(profile['gender'] == 'female' ? Icons.female : Icons.male, size: 13, color: Colors.white),
-                                    if (profile['age'] != null) Text(' ${profile['age']}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Colors.white)),
-                                  ]),
-                                ),
-                              if ('${profile['city'] ?? profile['country'] ?? ''}'.isNotEmpty)
-                                Row(mainAxisSize: MainAxisSize.min, children: [
-                                  const Icon(Icons.place, size: 14, color: Colors.white60),
-                                  Flexible(
-                                    child: Text(' ${[profile['city'], profile['country']].where((x) => '${x ?? ''}'.isNotEmpty).join(', ')}',
-                                        maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                                  ),
-                                ]),
-                            ]),
-                            if ('${profile['bio'] ?? ''}'.trim().isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 6),
-                                child: Text('${profile['bio']}'.trim(), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(color: Colors.white60, fontSize: 12.5)),
-                              ),
-                            const SizedBox(height: 10),
-                            Row(children: [
-                              for (final (label, v) in [(tx('Takipçi'), profile['followers']), (tx('Takip'), profile['following']), (tx('Arkadaş'), profile['friends'])])
-                                Expanded(
-                                  child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                    Text(fmtCompact(v ?? 0), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
-                                    Text(label, style: const TextStyle(color: Colors.white54, fontSize: 11.5)),
-                                  ]),
-                                ),
-                            ]),
-                          ],
-                          if (snap.connectionState != ConnectionState.done)
-                            const Padding(padding: EdgeInsets.all(14), child: SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2)))
-                          else if (cpUser != null || rels.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            Center(
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.end, children: [
-                                  if (cpUser != null)
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                                      child: GestureDetector(
-                                        onTap: () => openUser(cpUser),
-                                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                          HeartAvatar(user: cpUser, size: 62),
-                                          const SizedBox(height: 4),
-                                          const RelationTag('cp'),
-                                        ]),
-                                      ),
-                                    ),
-                                  for (final r in rels)
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 6),
-                                      child: GestureDetector(
-                                        onTap: () => openUser(r.$2),
-                                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                                          RelationAvatar(user: r.$2, kind: r.$1, radius: 23),
-                                          const SizedBox(height: 4),
-                                          RelationTag(r.$1),
-                                        ]),
-                                      ),
-                                    ),
-                                ]),
-                              ),
-                            ),
-                          ],
-                          // Rozetler: yalnızca varsa (başlıksız).
-                          if (medals.isNotEmpty) ...[
-                            const SizedBox(height: 12),
-                            Center(
-                              child: SingleChildScrollView(
-                                scrollDirection: Axis.horizontal,
-                                child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                  for (final md in medals)
-                                    Padding(
-                                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                                      child: Tooltip(
-                                        message: (md['name'] ?? '').toString(),
-                                        child: Api.absoluteUrl(md['assetUrl'] as String?) != null
-                                            ? NetImg(Api.absoluteUrl(md['assetUrl'] as String?)!, width: 52, height: 52, errorBuilder: (_, __, ___) => const Icon(Icons.military_tech, color: Pal.amber, size: 40))
-                                            : const Icon(Icons.military_tech, color: Pal.amber, size: 40),
-                                      ),
-                                    ),
-                                ]),
-                              ),
-                            ),
-                          ],
-                          const SizedBox(height: 4),
-                          // CP / yakınlık: iki kişi arasındaki seviye ve ilişki seçimi (3. kademeden itibaren).
-                          // Yalnızca bende sesini kapat (koltuktaki kişi için; karşı taraf bilmez).
-                          if (!isSelf && seat != null)
-                            TextButton.icon(
-                              onPressed: () { close(); _toggleLocalMute(userId); },
-                              icon: Icon(_localMuted.contains(userId) ? Icons.volume_up : Icons.volume_off, size: 18, color: Colors.white70),
-                              label: Text(_localMuted.contains(userId) ? tx('Sesini aç (bende)') : tx('Sesini kapat (bende)'), style: const TextStyle(color: Colors.white70)),
-                            ),
-                          if (!isSelf && !hiddenUser) CpPanel(userId: userId, displayName: (user?['displayName'] ?? '').toString(), user: user),
-                          // Yönetim düğmeleri: yalnızca yetkili olana görünür.
-                          if (canMod || canRole) ...[
-                            const SizedBox(height: 10),
-                            Row(children: [
-                              if (canRole)
-                                action(Icons.manage_accounts, tx('Yönetici'), () {
-                                  close();
-                                  _roleChoice(userId, role);
-                                }),
-                              if (canMod)
-                                seat != null
-                                    ? (_mutedSeats.contains(seat)
-                                        ? action(Icons.mic, tx('Sesi Aç'), () { close(); _muteSeat(seat, false); })
-                                        : action(Icons.mic_off, tx('Sustur'), () { close(); _muteSeat(seat, true); }, color: Colors.white70))
-                                    : action(Icons.mic, tx('Mic Aç'), () { close(); _moderate(userId, 'mic-invite', body: {}); }),
-                              if (canMod) action(Icons.comments_disabled, tx('Sohbet'), () { close(); _muteChoice(userId); }),
-                              if (canMod && seat != null) action(Icons.event_seat, tx('Koltuk'), () { close(); _moderate(userId, 'mic-off'); _lockSeat(seat, true); }),
-                              if (canMod) action(Icons.exit_to_app, tx('Odadan At'), () async {
-                                close();
-                                if (await confirm(this.context, tx('{displayName} odadan atılsın mı?', {'displayName': user?['displayName'] ?? tx('Kullanıcı')}), action: tx('At'))) _moderate(userId, 'kick');
-                              }),
-                            ]),
-                          ],
-                          const SizedBox(height: 8),
-                          const Divider(height: 1, color: Colors.white12),
-                          Row(children: [
-                            bigAction(Icons.alternate_email, tx('Etiketle'), () {
-                              close();
-                              final name = (user?['displayName'] ?? '').toString();
-                              _chatCtl.text = '${_chatCtl.text}@$name ';
-                              _chatCtl.selection = TextSelection.collapsed(offset: _chatCtl.text.length);
-                            }),
-                            bigAction(Icons.card_giftcard, tx('Hediye Gönder'), () {
-                              close();
-                              _openGifts(userId);
-                            }),
-                            if (hiddenUser)
-                              const SizedBox.shrink()
-                            else if (!isSelf)
-                              bigAction(following ? Icons.check : Icons.add, following ? tx('Takipte') : tx('Takip Et'), () async {
-                                if (followBusy) return;
-                                followBusy = true;
-                                final ok = await guard<bool>(this.context, () async {
-                                  if (following) {
-                                    await Api.delete('/api/users/$userId/follow');
-                                  } else {
-                                    await Api.post('/api/users/$userId/follow');
-                                  }
-                                  return true;
-                                });
-                                followBusy = false;
-                                if (ok == true && context.mounted) setS(() => following = !following); // kart kapanmış olabilir
-                              })
-                            else
-                              bigAction(Icons.person, tx('Profilim'), () {
-                                close();
-                                Navigator.push(this.context, MaterialPageRoute(builder: (_) => UserProfileScreen(userId: userId)));
-                              }),
-                          ]),
-                        ]),
-                        ),
-                      ]),
-                    ),
-                    // Üstte taşan büyük avatar (dokununca tam profil)
-                    Positioned(
-                      top: -48,
-                      child: GestureDetector(
-                        onTap: hiddenUser
-                            ? null
-                            : () {
-                                close();
-                                Navigator.push(this.context, MaterialPageRoute(builder: (_) => UserProfileScreen(userId: userId)));
-                              },
-                        child: UserAvatar(user: user, radius: 48),
-                      ),
-                    ),
-                    if (!isSelf)
-                      Positioned(
-                        top: 10,
-                        left: 12,
-                        child: IconButton(
-                          tooltip: tx('Şikâyet / engelle'),
-                          icon: const Icon(Icons.error_outline, color: Pal.amber, size: 30),
-                          onPressed: () {
-                            close();
-                            _reportMenu(userId, (user?['displayName'] ?? tx('Kullanıcı')).toString(), canMod);
-                          },
-                        ),
-                      ),
-                    Positioned(
-                      top: 10,
-                      right: 12,
-                      child: IconButton(tooltip: tx('Kapat'), icon: const CircleAvatar(radius: 16, backgroundColor: Pal.amber, child: Icon(Icons.close, color: Colors.black, size: 20)), onPressed: close),
-                    ),
-                  ]),
-                ),
-              ),
-            );
-          },
+      builder: (sheet) {
+        void run(VoidCallback f) {
+          Navigator.pop(sheet);
+          f();
+        }
+
+        void open(String id) => run(() => Navigator.push(context, MaterialPageRoute(builder: (_) => UserProfileScreen(userId: id))));
+        CardAction act(IconData icon, String label, VoidCallback onTap, {Color color = Pal.amber}) => (icon: icon, label: label, onTap: onTap, color: color);
+
+        return StatefulBuilder(
+          builder: (_, setS) => FutureBuilder(
+            future: info,
+            builder: (_, snap) {
+              final profile = mapOf(snap.data?[0]?['profile']);
+              final wall = snap.data?[2];
+              final following = followed ?? profile?['isFollowing'] == true;
+              Future<void> follow() async {
+                if (followBusy) return;
+                followBusy = true;
+                final path = '/api/users/$userId/follow';
+                final ok = await guard<bool>(context, () async {
+                  await (following ? Api.delete(path) : Api.post(path));
+                  return true;
+                });
+                followBusy = false;
+                if (ok == true && sheet.mounted) setS(() => followed = !following); // kart kapanmış olabilir
+              }
+
+              return MemberCard(
+                user: user,
+                profile: profile,
+                medals: listOf(snap.data?[1]?['medals']),
+                cp: mapOf(mapOf(wall?['cp'])?['user']),
+                relations: [
+                  for (final kind in const ['friend', 'kanka'])
+                    for (final it in listOf(mapOf(wall?[kind])?['items']))
+                      if (mapOf(it['user']) case final u?) (kind, u),
+                ],
+                loading: info != null && snap.connectionState != ConnectionState.done,
+                secret: secret,
+                role: role == 'user' ? null : _roleLabels[role] ?? role,
+                seat: seat,
+                onOpen: secret ? null : () => open(userId),
+                onUser: (u) {
+                  final id = u['id']?.toString();
+                  if (id != null && u['isHidden'] != true) open(id);
+                },
+                onReport: isSelf ? null : () => run(() => _reportMenu(userId, name.isEmpty ? tx('Kullanıcı') : name, canMod)),
+                onClose: () => Navigator.pop(sheet),
+                // Yönetim düğmeleri: yalnızca yetkili olana görünür.
+                manage: [
+                  if (canRole) act(Icons.manage_accounts, tx('Yönetici'), () => run(() => _roleChoice(userId, role))),
+                  if (canMod)
+                    if (seat == null)
+                      act(Icons.mic, tx('Mic Aç'), () => run(() => _moderate(userId, 'mic-invite', body: {})))
+                    else if (_mutedSeats.contains(seat))
+                      act(Icons.mic, tx('Sesi Aç'), () => run(() => _muteSeat(seat, false)))
+                    else
+                      act(Icons.mic_off, tx('Sustur'), () => run(() => _muteSeat(seat, true)), color: Colors.white70),
+                  if (canMod) act(Icons.comments_disabled, tx('Sohbet'), () => run(() => _muteChoice(userId))),
+                  if (canMod && seat != null)
+                    act(Icons.event_seat, tx('Koltuk'), () => run(() {
+                      _moderate(userId, 'mic-off');
+                      _lockSeat(seat, true);
+                    })),
+                  if (canMod)
+                    act(Icons.exit_to_app, tx('Odadan At'), () async {
+                      Navigator.pop(sheet);
+                      final ask = tx('{displayName} odadan atılsın mı?', {'displayName': name.isEmpty ? tx('Kullanıcı') : name});
+                      if (await confirm(context, ask, action: tx('At'))) _moderate(userId, 'kick');
+                    }),
+                ],
+                actions: [
+                  act(Icons.alternate_email, tx('Etiketle'), () {
+                    Navigator.pop(sheet);
+                    if (_chatOpen) {
+                      _chatCtl.text = '${_chatCtl.text}@$name ';
+                      _chatCtl.selection = TextSelection.collapsed(offset: _chatCtl.text.length);
+                    }
+                    _openInput();
+                  }),
+                  act(Icons.card_giftcard, tx('Hediye Gönder'), () => run(() => _openGifts(userId))),
+                  if (isSelf)
+                    act(Icons.person, tx('Profilim'), () => open(userId))
+                  else if (!secret)
+                    act(following ? Icons.check : Icons.add, following ? tx('Takipte') : tx('Takip Et'), follow),
+                  // Koltuktaki kişinin sesini yalnız bende kapatır (karşı taraf bilmez).
+                  if (!isSelf && seat != null)
+                    _localMuted.contains(userId)
+                        ? act(Icons.volume_up, tx('Bende sesi aç'), () => run(() => _toggleLocalMute(userId)))
+                        : act(Icons.volume_off, tx('Bende sustur'), () => run(() => _toggleLocalMute(userId))),
+                ],
+              );
+            },
+          ),
         );
       },
     );

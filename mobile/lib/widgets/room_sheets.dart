@@ -431,7 +431,7 @@ void showRoomCard(
             TextButton.icon(
               onPressed: () { Navigator.pop(c); onSettings(); },
               icon: const Icon(Icons.settings, size: 18),
-              label: Text(tx('Oda ayarları (kilit, gizleme, tema…)')),
+              label: Text(room['roomType'] == 'video' ? tx('Oda ayarları') : tx('Oda ayarları (kilit, gizleme, tema…)')),
             ),
         ]),
       ),

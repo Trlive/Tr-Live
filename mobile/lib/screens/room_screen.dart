@@ -24,6 +24,7 @@ import '../widgets/entrance_strip.dart';
 import '../widgets/fly_text.dart';
 import '../widgets/lucky_bag.dart';
 import '../widgets/marquee.dart';
+import '../widgets/member_card.dart';
 import '../widgets/mic_emoji.dart';
 import '../widgets/room_sheets.dart';
 import 'package:flutter/services.dart';
@@ -85,9 +86,7 @@ import '../widgets/room_pk.dart';
 import '../widgets/video_pk.dart';
 import 'music_screens.dart';
 import 'inbox_screens.dart';
-import '../widgets/level_badge.dart';
 import 'user_screens.dart';
-import '../widgets/hourly_rank.dart';
 
 // Oda ekranı konu konu part dosyalarına bölündü (rapor O-01); her biri _RoomScreenState üzerinde bir extension.
 part 'room/room_events.dart';
@@ -1042,37 +1041,59 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   child: const ReconnectPill(),
                 ),
                 Positioned(left: 0, right: 0, top: MediaQuery.sizeOf(context).height * 0.36, child: EntranceStrip(queue: _entrance)),
+                // Sağ alt köşe: müzik kutusu ve roket birbirine yer açar, üst üste binmezler.
                 // Müzik (Yoho): yalnızca müziği çalan kişi plağı ve DJ panelini görür; odadakiler yalnızca müziği duyar.
                 Positioned.fill(
                   child: ValueListenableBuilder<Map<String, dynamic>?>(
                     valueListenable: MusicService.instance.state,
-                    builder: (context, _, __) {
-                      if (!showDjControls()) return const SizedBox.shrink();
-                      return ValueListenableBuilder<bool>(
-                        valueListenable: _musicBarOpen,
-                        builder: (context, open, _) => Stack(children: [
+                    builder: (context, _, __) => ValueListenableBuilder<bool>(
+                      valueListenable: _musicBarOpen,
+                      builder: (context, open, _) {
+                        final dj = showDjControls();
+                        final panel = dj && open && !_inputOpen;
+                        final barTop = g.barH + MediaQuery.paddingOf(context).bottom; // alt çubuğun üst kenarı (alttan)
+                        const rocket = RocketDockView.box;
+                        final rocketBottom = barTop + (panel ? 8 + DjPanel.height + 6 : 10);
+                        return Stack(children: [
                           // Küçültülmüş plak: müziği açan kişi istediği yere sürükleyip bırakır; konum oda boyunca korunur.
-                          DragBubble(
-                            pos: _discPos,
-                            snap: false,
-                            size: 50,
-                            initial: Offset(14, MediaQuery.paddingOf(context).top + g.headerH + 44),
-                            safe: EdgeInsets.fromLTRB(4, MediaQuery.paddingOf(context).top + 4, 4, g.barH + MediaQuery.paddingOf(context).bottom + 4),
-                            // Dokunuşu balon alır (plağın kendi dokunma algılayıcısı yok): plak eskiden boş bir onTap ile
-                            // dokunuşu yutuyordu, küçültülmüş müzik kutusu açılmıyordu.
-                            onTap: () => _musicBarOpen.value = !_musicBarOpen.value,
-                            child: const DjDisc(),
-                          ),
-                          if (open && !_inputOpen)
+                          // İlk yeri sesli odada roketin üstü, görüntülü odada sol üsttür (sağda konuk pencereleri ve sohbet düğmesi var).
+                          if (dj && !open)
+                            DragBubble(
+                              pos: _discPos,
+                              snap: false,
+                              size: 50,
+                              initial: _isVideo ? Offset(14, MediaQuery.paddingOf(context).top + g.headerH + 44) : Offset(-1, -(rocketBottom + rocket.height + 12 + 50)),
+                              safe: EdgeInsets.fromLTRB(4, MediaQuery.paddingOf(context).top + 4, 4, barTop + 4),
+                              // Köşe roketindir; canlı yayında konuk pencerelerinin sütunu da boş kalır.
+                              avoid: (area) => _isLive && _hasGuests
+                                  ? Rect.fromLTRB(area.width - 8 - _pipW(w), 0, area.width - 8, area.height - barTop)
+                                  : Rect.fromLTWH(area.width - 8 - rocket.width, area.height - rocketBottom - rocket.height, rocket.width, rocket.height),
+                              // Dokunuşu balon alır (plağın kendi dokunma algılayıcısı yok): plak eskiden boş bir onTap ile
+                              // dokunuşu yutuyordu, küçültülmüş müzik kutusu açılmıyordu.
+                              onTap: () => _musicBarOpen.value = true,
+                              child: const DjDisc(),
+                            ),
+                          if (panel)
                             Positioned(
                               left: 12,
                               right: 12,
-                              bottom: g.barH + MediaQuery.paddingOf(context).bottom + 8,
+                              bottom: barTop + 8,
+                              height: DjPanel.height,
                               child: DjPanel(roomId: widget.roomId, onMinimize: () => _musicBarOpen.value = false),
                             ),
-                        ]),
-                      );
-                    },
+                          // Roket Patlaması: sağ altta küçük; müzik paneli açılınca onun üstüne kayar. Klavye açıkken gizlenir
+                          // (durumu kaybolmasın diye Offstage).
+                          AnimatedPositioned(
+                            key: const ValueKey('roket'),
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOut,
+                            right: 8 + (panel && _isLive && _hasGuests ? _pipW(w) + 6 : 0),
+                            bottom: rocketBottom,
+                            child: Offstage(offstage: _inputOpen, child: RoomRocketDock(key: _rocketKey, roomId: widget.roomId)),
+                          ),
+                        ]);
+                      },
+                    ),
                   ),
                 ),
                 // Efekt katmanı: yalnızca kendisi yeniden çizilir (oda ekranının geri kalanı değil).
@@ -1147,12 +1168,6 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                   ),
                 // Oda oyunları (Ludo, TEK): açık oyun varken sağda balon; dokununca üstte oyun penceresi. En üstte durur.
                 Positioned.fill(child: RoomTekDock(key: _tekDockKey, roomId: widget.roomId, seatStrip: _gameSeatStrip)),
-                // Roket Patlaması: sağ altta küçük; klavye açıkken gizlenir (durumu kaybolmasın diye Offstage).
-                Positioned(
-                  right: 8,
-                  bottom: g.barH + MediaQuery.paddingOf(context).bottom + 10,
-                  child: Offstage(offstage: _inputOpen, child: RoomRocketDock(key: _rocketKey, roomId: widget.roomId)),
-                ),
                 ]);
                 }))),
       ),

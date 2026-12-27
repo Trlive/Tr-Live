@@ -43,10 +43,8 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
   RoomCategory _catV = kRoomCategories.first;
   int _voiceSeats = 8;
   int _gridSeats = 9;
-  String _themeA = 'default';
-  String _themeV = 'default';
+  String _themeA = 'default'; // oda teması yalnız sesli odada (görüntülü yayının zemini kameradır)
   String? _themeImgA; // kayıtlı odanın tema görseli (birden çok özel temadan hangisi)
-  String? _themeImgV;
   PickedImage? _coverA;
   PickedImage? _coverV;
   String? _coverUrlA;
@@ -85,8 +83,6 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
       _catV = _categoryOf(v['tags']);
       final n = (v['seatCount'] as num?)?.toInt();
       if (n != null && kVideoGridModes.contains(n)) _gridSeats = n;
-      _themeV = (v['theme'] ?? 'default').toString();
-      _themeImgV = v['themeImageUrl']?.toString();
       _coverUrlV = v['coverUrl'] as String?;
     }
     _mode = widget.initialType == 'audio' ? LiveMode.voice : (v?['layout'] == 'live' ? LiveMode.live : LiveMode.multi);
@@ -218,7 +214,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
   }
 
   Future<void> _pickTheme() async {
-    var theme = _voice ? _themeA : _themeV;
+    var theme = _themeA;
     final ok = await showModalBottomSheet<bool>(
       context: context,
       showDragHandle: true,
@@ -229,7 +225,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
             child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(tx('Oda teması'), style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800)),
               const SizedBox(height: 12),
-              ThemePicker(value: theme, imageUrl: _voice ? _themeImgA : _themeImgV, onChanged: (v) => setS(() => theme = v)),
+              ThemePicker(value: theme, imageUrl: _themeImgA, onChanged: (v) => setS(() => theme = v)),
               const SizedBox(height: 16),
               SizedBox(width: double.infinity, child: FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(tx('Uygula')))),
             ]),
@@ -238,13 +234,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    setState(() {
-      if (_voice) {
-        _themeA = theme;
-      } else {
-        _themeV = theme;
-      }
-    });
+    setState(() => _themeA = theme);
   }
 
   Future<void> _start() async {
@@ -265,7 +255,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
       'roomType': voice ? 'audio' : 'video',
       'name': title,
       'tags': [(voice ? _catA : _catV).tag],
-      'theme': voice ? _themeA : _themeV,
+      if (voice) 'theme': _themeA,
       if (voice) 'seatCount': _voiceSeats,
       if (voice) 'announcement': _annA.text.trim(),
       if (!voice) 'layout': _mode == LiveMode.live ? 'live' : 'grid',
@@ -772,8 +762,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
           ),
         ),
       ),
-      SizedBox(width: gap),
-      side(Icons.auto_fix_high, tx('Oda teması'), _pickTheme),
+      if (_voice) ...[SizedBox(width: gap), side(Icons.auto_fix_high, tx('Oda teması'), _pickTheme)],
     ]);
   }
 }

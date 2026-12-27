@@ -1,3 +1,25 @@
+## 2.194.0 — Sade görüntülü oda, yeni ölçüler ve varlık koruması (27.12.2026)
+
+Fiyatlar, Coin tutarları, ödüller ve kurallar değişmedi.
+
+**Görüntülü odalar**
+- Oda kilitleme, oda gizleme, oda teması ve "Mikrofondan in" görüntülü odalardan kaldırıldı (araçlar, oda ayarları, yayın açma ekranı ve sunucu). Sesli odada hepsi eskisi gibi durur.
+- Görüntülü odasını eskiden şifreli ya da gizli bırakmış kişi, ilk yayın açışında bir kez uyarılır ("odan artık herkese açık açılır"); ikinci dokunuşta yayın başlar.
+- Canlı yayında yayıncı kendi koltuğundan inemez. Konuk, kendi penceresine dokunup iner.
+
+**Oda ekranı**
+- Roket küçüldü. Müzik kutusu açılınca roket onun üstüne çıkar; plak roketin, konuk pencerelerinin ve alt çubuğun üstüne binmez, üstüne bırakılsa bile yanına kayar.
+- Araçlar penceresi: "İnteraktif Özellikler" ile "Temel Araçlar" aynı ızgarada ve aynı ölçüde, satırda 6 düğme (dar telefonda 5). Adlar kesilmez.
+- Kullanıcı profil kartı küçüldü: ad, kimlik ve alttaki düğmeler hep ekranda, fotoğraf hiçbir şeyi örtmez. Takipçi / takip / arkadaş sayıları ve yakınlık bölümü karttan kaldırıldı; ikisi de fotoğrafa dokununca açılan tam profilde.
+- Profil kartında "Etiketle" yazı kutusunu da açar. Eskiden ad kapalı kutuya yazılıyor, ekranda hiçbir şey olmuyordu.
+
+**Varlık koruması (sunucu)**
+- **Korumalı medya artık varsayılan kilitli:** hediye, çerçeve, giriş efekti ve rozet görselleri yalnızca oturumu olan kullanıcıya verilir (kullanıcıların kendi profil fotoğrafı / oda kapağı eskisi gibi açık). Önceden bu koruma yalnız "en düşük sürüm 2.182+" yapılınca açılıyordu; artık kutudan çıktığı gibi açık. Panelde **Uygulama ayarları → Varlık koruması** ile kapatılabilir.
+- **Katalog tarama tespiti:** bir hesap saatte 1500 indirmeyi ya da 1200 farklı dosyayı aşarsa engellenir ve yönetim uyarısı düşer. Normal kullanım etkilenmez; bütün kataloğu tek tek çeken hesap yakalanır.
+- Belge: `docs/security/VARLIK_KORUMA.md` güncellendi (varsayılan-açık, tarama sınırı, deponun gizli yapılması adımı).
+
+Gerçek telefonda denenmedi; görüntüler ve yerleşim testleri bilgisayarda gerçek ekran koduyla alındı.
+
 ## 2.193.0 — Yeni süslemeler: giriş bildirimi, yıldızlar, Kral & Kraliçe, Şanslı Çanta, oda çerçeveleri (26.12.2026)
 
 Fiyatlar, Coin tutarları, ödüller ve kurallar değişmedi; yalnız görünüm ve etiketler yenilendi. Çizimlerin hepsi TR Live için yapıldı.

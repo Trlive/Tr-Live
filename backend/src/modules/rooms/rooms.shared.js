@@ -151,15 +151,17 @@ export async function openFromProfile(userId, profile, hidden) {
     // Oda içinde yapılan son ayarlar (sohbet, tema görseli, sayı tahtası, mikrofon isteği, kilitli koltuklar, şifre, gizlilik)
     // kayıtlı odadan gelir: oda kapatılıp açılınca aynen kalır.
     // Gizlilik: bu açılışta istenirse ya da oda içinde gizli yapılmışsa (sahibi gizliliği kaldırana dek gizli kalır).
-    const isHidden = hidden || profile.is_hidden === true;
+    // Görüntülü yayın herkese açıktır ve zemini kameradır: şifre, gizleme ve tema yalnız sesli odada vardır.
+    const video = profile.room_type === 'video';
+    const isHidden = !video && (hidden || profile.is_hidden === true);
     const lockedSeats = (profile.locked_seats ?? []).filter((i) => i > 0 && i < profile.seat_count);
     const r = (await c.query(
       `INSERT INTO rooms(name, room_type, seat_count, owner_id, tags, is_hidden, join_code, theme, room_number, announcement, cover_url, layout,
                          chat_enabled, theme_image_url, scoreboard_enabled, mic_request, locked_seats, password_hash)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
-      [profile.name, profile.room_type, profile.seat_count, userId, profile.tags, isHidden, isHidden ? await uniqueCode((t, p) => c.query(t, p)) : null, profile.theme, profile.room_number ?? await newRoomNumber((t, p) => c.query(t, p)), profile.announcement ?? null, profile.cover_url ?? null,
-        profile.room_type === 'video' && profile.layout === 'live' ? 'live' : 'grid',
-        profile.chat_enabled !== false, profile.theme_image_url ?? null, profile.scoreboard_enabled !== false, profile.mic_request === true, lockedSeats, profile.password_hash ?? null],
+      [profile.name, profile.room_type, profile.seat_count, userId, profile.tags, isHidden, isHidden ? await uniqueCode((t, p) => c.query(t, p)) : null, video ? 'default' : profile.theme, profile.room_number ?? await newRoomNumber((t, p) => c.query(t, p)), profile.announcement ?? null, profile.cover_url ?? null,
+        video && profile.layout === 'live' ? 'live' : 'grid',
+        profile.chat_enabled !== false, video ? null : profile.theme_image_url ?? null, profile.scoreboard_enabled !== false, profile.mic_request === true, lockedSeats, video ? null : profile.password_hash ?? null],
     )).rows[0];
     await c.query(`INSERT INTO room_members(room_id, user_id, role, microphone, seat_index) VALUES($1,$2,'owner',TRUE,0)`, [r.id, userId]);
     // Roket gün içinde oda kapatılıp açılınca sıfırlanmaz: bu turun roketi yeni odaya taşınır (yalnız 00:00'da sıfırlanır).

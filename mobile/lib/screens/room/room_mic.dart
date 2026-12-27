@@ -341,14 +341,16 @@ extension _RoomMic on _RoomScreenState {
                 _openBeauty();
               },
             ),
-          ListTile(
-            leading: const Icon(Icons.logout, color: Colors.redAccent),
-            title: Text(tx('Koltuktan Kalk'), style: TextStyle(color: Colors.redAccent)),
-            onTap: () {
-              Navigator.pop(c);
-              _leaveMic();
-            },
-          ),
+          // Canlı yayında yayıncı koltuğundan inmez (yayın yayıncısız kalır); konuk buradan iner.
+          if (!(_isLive && index == 0))
+            ListTile(
+              leading: const Icon(Icons.logout, color: Colors.redAccent),
+              title: Text(tx('Koltuktan Kalk'), style: TextStyle(color: Colors.redAccent)),
+              onTap: () {
+                Navigator.pop(c);
+                _leaveMic();
+              },
+            ),
           ListTile(leading: const Icon(Icons.close), title: Text(tx('İptal')), onTap: () => Navigator.pop(c)),
         ])),
       ),

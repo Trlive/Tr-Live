@@ -32,7 +32,6 @@ import 'package:tr_live/services/room_playlist.dart';
 import 'package:tr_live/services/session.dart';
 import 'package:tr_live/widgets/app_theme.dart';
 import 'package:tr_live/widgets/common.dart';
-import 'package:tr_live/widgets/cp_widgets.dart';
 import 'package:tr_live/widgets/fig.dart';
 import 'package:tr_live/widgets/image_crop.dart';
 import 'package:tr_live/widgets/room_pk.dart';
@@ -544,24 +543,19 @@ void main() {
     expect(over.where((s) => s.contains('bottom')), isEmpty);
   });
 
-  testWidgets('ilişki kartı ve yakınlık paneli dar ekranda / büyük yazıda taşmaz', (t) async {
+  testWidgets('ilişki kartı dar ekranda / büyük yazıda taşmaz', (t) async {
     _phone(t, const Size(320, 640), text: 1.3);
     final over = _overflows();
-    Api.client = MockClient((rq) async => rq.url.path == '/api/cp/with/u2'
-        ? _json({'level': 12, 'exp': '1234567', 'levelStartExp': '1000000', 'nextLevelExp': '2500000', 'maxed': false, 'relation': 'friend', 'request': null})
-        : _json({}));
+    Api.client = MockClient((rq) async => _json({}));
     await t.pumpWidget(MaterialApp(
       theme: buildAppTheme(),
       builder: secureAssetsBuilder,
       home: const Scaffold(
-        body: Column(children: [
-          SizedBox(width: 101, child: RelCard(kind: 'friend', item: {'user': {'id': 'u2', 'displayName': 'Ayşegül Nur'}, 'level': 12, 'days': 365})),
-          Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: CpPanel(userId: 'u2', displayName: 'Ayşegül Nur')),
-        ]),
+        body: SizedBox(width: 101, child: RelCard(kind: 'friend', item: {'user': {'id': 'u2', 'displayName': 'Ayşegül Nur'}, 'level': 12, 'days': 365})),
       ),
     ));
     await _steps(t, 6, 100);
-    expect(find.textContaining('Yakınlık'), findsOneWidget);
+    expect(find.textContaining('Ayşegül'), findsOneWidget);
     expect(over, isEmpty);
   });
 

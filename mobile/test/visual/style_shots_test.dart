@@ -1,7 +1,9 @@
 // Kodla çizilen kozmetik önizlemeleri: `flutter test test/visual/style_shots_test.dart --dart-define=SHOTS=<klasör> ...`
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tr_live/widgets/app_theme.dart' show Pal;
 import 'package:tr_live/widgets/cosmetics.dart';
+import 'package:tr_live/widgets/member_card.dart';
 import 'package:tr_live/widgets/room_card.dart';
 import 'package:tr_live/widgets/style_cosmetics.dart';
 import 'shot.dart';
@@ -27,50 +29,18 @@ Widget _seat(String wave, String label) => Column(children: [
       Text(label, style: const TextStyle(color: Colors.white70, fontSize: 12)),
     ]);
 
-/// Oda içi açılır profil kartının sade kopyası (room_members.dart ile aynı katmanlar: arka plan + avatar + bilgiler).
-Widget _miniCard(String card, String frame, String name) => SizedBox(
-      width: 172,
-      height: 232,
-      child: Stack(clipBehavior: Clip.none, alignment: Alignment.topCenter, children: [
-        Positioned.fill(
-          top: 30,
-          child: ClipRRect(
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
-            child: Stack(children: [
-              Positioned.fill(child: CardBackdrop(url: card)),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 44, 10, 8),
-                child: Column(children: [
-                  Text(name, style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
-                  const Text('ID: 00842615', style: TextStyle(color: Colors.white60, fontSize: 10)),
-                  const SizedBox(height: 6),
-                  const SizedBox(width: 26, height: 26, child: StylePreview(url: 'style:badge_champ_pink')),
-                  const Spacer(),
-                  const Row(mainAxisAlignment: MainAxisAlignment.spaceAround, children: [
-                    Column(children: [Text('12.5K', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)), Text('Takipçi', style: TextStyle(color: Colors.white60, fontSize: 10))]),
-                    Column(children: [Text('3.2K', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)), Text('Takip', style: TextStyle(color: Colors.white60, fontSize: 10))]),
-                  ]),
-                  const SizedBox(height: 8),
-                  Container(
-                    height: 28,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(color: const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(14)),
-                    child: const Text('Takip Et', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 12)),
-                  ),
-                ]),
-              ),
-            ]),
-          ),
-        ),
-        SizedBox(
-          width: 80,
-          height: 80,
-          child: Stack(alignment: Alignment.center, clipBehavior: Clip.none, children: [
-            _avatar(30, const Color(0xFF5B3D8F)),
-            SizedBox(width: 30 * 2 * 1.4, height: 30 * 2 * 1.4, child: StyleFrame(url: frame, avatarRadius: 30)),
-          ]),
-        ),
-      ]),
+/// Odada açılan profil kartı, mağazadaki arka plan ve çerçeveyle.
+Widget _memberCard(String card, String frame, String name) => MemberCard(
+      user: {'displayName': name, 'publicId': '842615', 'gender': 'female', 'age': 24, 'wipLevel': 5, 'coinLevel': 27, 'giftLevel': 14, 'profileCardUrl': card, 'frameUrl': frame},
+      medals: const [{'name': 'Saatin 1.', 'assetUrl': 'style:badge_champ_pink'}],
+      seat: 1,
+      actions: [
+        (icon: Icons.alternate_email, label: 'Etiketle', onTap: () {}, color: Pal.amber),
+        (icon: Icons.card_giftcard, label: 'Hediye Gönder', onTap: () {}, color: Pal.amber),
+        (icon: Icons.add, label: 'Takip Et', onTap: () {}, color: Pal.amber),
+      ],
+      onUser: (_) {},
+      onClose: () {},
     );
 
 Map<String, dynamic> _room(String name, String card, {bool top = false}) => {
@@ -95,10 +65,9 @@ void main() {
             _title('Mikrofon dalgası (konuşurken, sese göre)'),
             Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [_seat('style:wave_blue', 'Mavi Dalga'), _seat('style:wave_pink', 'Pembe Dalga')]),
             _title('Oda içi profil kartı'),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-              _miniCard('style:card_aurora', 'style:frame_champ_pink', 'Duru_06'),
-              _miniCard('style:card_royal', 'style:frame_champ_blue', 'Emre_06'),
-            ]),
+            _memberCard('style:card_aurora', 'style:frame_champ_pink', 'Duru_06'),
+            const SizedBox(height: 10),
+            _memberCard('style:card_royal', 'style:frame_champ_blue', 'Emre_06'),
             _title('Oda kartı (oda listesi)'),
             Row(children: [
               Expanded(child: SizedBox(height: 210, child: RoomCard(room: _room('TR Live Müzik', 'style:room_neon', top: true), onTap: () {}))),
@@ -127,7 +96,7 @@ void main() {
           ]),
         ),
       ),
-      size: const Size(390, 1060),
+      size: const Size(390, 1360),
     );
   });
 }
