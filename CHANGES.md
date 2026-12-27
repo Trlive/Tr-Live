@@ -11,6 +11,7 @@ Fiyatlar, Coin tutarları, ödüller ve kurallar değişmedi; yalnız görünüm
 - Gizli kullanıcının unvanı ve sırası hiçbir ekranda görünmez.
 - Görüntülü odada "Sohbeti gizle" düğmesi alt karedeki ismi örtmüyor.
 - Disk azken eski hediye videolarının onarımı bekler, yer açılınca kendiliğinden sürer.
+- **Hediye videoları:** orijinallerinden yeniden yapılan 105 video geldi (`hediyeler/hazir/pack30`, 218 MB). Sunucu kendisi kurar; ad, fiyat ve satın alınmış eşyalar aynı kalır, eski video panelden geri alınabilir.
 
 Gerçek telefonda denenmedi; görüntüler bilgisayarda gerçek ekran koduyla alındı.
 
