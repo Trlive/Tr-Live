@@ -859,5 +859,6 @@
 "Bayi bulunamadı: {0}": "Distribuidor no encontrado: {0}",
 "Durdurulmuş bayiye ödül verilemez: {0}": "No se puede premiar a un distribuidor suspendido: {0}",
 "İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "La carga/deducción especial de monedas del propietario a un usuario se hace desde el panel del servidor (\"Operaciones especiales de monedas del propietario\"). La retención de 7 días y la eliminación aprobada también están allí.",
-"Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "Esta aplicación ha sido modificada. Por tu seguridad, usa solo la aplicación oficial de TR Live."
+"Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "Esta aplicación ha sido modificada. Por tu seguridad, usa solo la aplicación oficial de TR Live.",
+"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "Este juego se abre desde la aplicación TR Live. Inténtalo de nuevo desde el Centro de juegos."
 }

@@ -73,8 +73,9 @@ import { router as dealerApiRouter } from './modules/dealers/dealer_api.routes.j
 import { router as paymentsAdminRouter } from './modules/payments/payments_admin.routes.js';
 import { router as contractsRouter, adminRouter as contractsAdminRouter } from './modules/contracts/contracts.routes.js';
 import { redactSecrets } from './middleware/security/redact.js';
-import { r2Config, presignedUrl } from './infrastructure/storage/storage.js';
+import { getObject, r2Config, presignedUrl } from './infrastructure/storage/storage.js';
 import { enforced as mediaAuthEnforced, requesterId, isProtectedRow as isProtectedMedia, countHit as countMediaHit, countAnon, rememberProtected, knownProtected, canSeePending, PRESIGN_TTL_S as MEDIA_PRESIGN_TTL_S } from './modules/media/media_access.service.js';
+import { sealId, sendSealed, wantsSeal } from './modules/media/media_seal.service.js';
 import { cdnUrlFor } from './modules/media/offload.service.js';
 
 validateConfig();
@@ -130,31 +131,42 @@ app.get('/media/:file', async (req, res) => {
   const m = /^([0-9a-f-]{36})(?:\.s\d{3})?\.[a-z0-9]{2,5}$/.exec(req.params.file);
   if (!m) return res.status(404).end();
   const id = m[1];
-  const base = { 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'cross-origin', ETag: `"${id}"` };
+  const base = { 'X-Content-Type-Options': 'nosniff', 'Cross-Origin-Resource-Policy': 'cross-origin' };
   // Yönetici varlıkları (hediye, çerçeve, efekt) yalnız oturumu olan isteğe; kullanıcı içeriği herkese (media_access.service.js).
-  // Korumalı dosya ortak önbelleklerde (CDN/vekil) saklanmaz: "private".
-  const headersFor = (prot) => ({ ...base, 'Cache-Control': prot ? 'private, max-age=31536000, immutable' : 'public, max-age=31536000, immutable', ...(prot ? { Vary: 'Authorization, Cookie' } : {}) });
+  // Korumalı dosya ortak önbelleklerde (CDN/vekil) saklanmaz: "private". Uygulamaya şifreli gider (media_seal.service.js).
+  const tagOf = (seal) => (seal ? `"${id}.${sealId()}"` : `"${id}"`);
+  const headersFor = (prot, seal = false) => ({
+    ...base, ETag: tagOf(seal), 'Cache-Control': prot ? 'private, max-age=31536000, immutable' : 'public, max-age=31536000, immutable',
+    ...(prot ? { Vary: 'Authorization, Cookie, X-Media-Seal' } : {}),
+  });
   const cfg = await getConfig();
   const mustAuth = mediaAuthEnforced(cfg);
   const uid = requesterId(req);
-  // İzin kararı: korumalıysa ve zorunluluk açıksa oturum şart; oturum varsa saatlik sınır.
+  // İzin kararı: korumalıysa ve zorunluluk açıksa oturum şart; oturum varsa saatlik sınır (istek bir kez sayılır).
+  let counted = false;
   const gate = (prot) => {
-    if (!prot) return null;
+    if (!prot || counted) return null;
     if (!uid) {
       countAnon(mustAuth);
       return mustAuth ? 401 : null;
     }
-    return countMediaHit(uid, id) ? null : 429;
+    counted = countMediaHit(uid, id);
+    return counted ? null : 429;
   };
+  let sealed = null;
+  const sealFor = async (prot) => prot && (sealed ??= await wantsSeal(req, cfg, uid));
   const deny = (code) => res.status(code).set({ 'Cache-Control': 'no-store', ...(code === 429 ? { 'Retry-After': '600' } : {}) }).end();
   // Dosyalar değişmez (yeni yükleme = yeni kimlik): istemcide varsa gövde gönderilmez. Korumalı olduğu bilinen dosyada
   // önce izin denetlenir (kimliksiz 304 de yok).
-  if (req.headers['if-none-match'] === base.ETag) {
+  const inm = req.headers['if-none-match'];
+  const hasCopy = inm === tagOf(false) || inm === tagOf(true);
+  if (hasCopy) {
     const known = cachedMedia(id)?.prot ?? knownProtected(id);
     if (known !== null) {
       const code = gate(known);
       if (code) return deny(code);
-      return res.status(304).set(headersFor(known)).end();
+      const seal = await sealFor(known);
+      if (inm === tagOf(seal)) return res.status(304).set(headersFor(known, seal)).end();
     }
   }
   let hit = cachedMedia(id);
@@ -162,38 +174,47 @@ app.get('/media/:file', async (req, res) => {
     // Depo (R2) yapılandırılmışsa taşınmış dosyanın baytları OKUNMAZ: CASE, `data` sütununu yalnızca gerekirse değerlendirir
     // (büyük bytea'nın TOAST'tan okunması yalnızca değer kullanılınca olur). Depo kapalıysa veritabanı kopyası sunulur.
     const r2 = r2Config(cfg);
-    const r = await query(
+    const read = async (bytes) => (await query(
       `SELECT mime, storage_key, kind, meta->>'purpose' AS purpose, meta->>'mod' AS mod, created_by,
               CASE WHEN $3::boolean AND (storage_key IS NULL OR NOT $2::boolean) THEN data END AS data
          FROM media_files WHERE id = $1`,
-      // Önbellekteki kopya doğrulanıyorsa (If-None-Match) baytlar hiç okunmaz: yalnız izin ve 304.
-      [id, r2 !== null, req.headers['if-none-match'] !== base.ETag],
-    );
-    if (!r.rowCount) return res.status(404).end();
-    const row = r.rows[0];
+      [id, r2 !== null, bytes],
+    )).rows[0];
+    const dbCopy = async () => (await query(`SELECT data FROM media_files WHERE id = $1`, [id])).rows[0]?.data ?? null;
+    // İstemcideki kopya doğrulanıyorsa (If-None-Match) baytlar önce okunmaz: çoğunlukla yalnız izin ve 304.
+    const row = await read(!hasCopy);
+    if (!row) return res.status(404).end();
     // İncelemedeki görsel (müstehcenlik denetimi, image_moderation.service.js): yalnız yükleyen kişi ve yetkililer görür;
     // önbelleğe alınmaz ki onay/kaldırma kararı hemen geçerli olsun.
     if (row.mod === 'pending') {
       if (!(await canSeePending(uid, row.created_by))) return deny(404);
-      if (!row.data && !(row.storage_key && r2)) {
-        const full = await query(`SELECT data FROM media_files WHERE id = $1`, [id]);
-        row.data = full.rows[0]?.data ?? null;
-      }
-      if (row.storage_key && r2) return res.status(302).set({ ...base, 'Cache-Control': 'private, no-store' }).set('Location', presignedUrl(r2, row.storage_key, MEDIA_PRESIGN_TTL_S)).end();
-      if (!row.data || !row.data.length) return res.status(404).end();
-      return res.set({ ...base, 'Cache-Control': 'private, no-store', 'Content-Type': row.mime }).send(row.data);
+      const own = { ...base, ETag: tagOf(false), 'Cache-Control': 'private, no-store' };
+      if (row.storage_key && r2) return res.status(302).set({ ...own, Location: presignedUrl(r2, row.storage_key, MEDIA_PRESIGN_TTL_S) }).end();
+      const data = row.data ?? await dbCopy();
+      if (!data?.length) return res.status(404).end();
+      return res.set({ ...own, 'Content-Type': row.mime }).send(data);
     }
     hit = { mime: row.mime, data: row.data, storage_key: row.storage_key, prot: isProtectedMedia(row) };
     rememberProtected(id, hit.prot);
     const code = gate(hit.prot);
     if (code) return deny(code);
-    if (req.headers['if-none-match'] === base.ETag) return res.status(304).set(headersFor(hit.prot)).end();
+    const seal = await sealFor(hit.prot);
+    if (hasCopy) {
+      if (inm === tagOf(seal)) return res.status(304).set(headersFor(hit.prot, seal)).end();
+      hit.data = (await read(true))?.data ?? null; // istemcideki kopya öbür türden (düz/şifreli): dosya yeniden gönderilir
+    }
     // Dosya R2'ye taşındıysa depoya yönlendirilir: gövde sunucudan geçmez. Açık dosya kalıcı CDN adresine (308, önbelleklenir);
     // korumalı dosya 10 dakikalık imzalı adrese (302, önbelleklenmez) — adres paylaşılsa bile kısa sürede geçersiz olur.
+    // Şifreli gidecek dosyayı sunucu depodan okur (depodaki kopya düzdür); depo cevap vermezse veritabanı kopyası denenir.
     if (hit.storage_key && r2) {
-      if (hit.prot) return res.status(302).set({ ...base, 'Cache-Control': 'private, no-store' }).set('Location', presignedUrl(r2, hit.storage_key, MEDIA_PRESIGN_TTL_S)).end();
-      const url = cdnUrlFor(r2, hit.storage_key);
-      if (url) return res.set(headersFor(false)).redirect(308, url);
+      if (seal) {
+        hit.data = await getObject(r2, hit.storage_key).catch(() => null) ?? await dbCopy();
+      } else if (hit.prot) {
+        return res.status(302).set({ ...base, 'Cache-Control': 'private, no-store', Location: presignedUrl(r2, hit.storage_key, MEDIA_PRESIGN_TTL_S) }).end();
+      } else {
+        const url = cdnUrlFor(r2, hit.storage_key);
+        if (url) return res.set(headersFor(false)).redirect(308, url);
+      }
     }
     if (!hit.data || !hit.data.length) return res.status(404).end();
     rememberMedia(id, hit.mime, hit.data, hit.prot);
@@ -201,6 +222,7 @@ app.get('/media/:file', async (req, res) => {
     const code = gate(hit.prot);
     if (code) return deny(code);
   }
+  if (await sealFor(hit.prot)) return sendSealed(req, res, id, hit, headersFor(true, true));
   res.set({ ...headersFor(hit.prot), 'Content-Type': hit.mime });
   res.send(hit.data);
 });

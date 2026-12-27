@@ -14,6 +14,7 @@ import { removeOrArchiveActivities } from './activity_archive.service.js';
 import { applyOn } from './activity_coins.service.js';
 import { installGame, removeGame, gameLink, getGameFile, gameInfo, SDK_JS, injectSdk, GAME_LIMITS, GAME_CSP, isSourceMap } from './activity_games.service.js';
 import { linkBase } from '../../shared/game_origin.js';
+import { allowGameFile, withGamePass } from './game_files_gate.js';
 import { isPluginLinkPlayable } from './plugins.service.js';
 import { auditStaff } from '../users/staff_audit.service.js';
 
@@ -150,10 +151,10 @@ router.post('/:id/launch', requireAuth, userLimit('activity_launch', 60, 60e3), 
   const base = `${req.protocol}://${req.get('host')}`;
   const avatar = u.avatar_url ? (u.avatar_url.startsWith('http') ? u.avatar_url : base + u.avatar_url) : '';
   // Bizim oyun dosyalarımız ({base}/g/, {base}/games/) ayrı oyun kökeninden açılır; avatar ve diğer sayfalar API adresinden.
-  const url = fillLink(item.link_url, {
+  const url = withGamePass(fillLink(item.link_url, {
     base: linkBase(item.link_url, base), uid: u.id, publicId: u.public_id ?? '', name: u.display_name || u.username, avatar, lang, roomId,
     token: issueGameToken(u.id, item.id), ts: String(Math.floor(Date.now() / 1000)),
-  });
+  }), base);
   res.json({ url, openMode: item.open_mode, title: item.title });
 });
 
@@ -240,8 +241,8 @@ providerRouter.post('/:id/balance', ipLimit('activity_provider', 6000, 60e3), as
 // Coin hareketi BU YOLDAN YAPILMAZ. v2.131.0'da istemci çarpanıyla çalışan tur uçları kaldırıldı: sonucu oyunun
 // (yani istemcinin) bildirdiği bir çarpan belirliyordu ve bileti eline geçiren oyuncu her turda azami
 // çarpanı göndererek kasayı boşaltabilirdi. Coin hareketi olan bir oyunun sonucu sunucuda üretilmelidir:
-//   • Oyun paketi (Sistem → Oyun Paketleri): motor sunucuda çalışır, cüzdana paket API'si ile erişir.
-//   • İmzalı sağlayıcı API'si (/api/activity-provider): oyun kendi sunucusunda çalışır, istekleri
+//   • Game Center sağlayıcısı (/api/game-center/providers): motor ayrı oyun sunucusunda çalışır, işlemleri imzalı bildirir.
+//   • İmzalı etkinlik API'si (/api/activity-provider): oyun kendi sunucusunda çalışır, istekleri
 //     `app_secret` ile HMAC imzalar.
 export const playRouter = Router();
 
@@ -264,8 +265,9 @@ playRouter.post('/:id/me', ipLimit('activity_play', 6000, 60e3), async (req, res
   res.json({ code: 0, data: userData(u) });
 });
 
-// ---------------- Barındırılan oyunlar (herkese açık dosya sunumu) ----------------
-// /games/_sdk.js  → TRGame SDK;  /games/<etkinlik>/v<N>/<yol>  → zip'ten yüklenen oyun dosyaları.
+// ---------------- Barındırılan oyunlar ----------------
+// /games/_sdk.js  → TRGame SDK (herkese açık);  /games/<etkinlik>/v<N>/<yol>  → zip'ten yüklenen oyun dosyaları (yalnız
+// uygulamadan açılınca: game_files_gate.js).
 export const hostedGamesRouter = Router();
 
 hostedGamesRouter.get('/_sdk.js', (_req, res) => {
@@ -279,11 +281,12 @@ async function serveGame(req, res) {
   const raw = Array.isArray(req.params.path) ? req.params.path.join('/') : String(req.params.path ?? '');
   const path = raw === '' ? 'index.html' : raw;
   if (path.includes('..') || path.startsWith('/')) return res.status(404).end();
+  if (!(await allowGameFile(req, res, { root: `/games/${id}/`, page: /\.html?$/i.test(path) }))) return;
   // Eski yüklemelerde saklanmış kaynak haritası da sunulmaz (activity_games.service.js isSourceMap).
   if (isSourceMap(path)) return res.status(404).type('text/plain').send('Bulunamadı.');
   const f = await getGameFile(id, Number(ver[1]), path);
   if (!f) return res.status(404).type('text/plain').send('Bulunamadı.');
-  const headers = { 'Content-Type': f.mime, 'Cache-Control': 'public, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
+  const headers = { 'Content-Type': f.mime, 'Cache-Control': 'private, max-age=31536000, immutable', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer' };
   if (f.mime.startsWith('text/html')) {
     // Sayfa her açılışta biletle gelir; önbellekte yeni bilet olmasın diye HTML önbelleklenmez.
     res.set({ ...headers, 'Cache-Control': 'no-store', 'Content-Security-Policy': GAME_CSP });

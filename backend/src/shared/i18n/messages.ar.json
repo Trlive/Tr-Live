@@ -859,5 +859,6 @@
 "Bayi bulunamadı: {0}": "الوكيل غير موجود: {0}",
 "Durdurulmuş bayiye ödül verilemez: {0}": "لا يمكن مكافأة وكيل موقوف: {0}",
 "İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "يتم شحن/خصم العملات الخاص من مالك العمل إلى المستخدم من لوحة الخادم (\"عمليات العملات الخاصة بالمالك\"). والاحتفاظ لمدة 7 أيام والحذف بالموافقة هناك أيضًا.",
-"Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "تم تعديل هذا التطبيق. من أجل أمانك، استخدم تطبيق TR Live الرسمي فقط."
+"Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "تم تعديل هذا التطبيق. من أجل أمانك، استخدم تطبيق TR Live الرسمي فقط.",
+"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "تُفتح هذه اللعبة من تطبيق TR Live. يرجى المحاولة مجددًا من مركز الألعاب."
 }

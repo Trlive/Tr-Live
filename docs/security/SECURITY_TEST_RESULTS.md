@@ -63,7 +63,7 @@ Bkz. `DEPENDENCY_AUDIT.md`: npm backend 0, panel 0 açık; Dart 149 paket, 4 bil
 | APK birleşik manifesti (`allowBackup`) | Bu kapta Android derlemesi yapılmadı | CI `android_derleme.yml` — BEKLİYOR |
 | Üretim sunucusu (port, SSH, TLS, güvenlik duvarı) | Erişim yok, yetki verilmedi | KAPSAM DIŞI |
 | Google Play Console (SEC-01 eşleşmesi) | Erişim yok | KAPSAM DIŞI |
-| King / Kedi oyun sunucuları | Kaynak depoda yok | KAPSAM DIŞI |
+| Dış oyun sunucuları | Bağlı oyun sunucusu yok | KAPSAM DIŞI |
 | LiveKit Cloud / üçüncü taraf altyapı | Yetkisiz saldırı testi yasak | KAPSAM DIŞI |
 
 ## 7. Son değişikliklerden sonra yeniden çalıştırma (2026-12-19)

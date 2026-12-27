@@ -200,8 +200,8 @@ void main() {
       ctx = c;
       return const Scaffold(body: Text('oda'));
     })));
-    final session = GcSession.fromJson({'id': 's1', 'mode': 'solo', 'economy': 'free', 'status': 'playing', 'gameTitle': 'Kedi'});
-    const launch = GcLaunch(kind: 'web', url: 'https://oyun.example/', allowedOrigins: ['https://oyun.example'], orientation: 'portrait', title: 'Kedi');
+    final session = GcSession.fromJson({'id': 's1', 'mode': 'solo', 'economy': 'free', 'status': 'playing', 'gameTitle': 'Panel Oyunu'});
+    const launch = GcLaunch(kind: 'web', url: 'https://oyun.example/', allowedOrigins: ['https://oyun.example'], orientation: 'portrait', title: 'Panel Oyunu');
     unawaited(openGcLauncher(ctx, session, launch, inRoom: true));
     await _steps(t, 10, 100);
     expect(find.byType(GcLauncherScreen), findsOneWidget);

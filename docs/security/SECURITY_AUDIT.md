@@ -18,7 +18,7 @@ Ayrıntılar: `SECURITY_FINDINGS.md`, `SECURITY_REMEDIATION.md`, `SECURITY_TEST_
 | Panel | React + TypeScript | Bağımlılık, yetki (sunucu tarafı) |
 | Medya | LiveKit (kendi barındırılan) | Token üretimi ve yetki kapsamı — kod incelemesi |
 | Altyapı | Oracle VM, Docker Compose, Caddy, betikler | Yalnız depodaki yapılandırma (statik) |
-| Oyunlar | Game Center, King/Kedi (harici) | Game Center köprüsü incelendi; **King/Kedi kaynakları depoda yok → KAPSAM DIŞI** |
+| Oyunlar | Game Center, dış oyun sunucuları | Game Center köprüsü incelendi; **bağlı dış oyun sunucusu yok → KAPSAM DIŞI** |
 
 ## 2. Yöntem
 
@@ -51,7 +51,7 @@ elle onay. Finans yazımı tek yol (`activity_coins.applyOn` ve cüzdan servisle
 | Açık | 0 | 0 | 2 | 1 | 3 (SEC-01, SEC-05, SEC-06) |
 
 P0/P1 bulunmaması "P0/P1 yok" demek değildir: yalnız bu yöntemlerle bulunamadığını gösterir. Altyapı, cihaz ve
-King/Kedi test edilemedi.
+dış oyun sunucuları test edilemedi.
 
 ## 5. Mimari etki
 

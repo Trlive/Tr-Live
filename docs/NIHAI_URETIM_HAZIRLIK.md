@@ -58,7 +58,7 @@ Durum etiketleri:
 | P1-5 | Sunucu altyapısı (port, SSH, güvenlik duvarı, TLS) canlıda denetlenmedi (erişim yok) | `docs/security/INFRASTRUCTURE_SECURITY_AUDIT.md` kontrol listesi |
 
 ### P2 / P3
-- P2: Sertifika sabitleme yok (bilinçli; `VARLIK_KORUMA.md` §5). Disk doluluğu ve yedek yaşı için API içi alarm yok (sunucu betikleri ayrıca uyarıyor). King/Kedi oyun sunucuları depoda yok, incelenemedi. iOS derlemesi yok.
+- P2: Sertifika sabitleme yok (bilinçli; `VARLIK_KORUMA.md` §5). Disk doluluğu ve yedek yaşı için API içi alarm yok (sunucu betikleri ayrıca uyarıyor). Bağlı dış oyun sunucusu yok; panelden bağlanırsa ayrıca incelenmeli. iOS derlemesi yok.
 - P3: Ticari ölçüm panoları (tutma, kampanya maliyeti) kısmen var; yeni ekran açılmadı.
 
 ## 4. Bugün yapılan düzeltmeler

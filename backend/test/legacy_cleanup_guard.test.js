@@ -51,6 +51,22 @@ test('kodda, ekranda ve dağıtım dosyalarında eski bahis / King / Wild King t
   assert.deepEqual(found, [], `Eski terim bulundu (temizleyin ya da gerekçesiyle ALLOWED'a ekleyin):\n${found.join('\n')}`);
 });
 
+// 2.195.0: King ve Kedi oyunları tamamen kaldırıldı. Panelden (yeniden) eklenebilsinler diye ad engeli YOKTUR; yalnız kodda ve
+// belgede yerleri yoktur. "Güzel ve Kedi" bir hediyenin adıdır; haftalık Kral/Kraliçe ('king'/'queen') oyun değildir.
+test('kaldırılan King / Kedi oyunları kodda, panelde ve belgede geçmez; panelden eklenecek ada engel yok', () => {
+  const found = [];
+  for (const top of [...SCAN, 'backend/game_host', 'docs', 'tools']) {
+    if (!exists(top)) continue;
+    for (const rel of files(top)) {
+      read(rel).split('\n').forEach((l, i) => {
+        if (/(^|[^\p{L}])kedi([^\p{L}]|$)|GC_KING|King Card/iu.test(l) && !l.includes("'Güzel ve Kedi'")) found.push(`${rel}:${i + 1}: ${l.trim().slice(0, 100)}`);
+      });
+    }
+  }
+  assert.deepEqual(found, []);
+  for (const ad of ['King', 'Kedi', 'Wild King']) assert.equal(LEGACY_TERMS_RE.test(ad), false, ad);
+});
+
 test('uygulamada bahis/tur/çöküş adlı bir API ucu YOK', () => {
   const bad = [];
   for (const rel of files('backend/src')) {

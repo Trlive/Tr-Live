@@ -52,7 +52,7 @@ class GcApi {
     return (session: GcSession.fromJson(mapOf(r['session']) ?? const {}), launch: GcLaunch.fromJson(mapOf(r['launch']) ?? const {}));
   }
 
-  /// Etkinlik oyunları (Kedi Çarkı vb.): yalnız giriş kapısı. Liste boşsa kullanıcının etkinlik izni yoktur.
+  /// Panelden eklenen etkinlik oyunları: yalnız giriş kapısı. Liste boşsa kullanıcının etkinlik izni yoktur.
   static Future<List<GcGame>> activities() async {
     final r = await Api.get('/api/game-center/activities');
     return [

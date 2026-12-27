@@ -1,4 +1,4 @@
-// Game Center sağlayıcı kiti: King, Kedi gibi oyunları çalıştıran OYUN SUNUCUSUNUN, TR Live API'sine bağlanmak için
+// Game Center sağlayıcı kiti: motoru sunucuda çalışan oyunları barındıran OYUN SUNUCUSUNUN, TR Live API'sine bağlanmak için
 // kullandığı küçük istemci. Ana API sürecine yüklenmez; oyun sunucusunun kendi sürecinde çalışır.
 //
 // Sorumluluk dağılımı (değişmez):
@@ -16,7 +16,7 @@
 //   4) Oyun bitince oyun sunucusu, motorun sıralamasını `reportResult` ile HMAC imzalı bildirir. Coin dağıtımını
 //      (havuz) API yapar; aynı olay kimliği ikinci kez işlenmez.
 //
-// Masasız oyun (play_modes ['direct']; King, Kedi): masa ve oturumda giriş ücreti yoktur. Oyun dokununca açılır; turu oyun
+// Masasız oyun (play_modes ['direct']): masa ve oturumda giriş ücreti yoktur. Oyun dokununca açılır; turu oyun
 // sunucusu kurar. Coin hareketinin TAMAMINI TR Live yapar; oyun sunucusu yalnız doğrulanmış tur işlemi TALEBİNİ imzalı iletir:
 //   roundEntry  (oyuncu tura katıldı → TR Live girişi düşer; bakiye yetmezse 402)
 //   roundRefund (tek oyuncunun girişi iade; pid verilmezse tur iptal → herkese iade)

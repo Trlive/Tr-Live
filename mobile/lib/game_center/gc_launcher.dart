@@ -151,7 +151,7 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
     if (_closing) return;
     final s = widget.session;
     // Çok oyunculu, Coin'li oyunda çıkış girişin kaybı demektir: kullanıcıya açıkça sorulur.
-    // Masasız oyunda (King, Kedi) da açık turdaki giriş, oyunu kapatınca geri gelmez.
+    // Masasız oyunda da açık turdaki giriş, oyunu kapatınca geri gelmez.
     if ((s.mode != 'solo' || s.direct) && s.economy != 'free' && s.status == 'playing') {
       final ok = await confirm(context, tx('Oyundan çıkarsan bu oyundaki girişin iade edilmez. Çıkılsın mı?'), action: tx('Çık'), destructive: true);
       if (!ok) return;
@@ -234,14 +234,14 @@ class _GcLauncherScreenState extends State<GcLauncherScreen> with WidgetsBinding
 
 /// Oyunu açar: [inRoom] ise odanın üstünde alttan açılan pencere (ekranın %70'i; oda üstte görünür, oda sesi sürer),
 /// değilse tam ekran. Eski Etkinlikler ile aynı davranış; güvenlik kuralları ([GcLauncherScreen]) ikisinde de aynı.
-/// Etkinlik oyununu (Kedi Çarkı vb.) açar: odadaysa alttan pencere (oda sesi sürer), değilse tam ekran. Coin ve sonuç
+/// Panelden eklenen etkinlik oyununu açar: odadaysa alttan pencere (oda sesi sürer), değilse tam ekran. Coin ve sonuç
 /// etkinlik sisteminde; Game Center yalnız kapıdır. Açılış adresinde kişisel bilgi yoktur (sunucu boş doldurur).
 Future<void> openGcActivity(BuildContext context, GcGame game, {String? roomId}) => openActivity(
       context, game.id,
       roomId: roomId, path: '/api/game-center/activities/${game.id}/launch', mode: roomId != null ? 'sheet' : 'full', sheetHeight: 0.7,
     );
 
-/// Masasız oyunu (King, Kedi) açar: odadaysa alttan pencere (oda sesi sürer), değilse tam ekran.
+/// Masasız oyunu açar: odadaysa alttan pencere (oda sesi sürer), değilse tam ekran.
 /// Masa, giriş seçimi ve Coin onayı yoktur; giriş oyun içinde tura katılınca sunucuda düşer.
 /// Bu çalıştırmada onay verilen sağlayıcı sonuçlu oyunlar (uygulama yeniden açılınca yeniden sorulur). Onay hesaba aittir:
 /// aynı telefonda başka hesapla girilirse yeniden sorulur.

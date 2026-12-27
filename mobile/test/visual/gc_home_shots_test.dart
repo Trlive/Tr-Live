@@ -12,8 +12,8 @@ const tek = GcGame(
   id: 'g2', slug: 'tek', title: 'TEK', engine: 'tek', providerKind: 'internal_room', playModes: ['room'], minPlayers: 2, maxPlayers: 9, tags: ['new'],
 );
 // Masasız sağlayıcı oyunları: yalnız ad; açıklama ve kapak panelden gelir (burada uydurma içerik yok).
-const king = GcGame(id: 'g4', slug: 'king', title: 'King', engine: 'king', providerKind: 'external', playModes: ['direct'], minPlayers: 2, maxPlayers: 4, economy: 'pool');
-const kedi = GcGame(id: 'g3', slug: 'kedi', title: 'Kedi', engine: 'kedi', providerKind: 'external', playModes: ['direct'], minPlayers: 2, maxPlayers: 4, economy: 'pool');
+const panel1 = GcGame(id: 'g4', slug: 'panel-oyunu-1', title: 'Panel Oyunu 1', engine: 'panel-oyunu-1', providerKind: 'external', playModes: ['direct'], minPlayers: 2, maxPlayers: 4, economy: 'pool');
+const panel2 = GcGame(id: 'g3', slug: 'panel-oyunu-2', title: 'Panel Oyunu 2', engine: 'panel-oyunu-2', providerKind: 'external', playModes: ['direct'], minPlayers: 2, maxPlayers: 4, economy: 'pool');
 
 GcLive fakeLive({bool empty = false}) => GcLive(
       byEngine: const {'ludo': 14, 'tek': 6},
@@ -44,7 +44,7 @@ class _Home extends StatelessWidget {
   Widget build(BuildContext context) => GcHomeView(
         user: const {'displayName': 'Aziz', 'publicId': '1002345'},
         coins: '125400',
-        games: const [ludo, tek, king, kedi],
+        games: const [ludo, tek, panel1, panel2],
         live: fakeLive(empty: empty),
       );
 }

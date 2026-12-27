@@ -6,6 +6,7 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.RandomAccessFile
+import java.nio.ByteBuffer
 
 /**
  * Renders the first frame of a VAP clip as a transparent PNG.
@@ -17,9 +18,9 @@ import java.io.RandomAccessFile
  */
 internal object VapPoster {
 
-    /** Returns PNG bytes, or null when the file carries no `vapc` layout. */
-    fun render(path: String): ByteArray? {
-        val info = readInfo(File(path)) ?: return null
+    /** Returns PNG bytes, or null when the file carries no `vapc` layout. [key]: the clip is sealed on disk. */
+    fun render(file: File, key: ByteArray?): ByteArray? {
+        val info = readInfo(file, key) ?: return null
         val width = info.optInt("w")
         val height = info.optInt("h")
         val rgb = info.optJSONArray("rgbFrame") ?: return null
@@ -27,11 +28,13 @@ internal object VapPoster {
         if (width <= 0 || height <= 0 || rgb.length() < 4 || alpha.length() < 4) return null
 
         val retriever = MediaMetadataRetriever()
+        val sealed = key?.let { SealedSource(file, it) }
         val frame: Bitmap = try {
-            retriever.setDataSource(path)
+            if (sealed == null) retriever.setDataSource(file.path) else retriever.setDataSource(sealed)
             retriever.getFrameAtTime(0, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
         } finally {
             retriever.release()
+            sealed?.close()
         } ?: return null
 
         val source = if (frame.config == Bitmap.Config.ARGB_8888) frame
@@ -90,33 +93,46 @@ internal object VapPoster {
     private fun straight(channel: Int, alpha: Int): Int = minOf(255, (channel * 255 + alpha / 2) / alpha)
 
     /** The `info` object of the file's `vapc` box, or null if there is none. */
-    private fun readInfo(file: File): JSONObject? {
+    private fun readInfo(file: File, key: ByteArray?): JSONObject? {
         if (!file.exists()) return null
-        RandomAccessFile(file, "r").use { raf ->
-            val length = raf.length()
-            var offset = 0L
-            // Top-level MP4 boxes: [4-byte size][4-byte type][payload].
-            while (offset + 8 <= length) {
-                raf.seek(offset)
-                var size = raf.readInt().toLong() and 0xFFFFFFFFL
-                val type = ByteArray(4).also { raf.readFully(it) }
-                var header = 8L
-                if (size == 1L) {
-                    size = raf.readLong()
-                    header = 16L
-                } else if (size == 0L) {
-                    size = length - offset
-                }
-                if (size < header) return null
-
-                if (String(type, Charsets.ISO_8859_1) == "vapc") {
-                    val payload = (size - header).toInt()
-                    if (payload <= 0 || payload > 4 * 1024 * 1024) return null
-                    val json = ByteArray(payload).also { raf.readFully(it) }
-                    return JSONObject(String(json, Charsets.UTF_8)).optJSONObject("info")
-                }
-                offset += size
+        if (key != null) {
+            return SealedReader(file, key).use { r -> findInfo(r.size) { at, into -> r.read(at, into, 0, into.size) == into.size } }
+        }
+        return RandomAccessFile(file, "r").use { raf ->
+            findInfo(raf.length()) { at, into ->
+                raf.seek(at)
+                raf.read(into) == into.size
             }
+        }
+    }
+
+    /** [fill] reads as many bytes as the buffer holds at an offset; false when the file ends before that. */
+    private fun findInfo(length: Long, fill: (Long, ByteArray) -> Boolean): JSONObject? {
+        val head = ByteArray(8)
+        var offset = 0L
+        // Top-level MP4 boxes: [4-byte size][4-byte type][payload].
+        while (offset + 8 <= length) {
+            if (!fill(offset, head)) return null
+            val box = ByteBuffer.wrap(head)
+            var size = box.int.toLong() and 0xFFFFFFFFL
+            val type = String(head, 4, 4, Charsets.ISO_8859_1)
+            var header = 8L
+            if (size == 1L) {
+                if (!fill(offset + 8, head)) return null
+                size = ByteBuffer.wrap(head).long
+                header = 16L
+            } else if (size == 0L) {
+                size = length - offset
+            }
+            if (size < header) return null
+
+            if (type == "vapc") {
+                val payload = size - header
+                if (payload <= 0 || payload > 4 * 1024 * 1024) return null
+                val json = ByteArray(payload.toInt())
+                return if (fill(offset + header, json)) JSONObject(String(json, Charsets.UTF_8)).optJSONObject("info") else null
+            }
+            offset += size
         }
         return null
     }

@@ -180,12 +180,12 @@ void main() {
       expect([r.id, r.locked, r.memberCount, r.engine, r.players, r.maxPlayers, r.waiting, r.hasSeat], ['r1', true, 7, 'tek', 3, 9, true, true]);
       expect(l.rooms[1].hasSeat, isFalse, reason: 'dolu masa: izle');
       const ludo = GcGame(id: 'g1', slug: 'ludo', title: 'Ludo', engine: 'ludo', providerKind: 'internal_room');
-      const html = GcGame(id: 'g3', slug: 'kedi', title: 'Kedi', engine: 'kedi', providerKind: 'external');
+      const html = GcGame(id: 'g3', slug: 'panel-oyunu', title: 'Panel Oyunu', engine: 'panel-oyunu', providerKind: 'external');
       const tek = GcGame(id: 'g2', slug: 'tek', title: 'TEK', engine: 'tek', providerKind: 'internal_room');
       expect([l.playing(ludo), l.playing(tek), l.playing(html)], [5, 2, 4]);
       expect(const GcLive().playing(ludo), 0);
       expect(gcCoverAsset('ludo'), 'assets/images/gc_cover_ludo.webp');
-      expect(gcCoverAsset('kedi'), isNull);
+      expect(gcCoverAsset('panel-oyunu'), isNull);
     });
   });
 

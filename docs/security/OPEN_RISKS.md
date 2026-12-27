@@ -31,7 +31,7 @@ Ayrıntı: `VARLIK_KORUMA.md` §6.
 |---|---|---|
 | Canlı sunucu (portlar, SSH, firewall, TLS, kullanıcılar) | Erişim yok, kural gereği bağlanılmadı | `INFRASTRUCTURE_SECURITY_AUDIT.md` §owner kontrolleri |
 | Canlı DB rolleri ve ayrıcalıkları | Erişim yok | `db_roles.sh` çıktısının sunucuda salt okunur kontrolü |
-| King / Kedi oyun sunucuları | Kaynak depoda yok | Kaynak veya ayrı test ortamı |
+| Dış oyun sunucuları | Bağlı oyun sunucusu yok | Panelden biri bağlanınca ayrı inceleme |
 | Fiziksel cihaz (yedekleme kapalı, depolama, kök/jailbreak, ağ) | Cihaz yok | Telefonda deneme |
 | APK birleşik manifest (`allowBackup=false`) | Yerelde Android derlemesi yok | CI `android_derleme` işi |
 | Android Gradle bağımlılıkları ve yerel C kütüphaneleri CVE | Tarayıcı (osv.dev) erişimi kapalı | Ağ izni veya ayrı tarama |

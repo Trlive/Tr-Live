@@ -28,7 +28,7 @@ Tarih: 2026-12-19 · Dal: `tr-live-security-hardening`
 
 - Hukuk: USDT, yabancı kart, vergi, KYC (`docs/OPEN_RISKS.md` R-01…R-04) ve KYC anahtarlarının açılması (SEC-06).
 - Dış bağımsız sızma testi (mobil + API + altyapı).
-- King/Kedi oyun sunucularının ayrı güvenlik incelemesi.
+- Panelden dış oyun sunucusu bağlanırsa onun ayrı güvenlik incelemesi.
 - KVKK aydınlatma, saklama süreleri ve silme sürecinin hukuki değerlendirmesi.
 
 ## 4. Migration 157 ve geri alma

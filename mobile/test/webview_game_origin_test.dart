@@ -16,21 +16,21 @@ void main() {
   test('kendi sunucumuzdaki oyun dosyaları kendi sayfamız sayılmaz', () {
     expect(WebViewPolicy.isTrustedPage(ownUrl('/room-activities')), isTrue);
     expect(WebViewPolicy.isTrustedPage(ownUrl('/room-game/tek')), isTrue);
-    expect(WebViewPolicy.isTrustedPage(ownUrl('/g/kedi/')), isFalse);
+    expect(WebViewPolicy.isTrustedPage(ownUrl('/g/deneme/')), isFalse);
     expect(WebViewPolicy.isTrustedPage(ownUrl('/games/abc/v2/index.html')), isFalse);
     // Bilet verilen pencere oyun dosyasını açmaz; oyun penceresi açar.
-    expect(WebViewPolicy.canLoadInternal(ownUrl('/g/kedi/')), isFalse);
-    expect(WebViewPolicy.canLoadExternal(ownUrl('/g/kedi/')), isTrue);
+    expect(WebViewPolicy.canLoadInternal(ownUrl('/g/deneme/')), isFalse);
+    expect(WebViewPolicy.canLoadExternal(ownUrl('/g/deneme/')), isTrue);
   });
 
   test('köprü: oyun dosyası yalnızca close çağırabilir', () {
     for (final t in ['getToken', 'refreshBalance', 'open', 'openActivity', 'openExternal']) {
       expect(BridgePolicy.allows(ownUrl('/room-activities'), t), isTrue, reason: t);
-      expect(BridgePolicy.allows(ownUrl('/g/kedi/'), t), isFalse, reason: t);
+      expect(BridgePolicy.allows(ownUrl('/g/deneme/'), t), isFalse, reason: t);
       expect(BridgePolicy.allows(ownUrl('/games/a/v1/index.html'), t), isFalse, reason: t);
-      expect(BridgePolicy.allows('https://oyun.example.com/g/kedi/', t), isFalse, reason: t);
+      expect(BridgePolicy.allows('https://oyun.example.com/g/deneme/', t), isFalse, reason: t);
     }
-    expect(BridgePolicy.allows(ownUrl('/g/kedi/'), 'close'), isTrue);
+    expect(BridgePolicy.allows(ownUrl('/g/deneme/'), 'close'), isTrue);
   });
 
   test('oyun kökeni yapılandırmadan okunur; yalnız https kabul edilir', () {
@@ -49,8 +49,8 @@ void main() {
   test('oyun kökeni oyun penceresinde açılır, izin listesi doluyken de; ama asla bilet almaz', () {
     WebViewPolicy.gameOrigin = 'https://oyun.example.com';
     WebViewPolicy.allowlist = const ['saglayici.example.org'];
-    expect(WebViewPolicy.canLoadExternal('https://oyun.example.com/g/kedi/'), isTrue);
-    expect(WebViewPolicy.canLoadExternal('http://oyun.example.com/g/kedi/'), isFalse);
+    expect(WebViewPolicy.canLoadExternal('https://oyun.example.com/g/deneme/'), isTrue);
+    expect(WebViewPolicy.canLoadExternal('http://oyun.example.com/g/deneme/'), isFalse);
     expect(WebViewPolicy.canLoadExternal('https://oyun.example.com.evil.net/'), isFalse);
     expect(WebViewPolicy.canLoadExternal('https://baska.example.net/'), isFalse);
     expect(WebViewPolicy.canLoadInternal('https://oyun.example.com/room-activities'), isFalse);
@@ -61,7 +61,7 @@ void main() {
     WebViewPolicy.gameOrigin = 'https://oyun.example.com';
     final session = {WebViewPolicy.originOf('https://saglayici.example.org/oyun/?t=1')!};
     expect(WebViewPolicy.canNavigateGameWindow('https://saglayici.example.org/oyun/2', session), isTrue);
-    expect(WebViewPolicy.canNavigateGameWindow('https://oyun.example.com/g/kedi/', session), isTrue);
+    expect(WebViewPolicy.canNavigateGameWindow('https://oyun.example.com/g/deneme/', session), isTrue);
     expect(WebViewPolicy.canNavigateGameWindow(ownUrl('/room-activities'), session), isTrue);
     expect(WebViewPolicy.canNavigateGameWindow('https://phishing.example.net/login', session), isFalse);
     expect(WebViewPolicy.canNavigateGameWindow('http://saglayici.example.org/oyun/2', session), isFalse);

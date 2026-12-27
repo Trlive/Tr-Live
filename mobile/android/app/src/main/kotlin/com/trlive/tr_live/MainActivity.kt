@@ -245,6 +245,10 @@ class MainActivity : FlutterActivity() {
                     result.success(hashes)
                 }
                 "appSource" -> result.success(AppCheck.source(this))
+                "watched" -> Thread {
+                    val on = AppCheck.watched()
+                    main.post { result.success(on) }
+                }.start()
                 "integrityToken" -> AppCheck.token(this, (call.argument<Number>("project") ?: 0).toLong(), call.argument<String>("bind") ?: "") { token, error ->
                     if (token != null) result.success(token) else result.error(error ?: "?", null, null)
                 }

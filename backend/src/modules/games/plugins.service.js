@@ -8,7 +8,7 @@
 // ve kurulum SQL'i (db.sql) çalıştırılmaz; "güvenilir" işareti de bunu açmaz. Eskiden güvenilir paketin kodu ana süreçte ham
 // veritabanı erişimiyle (Coin, cüzdan dahil) çalışıyor, db.sql ise HER yüklemede uygulamanın veritabanı rolüyle uygulanıyordu.
 // Sunucu tarafı gereken oyun ayrı oyun sunucusunda çalışır ve TR Live'a yalnız imzalı sağlayıcı uçlarıyla bağlanır
-// (backend/game_host/provider_kit.js, docs/KING_KEDI_GAME_CENTER.md). Manifestteki "csp" yok sayılır: tek politika GAME_CSP.
+// (backend/game_host/provider_kit.js, docs/OYUN_EKLEME.md). Manifestteki "csp" yok sayılır: tek politika GAME_CSP.
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -22,6 +22,7 @@ import { removeOrArchiveActivities } from './activity_archive.service.js';
 import { userLimit } from '../../middleware/security/firewall.js';
 import { readZip } from '../assets/asset_packs.service.js';
 import { cleanPath, gameMime, GAME_CSP } from './activity_games.service.js';
+import { allowGameFile } from './game_files_gate.js';
 import { log } from '../../infrastructure/observability/log.js';
 import { isEnabled as twoFactorOn, verifyLogin as verifyTotp } from '../users/two_factor.service.js';
 
@@ -136,7 +137,7 @@ export async function startPlugins() {
 /** Paket zip'inin parmak izi: aynı dosya mı, beklenen dosya mı — denetimde bunu karşılaştırırsınız. */
 export const packageHash = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
-/** Paket yükleme / açma / kapatma / kaldırma kaydı. Paket kodu sunucuda çalıştığı için izi tutulur. */
+/** Paket yükleme / açma / kapatma / kaldırma kaydı: oyunculara giden içeriği kimin değiştirdiği izlenir. */
 export async function auditPlugin(pluginId, action, { adminId = null, version = null, sha256 = null, files = null, bytes = null, detail = null } = {}) {
   await query(
     `INSERT INTO game_plugin_audit(plugin_id, action, admin_id, version, sha256, files, bytes, detail)
@@ -207,19 +208,21 @@ export async function removePackage(id, adminId = null) {
 // ---------------------------------------------------------------- Rotalar
 /** /g/<id>/… : paketin istemci dosyaları. */
 export const pluginClientRouter = Router();
-pluginClientRouter.get(/^\/([a-z][a-z0-9-]{1,30})(?:\/(.*))?$/, (req, res, next) => {
+pluginClientRouter.get(/^\/([a-z][a-z0-9-]{1,30})(?:\/(.*))?$/, async (req, res, next) => {
   const id = req.params[0];
   const p = live.get(id);
-  if (!p || !p.enabled) return next();
+  if (!p || !p.enabled || p.error) return next(); // sunucu kodu isteyen paket sunulmaz: hiç yokmuş gibi 404
   if (req.params[1] === undefined) return res.redirect(301, `/g/${id}/${req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : ''}`);
   const rel = cleanPath(req.params[1] || 'index.html') ?? '';
   const data = p.client.get(rel || 'index.html');
   const mime = gameMime(rel || 'index.html');
+  // Yalnız uygulamadan açılan oyunun dosyaları verilir; dosyanın varlığı da ancak bundan sonra belli olur.
+  if (!(await allowGameFile(req, res, { root: `/g/${id}/`, page: !mime || mime.startsWith('text/html') }))) return;
   if (!data || !mime) return res.status(404).end();
   // Sürümsüz adres (/g/<id>/): her istekte doğrulanır (no-cache + ETag). Paket yenilenince eski dosya önbellekten gelmez.
   res.set({
     'Content-Security-Policy': GAME_CSP,
-    'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'no-cache',
+    'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Cache-Control': 'private, no-cache',
     'Cross-Origin-Opener-Policy': 'same-origin', 'X-Frame-Options': 'DENY',
   });
   res.type(mime).send(data);
@@ -252,7 +255,7 @@ pluginAdminRouter.get('/', async (_req, res) => {
 // Paket artık sunucuda kod çalıştırmaz; yine de oyunculara gidecek içeriği değiştirdiği için yükleme, hesabında iki adımlı
 // doğrulama AÇIK olan yöneticiden ve o anki doğrulama kodu ile kabul edilir. Kod hatası 403 döner (401 panelde oturumu kapatırdı).
 export function stepUpError({ enabled, code, valid }) {
-  if (!enabled) return 'Bu işlem sunucuda kod çalıştırır: önce hesabınızda iki adımlı doğrulamayı açın (Ayarlar → İki adımlı doğrulama).';
+  if (!enabled) return 'Bu işlem oyunculara giden içeriği değiştirir: önce hesabınızda iki adımlı doğrulamayı açın (Ayarlar → İki adımlı doğrulama).';
   if (!code) return 'Bu işlem için iki adımlı doğrulama kodunu girin.';
   if (!valid) return 'Doğrulama kodu hatalı.';
   return null;

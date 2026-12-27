@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:tr_live/services/media_cache.dart';
 
 class FakeFx {
   FakeFx(this.t) {
@@ -34,6 +35,9 @@ class FakeFx {
 
   /// Video görünümüne gönderilen oynatma istekleri.
   final List<Map<dynamic, dynamic>> plays = [];
+
+  /// Ses oynatıcısına verilen dosyalar (tam yol).
+  final List<String> sounds = [];
   int? _viewId;
   final List<File> _files = [];
   final List<(String, MethodCodec)> _channels = [];
@@ -54,7 +58,9 @@ class FakeFx {
     }
     _on('com.ryanheise.just_audio.methods.$id', (c) async {
       if (c.method == 'load') {
-        log.add('ses:load ${RegExp(r'[^/]+\.(aac|mp3|mp4)').allMatches('${c.arguments}').last.group(0)}');
+        final path = Uri.parse(RegExp(r'file://[^,}\s]+').firstMatch('${c.arguments}')!.group(0)!).toFilePath();
+        sounds.add(path);
+        log.add('ses:load ${path.split('/').last}');
         await _m.handlePlatformMessage('com.ryanheise.just_audio.events.$id', const StandardMethodCodec().encodeSuccessEnvelope({
           'processingState': 3, // hazır
           'updateTime': 0,
@@ -95,7 +101,7 @@ class FakeFx {
   /// [url] adresinin dosyasını telefonda inmiş gibi hazırlar (indirme yapılmaz).
   void file(String url, List<int> bytes) {
     final path = url.split('?').first;
-    final f = File('${Directory.systemTemp.path}/trlive_media/${path.hashCode.toUnsigned(32).toRadixString(16)}_${path.split('/').last}');
+    final f = File('${MediaCache.folder}/${path.hashCode.toUnsigned(32).toRadixString(16)}_${path.split('/').last}');
     f.parent.createSync(recursive: true);
     f.writeAsBytesSync(bytes);
     _files.add(f);

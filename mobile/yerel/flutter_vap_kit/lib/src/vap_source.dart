@@ -10,8 +10,10 @@ sealed class VapSource {
   const factory VapSource.asset(String name, {String? package}) =
       VapAssetSource;
 
-  /// A clip already on the device.
-  const factory VapSource.file(String path) = VapFileSource;
+  /// A clip already on the device. TR Live: [secret] opens a clip that is kept
+  /// sealed on disk (Android): a 32 byte header, then the MP4 under ChaCha20.
+  const factory VapSource.file(String path, {Uint8List? secret}) =
+      VapFileSource;
 
   /// A clip on the network. It is downloaded once and reused from disk.
   const factory VapSource.network(String url, {Map<String, String>? headers}) =
@@ -36,9 +38,10 @@ final class VapAssetSource extends VapSource {
 }
 
 final class VapFileSource extends VapSource {
-  const VapFileSource(this.path);
+  const VapFileSource(this.path, {this.secret});
 
   final String path;
+  final Uint8List? secret;
 
   @override
   bool operator ==(Object other) =>

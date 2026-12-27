@@ -12,6 +12,8 @@
 #  5. Emülatörde (Android 14, x86_64): temiz kurulum, açılış + 20 s yaşam, AYNI anahtarla üzerine kurulum (güncelleme) ve
 #     BAŞKA anahtarla imzalı aynı paketin INSTALL_FAILED_UPDATE_INCOMPATIBLE ile reddi (mobile/tools/ci_android_kurulum_testi.sh).
 #     Uygulama sunucusu olarak çözümlenemeyen bir test adresi verilir: canlı sunucuya istek gitmez.
+#  6. Aynı emülatörde şifreli hediye, çerçeve ve efekt dosyaları uygulamanın kendi oynatıcısıyla oynatılır
+#     (mobile/tools/sifreli_oynatma.dart; ayrı giriş noktasıyla derlenen, dağıtılmayan APK).
 # Emülatör gerçek telefonu temsil etmez; performans/ses/kamera bu işte ölçülmez.
 name: Android derleme doğrulaması
 
@@ -21,6 +23,9 @@ on:
     paths:
       - "mobile/android/**"
       - "mobile/pubspec.yaml"
+      - "mobile/yerel/flutter_vap_kit/**"
+      - "mobile/lib/services/media_vault.dart"
+      - "mobile/lib/widgets/anim_asset.dart"
       - "mobile/tools/android_ayar_denetimi.py"
       - "mobile/tools/apk_dogrula.sh"
       - "mobile/tools/apk_imzalayan.py"
@@ -28,6 +33,8 @@ on:
       - "mobile/tools/ci_adimlari.py"
       - "mobile/tools/karartma_denetimi.py"
       - "mobile/tools/ci_android_kurulum_testi.sh"
+      - "mobile/tools/ci_sifreli_oynatma.sh"
+      - "mobile/tools/sifreli_oynatma.dart"
       - ".github/workflows/android_derleme.yml"
       - ".github/workflows/apk_build.yml"
   workflow_dispatch:
@@ -206,14 +213,24 @@ jobs:
           unset PB_ENV
           echo "KURULUM_DIZIN=$T" >> "$GITHUB_ENV"
 
+      # Sunucusu kendi içindedir (127.0.0.1). A anahtarıyla imzalanır, dağıtılmaz.
+      - name: Şifreli hediye denemesinin APK'sı
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          flutter build apk --release --target-platform android-x64 -t tools/sifreli_oynatma.dart \
+            --dart-define=API_URL=http://127.0.0.1:8099 --dart-define=KLIP="$(base64 -w0 test/fixtures/klip.mp4)" 2>&1 | tee -a build.log
+          cp build/app/outputs/flutter-apk/app-release.apk "$KURULUM_DIZIN/sifreli.apk"
+
       - name: KVM'yi etkinleştir (emülatör hızlandırma)
         shell: bash
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
 
-      - name: Emülatörde kurulum, açılış, güncelleme ve imza uyuşmazlığı
-        timeout-minutes: 20
+      - name: Emülatörde kurulum, açılış, güncelleme, imza uyuşmazlığı ve şifreli hediye
+        timeout-minutes: 25
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
@@ -221,7 +238,9 @@ jobs:
           target: google_apis
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none -noaudio
-          script: bash mobile/tools/ci_android_kurulum_testi.sh "${{ env.KURULUM_DIZIN }}/A.apk" "${{ env.KURULUM_DIZIN }}/A2.apk" "${{ env.KURULUM_DIZIN }}/B.apk" kurulum_testi
+          script: |
+            bash mobile/tools/ci_android_kurulum_testi.sh "${{ env.KURULUM_DIZIN }}/A.apk" "${{ env.KURULUM_DIZIN }}/A2.apk" "${{ env.KURULUM_DIZIN }}/B.apk" kurulum_testi
+            bash mobile/tools/ci_sifreli_oynatma.sh "${{ env.KURULUM_DIZIN }}/sifreli.apk" kurulum_testi
 
       - name: Kurulum testi günlükleri (APK içermez)
         if: always()

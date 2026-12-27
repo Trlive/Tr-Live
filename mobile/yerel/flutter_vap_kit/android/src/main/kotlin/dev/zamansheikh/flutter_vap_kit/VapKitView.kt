@@ -19,7 +19,8 @@ import java.io.File
  * One VAP player surface.
  *
  * Channel `flutter_vap_kit/view_<id>`:
- *   play { path, loop, fit, frames, fusion? }  — loop < 0 means "forever"
+ *   play { path, key?, loop, fit, frames, fusion? }  — loop < 0 means "forever"
+ *     key: the clip is sealed on disk (see [SealedReader]).
  *     fusion { images: {tag: bytes}, texts: {tag: text}, round: bool } —
  *     pictures / text for the clip's fusion slots (see [VapFusionFetcher]).
  *   stop
@@ -86,7 +87,7 @@ internal class VapKitView(
                     return
                 }
                 val fusion = VapFusionFetcher.Content.from(call.argument<Map<String, Any?>>("fusion"))
-                play(path, loop, fit, id, fusion)
+                play(path, call.argument<ByteArray>("key"), loop, fit, id, fusion)
                 result.success(null)
             }
             "stop" -> {
@@ -99,7 +100,7 @@ internal class VapKitView(
         }
     }
 
-    private fun play(path: String, loop: Int, fit: String, id: Int, fusion: VapFusionFetcher.Content?) {
+    private fun play(path: String, key: ByteArray?, loop: Int, fit: String, id: Int, fusion: VapFusionFetcher.Content?) {
         cancelPending()
         val file = File(path)
         if (!file.exists()) {
@@ -121,7 +122,7 @@ internal class VapKitView(
             animView.setLoop(if (loop < 0) Int.MAX_VALUE else loop.coerceAtLeast(1))
             fetcher.content = fusion
             try {
-                animView.startPlay(file)
+                if (key == null) animView.startPlay(file) else animView.startPlay(SealedContainer(file, key))
             } catch (e: Throwable) {
                 emitError(id, -1, e.message ?: "startPlay failed")
             }

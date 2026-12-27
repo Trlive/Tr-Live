@@ -46,9 +46,9 @@ const GROUPS: { title: string; note?: string; fields: FieldDef[] }[] = [
   },
   {
     title: "Varlık koruması",
-    note: "Hediye, çerçeve, giriş efekti, rozet/tema gibi uygulamaya ait medya (kullanıcıların kendi yüklediği profil fotoğrafı / oda kapağı hariç) yalnızca oturumu olan isteğe verilir: kimliksiz indirme 401 alır, böylece katalog oturumsuz toplanamaz. Açık tutun. Çok eski bir sürümde (kimlik göndermeyen) korumalı görseller açılmazsa geçici olarak kapatıp eski davranışa dönebilirsiniz.",
+    note: "Hediye, çerçeve, giriş efekti, rozet/tema gibi uygulamaya ait medya (kullanıcıların kendi yüklediği profil fotoğrafı / oda kapağı hariç) yalnızca oturumu olan isteğe verilir: kimliksiz indirme 401 alır, böylece katalog oturumsuz toplanamaz. Panelden yüklenen oyunların dosyaları da yalnız uygulamadan açılınca verilir. Açık tutun. Çok eski bir sürümde (kimlik göndermeyen) korumalı görseller açılmazsa geçici olarak kapatıp eski davranışa dönebilirsiniz.",
     fields: [
-      { key: "protectAssets", label: "Korumalı medyayı yalnızca oturumlu kullanıcıya ver (önerilir)", kind: "bool" },
+      { key: "protectAssets", label: "Medya ve oyun dosyalarını yalnızca uygulama kullanıcısına ver (önerilir)", kind: "bool" },
     ],
   },
   {
