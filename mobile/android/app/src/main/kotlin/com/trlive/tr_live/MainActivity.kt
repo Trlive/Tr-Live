@@ -208,6 +208,10 @@ class MainActivity : FlutterActivity() {
                         main.post { result.success(out) }
                     }.start()
                 }
+                "memNote" -> {
+                    MemNote.write(applicationContext, call.arguments as? String ?: "")
+                    result.success(null)
+                }
                 "memory" -> {
                     // Telefonun bellek durumu (MB): toplam, boş, düşük bellek eşiği ve sistem "az" diyor mu.
                     val info = HashMap<String, Any?>()
@@ -1183,6 +1187,12 @@ private object ExitReasons {
             // Kullanıcı uygulamayı son uygulamalardan kaydırarak kapattı (bazı telefonlar "Diğer" diye bildirir).
             if (r == 13 && (info.description ?: "").contains("SwipeUpClean", ignoreCase = true)) continue
             var trace: String? = null
+            if (r == 5) {
+                try {
+                    trace = info.traceInputStream?.use { NativeTrace.text(it.readBytes()) }
+                } catch (e: Throwable) {
+                }
+            }
             if (r == 6) {
                 try {
                     info.traceInputStream?.use { s ->
@@ -1200,6 +1210,7 @@ private object ExitReasons {
                     "reason" to reasonText(r),
                     "detail" to ((info.description ?: "") + " · ön planda=" + (info.importance <= 200) +
                         " · pss=" + (info.pss / 1024) + "MB · rss=" + (info.rss / 1024) + "MB · durum=" + info.status +
+                        " · önem=" + info.importance + (info.processStateSummary?.let { " · not=" + String(it) } ?: "") +
                         (if (trace != null) "\n" + trace else "")),
                 ),
             )

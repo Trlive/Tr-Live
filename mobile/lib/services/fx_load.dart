@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
 import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserver;
+import 'package:flutter_vap_kit/flutter_vap_kit.dart' show VapKit;
+import 'package:lottie/lottie.dart' show Lottie;
 
 /// Efekt yük koruması: hediye yağmurunda telefonun belleği ve video çözücüleri tükenmesin diye aynı anda oynayan
 /// efekt sayısını ve bellek kullanımını sınırlar. Sınırlar telefonun belleğine göre seçilir (düşük / orta / yüksek).
@@ -122,6 +125,7 @@ class FxLoad {
     _coolUntil = DateTime(2000);
     _rssAt = DateTime(2000);
     _tight = false;
+    _trimmedAt = DateTime(2000);
   }
 
   // ---- bellek baskısı ----
@@ -147,11 +151,7 @@ class FxLoad {
       PaintingBinding.instance.imageCache.clear();
       PaintingBinding.instance.imageCache.clearLiveImages();
     } catch (_) {/* henüz kurulmadıysa yoksay */}
-    for (final f in List<VoidCallback>.of(_purgers)) {
-      try {
-        f();
-      } catch (_) {/* yoksay */}
-    }
+    _purge();
     pressure.value++;
   }
 
@@ -183,6 +183,30 @@ class FxLoad {
   /// Yeni bir süsleme başlatılabilir mi.
   static bool get canDecorate => !cooling && !memoryTight;
 
+  static DateTime _trimmedAt = DateTime(2000);
+
+  /// Sınırın %70'i aşıldıysa yalnız bekletilen (ekranda olmayan) görsel ve animasyonlar bırakılır; oynayan efekt durmaz,
+  /// yenisi engellenmez. [memoryTight] yalnız yeni süsleme başlarken bakar: ekran değiştirmeden odada kalındığında bellek
+  /// denetimsiz büyüyebiliyordu. En çok dakikada bir.
+  @visibleForTesting
+  static bool trimIdle(int rssMb) {
+    if (rssMb <= rssLimitMb * 0.7) return false;
+    final now = DateTime.now();
+    if (now.difference(_trimmedAt) < const Duration(minutes: 1)) return false;
+    _trimmedAt = now;
+    PaintingBinding.instance.imageCache.clear();
+    _purge();
+    return true;
+  }
+
+  static void _purge() {
+    for (final f in List<VoidCallback>.of(_purgers)) {
+      try {
+        f();
+      } catch (_) {/* yoksay */}
+    }
+  }
+
   static bool _installed = false;
 
   /// Sistemin "bellek azaldı" bildirimini dinlemeye başlar ve telefonun belleğini okur (uygulama açılışında bir kez).
@@ -191,6 +215,15 @@ class FxLoad {
     _installed = true;
     probe();
     WidgetsBinding.instance.addObserver(_MemoryWatch());
+    Timer.periodic(const Duration(seconds: 10), (_) {
+      try {
+        trimIdle(ProcessInfo.currentRss ~/ (1024 * 1024));
+      } catch (_) {/* bellek okunamadı */}
+    });
+    // Açılmış Lottie'ler (içlerindeki resimlerle) sayı sınırıyla tutulur; paketin varsayılanı 1000 dosyadır.
+    Lottie.cache.maximumSize = 8;
+    addPurger(Lottie.cache.clear);
+    addPurger(VapKit.forgetPosters);
   }
 }
 

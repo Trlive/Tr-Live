@@ -67,4 +67,18 @@ void main() {
     FxLoad.applyImageCacheLimit();
     expect(PaintingBinding.instance.imageCache.maximumSizeBytes, 100 * 1024 * 1024);
   });
+
+  test('odada kalınırken bellek büyürse bekletilenler bırakılır, oynayan efekt durmaz', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    FxLoad.debugSetTotalMb(3000); // sınır 1140 MB, eşik 798 MB
+    var purged = 0;
+    void purge() => purged++;
+    FxLoad.addPurger(purge);
+    expect(FxLoad.trimIdle(700), isFalse);
+    expect(FxLoad.trimIdle(905), isTrue, reason: '27 Aralık kaydındaki değer');
+    expect(purged, 1);
+    expect(FxLoad.cooling, isFalse);
+    expect(FxLoad.trimIdle(905), isFalse, reason: 'dakikada en çok bir kez');
+    expect(purged, 1);
+  });
 }

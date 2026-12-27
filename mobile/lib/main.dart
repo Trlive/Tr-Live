@@ -51,7 +51,9 @@ Future<void> main() async {
     ErrorLog.add('Beklenmeyen hata', error, stack);
     return true;
   };
-  runZonedGuarded(_boot, (error, stack) => ErrorLog.add('Bölge hatası', error, stack));
+  runZonedGuarded(_boot, (error, stack) {
+    if (!ErrorLog.isGoneTrack(error)) ErrorLog.add('Bölge hatası', error, stack);
+  });
 }
 
 Future<void> _boot() async {

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show PlatformException;
 import 'package:shared_preferences/shared_preferences.dart';
 import '../version.dart';
 import 'api.dart';
@@ -20,6 +21,10 @@ class ErrorLog {
   static bool _flushing = false;
   static DateTime? _lastAdd;
   static String? _lastLine;
+
+  /// Konuşmacı ayrılırken ya da oda kapanırken, o anda bırakılmış ize giden "aç / kapa" komutunun yanıtı. Ses paketi komutu
+  /// yanıtını beklemeden yollar, bu yüzden hata çağıran yerde yakalanamaz. Kapatılacak iz zaten yok: ses etkilenmez.
+  static bool isGoneTrack(Object error) => error is PlatformException && (error.message ?? '').startsWith('MediaStreamTrack has been disposed');
 
   static void add(String where, Object error, [StackTrace? stack]) {
     final now = DateTime.now();
@@ -101,6 +106,7 @@ class ErrorLog {
     _flushing = true;
     final batch = List<Map<String, String>>.of(_pending);
     try {
+      await DeviceInfo.collect(); // telefon modeli henüz okunmadıysa kayıtta yalnız "Android" yazıyordu
       await Api.post('/api/client-errors', {'appVersion': kAppVersion, 'device': DeviceInfo.shortName, 'errors': batch});
       _pending.removeWhere(batch.contains);
       await _savePending();
