@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'api.dart';
+import 'app_integrity.dart';
 import 'device_info.dart';
 import 'login_link.dart';
 import 'error_log.dart';
@@ -198,6 +199,7 @@ class AuthService {
     PresenceService.clear();
     Api.clearTokens();
     Session.clear();
+    await AppIntegrity.forget();
     final prefs = await SharedPreferences.getInstance();
     await TokenStore.write(_key, null);
     await TokenStore.write(_refreshKey, null);

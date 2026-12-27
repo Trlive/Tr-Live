@@ -239,6 +239,10 @@ jobs:
           set -euo pipefail
           VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//; s/[[:space:]]*$//')"
           bash tools/apk_dogrula.sh build/app/outputs/flutter-apk/app-release.apk "$IMZA_SERTIFIKA_SHA256" "${VER%%+*}" "${VER##*+}" arm64-v8a
+          # Sunucudaki "değiştirilmiş uygulama" denetimi bu imzayı tanımalı: anahtar yenilenip listeye eklenmezse gerçek kullanıcılar
+          # kopya sanılır (backend/src/modules/system/app_check.rules.js, DIRECT_SIGNERS).
+          grep -q "'$IMZA_SERTIFIKA_SHA256'" "$GITHUB_WORKSPACE/backend/src/modules/system/app_check.rules.js" \
+            || { echo "::error::İmza parmak izi app_check.rules.js içindeki DIRECT_SIGNERS listesinde yok"; exit 1; }
 
       - name: Özet
         if: success()

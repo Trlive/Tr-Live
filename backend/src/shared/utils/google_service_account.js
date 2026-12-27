@@ -1,8 +1,9 @@
-// Google servis hesabı yardımcıları (ağsız, ek paketsiz): Google Play satışları ve telefon bildirimleri (FCM) kullanır.
+// Google servis hesabı yardımcıları (ek paketsiz): Google Play satışları, telefon bildirimleri (FCM) ve uygulama özgünlük denetimi.
 import crypto from 'node:crypto';
 
 export const SCOPE_PLAY = 'https://www.googleapis.com/auth/androidpublisher';
 export const SCOPE_FCM = 'https://www.googleapis.com/auth/firebase.messaging';
+export const SCOPE_INTEGRITY = 'https://www.googleapis.com/auth/playintegrity';
 
 /** Servis hesabı JWT'si (RS256) — Google OAuth "jwt-bearer" akışı için. */
 export function serviceJwt(sa, nowSec = Math.floor(Date.now() / 1000), scope = SCOPE_PLAY) {
@@ -28,3 +29,23 @@ export function parseServiceAccount(raw) {
   }
   return null;
 }
+
+const tokens = new Map(); // hesap + kapsam → { token, until }
+const tokenKey = (sa, scope) => `${sa.client_email}|${scope}`;
+/** Servis hesabıyla Google erişim anahtarı; süresi dolana kadar saklanır. */
+export async function googleToken(sa, scope) {
+  const old = tokens.get(tokenKey(sa, scope));
+  if (old && Date.now() < old.until) return old.token;
+  const r = await fetch(sa.token_uri || 'https://oauth2.googleapis.com/token', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ grant_type: 'urn:ietf:params:oauth:grant-type:jwt-bearer', assertion: serviceJwt(sa, undefined, scope) }),
+    signal: AbortSignal.timeout(15000),
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.access_token) throw new Error(`Google girişi başarısız (${r.status} ${j.error ?? ''})`.trim());
+  tokens.set(tokenKey(sa, scope), { token: j.access_token, until: Date.now() + (Number(j.expires_in ?? 3600) - 120) * 1000 });
+  return j.access_token;
+}
+/** Google anahtarı reddettiyse (401) bir sonraki istek yenisini alır. */
+export const dropGoogleToken = (sa, scope) => tokens.delete(tokenKey(sa, scope));

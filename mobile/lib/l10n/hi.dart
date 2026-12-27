@@ -2,6 +2,9 @@
 // {x} biçimindeki yer tutucular tx(..., {'x': değer}) ile doldurulur. Bu dosya /home/claude/gen/gen_dicts.py ile üretilir.
 const kHi = <String, String>{
   'Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.': 'यह ऐप संशोधित किया गया है। अपनी सुरक्षा के लिए केवल आधिकारिक TR Live ऐप का उपयोग करें।',
+  'Bu uygulama resmî değil': 'यह आधिकारिक ऐप नहीं है',
+  'Bu uygulamayı telefondan silip resmî TR Live uygulamasını kurun. Hesabınız ve bakiyeniz durur.': 'इस ऐप को अपने फ़ोन से हटाएँ और आधिकारिक TR Live ऐप इंस्टॉल करें। आपका खाता और बैलेंस सुरक्षित रहेगा।',
+  'Resmî uygulamayı indir': 'आधिकारिक ऐप डाउनलोड करें',
   '{n} gün': '{n} दिन',
   'Etkinlik': 'इवेंट',
   'Popüler': 'लोकप्रिय',

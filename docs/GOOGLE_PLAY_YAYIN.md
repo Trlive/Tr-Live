@@ -30,6 +30,27 @@ Sıra önemli: **1. adım en uzun süren iştir (haftalar), hemen başlayın.** 
   için gerekli).
 - İlk sürüm: **İç test** kanalına yükleyin, kendi telefonunuzda Coin satın almayı deneyin. Sonra üretim.
 
+## 3b. Değiştirilmiş kopya koruması (bir kez, 2 dakika)
+
+Biri uygulamayı Play'den alıp içini değiştirirse onu kendi anahtarıyla yeniden imzalamak zorundadır; koruma bunu yakalar
+ve kopyanın oturumunu kapatır (hesaba dokunmaz). 2.194.0 ve sonrası için:
+
+1. Play Console → uygulama → **Google Play ile korunanlar** → **Play Integrity API** yanındaki **Başlayın** →
+   **Cloud projesini bağla** → bildirimlerde kullanılan **Firebase projesiyle aynı** projeyi seçin.
+   Asıl güçlü koruma budur; gerçek Play imzası da ilk Play kullanıcısında kendiliğinden öğrenilir.
+2. Bağlamadan önce de bir koruma isterseniz: 2.194.0 Play'de yayınlanınca uygulamayı **Google Play'den** kurup **işletme
+   sahibi hesabıyla** bir kez açın (imza telefondan öğrenilir; hazır "imza taklit" araçlarını durdurmaz).
+3. Web yönetim paneli → Kullanıcı ve oda → Güvenlik → **Değiştirilmiş uygulama koruması**: "Google denetimi: Çalışıyor" ve
+   "Gerçek Play imzası: Biliniyor" yazmalı. Yazana kadar kimse engellenmez.
+4. Eski sürümden yapılmış kopyalar bu denetimi bilmez. Yeni sürüm Play'de yayınlandıktan sonra panelde **en düşük sürüm**
+   2.194.0 yapılınca onlar da "güncelleme gerekli" ekranında kalır.
+
+- Google'ın günlük sınırı 10.000 denetimdir; uygulama haftada bir sorar. Sınır dolarsa uygulama çalışmaya devam eder.
+- Play Console'daki **dahili uygulama paylaşımı** bağlantısı farklı imza kullanır. Onu kullanacaksanız o sürümü önce işletme
+  sahibi hesabıyla açın. İç test, kapalı test ve üretim kanallarında gerek yoktur.
+- İmza anahtarı (2. adım) yenilenirse yeni parmak izi `backend/src/modules/system/app_check.rules.js` içindeki
+  `DIRECT_SIGNERS` listesine eklenir; eklenmezse APK derlemesi durur.
+
 ## 4. Uygulama içi Coin satışı
 
 1. Play Console → Para kazanma → **Uygulama içi ürünler** → her paket için **tüketilebilir** ürün:
@@ -56,7 +77,7 @@ Sıra önemli: **1. adım en uzun süren iştir (haftalar), hemen başlayın.** 
 | Hedef kitle | **18+** (canlı yayın, yabancılarla sohbet, sanal hediye) |
 | Reklamlar | Uygulamada reklam yok |
 | İçerik derecelendirme anketi | Kullanıcılar etkileşir: evet · Kullanıcı içeriği: evet · Dijital satın alma: evet · Rastgele ödüllü satın alma (şanslı hediye): **evet** — olasılıklar hediye ekranında gösteriliyor |
-| Veri güvenliği | Toplanan: ad, e-posta, telefon, fotoğraf, ses/görüntü (canlı yayın, kaydedilmez), kullanıcı kimlikleri, satın alma geçmişi, uygulama içi mesajlar, çökme kayıtları, cihaz kimliği. Aktarımda şifreli: evet. Silme talebi: evet. Üçüncü tarafa satış: hayır. |
+| Veri güvenliği | Toplanan: ad, e-posta, telefon, fotoğraf, ses/görüntü (canlı yayın, kaydedilmez), kullanıcı kimlikleri, satın alma geçmişi, uygulama içi mesajlar, çökme kayıtları, cihaz kimliği (amaç: hesap ve oturum yönetimi; sahtekârlığı önleme ve güvenlik: Play Integrity denetimi de bu amaca girer). Aktarımda şifreli: evet. Silme talebi: evet. Üçüncü tarafa satış: hayır. |
 
 ## 6. Uygulamada Play için yapılanlar (v2.157.0)
 

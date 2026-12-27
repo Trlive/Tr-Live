@@ -1,6 +1,9 @@
 // İspanyolca çeviriler: anahtar = Türkçe kaynak metin. Eksik anahtar İngilizceye düşer (kEn).
 const kEs = <String, String>{
   'Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.': 'Esta aplicación ha sido modificada. Por tu seguridad, usa solo la aplicación oficial de TR Live.',
+  'Bu uygulama resmî değil': 'Esta no es la aplicación oficial',
+  'Bu uygulamayı telefondan silip resmî TR Live uygulamasını kurun. Hesabınız ve bakiyeniz durur.': 'Elimina esta aplicación del teléfono e instala la aplicación oficial de TR Live. Tu cuenta y tu saldo se conservan.',
+  'Resmî uygulamayı indir': 'Descargar la aplicación oficial',
   'Oda duyurusu: ': 'Anuncio de la sala: ',
   'Tümü okundu': 'Marcar todo como leído',
   'Yenile': 'Actualizar',

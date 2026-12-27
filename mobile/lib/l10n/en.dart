@@ -2,6 +2,9 @@
 // {x} biçimindeki yer tutucular tx(..., {'x': değer}) ile doldurulur. Bu dosya /home/claude/gen/gen_dicts.py ile üretilir.
 const kEn = <String, String>{
   'Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.': 'This app has been modified. For your security, use only the official TR Live app.',
+  'Bu uygulama resmî değil': 'This is not the official app',
+  'Bu uygulamayı telefondan silip resmî TR Live uygulamasını kurun. Hesabınız ve bakiyeniz durur.': 'Delete this app from your phone and install the official TR Live app. Your account and balance are safe.',
+  'Resmî uygulamayı indir': 'Download the official app',
   '{n} gün': '{n} days',
   'Etkinlik': 'Event',
   'Popüler': 'Popular',

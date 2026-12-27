@@ -858,5 +858,6 @@
 "Bayi ID geçersiz: {0}": "ID dealer tidak valid: {0}",
 "Bayi bulunamadı: {0}": "Dealer tidak ditemukan: {0}",
 "Durdurulmuş bayiye ödül verilemez: {0}": "Dealer yang dihentikan tidak dapat diberi hadiah: {0}",
-"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Penambahan/pengurangan Koin khusus oleh pemilik usaha ke pengguna dilakukan dari panel server (\"Operasi Koin khusus pemilik\"). Penyimpanan 7 hari dan penghapusan dengan persetujuan juga di sana."
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Penambahan/pengurangan Koin khusus oleh pemilik usaha ke pengguna dilakukan dari panel server (\"Operasi Koin khusus pemilik\"). Penyimpanan 7 hari dan penghapusan dengan persetujuan juga di sana.",
+"Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "Aplikasi ini telah dimodifikasi. Demi keamanan Anda, gunakan hanya aplikasi resmi TR Live."
 }

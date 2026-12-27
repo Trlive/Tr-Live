@@ -2,6 +2,9 @@
 // {x} biçimindeki yer tutucular tx(..., {'x': değer}) ile doldurulur. Bu dosya /home/claude/gen/gen_dicts.py ile üretilir.
 const kAr = <String, String>{
   'Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.': 'تم تعديل هذا التطبيق. من أجل أمانك، استخدم تطبيق TR Live الرسمي فقط.',
+  'Bu uygulama resmî değil': 'هذا ليس التطبيق الرسمي',
+  'Bu uygulamayı telefondan silip resmî TR Live uygulamasını kurun. Hesabınız ve bakiyeniz durur.': 'احذف هذا التطبيق من هاتفك وثبّت تطبيق TR Live الرسمي. سيبقى حسابك ورصيدك كما هما.',
+  'Resmî uygulamayı indir': 'تنزيل التطبيق الرسمي',
   '{n} gün': '{n} أيام',
   'Etkinlik': 'فعالية',
   'Popüler': 'الأشهر',

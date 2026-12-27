@@ -71,7 +71,8 @@ sunucudadır; zayıf nokta da oradaydı:
 | Uygulama | Bütün ağ görselleri (önbellek, VAP, SVGA, Lottie, çerçeve, SDUI, roket) kendi sunucumuza giderken token ekler. 401'de oturumu tazeleyip bir kez yeniden dener. Token başka bir alana (R2/CDN) gitmez: Dart HttpClient alanlar arası yönlendirmede Authorization başlığını düşürür. | `mobile/lib/services/api.dart` (`mediaHeaders`), `media_cache.dart`, `net_image.dart`, `anim_asset.dart`, `svga_lite.dart`, `cosmetics.dart` |
 | Oda etkinlikleri sayfası (WebView) | `/media/` simgesi oturum biletiyle yeniden indirilir (WebView `<img>` başlık taşımaz). | `modules/rooms/activities_page.routes.js` |
 | **APK görselleri şifreli** | 162 arayüz görseli derleme sırasında ChaCha20 (RFC 8439) ile şifrelenir (Flutter asset transformer). Uygulama kökündeki `SecureAssetBundle` bellekte çözer. Çözülmüş bayt diske yazılmaz. Depodaki kaynak dosyalar düz kalır. | `mobile/tools/asset_cipher/`, `mobile/lib/services/secure_assets.dart`, `pubspec.yaml` |
-| Kurcalama (yeniden imzalanmış APK) | Resmî sertifika SHA-256'sı derlemede uygulamaya gömülür. Farklı imzayla açılan APK "Bu uygulama değiştirilmiş" ekranında kalır. | `mobile/lib/services/app_integrity.dart`, `MainActivity.kt` (`signingCertSha256`) |
+| Kurcalama: GitHub'dan indirilen APK | Resmî sertifika SHA-256'sı derlemede uygulamaya gömülür. Farklı imzayla açılan APK "Bu uygulama resmî değil" ekranında kalır. | `mobile/lib/services/app_integrity.dart`, `MainActivity.kt` (`signingCertSha256`) |
+| **Kurcalama: Google Play sürümü (2.194.0)** | İki katman. **Telefon:** gerçek Play imzasını sunucu bildirir (`/api/app/config` → `appCheck`); imza yabancıysa kilit ekranı açılır. **Sunucu:** Google'ın imzaladığı Play Integrity belgesi `/api/me/app-check` ile gelir, sunucu Google'a çözdürür ve kararı kendisi verir. Kopyada yalnız o cihazın oturumu kapanır, `app_modified` güvenlik olayı yazılır; hesap ve bakiye durur. Gerçek Play imzası elle yazılmaz: Google'ın "tanınıyor" cevabından ya da işletme sahibinin Play'den kurduğu uygulamadan öğrenilir. Öğrenilene kadar, Google'a ulaşılamazsa ya da bilgi eksikse **kimse engellenmez**. | `backend/src/modules/system/app_check.rules.js`, `app_check.service.js`, migration 169, `AppCheck.kt`, `app_integrity.dart`, panel → Güvenlik |
 | CI denetimi | APK'daki her arayüz görseli `TRLA` başlığıyla başlamalı. APK'da animasyon dosyası olmamalı. Sertifika parmak izi `libapp.so` içinde bulunmalı. Biri tutmazsa APK yayımlanmaz. | `mobile/tools/apk_dogrula.sh`, `apk_build.yml`, `android_derleme.yml` |
 | Kod karartma | `--obfuscate --split-debug-info`. Semboller APK dışında, şifreli. | mevcut (değişmedi) |
 
@@ -81,9 +82,10 @@ sunucudadır; zayıf nokta da oradaydı:
 
 **2.194.0'dan sonra:** koruma `protectAssets` ile **varsayılan AÇIK**; en düşük sürümden bağımsızdır (`enforced()` =
 `protectAssets !== false` **veya** en düşük sürüm ≥ 2.182.0). Yayındaki 2.193.0 APK zaten token gönderdiği için
-hediye/çerçeve/efekt bozulmadan çalışır. Token göndermeyen çok eski bir kurulum korumalı görseli alamaz — ama bu
-sürümler zaten en düşük-sürüm kapısından "güncelleme gerekli" ekranına düşer. Bir sorun çıkarsa panelden **Varlık
-koruması** kapatılıp eski davranışa anında dönülür (kod/APK değişmeden). Panelin çerez yolu (`/api/media/session`)
+hediye/çerçeve/efekt bozulmadan çalışır. Token göndermeyen çok eski kurulum (2.182.0 öncesi) korumalı görselleri boş
+görür. Panelde **en düşük sürüm** ayarlanmadıysa (varsayılan: ayarlı değil) bu kurulumlar "güncelleme gerekli" ekranına
+düşmez; en düşük sürümü yükseltmek bunu çözer. Bir sorun çıkarsa panelden **Varlık koruması** kapatılıp eski davranışa
+anında dönülür (kod/APK değişmeden). Panelin çerez yolu (`/api/media/session`)
 `X-Client: web-panel` ile sürüm kapısından muaftır; muaf olmasaydı paneldeki bütün görseller kırılırdı (bu hata daha
 önce yakalanıp düzeltilmişti).
 
@@ -101,14 +103,20 @@ koruması** kapatılıp eski davranışa anında dönülür (kod/APK değişmede
 | 7b | Bütün kataloğu tek tek çekmek (giriş yapmış hesapla) | M11 | 1200 farklı dosyadan sonrası 429, yönetim uyarısı. Aynı dosyaları tekrar isteyen hesap etkilenmiyor. (DOĞRULANDI) |
 | 7c | Hiç ayar yapılmamış sunucudan girişsiz almak | M10 | Koruma kendiliğinden açık: 401 (DOĞRULANDI). |
 | 8 | Değiştirilmiş (yeniden imzalı) APK | `app_integrity_test.dart` + CI gömme denetimi | Eşleştirme mantığı birim testli. Sertifika parmak izi CI'daki release APK'sının `libapp.so` dosyasında bulundu (DOĞRULANDI). Gerçek telefonda yeniden imzalı APK: **CİHAZDA DOĞRULANMADI**. |
+| 8b | Play sürümünden yapılmış kopya, Google belgesi var | `app_check_pg.test.js` (gerçek HTTP + PostgreSQL, sahte Google) | Google "tanınmıyor" ve imza yabancı → 403, oturum kapandı, olay yazıldı; aynı kişinin başka telefonundaki gerçek uygulama ve hesabı etkilenmedi. Kopya telefondan gerçek imzayı bildirse de Google belgesi geçerli sayıldı. (DOĞRULANDI, sahte Google ile) |
+| 8c | Kopya, Google belgesi yok (Google hizmeti olmayan telefon) | aynı dosya + `app_integrity_test.dart` | Telefonun bildirdiği imza yabancıysa yakalanıyor (DOĞRULANDI). |
+| 8d | Gerçek kullanıcının yanlışlıkla kilitlenmesi | `app_check.test.js`, `app_check_pg.test.js`, `app_integrity_test.dart` | Google'a ulaşılamaması, izin hatası, eski/başka kişiye ait belge, imzanın bilinmemesi, bozuk istek, uygulamayı Play'in kurması: hiçbirinde kilit yok (DOĞRULANDI). |
+| 8e | Sahte "gerçek imza" öğretmek | `app_check_pg.test.js` | Sıradan kullanıcı ve kopya öğretemiyor; yalnız Google'ın cevabı ya da işletme sahibinin Play'den kurduğu uygulama öğretebiliyor (DOĞRULANDI). |
 | 9 | Testler gerçekten hata yakalıyor mu? | Koruma geçici bozuldu | Girişsiz 401 kapatılınca 9 testten 5'i düştü. 304 denetimi kaldırılınca M5 düştü. Kod geri alındı. |
 
 Diğer test sonuçları (2.194.0, 27.12.2026, yerel):
-- Sunucu birim testleri: 892 test, 873 geçti, 0 hata, 19 atlandı (atlananlar veritabanı isteyenler; aşağıda koştu).
-- Uçtan uca testler: 76/76. PostgreSQL testleri (media_access, authz_probe, idor, totp dâhil): 283/283.
-- Mobil: 446 geçti, 0 hata. Bu koşuda atlanan ekran görüntüsü testleri (20) ve Google Play satın alma testi (10) ayrıca
+- Sunucu birim testleri: 898 test, 879 geçti, 0 hata, 19 atlandı (atlananlar veritabanı isteyenler; aşağıda koştu).
+- Uçtan uca testler: 76/76. PostgreSQL testleri (media_access, authz_probe, idor, totp, app_check dâhil): 292/292.
+- Mobil: 454 geçti, 0 hata. Bu koşuda atlanan ekran görüntüsü testleri (20) ve Google Play satın alma testi (10) ayrıca
   koştu, hepsi geçti. `flutter analyze` hatasız.
 - Panel: `tsc` temiz.
+- Android yerel kodu (`AppCheck.kt`, `MainActivity.kt`) Google kütüphanesinin taklidiyle tür denetiminden geçti. Gerçek derleme
+  ve emülatöre kurulum GitHub'da (`android_derleme.yml`) yapılır.
 - 2.181.0 CI (b3fcb22 + 5c727eb): backend birim (Node 20/22), PG testleri, e2e, mobil analiz/test, panel, native, eklenti,
   emülatör ve Android derle-ve-kur (aynı anahtarla üzerine kurulum dahil) yeşil.
 
@@ -137,7 +145,7 @@ Diğer test sonuçları (2.194.0, 27.12.2026, yerel):
 | Sertifika sabitleme (pinning) | Uygulanmadı | Sunucu sertifikasını Caddy otomatik yeniliyor ve sağlayıcıyı (Let's Encrypt ↔ ZeroSSL) kendisi değiştirebiliyor. Sabitleme yanlış giderse bütün kullanıcıların uygulaması bağlanamaz hâle gelir ve güncelleme de inemez. TLS zaten zorunlu (`usesCleartextTraffic` kapalı). Sertifikayı kendimiz yönetmeye geçersek yeniden değerlendirilir. |
 | Önbellekteki dosyaların şifrelenmesi | Uygulanmadı | VAP oynatıcısı oynatma sırasında düz dosya ister. Tehdit yalnız root'lu cihaz; orada bellekten de alınabilir. |
 | Kişiye özel filigran | Uygulanmadı | Her kullanıcı için animasyonu yeniden kodlamak ciddi işlemci maliyeti demek ("gereksiz sunucu maliyeti oluşturma"). Bunun yerine her indirme hesaba bağlı: sızıntıda kim, ne kadar indirdi listeden görülür. |
-| Play Integrity | Henüz yok | Uygulama artık Google Play'de olduğu için yapılabilir. Play Console ve Google Cloud ayarı sahipte; GitHub'dan indirilen test APK'sı bu denetimden geçemeyeceği için yalnız Play sürümüne uygulanır. |
+| Google belgesini herkes için zorunlu tutmak | Uygulanmadı | Google hizmeti olmayan telefonlar (ör. yeni Huawei) ve günlük 10.000 denetim sınırı gerçek kullanıcıyı dışarıda bırakırdı. Belge varsa karar ona göre verilir, yoksa telefonun imzasına bakılır. |
 | FLAG_SECURE oda/yayında (ekran görüntüsü engeli) | Uygulanmadı (2.194.0'da sahip kararıyla teyit edildi) | Kullanıcıların **şikâyet için kanıt** olarak ekran görüntüsü alması gerekiyor; odayı kilitlemek bunu ve oda paylaşımını bozar. Ayrıca ekranı gören birinin kayıt almasını tümden engellemek mümkün değil. Ekran kaydı yalnız düşük kaliteli, yeniden sıkıştırılmış bir kopya verir; **temiz kaynak dosya** sunucu + depo katmanıyla korunur. (Profil ekranlarında FLAG_SECURE açık kalır — orada paylaşım beklentisi yok.) |
 | Android Keystore cihaz anahtarı | Uygulanmadı | Yalnız bir cihaz anahtarı varlıkları korumaz: varlık yine ekranda çözülmüş hâlde olur. Oturum token'ı zaten güvenli depoda (`flutter_secure_storage`). |
 | R8 küçültme | Değişmedi | Eklenti/JNI kırılma riski. Varlık korumasına katkısı düşük. |
@@ -151,9 +159,13 @@ Diğer test sonuçları (2.194.0, 27.12.2026, yerel):
 1. **APK görsel anahtarı uygulamanın içinde.** Tersine mühendislik yapan kararlı biri anahtarı bulup arayüz
    görsellerini çözebilir. Bu katman yalnız zip ile açan ve dosya yöneticisiyle bakan kişiyi durdurur. (Depo gizli
    olunca anahtarın kaynaktan doğrudan okunması da biter; #0'a bağlı.)
-1b. **Google Play sürümünde "değiştirilmiş uygulama" denetimi yok.** Play uygulamayı kendi anahtarıyla yeniden imzaladığı
-   için parmak izi o derlemeye gömülmüyor (`app_integrity.dart`). Kapatmanın iki yolu var: Play Console'daki uygulama
-   imzalama sertifikasının SHA-256'sını Play derlemesine gömmek ya da Play Integrity.
+1b. **Değiştirilmiş uygulama denetiminin sınırları (2.194.0):**
+   - Kodu kırıp denetimi tamamen söken usta biri uygulamanın bu katmanını aşabilir. Böyle bir kopya sunucuya hiç denetim
+     göndermez; panelde "Denetime cevap vermeyen" sayısı yükselir. Hediye ve çerçeve dosyaları yine oturum ister.
+   - 2.193.0 ve öncesinden yapılmış kopyalar denetimi bilmez; panelde en düşük sürüm 2.194.0 yapılınca kapanırlar.
+   - Play Console'da proje bağlanmadan yalnız telefonun bildirdiği imza kullanılır. Hazır "imza taklit" araçları bunu
+     kandırabilir; Google'ın belgesini kandıramaz. Bu yüzden bağlama adımı yapılmalıdır (`docs/GOOGLE_PLAY_YAYIN.md`, 3b).
+   - Gerçek Google ve gerçek telefonla denenmedi: **CİHAZDA DOĞRULANMADI**.
 2. **Giriş yapmış kullanıcı görebildiğini kaydedebilir.** Saatte 1500 indirme / 1200 farklı dosya sınırı, ağ dinleme
    ya da ekran kaydı. Sınır, tarama tespiti, sayaç ve hesap bağlantısı bunu toplu çıkarmada zorlaştırır ve izlenebilir
    yapar, engellemez.

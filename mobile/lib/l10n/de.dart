@@ -1,6 +1,9 @@
 // Almanca çeviriler: anahtar = Türkçe kaynak metin. Eksik anahtar İngilizceye düşer (kEn).
 const kDe = <String, String>{
   'Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.': 'Diese App wurde verändert. Verwenden Sie zu Ihrer Sicherheit nur die offizielle TR Live App.',
+  'Bu uygulama resmî değil': 'Das ist nicht die offizielle App',
+  'Bu uygulamayı telefondan silip resmî TR Live uygulamasını kurun. Hesabınız ve bakiyeniz durur.': 'Löschen Sie diese App von Ihrem Telefon und installieren Sie die offizielle TR Live App. Ihr Konto und Ihr Guthaben bleiben erhalten.',
+  'Resmî uygulamayı indir': 'Offizielle App herunterladen',
   'Oda duyurusu: ': 'Raumankündigung: ',
   'Tümü okundu': 'Alle als gelesen markieren',
   'Yenile': 'Aktualisieren',

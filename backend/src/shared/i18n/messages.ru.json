@@ -858,5 +858,6 @@
 "Bayi ID geçersiz: {0}": "Неверный ID дилера: {0}",
 "Bayi bulunamadı: {0}": "Дилер не найден: {0}",
 "Durdurulmuş bayiye ödül verilemez: {0}": "Приостановленного дилера нельзя наградить: {0}",
-"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Специальное начисление/списание монет владельцем бизнеса пользователю выполняется в серверной панели («Специальные операции владельца с монетами»). Там же 7-дневное хранение и удаление с подтверждением."
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Специальное начисление/списание монет владельцем бизнеса пользователю выполняется в серверной панели («Специальные операции владельца с монетами»). Там же 7-дневное хранение и удаление с подтверждением.",
+"Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "Это приложение было изменено. В целях безопасности используйте только официальное приложение TR Live."
 }

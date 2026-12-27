@@ -1,6 +1,9 @@
 // Portekizce çeviriler: anahtar = Türkçe kaynak metin. Eksik anahtar İngilizceye düşer (kEn).
 const kPt = <String, String>{
   'Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.': 'Este aplicativo foi modificado. Para sua segurança, use apenas o aplicativo oficial TR Live.',
+  'Bu uygulama resmî değil': 'Este não é o aplicativo oficial',
+  'Bu uygulamayı telefondan silip resmî TR Live uygulamasını kurun. Hesabınız ve bakiyeniz durur.': 'Exclua este aplicativo do telefone e instale o aplicativo oficial do TR Live. Sua conta e seu saldo são mantidos.',
+  'Resmî uygulamayı indir': 'Baixar o aplicativo oficial',
   'Oda duyurusu: ': 'Aviso da sala: ',
   'Tümü okundu': 'Marcar tudo como lido',
   'Yenile': 'Atualizar',

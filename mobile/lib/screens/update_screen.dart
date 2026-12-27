@@ -4,6 +4,7 @@ import '../hybrid/webview/navigation_policy.dart';
 import '../hybrid/feature_flags/feature_flags.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/api.dart';
 import '../version.dart';
 import '../widgets/app_theme.dart';
@@ -19,6 +20,66 @@ class UpdateRequiredScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final link = url ?? '';
+    return _Blocked(icon: Icons.system_update, title: tx('Güncelleme gerekli'), message: message, actions: [
+      if (link.isNotEmpty) ...[
+        SelectableText(link, textAlign: TextAlign.center, style: const TextStyle(color: Pal.cyan)),
+        const SizedBox(height: Gap.m),
+        FilledButton.icon(
+          onPressed: () => _copyLink(context, link),
+          icon: const Icon(Icons.copy),
+          label: Text(tx('İndirme bağlantısını kopyala')),
+        ),
+        const SizedBox(height: Gap.s),
+      ],
+      OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: Text(tx('Tekrar dene'))),
+    ]);
+  }
+}
+
+/// Uygulama değiştirilip başkası tarafından yeniden imzalanmış (services/app_integrity.dart). Buradan geri dönülmez.
+/// Android resmî uygulamayı kopyanın üstüne kurmaz; önce kopyanın silinmesi gerekir.
+class ModifiedAppScreen extends StatelessWidget {
+  final String? url;
+  const ModifiedAppScreen({super.key, this.url});
+
+  @override
+  Widget build(BuildContext context) {
+    final link = url ?? '';
+    return _Blocked(
+      icon: Icons.gpp_bad_outlined,
+      title: tx('Bu uygulama resmî değil'),
+      message: '${tx('Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.')}\n\n'
+          '${tx('Bu uygulamayı telefondan silip resmî TR Live uygulamasını kurun. Hesabınız ve bakiyeniz durur.')}',
+      actions: [
+        if (link.isNotEmpty)
+          FilledButton.icon(
+            onPressed: () async {
+              final u = Uri.tryParse(link);
+              final ok = u != null && await launchUrl(u, mode: LaunchMode.externalApplication).catchError((_) => false);
+              if (!ok && context.mounted) await _copyLink(context, link);
+            },
+            icon: const Icon(Icons.download),
+            label: Text(tx('Resmî uygulamayı indir')),
+          ),
+      ],
+    );
+  }
+}
+
+Future<void> _copyLink(BuildContext context, String link) async {
+  await Clipboard.setData(ClipboardData(text: link));
+  if (context.mounted) toast(context, tx('İndirme bağlantısı kopyalandı. Tarayıcıya yapıştırın.'));
+}
+
+/// Uygulamanın devam edemediği ekran: simge, başlık, açıklama ve düğmeler.
+class _Blocked extends StatelessWidget {
+  final IconData icon;
+  final String title, message;
+  final List<Widget> actions;
+  const _Blocked({required this.icon, required this.title, required this.message, required this.actions});
+
+  @override
+  Widget build(BuildContext context) {
     return PopScope(
       canPop: false,
       child: Scaffold(
@@ -27,28 +88,15 @@ class UpdateRequiredScreen extends StatelessWidget {
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(Gap.xl),
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Icon(Icons.system_update, size: 64, color: Pal.cyan),
+                Icon(icon, size: 64, color: Pal.cyan),
                 const SizedBox(height: Gap.l),
-                Text(tx('Güncelleme gerekli'), style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                Text(title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                 const SizedBox(height: Gap.m),
                 Text(message, textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim, height: 1.4)),
                 const SizedBox(height: Gap.s),
                 Text(tx('Yüklü sürüm: {v1}', {'v1': kAppVersion}), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
                 const SizedBox(height: Gap.xl),
-                if (link.isNotEmpty) ...[
-                  SelectableText(link, textAlign: TextAlign.center, style: const TextStyle(color: Pal.cyan)),
-                  const SizedBox(height: Gap.m),
-                  FilledButton.icon(
-                    onPressed: () async {
-                      await Clipboard.setData(ClipboardData(text: link));
-                      if (context.mounted) toast(context, tx('İndirme bağlantısı kopyalandı. Tarayıcıya yapıştırın.'));
-                    },
-                    icon: const Icon(Icons.copy),
-                    label: Text(tx('İndirme bağlantısını kopyala')),
-                  ),
-                  const SizedBox(height: Gap.s),
-                ],
-                OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: Text(tx('Tekrar dene'))),
+                ...actions,
               ]),
             ),
           ),

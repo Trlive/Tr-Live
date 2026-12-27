@@ -99,7 +99,11 @@ Future<void> _boot() async {
   // Uygulama ekranda mı: arka plandayken periyodik sorgular durur (pil/internet).
   AppVisibility.instance.init();
   // Özellik bayrakları (hibrit katmanın geri alma düğmesi) uygulama öne geldiğinde de tazelenir; en çok dakikada bir.
-  Flags.onConfig = (c) => unawaited(BrandIntro.remember(c));
+  // Değiştirilmiş kopya denetimi de aynı ayarla çalışır (services/app_integrity.dart).
+  Flags.onConfig = (c) {
+    unawaited(BrandIntro.remember(c));
+    unawaited(AppIntegrity.onConfig(c));
+  };
   AppVisibility.foreground.addListener(() {
     if (!AppVisibility.isForeground) return;
     unawaited(Flags.refreshIfStale());
@@ -115,7 +119,10 @@ Future<void> _boot() async {
     if (_loggingOut) return;
     _loggingOut = true;
     await AuthService.logout();
-    navigatorKey.currentState?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false);
+    // Değiştirilmiş uygulamanın kilit ekranı açıksa giriş ekranı onun yerini almaz.
+    if (!AppIntegrity.locked) {
+      navigatorKey.currentState?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const LoginScreen()), (_) => false);
+    }
     _loggingOut = false;
   };
   // Sunucu bu sürümü artık kabul etmiyorsa (yönetim panelinde "en düşük sürüm") güncelleme ekranı açılır.
@@ -163,24 +170,27 @@ Future<void> _boot() async {
   if (Session.me.value != null) PlayBilling.instance.start();
   L10n.lang.addListener(() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (AppIntegrity.locked) return;
       navigatorKey.currentState?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => const _Boot()), (_) => false);
     });
   });
   // Paketli görseller şifreli: bütün ekranlar çözen paketten okur (services/secure_assets.dart).
   runApp(DefaultAssetBundle(bundle: SecureAssetBundle.instance, child: const TRLiveApp()));
-  // Değiştirilmiş (yeniden imzalanmış) APK açılmaz (services/app_integrity.dart). Yalnız resmî APK derlemesinde etkin.
-  WidgetsBinding.instance.addPostFrameCallback((_) async {
-    if (await AppIntegrity.check()) return;
+  // Değiştirilmiş (yeniden imzalanmış) uygulama açılmaz: kilit ekranı gelir, bu telefondaki oturum kapanır.
+  AppIntegrity.onModified = () async {
     _updateShown = true;
-    navigatorKey.currentState?.pushAndRemoveUntil(
-      MaterialPageRoute(
-        builder: (_) => UpdateRequiredScreen(
-          message: tx('Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.'),
-          onRetry: () {},
-        ),
-      ),
-      (_) => false,
-    );
+    navigatorKey.currentState
+        ?.pushAndRemoveUntil(MaterialPageRoute(builder: (_) => ModifiedAppScreen(url: AppIntegrity.officialUrl)), (_) => false);
+    await AppIntegrity.tell();
+    await AuthService.logout();
+  };
+  Session.me.addListener(() {
+    if (Session.me.value != null) unawaited(AppIntegrity.report()); // giriş yapıldı: Google belgesi (en çok günde bir)
+  });
+  WidgetsBinding.instance.addPostFrameCallback((_) async {
+    await AppIntegrity.start();
+    // Oturum yokken ayarı okuyan ekran yoktur; kopya, giriş ekranına şifre yazılmadan da anlaşılsın.
+    if (AppIntegrity.active && Api.token == null) unawaited(Flags.refreshIfStale());
   });
   // Yönetimden "herkese telefon bildirimi". İzin penceresi açılış ekranı çizilmeden açılırsa bazı telefonlarda
   // uygulama logoda takılı kalıyordu: ilk kare çizildikten birkaç saniye sonra başlatılır.

@@ -18,6 +18,14 @@ Fiyatlar, Coin tutarları, ödüller ve kurallar değişmedi.
 - **Katalog tarama tespiti:** bir hesap saatte 1500 indirmeyi ya da 1200 farklı dosyayı aşarsa engellenir ve yönetim uyarısı düşer. Normal kullanım etkilenmez; bütün kataloğu tek tek çeken hesap yakalanır.
 - Belge: `docs/security/VARLIK_KORUMA.md` güncellendi (varsayılan-açık, tarama sınırı, deponun gizli yapılması adımı).
 
+**Değiştirilmiş uygulama koruması (Google Play sürümü dâhil)**
+- Play'den alınıp içi değiştirilmiş bir kopya artık tanınıyor: "Bu uygulama resmî değil" ekranı açılır, o telefondaki oturum kapanır, "Resmî uygulamayı indir" düğmesi çıkar. Hesaba ve bakiyeye dokunulmaz; kişi resmî uygulamayla girip devam eder.
+- Karar iki yerden gelir: telefondaki imza ve Google'ın kendi imzaladığı belge (Play Integrity). Bilgi eksikse ya da Google'a ulaşılamazsa kimse engellenmez.
+- Gerçek Play imzası elle girilmez; Google'dan ya da işletme sahibinin Play'den kurduğu uygulamadan öğrenilir. O zamana kadar koruma beklemededir.
+- Panel → Güvenlik: korumanın çalışıp çalışmadığı, son 24 saatte kapatılan kopyalar ve "Değiştirilmiş uygulama" olayları görünür.
+- Bir kez yapılacak Play Console adımı: `docs/GOOGLE_PLAY_YAYIN.md`, 3b. Veritabanı: migration 169 (geri alma: `tools/sql/geri_al_169_app_check.sql`).
+- Gizlilik metnine bu denetimi anlatan bir madde eklendi; kullanıcılardan yeniden onay istenmez.
+
 Gerçek telefonda denenmedi; görüntüler ve yerleşim testleri bilgisayarda gerçek ekran koduyla alındı.
 
 ## 2.193.0 — Yeni süslemeler: giriş bildirimi, yıldızlar, Kral & Kraliçe, Şanslı Çanta, oda çerçeveleri (26.12.2026)

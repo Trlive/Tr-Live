@@ -16,6 +16,7 @@ const eventText: Record<string, string> = {
   login_lockout: "Giriş kilidi (çok deneme)",
   login_name_attack: "Kullanıcı adı denemesi saldırısı",
   oauth_login: "Google / Facebook girişi",
+  app_modified: "Değiştirilmiş uygulama",
 };
 const evLabel = (t: string) => eventText[t] ?? (t.startsWith("violation:") ? `İhlal: ${t.slice(10)}` : t);
 
@@ -43,6 +44,68 @@ export default function AdminSecurity() {
   );
 }
 
+type AppCheck = {
+  projectId: string | null;
+  signers: { sha256: string }[];
+  day: { ok: number; modified: number; unknown: number; google: number; silent: number; reasons: { note: string; n: number }[] };
+};
+
+/** Google cevabı alınamamasının nedeni (telefonun ya da sunucunun yazdığı kısa not) → anlaşılır metin. */
+const checkReason = (n: string) => {
+  if (/^Google 403|^google -16$/.test(n)) return "Play Console'da Google projesi bağlı değil";
+  if (/^google -(2|6|9|14|15)$/.test(n)) return "telefonda Google Play yok ya da eski";
+  if (/^google -(3|12|18|100)$|^Google 5|zaman aşımı/.test(n)) return "Google'a ulaşılamadı";
+  if (/^google -8$|^Google 429/.test(n)) return "günlük Google sınırı doldu";
+  if (n === "google -1") return "telefondaki Google Play bu denetimi desteklemiyor";
+  return n;
+};
+
+/** Değiştirilmiş (yeniden imzalanmış) uygulama koruması: çalışıyor mu, son 24 saatte ne görüldü. */
+function AppCheckCard() {
+  const { data } = useApi<AppCheck>("/api/admin/security/app-check");
+  if (!data) return null;
+  const { day } = data;
+  const why = day.reasons[0] ? ` Son neden: ${checkReason(day.reasons[0].note)}.` : "";
+  const google = !data.projectId
+    ? { tone: "gray" as const, text: "Bağlı değil", hint: "Sunucu panelindeki bildirim (Firebase) dosyaları eksik." }
+    : day.google > 0
+      ? { tone: "green" as const, text: "Çalışıyor", hint: `Son 24 saatte ${day.google} cevap.` }
+      : { tone: "gold" as const, text: "Cevap yok", hint: `Play Console → Google Play ile korunanlar → Play Integrity API → Cloud projesini bağla: ${data.projectId}.${why}` };
+  const sign = data.signers.length
+    ? { tone: "green" as const, text: "Biliniyor", hint: "Başka imzayla yayılan kopyalar tanınır." }
+    : { tone: "gold" as const, text: "Henüz bilinmiyor", hint: "Google Play'den indirdiğiniz uygulamayı işletme sahibi hesabıyla bir kez açın; kendiliğinden öğrenilir." };
+  const counts: [string, number, string][] = [
+    ["Özgün", day.ok, "text-emerald-300"],
+    ["Kapatılan kopya", day.modified, day.modified ? "text-red-300" : "text-white"],
+    ["Belirsiz (engellenmez)", day.unknown, "text-white"],
+    ["Denetime cevap vermeyen", day.silent, day.silent ? "text-[#e5c77e]" : "text-white"],
+  ];
+  return (
+    <Card title="Değiştirilmiş uygulama koruması" subtitle="İçi değiştirilip yayılan TR Live kopyasının oturumu kendiliğinden kapanır. Hesaba dokunulmaz.">
+      <div className="space-y-3 text-sm">
+        {([["Google denetimi", google], ["Gerçek Play imzası", sign]] as const).map(([label, s]) => (
+          <div key={label} className="flex flex-col gap-1 sm:flex-row sm:items-start sm:gap-3">
+            <span className="w-40 shrink-0 text-gray-400">{label}</span>
+            <span className="shrink-0">
+              <Badge tone={s.tone}>{s.text}</Badge>
+            </span>
+            <span className="text-xs leading-5 text-gray-500">{s.hint}</span>
+          </div>
+        ))}
+        <div className="grid grid-cols-2 gap-3 border-t border-[#1f1b14] pt-4 xl:grid-cols-4">
+          {counts.map(([label, n, cls]) => (
+            <div key={label}>
+              <div className={`text-xl font-semibold ${cls}`}>{n}</div>
+              <div className="text-xs text-gray-500">{label}</div>
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-gray-600">Son 24 saat. &quot;Denetime cevap vermeyen&quot; artarsa denetimi sökülmüş bir kopya dolaşıyor olabilir.</p>
+      </div>
+    </Card>
+  );
+}
+
 type Ev = { id: string; event_type: string; ip: string | null; user_id: string | null; detail: unknown; created_at: string };
 
 function Events() {
@@ -60,6 +123,7 @@ function Events() {
           <StatCard label="İzlenen istek anahtarı" value={data.stats.limiterKeys} tone="blue" />
         </div>
       )}
+      <AppCheckCard />
       <Card
         title="Güvenlik olayları"
         subtitle="Son 300 olay"

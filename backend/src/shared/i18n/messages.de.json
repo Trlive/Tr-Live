@@ -858,5 +858,6 @@
 "Bayi ID geçersiz: {0}": "Ungültige Händler-ID: {0}",
 "Bayi bulunamadı: {0}": "Händler nicht gefunden: {0}",
 "Durdurulmuş bayiye ödül verilemez: {0}": "Ein gesperrter Händler kann nicht belohnt werden: {0}",
-"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Die spezielle Coin-Aufladung/-Abbuchung des Geschäftsinhabers an einen Nutzer erfolgt über das Server-Panel (\"Spezielle Coin-Vorgänge des Inhabers\"). Die 7-Tage-Aufbewahrung und die bestätigte Löschung sind ebenfalls dort."
+"İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Die spezielle Coin-Aufladung/-Abbuchung des Geschäftsinhabers an einen Nutzer erfolgt über das Server-Panel (\"Spezielle Coin-Vorgänge des Inhabers\"). Die 7-Tage-Aufbewahrung und die bestätigte Löschung sind ebenfalls dort.",
+"Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "Diese App wurde verändert. Verwenden Sie zu Ihrer Sicherheit nur die offizielle TR Live App."
 }
