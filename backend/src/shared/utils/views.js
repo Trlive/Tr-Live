@@ -19,10 +19,10 @@ export const USER_PUBLIC_COLUMNS = `u.id, u.username, u.public_id, u.display_nam
   u.cp_partner_id,
   (SELECT jsonb_object_agg(c.item_type, c.url) FROM (
      SELECT DISTINCT ON (ci.item_type) ci.item_type, ci.metadata->>'assetUrl' AS url FROM inventory_items ci
-      WHERE ci.user_id = u.id AND ci.item_type IN ('chat_bubble', 'mic_wave', 'mini_card', 'room_card')
+      WHERE ci.user_id = u.id AND ci.item_type IN ('chat_bubble', 'mic_wave', 'mini_card', 'room_card', 'live_frame')
         AND ci.item_key NOT LIKE 'wip:%' AND ci.is_active = TRUE AND (ci.expires_at IS NULL OR ci.expires_at > NOW())
         AND COALESCE(ci.metadata->>'equipped' = 'true', FALSE) AND ci.metadata->>'assetUrl' IS NOT NULL
-      ORDER BY ci.item_type, ci.created_at DESC) c) AS cosmetics,
+      ORDER BY ci.item_type, ci.created_at DESC, ci.id DESC) c) AS cosmetics,
   (SELECT jsonb_object_agg(wi.item_type, (wi.metadata->>'wipLevel')::int) FROM inventory_items wi
     WHERE wi.user_id = u.id AND wi.item_key LIKE 'wip:%' AND wi.is_active = TRUE
       AND (wi.expires_at IS NULL OR wi.expires_at > NOW()) AND COALESCE(wi.metadata->>'equipped' = 'true', FALSE)) AS wip_items,
@@ -60,7 +60,7 @@ export function publicUser(row, viewerId = null, { alias = false, reveal = false
     return {
       id: row.id, publicId: null, hiddenId: alias ? (row.hidden_alias ?? null) : null, username: HIDDEN_NAME, displayName: HIDDEN_NAME, avatarUrl: null,
       coinLevel: null, giftLevel: null, wipLevel: null, nameColor: null, frameUrl: null, isHidden: true,
-      chatBubbleUrl: null, micWaveUrl: null, profileCardUrl: null, roomCardUrl: null, specialId: null, hostBadge: null, hourlyBadge: null, idColor: null,
+      chatBubbleUrl: null, micWaveUrl: null, profileCardUrl: null, roomCardUrl: null, liveFrameUrl: null, specialId: null, hostBadge: null, hourlyBadge: null, idColor: null,
     };
   }
   return {
@@ -81,16 +81,19 @@ export function publicUser(row, viewerId = null, { alias = false, reveal = false
     wipLevel: row.wip_level ?? null,
     nameColor: row.wip_features?.nameColor ?? null,
     frameUrl: row.frame_url ?? null,
-    // Mağazadan alınıp takılan görünüm öğeleri: sohbet balonu, mikrofon dalgası, profil kartı, oda kartı.
+    // Çantadan takılan görünüm öğeleri: sohbet balonu, mikrofon dalgası, profil kartı, oda kartı (ana sayfa), yayın çerçevesi
+    // (görüntülü kare). Profil çerçevesi (frameUrl) bunlardan bağımsızdır.
     chatBubbleUrl: row.cosmetics?.chat_bubble ?? null,
     micWaveUrl: row.cosmetics?.mic_wave ?? null,
     profileCardUrl: row.cosmetics?.mini_card ?? null,
     roomCardUrl: row.cosmetics?.room_card ?? null,
+    liveFrameUrl: row.cosmetics?.live_frame ?? null,
     isHidden: Boolean(row.is_hidden),
     // Yönetimden ayrı verilen ve takılı WIP öğeleri (WIP üyeliğinden bağımsız): çerçeve, sohbet balonu, rozet, giriş efekti.
     // Kullanıcı üyeliğin verdiği öğeyi Görünüm'den çıkardıysa 0 gelir (uygulama 0'ı "yok" sayar, üyelik
     // kademesine geri düşmez).
     wipFrame: wipItem(row, 'frame'),
+    wipLiveFrame: wipItem(row, 'live_frame'),
     wipBubble: wipItem(row, 'chat_bubble'),
     wipBadge: wipItem(row, 'badge'),
     wipEntrance: wipItem(row, 'entrance_effect'),

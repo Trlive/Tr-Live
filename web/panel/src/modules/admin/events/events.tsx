@@ -9,12 +9,12 @@ import { ActionMsg, Field, Tabs, btnGhost, btnSmall, selectCls, useAction } from
 import RocketAdmin from "@/modules/admin/events/rocket";
 import HourlyRankAdmin from "@/modules/admin/events/hourly";
 import { UserPicker, type AdminUser } from "@/modules/admin/users/user-picker";
+import { ITEM_TYPES } from "@/modules/admin/item-types";
 
 type Reward = { type: "coins" | "wip" | "item"; amount?: number; level?: number; days?: number; category?: string; itemKey?: string; name?: string };
 type WEvent = { kind: string; title: string; enabled: boolean; isStar: boolean; gift: { id: string; name: string } | null; rewards: Record<string, Reward[]>; rules: string; defaultRules: string };
 type Grantable = { key: string; name: string };
 
-const ITEM_CATS: [string, string][] = [["frame", "Çerçeve"], ["entrance_effect", "Giriş efekti"], ["vehicle", "Araç"], ["badge", "Rozet"], ["chat_bubble", "Sohbet balonu"], ["mini_card", "Profil kartı"], ["mic_wave", "Mikrofon dalgası"], ["room_card", "Oda kartı"]];
 const label = (r: Reward) =>
   r.type === "coins" ? `${fmtNumber(r.amount ?? 0)} Coin` : r.type === "wip" ? `WIP ${r.level} · ${r.days} gün` : `${r.name ?? r.itemKey} · ${r.days} gün`;
 
@@ -158,7 +158,7 @@ function RankRewards({ rank, list, busy, onChange }: { rank: string; list: Rewar
           {type === "item" && (
             <>
               <select className={`${selectCls} w-full`} value={category} onChange={(x) => setCategory(x.target.value)}>
-                {ITEM_CATS.map(([v, l]) => (
+                {ITEM_TYPES.map(([v, l]) => (
                   <option key={v} value={v}>
                     {l}
                   </option>

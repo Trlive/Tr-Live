@@ -10,7 +10,8 @@ import 'ornaments.dart';
 //
 //  wave_blue / wave_pink           mikrofon dalgası (konuşurken, ses seviyesine göre büyüyen halkalar + ses çubukları)
 //  card_aurora / card_royal         oda içi açılır profil kartı arka planı
-//  room_neon / room_gold            oda kartı (dışarıdan oda listesi + oda bilgisi); çerçevesi ornaments.dart'ta
+//  room_*                           oda kartı: ana sayfadaki kartın çerçevesi (neon, gold; ödül: king, queen, star, hourly)
+//  live_*                           yayın çerçevesi: görüntülü odadaki kare (gold, blue, pink, violet). İkisi de ornaments.dart'ta
 //  frame_champ_* / bubble_champ_* / badge_champ_*   saatlik şampiyon seti (mavi / pembe)
 
 bool isStyleUrl(String? url) => url != null && url.startsWith('style:');
@@ -447,9 +448,17 @@ class _RoyalPainter extends CustomPainter {
 // ---------------------------------------------------------------- Oda kartı
 
 /// Oda bilgi kartının (oda içinden açılan) arka plan degradesi.
-Gradient styleRoomSheetGradient(String url) => styleKeyOf(url) == 'room_gold'
-    ? const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFF4A3410), Color(0xFF1C140A), Color(0xFF0B0906)])
-    : const LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF3B1366), Color(0xFF1A0B33), Color(0xFF0B1A33)]);
+Gradient styleRoomSheetGradient(String url) => LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: switch (styleKeyOf(url)) {
+        'room_gold' => const [Color(0xFF4A3410), Color(0xFF1C140A), Color(0xFF0B0906)],
+        'room_king' => const [Color(0xFF5A1620), Color(0xFF240A10), Color(0xFF0E0608)],
+        'room_queen' => const [Color(0xFF6A1C4C), Color(0xFF2A0C22), Color(0xFF10060D)],
+        'room_hourly' => const [Color(0xFF123C78), Color(0xFF0A1C3C), Color(0xFF060D1A)],
+        _ => const [Color(0xFF3B1366), Color(0xFF1A0B33), Color(0xFF0B1A33)],
+      },
+    );
 
 // ---------------------------------------------------------------- Küçük önizleme (mağaza, çanta, rozet listesi, panel)
 
@@ -480,15 +489,9 @@ class StylePreview extends StatelessWidget {
       } else if (key.startsWith('card_')) {
         child = ClipRRect(borderRadius: BorderRadius.circular(s * 0.1), child: StyleCardBackdrop(url: url));
       } else if (key.startsWith('room_')) {
-        final ornament = RoomOrnament.ofStyle(url);
-        const over = RoomOrnament.overflow;
-        child = Stack(fit: StackFit.expand, children: [
-          Padding(
-            padding: EdgeInsets.all(s * over / (1 + 2 * over)),
-            child: ClipRRect(borderRadius: BorderRadius.circular(s * 0.06), child: DecoratedBox(decoration: BoxDecoration(gradient: styleRoomSheetGradient(url)))),
-          ),
-          if (ornament != null) RoomOrnamentFrame(ornament: ornament),
-        ]);
+        child = FrameSample.room(RoomOrnament.of(url));
+      } else if (key.startsWith('live_')) {
+        child = FrameSample.live(LiveFrame.ofItem(url));
       } else {
         child = const SizedBox.shrink();
       }

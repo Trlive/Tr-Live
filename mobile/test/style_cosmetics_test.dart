@@ -85,13 +85,13 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('oda kartı çerçevesi: Saatlik 1 > Kral / Kraliçe / Haftalık Yıldız > sahibinin takılı kartı', (tester) async {
+  testWidgets('ana sayfadaki oda kartı yalnız sahibinin seçtiği oda kartıdır (unvan, sıra, profil / yayın çerçevesi ezmez)', (tester) async {
     Future<RoomOrnament?> frameOf(String? card, {bool top = false, String? title}) async {
       final room = {
         'name': 'Oda', 'roomType': 'audio', 'memberCount': 3, 'tags': <String>[],
         if (top) 'hourlyTopUntil': '2030-01-01T00:00:00Z',
         'ownerTitle': ?title,
-        'owner': {'roomCardUrl': ?card},
+        'owner': {'roomCardUrl': ?card, 'frameUrl': 'style:frame_champ_pink', 'liveFrameUrl': 'style:live_gold', 'wipLevel': 9},
       };
       await tester.pumpWidget(_app(SizedBox(width: 180, height: 220, child: RoomCard(room: room, onTap: () {}))));
       await tester.pump(const Duration(milliseconds: 100));
@@ -101,19 +101,47 @@ void main() {
     }
 
     expect(await frameOf('style:room_neon'), RoomOrnament.crystal);
-    expect(find.text('Saatlik 1'), findsNothing);
     expect(await frameOf('style:room_gold'), RoomOrnament.gold);
-    expect(await frameOf('style:room_neon', top: true, title: 'king'), RoomOrnament.hourly);
+    // Saatin 1.si listenin üstündeyken de kendi seçtiği kart durur; yalnız küçük etiket eklenir.
+    expect(await frameOf('style:room_gold', top: true, title: 'king'), RoomOrnament.gold);
     expect(find.text('Saatlik 1'), findsOneWidget);
-    expect(await frameOf('style:room_neon', title: 'king'), RoomOrnament.king);
-    expect(await frameOf(null, title: 'queen'), RoomOrnament.queen);
-    expect(await frameOf(null, title: 'star'), RoomOrnament.weekStar);
+    expect(await frameOf(null, top: true), isNull);
+    expect(find.text('Saatlik 1'), findsOneWidget);
+    // Unvan tek başına kartı değiştirmez; ödül kartı takılıysa görünür.
+    expect(await frameOf('style:room_neon', title: 'king'), RoomOrnament.crystal);
+    expect(await frameOf(null, title: 'queen'), isNull);
+    expect(await frameOf('style:room_king'), RoomOrnament.king);
+    expect(await frameOf('style:room_queen'), RoomOrnament.queen);
+    expect(await frameOf('style:room_star'), RoomOrnament.weekStar);
     expect(find.text('Haftalık Yıldız'), findsOneWidget);
-    // Unvanı ve takılı kartı olmayan odada süs yok.
+    expect(await frameOf('style:room_hourly'), RoomOrnament.hourly);
+    expect(find.text('Saatlik Yıldız'), findsOneWidget);
+    // Saatlik kart takılı ve oda en üstte: levhada "Saatlik 1" yazar, ikinci etiket konmaz.
+    expect(await frameOf('style:room_hourly', top: true), RoomOrnament.hourlyNow);
+    expect(find.text('Saatlik 1'), findsOneWidget);
+    // Oda kartı olmayan odada profil çerçevesi, yayın çerçevesi ve WIP üyeliği karta yansımaz.
     expect(await frameOf(null), isNull);
-    expect(find.text('Saatlik 1'), findsNothing);
-    expect(find.text('Haftalık Yıldız'), findsNothing);
-    // Kullanıcının yüklediği (style: olmayan) oda kartı adresi çerçeve sayılmaz.
+    expect(await frameOf('style:bilinmeyen'), isNull);
+    // Panelden yüklenmiş görsel ortası saydam olduğu anlaşılana kadar fotoğrafı örtmez.
     expect(await frameOf('/uploads/x.webp'), isNull);
+  });
+
+  test('görüntülü karedeki çerçeve yalnız yayın çerçevesidir', () {
+    LiveFrame? of(Map<String, dynamic> u) => LiveFrame.of(u);
+    // Profil çerçevesi ve oda kartı kareye geçmez.
+    expect(of({'frameUrl': 'style:frame_champ_pink', 'roomCardUrl': 'style:room_gold'}), isNull);
+    expect(of({'wipFrame': 9}), isNull);
+    expect(of({'liveFrameUrl': 'style:live_gold'}), const LiveFrame(SquareTone.gold));
+    expect(of({'liveFrameUrl': 'style:live_blue', 'wipLevel': 10}), const LiveFrame(SquareTone.blue));
+    expect(of({'liveFrameUrl': 'style:live_pink'}), const LiveFrame(SquareTone.pink));
+    expect(of({'liveFrameUrl': 'style:live_violet'}), const LiveFrame(SquareTone.violet));
+    // WIP üyeliğinin kendi yayın çerçevesi: kapatılırsa (0) görünmez.
+    expect(of({'wipLevel': 3}), const LiveFrame(SquareTone.violet));
+    expect(of({'wipLevel': 8}), const LiveFrame(SquareTone.gold));
+    expect(of({'wipLevel': 8, 'wipLiveFrame': 0}), isNull);
+    // Gizli kullanıcıda hiçbiri; bilinmeyen anahtarda da yok.
+    expect(of({'liveFrameUrl': 'style:live_gold', 'isHidden': true}), isNull);
+    expect(of({'liveFrameUrl': 'style:yeni_bir_sey'}), isNull);
+    expect(of({'liveFrameUrl': '/uploads/cerceve.png'})?.url, endsWith('/uploads/cerceve.png'));
   });
 }

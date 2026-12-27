@@ -3,7 +3,7 @@
 import { query, tx } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { publicUser } from '../../shared/utils/views.js';
-import { loadPublicRows, equipIfNone, announceUserChange } from '../users/users.service.js';
+import { loadPublicRows, wearPrize, announceUserChange } from '../users/users.service.js';
 import { wipLabel } from '../system/wip.service.js';
 import { pushToAll, pushToUsers } from '../notifications/fcm.service.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
@@ -145,10 +145,10 @@ export async function decorate(rows, viewerId) {
 
 // ---------------------------------------------------------------- ödüller
 const ITEM_KIND = {
-  frame: 'Çerçeve', badge: 'Rozet', chat_bubble: 'Sohbet balonu', entrance_effect: 'Giriş efekti',
+  frame: 'Profil çerçevesi', live_frame: 'Yayın çerçevesi', badge: 'Rozet', chat_bubble: 'Sohbet balonu', entrance_effect: 'Giriş efekti',
   mini_card: 'Profil kartı', mic_wave: 'Mikrofon dalgası', vehicle: 'Araç', room_card: 'Oda kartı',
 };
-const WIP_ITEM_KIND = { frame: 'çerçevesi', chat_bubble: 'sohbet balonu', badge: 'rozeti', entrance_effect: 'giriş efekti', vehicle: 'aracı' };
+const WIP_ITEM_KIND = { frame: 'çerçevesi', live_frame: 'yayın çerçevesi', chat_bubble: 'sohbet balonu', badge: 'rozeti', entrance_effect: 'giriş efekti', vehicle: 'aracı' };
 export const REWARD_ITEM_CATEGORIES = Object.keys(ITEM_KIND);
 const MAX_REWARDS_PER_RANK = 5;
 
@@ -258,7 +258,7 @@ async function grantReward(run, userId, r, reason) {
        VALUES($1,$2,$3,$4, NOW() + ($5::int * INTERVAL '1 day'), $6) RETURNING id`,
       [userId, r.category, r.itemKey, r.name, r.days, JSON.stringify(meta)],
     );
-    await equipIfNone(run, userId, r.category, ins.rows[0].id);
+    await wearPrize(run, userId, r.category, ins.rows[0].id);
   }
 }
 

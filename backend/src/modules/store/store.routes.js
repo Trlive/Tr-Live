@@ -12,7 +12,7 @@ import { addLeaderSpend } from '../families/family.service.js';
 export const router = Router();
 router.use(requireAuth);
 
-export const STORE_CATEGORIES = ['frame', 'chat_bubble', 'entrance_effect', 'mini_card', 'mic_wave', 'vehicle', 'room_card'];
+export const STORE_CATEGORIES = ['frame', 'chat_bubble', 'entrance_effect', 'mini_card', 'mic_wave', 'vehicle', 'room_card', 'live_frame'];
 
 const view = (x) => ({
   id: x.id, category: x.category, name: x.name, imageUrl: x.image_url, priceCoins: String(x.price_coins), durationDays: x.duration_days,

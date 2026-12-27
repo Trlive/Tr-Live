@@ -7,6 +7,7 @@ import { useApi } from "@/core/api/use-api";
 import { Card, Notice, PageHeader, inputCls } from "@/shared/components/ui";
 import { ActionMsg, Field, Tabs, btnGhost, selectCls, useAction } from "@/shared/components/kit";
 import { FxPreview, type FxMode } from "./fx-preview";
+import { ITEM_TYPES, ITEM_WHERE } from "@/modules/admin/item-types";
 
 export type Media = { url: string; kind: string; format: string; size: number; note: string | null; iconUrl: string | null };
 const ANIM_ACCEPT = ".mp4,.webm,.mov,.svga,.json,.apng,.webp,.gif,.png,.jpg,.jpeg";
@@ -77,7 +78,7 @@ export default function AdminUpload() {
       <Tabs
         tabs={[
           { key: "gift", label: "Hediye" },
-          { key: "frame", label: "Çerçeve" },
+          { key: "frame", label: "Profil çerçevesi" },
           { key: "effect", label: "Giriş efekti" },
           { key: "store", label: "Mağaza ürünü" },
           { key: "pack", label: "Hazır paket (zip)" },
@@ -198,10 +199,7 @@ function SimpleForm({ kind }: { kind: "frame" | "effect" }) {
   );
 }
 
-const STORE: [string, string][] = [
-  ["frame", "Çerçeve"], ["entrance_effect", "Giriş efekti"], ["vehicle", "Araç"], ["chat_bubble", "Sohbet balonu"],
-  ["mini_card", "Mini kart"], ["mic_wave", "Mik dalgası"], ["room_card", "Oda kartı"], ["badge", "Rozet (satılmaz, verilir)"],
-];
+const STORE: [string, string][] = ITEM_TYPES.map(([v, l]) => [v, v === "badge" ? "Rozet (satılmaz, verilir)" : l]);
 
 function StoreForm() {
   const [cat, setCat] = useState("frame");
@@ -215,7 +213,7 @@ function StoreForm() {
     <Card title="Yeni mağaza ürünü">
       <div className="space-y-4">
         <div className="grid gap-4 md:grid-cols-2">
-          <Field label="Kategori">
+          <Field label="Kategori" hint={ITEM_WHERE[cat]}>
             <select className={`${selectCls} w-full`} value={cat} onChange={(e) => setCat(e.target.value)}>
               {STORE.map(([v, l]) => (
                 <option key={v} value={v}>

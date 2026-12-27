@@ -3,7 +3,7 @@ import { hub } from '../../infrastructure/websocket/realtime.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
 import { shortCache } from '../../shared/utils/load_guard.js';
 import { publicUser } from '../../shared/utils/views.js';
-import { loadPublicRows, equipIfNone, announceUserChange } from '../users/users.service.js';
+import { loadPublicRows, wearPrize, announceUserChange } from '../users/users.service.js';
 
 // Saatlik sıralama: yayıncı (hediye ALAN) ve destekçi (hediye GÖNDEREN).
 //
@@ -27,7 +27,7 @@ const AMOUNT = 'COALESCE(gt.diamond_amount, gt.coin_amount)';
 
 // Yönetimin ödül olarak seçebileceği eşya türleri (hepsi süreli kozmetik).
 export const HOURLY_ITEM_KINDS = {
-  frame: 'Çerçeve', entrance_effect: 'Giriş efekti', vehicle: 'Araç', chat_bubble: 'Sohbet balonu',
+  frame: 'Profil çerçevesi', live_frame: 'Yayın çerçevesi', entrance_effect: 'Giriş efekti', vehicle: 'Araç', chat_bubble: 'Sohbet balonu',
   mic_wave: 'Mikrofon dalgası', mini_card: 'Profil kartı', room_card: 'Oda kartı',
 };
 export const DEFAULT_TIERS = [
@@ -37,10 +37,10 @@ export const DEFAULT_TIERS = [
 ];
 
 export const DEFAULT_CHAMPION = { pinMinutes: 15, rewardHours: 24, supporterRanks: 3, coinAmount: 0, coinMinTotal: 1000000 };
-// Kodla çizilen şampiyon eşyaları (migration 160; image_url = 'style:<anahtar>').
+// Kodla çizilen şampiyon eşyaları (migration 160 ve 170; image_url = 'style:<anahtar>').
 const CHAMPION_SET = {
-  female: { frame: 'style:frame_champ_pink', chat_bubble: 'style:bubble_champ_pink', badge: 'style:badge_champ_pink', mini_card: 'style:card_aurora', room_card: 'style:room_neon' },
-  other: { frame: 'style:frame_champ_blue', chat_bubble: 'style:bubble_champ_blue', badge: 'style:badge_champ_blue', mini_card: 'style:card_royal', room_card: 'style:room_gold' },
+  female: { frame: 'style:frame_champ_pink', chat_bubble: 'style:bubble_champ_pink', badge: 'style:badge_champ_pink', mini_card: 'style:card_aurora', live_frame: 'style:live_pink', room_card: 'style:room_hourly' },
+  other: { frame: 'style:frame_champ_blue', chat_bubble: 'style:bubble_champ_blue', badge: 'style:badge_champ_blue', mini_card: 'style:card_royal', live_frame: 'style:live_blue', room_card: 'style:room_hourly' },
 };
 
 export const hourStart = (d = new Date()) => new Date(Math.floor(d.getTime() / HOUR_MS) * HOUR_MS);
@@ -155,7 +155,7 @@ async function grantItem(run, userId, it, reason) {
      VALUES($1,$2,$3,$4, NOW() + ($5::int * INTERVAL '1 hour'), $6) RETURNING id`,
     [userId, it.category, it.itemKey, it.name, it.hours, JSON.stringify({ assetUrl: it.assetUrl, hourlyReward: reason })],
   );
-  await equipIfNone(run, userId, it.category, ins.rows[0].id);
+  await wearPrize(run, userId, it.category, ins.rows[0].id);
 }
 
 /**
@@ -184,8 +184,8 @@ export async function settleHour(hour, { notify = true } = {}) {
         const items = [...(tier?.items ?? [])];
         let coins = 0;
         if (cfg.enabled) {
-          const cats = kind === 'receivers' && rank === 1 ? ['frame', 'chat_bubble', 'badge', 'mini_card', 'room_card']
-            : kind === 'senders' && rank <= ch.supporterRanks ? ['frame', 'chat_bubble', 'badge'] : [];
+          const cats = kind === 'receivers' && rank === 1 ? ['frame', 'live_frame', 'chat_bubble', 'badge', 'mini_card', 'room_card']
+            : kind === 'senders' && rank <= ch.supporterRanks ? ['frame', 'live_frame', 'chat_bubble', 'badge'] : [];
           if (cats.length) {
             const gender = (await run(`SELECT gender FROM users WHERE id = $1`, [row.user_id])).rows[0]?.gender ?? null;
             items.push(...await championItems(run, gender, cats, ch.rewardHours));

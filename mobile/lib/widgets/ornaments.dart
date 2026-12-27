@@ -5,25 +5,44 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/api.dart';
+import '../services/session.dart';
 import 'common.dart';
 import 'fig.dart';
+import 'net_image.dart';
 import 'style_cosmetics.dart';
 
-// Altın + taş süsler: oda kartı çerçeveleri, görüntülü karelerin çerçeveleri, Kral & Kraliçe kartı ve odadaki sıra etiketi.
+// Altın + taş süsler: oda kartı çerçeveleri, görüntülü karelerin çerçeveleri ve odadaki sıra etiketi.
+//
+// Çerçeve türleri birbirinden BAĞIMSIZDIR, her birini kullanıcı Görünüm'de ayrı seçer; biri diğerinden türetilmez:
+//   frame       profil çerçevesi  → yuvarlak profil fotoğrafı (common.dart, UserAvatar)
+//   live_frame  yayın çerçevesi   → görüntülü odadaki / konuk penceresindeki kare ([LiveFrame], [SquareFrame])
+//   room_card   oda kartı         → ana sayfadaki oda kartı ([RoomOrnament])
+// Haftalık Kral / Kraliçe / Yıldız ve Saatlik Yıldız, kazanana süreli verilen oda kartlarıdır (ayrı bir katman değil).
+//
 // Görseller assets/figma/ altındadır; dosya yoksa süs çizilmez, içerik görünmeye devam eder. Yazılar görselde değil burada
 // çizilir (8 dil). Parıltılar StyleLoopState kurallarına uyar: zayıf telefonda ve "hareketi azalt" açıkken durur.
 
 // ---------------------------------------------------------------- Oda kartı çerçevesi
 
 /// Oda kartının süslü çerçevesi. Görsel kartın 1,14 katıdır: altın kenar kartın kenarında durur, köşe taşları ve taç dışarı taşar.
+@immutable
 class RoomOrnament {
   final String asset;
 
   /// Üst levhadaki yazı (çeviri anahtarı); null: levhasız çerçeve.
   final String? title;
-  const RoomOrnament._(this.asset, [this.title]);
 
-  static const hourly = RoomOrnament._('oda_saat', 'Saatlik 1');
+  /// Yönetim panelinden yüklenen çerçeve görseli (ortası saydam); null: uygulamadaki çizim.
+  final String? url;
+  const RoomOrnament._(this.asset, [this.title]) : url = null;
+  const RoomOrnament.uploaded(String this.url)
+      : asset = '',
+        title = null;
+
+  static const hourly = RoomOrnament._('oda_saat', 'Saatlik Yıldız');
+
+  /// Saat yeni bitti: oda listenin en üstünde sabitken levhada sıra yazar.
+  static const hourlyNow = RoomOrnament._('oda_saat', 'Saatlik 1');
   static const weekStar = RoomOrnament._('oda_hafta', 'Haftalık Yıldız');
   static const king = RoomOrnament._('oda_kral');
   static const queen = RoomOrnament._('oda_kralice');
@@ -31,25 +50,81 @@ class RoomOrnament {
   static const crystal = RoomOrnament._('oda_kristal');
 
   /// Her kenardan taşma (kart genişliğine oran).
-  static const overflow = 0.07;
+  static const overflow = 0.045;
 
-  /// Odanın çerçevesi. Öncelik: Saatlik 1 > geçen haftanın Kralı / Kraliçesi / Yıldızı > sahibin takılı oda kartı.
+  /// Odanın çerçevesi: sahibinin SEÇTİĞİ (takılı) oda kartı, başka hiçbir şey. Unvan ya da sıra bunu ezmez.
   static RoomOrnament? ofRoom(Map<String, dynamic> room) {
-    if (room['hourlyTopUntil'] != null) return hourly;
-    return switch (room['ownerTitle']) {
-      'king' => king,
-      'queen' => queen,
-      'star' => weekStar,
-      _ => ofStyle(mapOf(room['owner'])?['roomCardUrl'] as String?),
+    final o = of(mapOf(room['owner'])?['roomCardUrl'] as String?);
+    return o == hourly && room['hourlyTopUntil'] != null ? hourlyNow : o;
+  }
+
+  /// Oda kartı eşyasının çizimi: 'style:room_*' ya da panelden yüklenmiş görsel. Bilinmeyen anahtar: çerçevesiz.
+  static RoomOrnament? of(String? url) {
+    if (url == null || url.isEmpty) return null;
+    if (!isStyleUrl(url)) return RoomOrnament.uploaded(Api.absoluteUrl(url)!);
+    return switch (styleKeyOf(url)) {
+      'room_gold' => gold,
+      'room_neon' => crystal,
+      'room_king' => king,
+      'room_queen' => queen,
+      'room_star' => weekStar,
+      'room_hourly' => hourly,
+      _ => null,
     };
   }
 
-  /// Mağazadaki oda kartı ('style:room_gold' / 'style:room_neon').
-  static RoomOrnament? ofStyle(String? url) => switch (styleKeyOf(url)) {
-        'room_gold' => gold,
-        'room_neon' => crystal,
-        _ => null,
-      };
+  @override
+  bool operator ==(Object other) => other is RoomOrnament && other.asset == asset && other.title == title && other.url == url;
+  @override
+  int get hashCode => Object.hash(asset, title, url);
+}
+
+/// Panelden yüklenen çerçeve görseli yalnız ortası saydamsa fotoğrafın / görüntünün üstüne konur: düz (dolu) bir resim
+/// yüklenmişse karttaki fotoğraf ya da yayın görüntüsü kapanmasın.
+class HollowFrame extends StatelessWidget {
+  final String? url;
+
+  /// [ready]: görsel üstte gösterilebilir. [url] null ise (uygulamadaki çizim) hep true.
+  final Widget Function(BuildContext context, bool ready) builder;
+  const HollowFrame({super.key, required this.url, required this.builder});
+
+  static final _checks = <String, Future<bool>>{};
+  static final _known = <String, bool>{};
+
+  static Future<bool> check(String url) => _checks[url] ??= _check(url).then((v) => _known[url] = v, onError: (Object _) {
+        unawaited(_checks.remove(url)); // ağ hatası kalıcı sayılmaz: sonraki açılışta yine denenir
+        return false;
+      });
+
+  static Future<bool> _check(String url) {
+    final done = Completer<bool>();
+    final stream = NetImage(url, targetW: 16, targetH: 16).resolve(ImageConfiguration.empty);
+    late final ImageStreamListener l;
+    l = ImageStreamListener((info, _) async {
+      stream.removeListener(l);
+      try {
+        final im = info.image;
+        final px = await im.toByteData();
+        if (!done.isCompleted) done.complete(px != null && px.getUint8((im.width * (im.height ~/ 2) + im.width ~/ 2) * 4 + 3) < 40);
+      } catch (e) {
+        if (!done.isCompleted) done.completeError(e);
+      } finally {
+        info.dispose();
+      }
+    }, onError: (e, _) {
+      stream.removeListener(l);
+      if (!done.isCompleted) done.completeError(e);
+    });
+    stream.addListener(l);
+    return done.future;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final u = url;
+    if (u == null) return builder(context, true);
+    return FutureBuilder<bool>(future: check(u), initialData: _known[u], builder: (c, s) => builder(c, s.data == true));
+  }
 }
 
 /// Çerçeveyi [size] kenarlı kartın tam üstüne koyar (Stack içinde; Stack'in clipBehavior'ı Clip.none olmalı).
@@ -75,6 +150,7 @@ class RoomOrnamentFrame extends StatefulWidget {
 
 class _RoomOrnamentFrameState extends StyleLoopState<RoomOrnamentFrame> {
   static const _native = 600; // görselin kenarı (piksel)
+  final double _phase = math.Random().nextDouble(); // yan yana kartlar aynı anda parlamasın
 
   @override
   Duration get period => const Duration(milliseconds: 5200);
@@ -85,14 +161,13 @@ class _RoomOrnamentFrameState extends StyleLoopState<RoomOrnamentFrame> {
     return IgnorePointer(
       child: LayoutBuilder(builder: (context, box) {
         final full = box.biggest.shortestSide; // çerçevenin tamamı
-        final card = full / (1 + 2 * RoomOrnament.overflow);
         // Küçük önizlemede görsel küçük çözülür (bellek).
         final px = (full * MediaQuery.devicePixelRatioOf(context)).ceil();
-        final image = Fig.provider(orn.asset);
+        final image = orn.url == null ? Fig.provider(orn.asset) : NetImage(orn.url!, targetW: math.min(px, _native));
         return Stack(children: [
           Positioned.fill(
             child: Image(
-              image: px < _native ? ResizeImage(image, width: px) : image,
+              image: orn.url == null && px < _native ? ResizeImage(image, width: px) : image,
               fit: BoxFit.fill,
               filterQuality: FilterQuality.medium,
               gaplessPlayback: true,
@@ -101,10 +176,11 @@ class _RoomOrnamentFrameState extends StyleLoopState<RoomOrnamentFrame> {
           ),
           if (orn.title != null)
             Positioned(
-              left: full * 0.5 - card * 0.27,
-              width: card * 0.54,
-              top: (full - card) / 2 + card * 0.04 - card * 0.0425,
-              height: card * 0.085,
+              // Levhanın görseldeki yeri.
+              left: full * 0.263,
+              width: full * 0.474,
+              top: full * 0.0595,
+              height: full * 0.0745,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
@@ -112,20 +188,21 @@ class _RoomOrnamentFrameState extends StyleLoopState<RoomOrnamentFrame> {
                   maxLines: 1,
                   style: TextStyle(
                     color: const Color(0xFFFFF6D6),
-                    fontSize: card * 0.071,
+                    fontSize: full * 0.0625,
                     height: 1.1,
-                    letterSpacing: card * 0.0015,
+                    letterSpacing: full * 0.0013,
                     fontWeight: FontWeight.w900,
                     shadows: const [Shadow(color: Color(0xCC1A0633), blurRadius: 3, offset: Offset(0, 1))],
                   ),
                 ),
               ),
             ),
-          Positioned.fill(
-            child: RepaintBoundary(
-              child: AnimatedBuilder(animation: loop, builder: (_, _) => CustomPaint(painter: _TwinklePainter(loop.value))),
+          if (orn.url == null)
+            Positioned.fill(
+              child: RepaintBoundary(
+                child: AnimatedBuilder(animation: loop, builder: (_, _) => CustomPaint(painter: _TwinklePainter((loop.value + _phase) % 1))),
+              ),
             ),
-          ),
         ]);
       }),
     );
@@ -137,20 +214,20 @@ class _TwinklePainter extends CustomPainter {
   final double t;
   _TwinklePainter(this.t);
 
-  static const _spots = [Offset(0.045, 0.045), Offset(0.955, 0.955), Offset(0.97, 0.5), Offset(0.955, 0.045), Offset(0.03, 0.5), Offset(0.045, 0.955), Offset(0.5, 0.965)];
+  // Taşların görseldeki yeri.
+  static const _spots = [Offset(0.101, 0.101), Offset(0.899, 0.899), Offset(0.912, 0.5), Offset(0.899, 0.101), Offset(0.088, 0.5), Offset(0.101, 0.899), Offset(0.5, 0.908)];
   static const _len = 0.2;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final card = size.shortestSide / (1 + 2 * RoomOrnament.overflow);
-    final o = card * RoomOrnament.overflow;
+    final s = size.shortestSide;
     for (var i = 0; i < _spots.length; i++) {
       final p = (t + i / _spots.length) % 1;
       if (p > _len) continue;
       final k = math.sin(math.pi * p / _len);
-      final c = Offset(o + _spots[i].dx * card, o + _spots[i].dy * card);
-      canvas.drawCircle(c, card * 0.035 * k, Paint()..color = Colors.white.withValues(alpha: 0.35 * k));
-      styleSparkle(canvas, c, card * 0.085 * k, Colors.white.withValues(alpha: 0.95 * k));
+      final c = _spots[i] * s;
+      // Küçük ışıltı, taşın sol üst köşesinde: taşı ve tacı örtmez.
+      styleSparkle(canvas, c.translate(-s * 0.01, -s * 0.01), s * 0.04 * k, Colors.white.withValues(alpha: 0.9 * k));
     }
   }
 
@@ -160,7 +237,7 @@ class _TwinklePainter extends CustomPainter {
 
 // ---------------------------------------------------------------- Görüntülü karenin çerçevesi
 
-/// Görüntülü odadaki kare / konuk penceresi çerçevesinin rengi.
+/// Yayın çerçevesinin rengi (uygulamadaki çizimler).
 enum SquareTone {
   gold('altin'),
   blue('mavi'),
@@ -169,31 +246,52 @@ enum SquareTone {
 
   final String key;
   const SquareTone(this.key);
+}
 
-  /// Kullanıcının zaten taktığı çerçevenin kare karşılığı: yuvarlak çerçevesi olan kişinin görüntüsü de çerçeveli görünür
-  /// (yeni hak ya da ücret yok). Çerçevesi olmayan ve gizli kullanıcıda null.
-  static SquareTone? of(Map<String, dynamic>? user) {
+/// Bir kişinin yayın çerçevesi: görüntülü odadaki karesinde ve konuk penceresinde görünür. Görünüm'deki "Yayın Çerçevesi"
+/// eşyasıdır; profil çerçevesine BAKMAZ. Panelden yüklenmiş görselde ([url]) ad levhası mor tondadır.
+@immutable
+class LiveFrame {
+  final SquareTone tone;
+  final String? url;
+  const LiveFrame(this.tone, [this.url]);
+
+  static LiveFrame? of(Map<String, dynamic>? user) {
     if (user == null || user['isHidden'] == true) return null;
-    final url = user['frameUrl'] as String?;
-    switch (styleKeyOf(url)) {
-      case 'frame_champ_blue':
-        return blue;
-      case 'frame_champ_pink':
-        return pink;
-    }
-    final wip = ((user['wipFrame'] ?? user['wipLevel']) as num?)?.toInt() ?? 0;
-    if (wip >= 7) return gold;
-    return wip > 0 || (url != null && url.isNotEmpty) ? violet : null;
+    final own = user['liveFrameUrl'] as String?;
+    if (own != null && own.isNotEmpty) return ofItem(own);
+    return ofWip(((user['wipLiveFrame'] ?? user['wipLevel']) as num?)?.toInt());
   }
+
+  /// Çantadaki / mağazadaki eşya: 'style:live_*' ya da yüklenmiş görsel. Bilinmeyen anahtar: çerçevesiz.
+  static LiveFrame? ofItem(String? url) {
+    if (url == null || url.isEmpty) return null;
+    if (!isStyleUrl(url)) return LiveFrame(SquareTone.violet, Api.absoluteUrl(url));
+    return switch (styleKeyOf(url)) {
+      'live_gold' => const LiveFrame(SquareTone.gold),
+      'live_blue' => const LiveFrame(SquareTone.blue),
+      'live_pink' => const LiveFrame(SquareTone.pink),
+      'live_violet' => const LiveFrame(SquareTone.violet),
+      _ => null,
+    };
+  }
+
+  /// WIP üyeliğinin yayın çerçevesi (Görünüm'de ayrı bir eşyadır, kapatılabilir): WIP 7 ve üstü altın, altı mor.
+  static LiveFrame? ofWip(int? level) => (level ?? 0) <= 0 ? null : LiveFrame(level! >= 7 ? SquareTone.gold : SquareTone.violet);
+
+  @override
+  bool operator ==(Object other) => other is LiveFrame && other.tone == tone && other.url == url;
+  @override
+  int get hashCode => Object.hash(tone, url);
 }
 
 /// Her en-boy oranına uyan süslü kare çerçeve: köşeler bozulmadan durur, kenarlar uzar (dokuz parçalı görsel).
 class SquareFrame extends StatefulWidget {
-  final SquareTone tone;
+  final LiveFrame frame;
 
   /// Üst ortadaki taç / taş süsü (yalnız büyük karede).
   final bool crest;
-  const SquareFrame({super.key, required this.tone, this.crest = false});
+  const SquareFrame({super.key, required this.frame, this.crest = false});
 
   @override
   State<SquareFrame> createState() => _SquareFrameState();
@@ -213,7 +311,9 @@ class _SquareFrameState extends State<SquareFrame> {
   }
 
   void _resolve() {
-    final s = Fig.provider('kare_${widget.tone.key}').resolve(createLocalImageConfiguration(context));
+    final url = widget.frame.url;
+    final ImageProvider p = url == null ? Fig.provider('kare_${widget.frame.tone.key}') : NetImage(url, targetW: 600);
+    final s = p.resolve(createLocalImageConfiguration(context));
     if (s.key == _stream?.key) return;
     _stream?.removeListener(_listener);
     _stream = s..addListener(_listener);
@@ -228,7 +328,7 @@ class _SquareFrameState extends State<SquareFrame> {
   @override
   void didUpdateWidget(SquareFrame old) {
     super.didUpdateWidget(old);
-    if (old.tone != widget.tone) _resolve();
+    if (old.frame != widget.frame) _resolve();
   }
 
   @override
@@ -246,9 +346,9 @@ class _SquareFrameState extends State<SquareFrame> {
       child: LayoutBuilder(builder: (_, box) {
         final s = box.biggest.shortestSide;
         return Stack(children: [
-          Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _NinePainter(image)))),
-          if (widget.crest)
-            Positioned(top: 0, left: 0, right: 0, child: Center(child: Fig('kareust_${widget.tone.key}', width: s * 0.34, height: s * 0.17))),
+          Positioned.fill(child: RepaintBoundary(child: CustomPaint(painter: _NinePainter(image, uploaded: widget.frame.url != null)))),
+          if (widget.crest && widget.frame.url == null)
+            Positioned(top: 0, left: 0, right: 0, child: Center(child: Fig('kareust_${widget.frame.tone.key}', width: s * 0.34, height: s * 0.17))),
         ]);
       }),
     );
@@ -257,16 +357,19 @@ class _SquareFrameState extends State<SquareFrame> {
 
 class _NinePainter extends CustomPainter {
   final ui.Image image;
-  _NinePainter(this.image);
 
-  static const _corner = 176.0; // köşe parçasının kenarı (piksel)
-  static const _full = 590.0; // köşelerin doğru oranda durduğu çerçeve boyu (piksel)
+  /// Panelden yüklenmiş görsel: ölçüsü bilinmez, köşe payı kısa kenarın %30'u sayılır ve kenar payı yoktur.
+  final bool uploaded;
+  _NinePainter(this.image, {this.uploaded = false});
+
+  double get _corner => uploaded ? math.min(image.width, image.height) * 0.3 : 176; // köşe parçasının kenarı (piksel)
+  double get _full => uploaded ? math.min(image.width, image.height).toDouble() : 590; // köşelerin doğru oranda durduğu çerçeve boyu
 
   @override
   void paint(Canvas canvas, Size size) {
     if (size.shortestSide < 24) return;
     // Çerçeve görselinin saydam payı hücrenin dışında kalsın: altın kenar tam hücre kenarında durur.
-    final rect = (Offset.zero & size).inflate(size.shortestSide * 0.028);
+    final rect = (Offset.zero & size).inflate(uploaded ? 0 : size.shortestSide * 0.028);
     final k = rect.shortestSide / _full;
     canvas.save();
     canvas.clipRect(Offset.zero & size);
@@ -339,6 +442,53 @@ class CameraOff extends StatelessWidget {
   }
 }
 
+/// Çanta, mağaza ve ödül listesindeki küçük örnek: kendi fotoğrafının üstünde çerçeve. [ornament] ana sayfadaki oda kartı,
+/// [frame] görüntülü odadaki kare; böylece iki eşya karışmaz.
+class FrameSample extends StatelessWidget {
+  final RoomOrnament? ornament;
+  final LiveFrame? frame;
+  const FrameSample.room(this.ornament, {super.key}) : frame = null;
+  const FrameSample.live(this.frame, {super.key}) : ornament = null;
+
+  @override
+  Widget build(BuildContext context) {
+    final photo = Api.absoluteUrl(Session.me.value?['avatarUrl'] as String?);
+    final room = ornament != null;
+    return LayoutBuilder(builder: (context, box) {
+      final s = (box.hasBoundedWidth && box.hasBoundedHeight ? math.min(box.maxWidth, box.maxHeight) : 64.0).clamp(16.0, 400.0).toDouble();
+      final card = room ? s / (1 + 2 * RoomOrnament.overflow) : s;
+      return Center(
+        child: SizedBox.square(
+          dimension: s,
+          child: Stack(alignment: Alignment.center, children: [
+            SizedBox.square(
+              dimension: card,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(room ? card * 0.05 : 0),
+                child: Stack(fit: StackFit.expand, children: [
+                  const DecoratedBox(decoration: BoxDecoration(gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color(0xFF4A2A80), Color(0xFF1B0F38)]))),
+                  Icon(room ? Icons.mic_rounded : Icons.videocam_rounded, size: s * 0.32, color: Colors.white38),
+                  if (photo != null) NetImg(photo, box: Size.square(card), fit: BoxFit.cover, errorBuilder: (_, _, _) => const SizedBox.shrink()),
+                ]),
+              ),
+            ),
+            HollowFrame(
+              url: ornament?.url ?? frame?.url,
+              builder: (_, ready) => !ready
+                  ? const SizedBox.shrink()
+                  : ornament != null
+                      ? RoomOrnamentFrame(ornament: ornament!)
+                      : frame != null
+                          ? SquareFrame(frame: frame!, crest: s >= 56)
+                          : const SizedBox.shrink(),
+            ),
+          ]),
+        ),
+      );
+    });
+  }
+}
+
 /// Görüntülü odada bir kişinin karesi: görüntüsü, konuşma ışığı, çerçevesi ve adı. Çerçevesi olan kişide ad, çerçevenin alt
 /// kenarındaki levhada durur; olmayanda kare ince ışıklı kenarlıdır ve ad sol alttadır.
 class SquareProfile extends StatelessWidget {
@@ -367,8 +517,13 @@ class SquareProfile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final frame = LiveFrame.of(user);
+    return HollowFrame(url: frame?.url, builder: (context, ready) => _tile(context, ready ? frame : null));
+  }
+
+  Widget _tile(BuildContext context, LiveFrame? frame) {
     final side = size.shortestSide;
-    final tone = SquareTone.of(user);
+    final tone = frame?.tone;
     final edge = tone == null ? 0.0 : side * 0.062; // çerçeve kenarının kalınlığı
     final radius = BorderRadius.circular(pip ? 8 : 0);
     final fs = (side * 0.11).clamp(9.0, 12.0).toDouble();
@@ -412,7 +567,7 @@ class SquareProfile extends StatelessWidget {
           ),
         ),
         if (tone != null)
-          SquareFrame(tone: tone, crest: side >= 150)
+          SquareFrame(frame: frame!, crest: side >= 150)
         else
           IgnorePointer(child: CustomPaint(painter: _ThinEdgePainter(pip ? 8 : 0))),
         if (badge != null) Positioned(top: 4 + edge * 1.9, right: 4 + edge * 1.9, child: IgnorePointer(child: badge)),
@@ -486,106 +641,6 @@ class _ThinEdgePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ThinEdgePainter o) => o.radius != radius;
-}
-
-// ---------------------------------------------------------------- Kral & Kraliçe
-
-/// Geçen haftanın Kralı ve Kraliçesi. Ana sayfadaki banner, etkinlik özetini alınca burayı doldurur (ikinci istek yok).
-final ValueNotifier<({Map<String, dynamic>? king, Map<String, dynamic>? queen})> crownedPair = ValueNotifier((king: null, queen: null));
-
-void setCrowned(dynamic crowned) {
-  final c = mapOf(crowned);
-  crownedPair.value = (king: mapOf(c?['king']), queen: mapOf(c?['queen']));
-}
-
-/// Yan yana Kral ve Kraliçe kartı. Biri henüz yoksa yerinde boş taht görünür ve dokununca etkinlik sayfası açılır.
-class RoyalPair extends StatelessWidget {
-  final Map<String, dynamic>? king;
-  final Map<String, dynamic>? queen;
-
-  /// Bir kartın kenarı ve iki kart arası (oda ızgarasıyla aynı ölçü).
-  final double side;
-  final double gap;
-  final void Function(Map<String, dynamic> user) onUser;
-  final void Function(String kind) onEmpty;
-  const RoyalPair({super.key, required this.king, required this.queen, required this.side, required this.gap, required this.onUser, required this.onEmpty});
-
-  Widget _slot(String kind, Map<String, dynamic>? user, RoomOrnament orn, String title, List<Color> tones) {
-    final hidden = user?['isHidden'] == true;
-    final url = Api.absoluteUrl(user?['avatarUrl'] as String?);
-    final name = (user?['displayName'] ?? '').toString();
-    return Semantics(
-      button: true,
-      label: '$title $name',
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: user == null ? () => onEmpty(kind) : (hidden ? null : () => onUser(user)),
-        child: SizedBox.square(
-          dimension: side,
-          child: Stack(clipBehavior: Clip.none, children: [
-            Positioned.fill(
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(10),
-                child: Stack(fit: StackFit.expand, children: [
-                  DecoratedBox(decoration: BoxDecoration(gradient: RadialGradient(center: const Alignment(0, -0.2), radius: 0.95, colors: tones))),
-                  if (url != null)
-                    NetImg(url, box: Size.square(side), fit: BoxFit.cover)
-                  else
-                    Center(child: hidden ? HiddenAvatar(radius: side * 0.24) : Icon(Icons.person_rounded, size: side * 0.5, color: Colors.white24)),
-                  const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0x33000000), Color(0x00000000), Color(0x00000000), Color(0xD9100418)], stops: [0, 0.2, 0.52, 1]),
-                    ),
-                  ),
-                ]),
-              ),
-            ),
-            RoomOrnamentLayer(ornament: orn, size: side),
-            Positioned(
-              left: side * 0.17,
-              right: side * 0.17,
-              bottom: side * 0.115,
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                goldText(title, side * 0.088),
-                if (name.isNotEmpty)
-                  Text(
-                    name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.white, fontSize: side * 0.074, height: 1.2, fontWeight: FontWeight.w800, shadows: const [Shadow(color: Colors.black87, blurRadius: 3)]),
-                  ),
-              ]),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final emblem = side * 0.34;
-    return MediaQuery(
-      data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
-      child: Center(
-        child: SizedBox(
-          width: side * 2 + gap,
-          height: side,
-          child: Stack(clipBehavior: Clip.none, children: [
-            Positioned(left: 0, top: 0, child: _slot('king', king, RoomOrnament.king, tx('KRAL'), const [Color(0xFF8E1F2C), Color(0xFF2A0A18)])),
-            Positioned(right: 0, top: 0, child: _slot('queen', queen, RoomOrnament.queen, tx('KRALİÇE'), const [Color(0xFFB23A78), Color(0xFF34102C)])),
-            Positioned(
-              left: side + gap / 2 - emblem / 2,
-              top: side * 0.5 - emblem / 2,
-              width: emblem,
-              height: emblem,
-              child: const IgnorePointer(child: Fig('amblem')),
-            ),
-          ]),
-        ),
-      ),
-    );
-  }
 }
 
 /// Altın degrade yazı (levha ve unvanlar).

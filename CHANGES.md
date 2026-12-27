@@ -1,3 +1,30 @@
+## 2.196.0 — Çerçeve türleri ayrıldı (27.12.2026)
+
+Fiyatlar ve Coin tutarları değişmedi. Yeni eşyalar satışta değildir (fiyatı 0); satmak için panelden fiyat verilip satışa açılır.
+
+**Üç ayrı çerçeve; her biri Görünüm'de ayrı seçilir, biri diğerini değiştirmez**
+- **Profil çerçevesi:** yuvarlak profil fotoğrafının çevresi (eskisi gibi).
+- **Yayın çerçevesi (yeni tür):** görüntülü odadaki ve konuk penceresindeki kare. Altın, mavi, pembe, mor. Eskiden bu kare, takılı profil çerçevesine bakılarak çiziliyordu.
+- **Oda kartı:** ana sayfadaki oda kartı. Kartta artık yalnız oda sahibinin seçtiği oda kartı görünür. Eskiden Kral / Kraliçe / Yıldız unvanı ve saatlik sıra seçilen kartı eziyordu; "değişmiyor" görünmesinin nedeni buydu.
+
+**Kral, Kraliçe ve Yıldız artık oda kartı ödülü**
+- Haftalık Kral, Haftalık Kraliçe ve Haftalık Yıldız 1.'sine 7 günlük, saatin 1.'sine 1 günlük özel oda kartı verilir. Ödül kendiliğinden takılır; süresi bitince kişinin kendi kartı geri gelir. İstemeyen Görünüm'den kaldırır.
+- Ana sayfanın üstündeki Kral ve Kraliçe ikilisi kaldırıldı.
+- Saatlik ödüldeki pembe / mavi şampiyon çerçevesi görüntülü odada da görünüyordu; bu görünüm kaybolmasın diye ödüle aynı renkte 1 günlük yayın çerçevesi eklendi.
+- Geçen haftanın 1.'lerine kartları, bu haftanın sonuna kadar güncellemeyle verilir.
+
+**Uygulama**
+- Görünüm ve Mağaza'da eşyaların adı ve çerçevenin nerede göründüğü yazar. Önizleme, çerçeveyi gerçek yerinde (ana sayfa kartı / görüntülü kare) gösterir.
+- Seçilen oda kartı ana sayfada beklemeden değişir.
+- Çerçeveli oda kartında kişi sayısı süsün altında kalmaz; yan yana çerçeveler birbirine değmez.
+- Etkinlik sayfasında Kral ve Kraliçe'nin adı ile puanı levhanın üstünde okunur (levha örtüyordu).
+
+**Panel**
+- Yayın çerçevesi panelden yüklenir, kullanıcıya süreli verilir ve haftalık / saatlik ödüllere konur. Eşya adları her ekranda aynı.
+
+Veritabanı: `170_frame_types.sql` (yeni tür, eşyalar ve ödüller). Geri alma: `tools/sql/geri_al_170_frame_types.sql`.
+Gerçek telefonda denenmedi.
+
 ## 2.195.0 — Hediye ve çerçeve dosyaları şifreli, King ve Kedi kaldırıldı (27.12.2026)
 
 Fiyatlar, Coin tutarları, ödüller ve kurallar değişmedi. Ekranlar aynı görünür.

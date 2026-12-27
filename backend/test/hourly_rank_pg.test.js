@@ -249,12 +249,16 @@ describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
         WHERE ii.user_id = $1 AND COALESCE(fr.image_url, ii.metadata->>'assetUrl') LIKE 'style:%'
           AND ($2::text IS NULL OR ii.metadata->>'hourlyReward' LIKE $2) ORDER BY ii.item_type`, [U[k].id, onlyThisHour ? `%${H8.toISOString()}%` : null])).rows;
     const hostInv = await inv('host', true);
-    assert.deepEqual(hostInv.map((r) => r.url).sort(), ['style:badge_champ_pink', 'style:bubble_champ_pink', 'style:card_aurora', 'style:frame_champ_pink', 'style:room_neon']);
+    assert.deepEqual(hostInv.map((r) => r.url).sort(), ['style:badge_champ_pink', 'style:bubble_champ_pink', 'style:card_aurora', 'style:frame_champ_pink', 'style:live_pink']);
+    // Saatlik oda kartı kadın / erkek için aynıdır: önceki saati de kazanan yayıncıda yeni satır açılmaz, süresi uzar.
+    const hourlyCard = (await inv('host')).filter((r) => r.url === 'style:room_hourly');
+    assert.equal(hourlyCard.length, 1);
+    assert.ok(new Date(hourlyCard[0].expires_at) - Date.now() > 24 * 3600e3);
     const left = new Date(hostInv[0].expires_at) - Date.now();
     assert.ok(left > 23.9 * 3600e3 && left <= 24 * 3600e3 + 5e3, '1 günlük');
-    assert.deepEqual((await inv('a')).map((r) => r.url).sort(), ['style:badge_champ_blue', 'style:bubble_champ_blue', 'style:frame_champ_blue'], 'erkek destekçi mavi set');
-    assert.equal((await inv('e')).length, 3, '2. destekçi set alır');
-    assert.equal((await inv('f')).length, 3, '3. destekçi set alır');
+    assert.deepEqual((await inv('a')).map((r) => r.url).sort(), ['style:badge_champ_blue', 'style:bubble_champ_blue', 'style:frame_champ_blue', 'style:live_blue'], 'erkek destekçi mavi set');
+    assert.equal((await inv('e')).length, 4, '2. destekçi set alır');
+    assert.equal((await inv('f')).length, 4, '3. destekçi set alır');
     assert.equal((await inv('g')).length, 0, '4. destekçi set almaz');
     assert.equal((await inv('b')).length, 0, '2. yayıncı şampiyon seti almaz');
     const res = (await db.query(`SELECT coins::text FROM hourly_rank_results WHERE hour = $1 AND kind = 'receivers' AND rank = 1`, [H8])).rows[0];
