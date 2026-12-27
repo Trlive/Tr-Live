@@ -1,6 +1,8 @@
 import { Router } from 'express';
 import { requireAuth } from '../../middleware/authentication/auth.js';
+import { userLimit } from '../../middleware/security/firewall.js';
 import { COOKIE, COOKIE_TTL_S, issueCookieToken } from '../media/media_access.service.js';
+import { appSealKey } from '../media/media_seal.service.js';
 import { buildManifest } from './manifest.service.js';
 
 export const router = Router();
@@ -23,6 +25,10 @@ router.get('/assets/manifest', requireAuth, async (_req, res, next) => {
     res.json(m);
   } catch (e) { next(e); }
 });
+
+/// Şifreli gelen hediye/çerçeve dosyalarını açan anahtar (media_seal.service.js). Uygulama bir kez alır, telefonun güvenli
+/// deposunda saklar. Açık oturum ister; değiştirilmiş kopya olduğu anlaşılan uygulamanın oturumu kapanır (app_check.service.js).
+router.get('/media/key', requireAuth, userLimit('media_key', 30, 3600e3), (_req, res) => res.json(appSealKey()));
 
 /// Yönetim paneli (aynı alan adı, /yonetim) korumalı görselleri <img> ile gösterir; tarayıcı <img> isteğine başlık
 /// ekleyemez. Panel girişten sonra bunu çağırır: 12 saatlik, yalnız /media yolunda gönderilen, JavaScript'in okuyamadığı

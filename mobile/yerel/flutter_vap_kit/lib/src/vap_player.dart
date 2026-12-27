@@ -81,6 +81,7 @@ class VapPlayer extends StatefulWidget {
   VapPlayer.file(
     String path, {
     Key? key,
+    Uint8List? secret,
     bool loop = false,
     int repeat = 1,
     bool autoPlay = true,
@@ -95,7 +96,7 @@ class VapPlayer extends StatefulWidget {
     VapFusion? fusion,
   }) : this(
          key: key,
-         source: VapSource.file(path),
+         source: VapSource.file(path, secret: secret),
          loop: loop,
          repeat: repeat,
          autoPlay: autoPlay,
@@ -252,7 +253,7 @@ class _VapPlayerState extends State<VapPlayer>
     final ticket = _ticket;
     try {
       final path = await VapKit.resolve(_source);
-      final bytes = await VapKit.posterFor(path);
+      final bytes = await VapKit.posterFor(path, VapKit.secretOf(_source));
       if (!mounted || ticket != _ticket || bytes == null) return;
       setState(() => _poster = bytes);
     } catch (_) {
@@ -345,7 +346,7 @@ class _VapPlayerState extends State<VapPlayer>
 
       if (widget.showPoster && _poster == null) {
         // Not awaited: the poster is a nicety and must not delay playback.
-        VapKit.posterFor(path).then((bytes) {
+        VapKit.posterFor(path, VapKit.secretOf(clip)).then((bytes) {
           if (!mounted || ticket != _ticket || bytes == null) return;
           setState(() => _poster = bytes);
         });
@@ -353,17 +354,18 @@ class _VapPlayerState extends State<VapPlayer>
 
       await _viewReady.future;
       if (!mounted || ticket != _ticket) return;
-      await _send(path, ticket);
+      await _send(path, ticket, VapKit.secretOf(clip));
     } catch (error) {
       if (!mounted || ticket != _ticket) return;
       _fail(error);
     }
   }
 
-  Future<void> _send(String path, int ticket) async {
+  Future<void> _send(String path, int ticket, Uint8List? secret) async {
     _attempts++;
     await _channel!.invokeMethod<void>('play', {
       'path': path,
+      if (secret != null) 'key': secret,
       'loop': widget.loop ? -1 : widget.repeat,
       'fit': switch (widget.fit) {
         BoxFit.cover => 'cover',
@@ -382,7 +384,7 @@ class _VapPlayerState extends State<VapPlayer>
       if (!mounted || ticket != _ticket) return;
       if (_state != VapPlaybackState.loading) return;
       if (_attempts < _maxAttempts) {
-        _send(path, ticket).catchError(_onSendError);
+        _send(path, ticket, secret).catchError(_onSendError);
       } else {
         _fail(TimeoutException('The clip did not start', _startTimeout));
       }

@@ -60,7 +60,8 @@ class FlutterVapKitPlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     result.error("bad_args", "path is required", null)
                     return
                 }
-                background(result) { VapPoster.render(path) }
+                val key = call.argument<ByteArray>("key")
+                background(result) { VapPoster.render(File(path), key) }
             }
             else -> result.notImplemented()
         }

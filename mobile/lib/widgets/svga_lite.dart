@@ -4,10 +4,10 @@ import '../l10n/l10n.dart';
 import 'dart:io' show File, ZLibCodec;
 import 'dart:math' as math;
 import 'dart:ui' as ui;
-import '../services/api.dart';
 import '../services/fx_load.dart';
 import '../services/fx_place.dart' show FxCanvas;
 import '../services/fx_sound.dart' show FxSound;
+import '../services/media_vault.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_vap_kit/flutter_vap_kit.dart' show VapFusionKind, VapFusionSlot;
@@ -163,15 +163,15 @@ class SvgaSound {
   final Duration delay;
   final Duration from;
 
-  /// Sesi [path] dosyasına (bir kez) yazar: ses oynatıcısı dosyadan çalar.
-  Future<FxSound> save(String path) async {
+  /// Sesi [path] dosyasına (bir kez) yazar: ses oynatıcısı dosyadan çalar. [temp]: çalma bitince silinir.
+  Future<FxSound> save(String path, {bool temp = false}) async {
     final f = File(path);
     if (!(await f.exists() && await f.length() == bytes.length)) {
       final tmp = File('$path.part');
       await tmp.writeAsBytes(bytes, flush: true);
       await tmp.rename(path);
     }
-    return FxSound(path, delay: delay, from: from);
+    return FxSound(path, delay: delay, from: from, temp: temp);
   }
 }
 
@@ -246,7 +246,8 @@ class SvgaFill {
 }
 
 /// Ayrı iş parçacığında: zlib açma + protobuf ayrıştırma (büyük dosyada ana iş parçacığını yüzlerce ms kilitliyordu).
-_SvgaData _inflateAndParse(Uint8List raw) => SvgaMovie._parseData(Uint8List.fromList(ZLibCodec().decode(raw)));
+/// Arka iş parçacığında: dosyayı okur, şifreliyse açar, ayrıştırır.
+_SvgaData _readAndParse((String, Uint8List?, bool) file) => SvgaMovie._parseData(Uint8List.fromList(ZLibCodec().decode(readMediaSync(file))));
 
 class _SvgaSprite {
   final String key;
@@ -364,18 +365,18 @@ class SvgaMovie {
 
   /// Dosyanın ölçüsü, sesi ve ad / avatar alanları. Dosya bir kez ayrıştırılır; hemen ardından gelen [acquire] aynı
   /// sonucu kullanır.
-  static Future<SvgaHead> headOf(File file) async => (await _data(file: file)).head;
+  static Future<SvgaHead> headOf(MediaFile file) async => (await _data(file)).head;
 
   /// Açılmış animasyonu verir (yoksa açar). Her [acquire] için bir kez [release] çağrılmalıdır.
-  static Future<SvgaMovie> acquire({File? file, String? url}) async {
-    final key = file?.path ?? url!;
+  static Future<SvgaMovie> acquire(MediaFile file) async {
+    final key = file.path;
     if (!_purgerAdded) {
       _purgerAdded = true;
       FxLoad.addPurger(purgeIdle);
     }
     for (var attempt = 0; attempt < 3; attempt++) {
       var m = _live[key] ?? _idle[key];
-      m ??= await _decodeOnce(key, file: file, url: url);
+      m ??= await _decodeOnce(file);
       // Beklerken başka bir kullanıcı alıp bırakmış ve bellekten atılmış olabilir: yeniden aç.
       if (m._disposed) continue;
       if (identical(_idle[key], m)) {
@@ -443,10 +444,11 @@ class SvgaMovie {
     _memo.clear();
   }
 
-  static Future<SvgaMovie> _decodeOnce(String key, {File? file, String? url}) {
+  static Future<SvgaMovie> _decodeOnce(MediaFile file) {
+    final key = file.path;
     final running = _decoding[key];
     if (running != null) return running;
-    final f = _decode(key, file: file, url: url);
+    final f = _decode(file);
     _decoding[key] = f;
     f.whenComplete(() => _decoding.remove(key)).ignore();
     return f;
@@ -458,8 +460,8 @@ class SvgaMovie {
   static final Map<String, Future<_SvgaData>> _pending = {};
   static const int _memoMaxBytes = 24 * 1024 * 1024;
 
-  static Future<_SvgaData> _data({File? file, String? url}) {
-    final key = file?.path ?? url!;
+  static Future<_SvgaData> _data(MediaFile file) {
+    final key = file.path;
     final hit = _memo.remove(key);
     if (hit != null) {
       _memo[key] = hit; // en son kullanılan sona
@@ -467,23 +469,15 @@ class SvgaMovie {
     }
     final running = _pending[key];
     if (running != null) return running;
-    final f = _fetch(key, file: file, url: url);
+    final f = _parse(file);
     _pending[key] = f;
     f.whenComplete(() => _pending.remove(key)).ignore();
     return f;
   }
 
-  static Future<_SvgaData> _fetch(String key, {File? file, String? url}) async {
-    final Uint8List raw;
-    if (file != null) {
-      raw = await file.readAsBytes();
-    } else {
-      final r = await Api.client.get(Uri.parse(url!), headers: await Api.freshMediaHeaders(url)).timeout(const Duration(seconds: 60));
-      if (r.statusCode != 200) throw Exception('svga indirilemedi (${r.statusCode})');
-      raw = r.bodyBytes;
-    }
-    final d = await compute(_inflateAndParse, raw, debugLabel: 'svga');
-    _memo[key] = d;
+  static Future<_SvgaData> _parse(MediaFile file) async {
+    final d = await compute(_readAndParse, (file.path, file.key, file.packed), debugLabel: 'svga');
+    _memo[file.path] = d;
     var total = _memo.values.fold<int>(0, (a, b) => a + b.bytes);
     while (total > _memoMaxBytes && _memo.length > 1) {
       final first = _memo.keys.first;
@@ -495,8 +489,8 @@ class SvgaMovie {
   /// Görselleri çözer. Toplam bellek [FxLoad.svgaBudgetBytes] bütçesini aşacaksa (kare kare çizilmiş büyük
   /// animasyonlar yüzlerce MB tutabilir) bütün görseller aynı oranda küçültülerek çözülür: animasyon biraz daha
   /// düşük çözünürlükte ama çökmeden oynar. Çizim hedef boyuta göre yapıldığı için yerleşim değişmez.
-  static Future<SvgaMovie> _decode(String key, {File? file, String? url}) async {
-    final d = await _data(file: file, url: url);
+  static Future<SvgaMovie> _decode(MediaFile file) async {
+    final d = await _data(file);
     final descs = <String, ui.ImageDescriptor>{};
     final bufs = <String, ui.ImmutableBuffer>{};
     var pixels = 0;
@@ -540,7 +534,7 @@ class SvgaMovie {
         bufs.remove(e.key)?.dispose();
       }
     }
-    return SvgaMovie(d.vw, d.vh, d.fps, d.frames, d.sprites, images, key);
+    return SvgaMovie(d.vw, d.vh, d.fps, d.frames, d.sprites, images, file.path);
   }
 
   static _SvgaData _parseData(Uint8List data) {
@@ -1031,8 +1025,7 @@ class _SvgaPainter extends CustomPainter {
 }
 
 class SvgaLite extends StatefulWidget {
-  final File? file;
-  final String? url;
+  final MediaFile file;
   final BoxFit fit;
   final bool repeat;
   final VoidCallback? onDone;
@@ -1043,7 +1036,7 @@ class SvgaLite extends StatefulWidget {
 
   /// Bu oynatmaya özel avatar / ad.
   final SvgaFill? fill;
-  const SvgaLite({super.key, this.file, this.url, this.fit = BoxFit.contain, this.repeat = false, this.onDone, this.onFail, this.onStart, this.fill});
+  const SvgaLite({super.key, required this.file, this.fit = BoxFit.contain, this.repeat = false, this.onDone, this.onFail, this.onStart, this.fill});
 
   @override
   State<SvgaLite> createState() => _SvgaLiteState();
@@ -1061,7 +1054,7 @@ class _SvgaLiteState extends State<SvgaLite> with SingleTickerProviderStateMixin
 
   Future<void> _load() async {
     try {
-      final m = await SvgaMovie.acquire(file: widget.file, url: widget.url);
+      final m = await SvgaMovie.acquire(widget.file);
       if (!mounted) {
         m.release();
         return;

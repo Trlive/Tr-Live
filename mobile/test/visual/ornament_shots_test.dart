@@ -14,6 +14,7 @@ import 'package:tr_live/widgets/ornaments.dart';
 import 'package:tr_live/widgets/common.dart';
 import 'package:tr_live/widgets/room_card.dart';
 import 'package:tr_live/widgets/video_grid.dart';
+import 'package:tr_live/widgets/net_image.dart' show ImageDiskCache;
 import 'shot.dart';
 
 const _photos = String.fromEnvironment('PHOTOS');
@@ -23,7 +24,7 @@ const _bg = Color(0xFF0E0A1F);
 String _photo(String name) {
   final url = Api.absoluteUrl('/uploads/ornek_$name.webp')!;
   if (_photos.isEmpty) return url;
-  final dir = Directory('${Directory.systemTemp.path}/trlive_img')..createSync(recursive: true);
+  final dir = Directory(ImageDiskCache.folder)..createSync(recursive: true);
   final file = '${dir.path}/${url.hashCode.toUnsigned(32).toRadixString(16)}_ornek_$name.webp';
   File('$_photos/$name.webp').copySync(file);
   return url;

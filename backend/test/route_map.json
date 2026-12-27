@@ -258,6 +258,7 @@
     "GET /media-access",
     "GET /media-budget",
     "GET /media/:id/raw",
+    "GET /media/key",
     "GET /messages",
     "GET /metrics",
     "GET /mine  ×3",
@@ -744,7 +745,7 @@
     "USE /:id/panel",
     "USE /v1  ×2"
   ],
-  "total": 738,
+  "total": 739,
   "files": {
     "modules/admin/admin.routes.js": 1,
     "modules/admin/admin_activity.routes.js": 4,
@@ -766,7 +767,7 @@
     "modules/agencies/agencies.routes.js": 26,
     "modules/agencies/agency_center.routes.js": 20,
     "modules/analytics/leaderboards.routes.js": 5,
-    "modules/assets/assets.routes.js": 3,
+    "modules/assets/assets.routes.js": 4,
     "modules/auth/auth.routes.js": 11,
     "modules/auth/auth_social.routes.js": 4,
     "modules/contracts/contracts.routes.js": 8,

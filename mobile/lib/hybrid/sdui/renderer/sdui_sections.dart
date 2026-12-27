@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../../services/api.dart';
 import '../../../widgets/app_theme.dart';
+import '../../../widgets/net_image.dart';
 import '../resolver/sdui_action.dart';
 import '../schema/sdui_schema.dart';
 
@@ -107,7 +108,7 @@ class _Banner extends StatelessWidget {
                   child: Stack(fit: StackFit.expand, children: [
                     if (url != null && url.isNotEmpty)
                       // Görsel inmezse kutu boş kalır, düzen bozulmaz.
-                      Image.network(url, headers: Api.mediaHeaders(url), fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: Pal.surface))
+                      NetImg(url, box: const Size(280, 104), fit: BoxFit.cover, errorBuilder: (_, __, ___) => Container(color: Pal.surface))
                     else
                       Container(color: Pal.surface),
                     if (it.title.isNotEmpty)
@@ -197,7 +198,7 @@ class _CardIcon extends StatelessWidget {
     if (url != null && url.isNotEmpty) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(8),
-        child: Image.network(url, headers: Api.mediaHeaders(url), width: 36, height: 36, fit: BoxFit.cover,
+        child: NetImg(url, width: 36, height: 36, fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => const Icon(Icons.circle_outlined, size: 28, color: Pal.cyan)),
       );
     }

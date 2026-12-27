@@ -13,7 +13,7 @@ abstract final class FxAvatar {
 
   /// Kişinin fotoğrafı. Sınırdan büyük dosya (oynatıcı kabul etmez) küçültülür; eskiden büyük fotoğraf boş kalıyordu.
   static Future<Uint8List?> load(String url) async {
-    final bytes = await (await MediaCache.get(url)).readAsBytes();
+    final bytes = await (await MediaCache.get(url)).read();
     if (bytes.length <= VapFusion.maxImageBytes) return bytes;
     final codec = await ui.instantiateImageCodec(bytes, targetWidth: _side);
     try {

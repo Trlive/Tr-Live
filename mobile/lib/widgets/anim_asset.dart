@@ -2,7 +2,10 @@ import 'style_cosmetics.dart';
 import 'dart:async';
 import '../l10n/l10n.dart';
 import 'dart:convert' show latin1;
-import 'dart:io';
+import 'dart:math' as math;
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_vap_kit/flutter_vap_kit.dart';
 import 'package:just_audio/just_audio.dart';
@@ -12,8 +15,9 @@ import '../services/effect_prefs.dart';
 import '../services/fx_load.dart';
 import '../services/fx_place.dart';
 import '../services/fx_sound.dart';
-import '../services/api.dart';
+import '../services/error_log.dart';
 import '../services/media_cache.dart';
+import '../services/media_vault.dart';
 import '../services/room_audio.dart';
 import 'common.dart' show kFrameScale, frameScaleOf;
 import 'fx_avatar.dart';
@@ -102,7 +106,13 @@ class _Parts {
 }
 
 class _AnimAssetState extends State<AnimAsset> {
-  File? _file;
+  MediaFile? _file;
+
+  // Şifreli video, oynatıcıya anahtarıyla verilir ve bellekte açılır. iOS'ta (oynatıcısı düz dosya ister) ve çözücüsü bunu
+  // kabul etmeyen telefonda geçici düz kopya oynatılır; oynatma bitince silinir.
+  static bool _plainOnly = defaultTargetPlatform == TargetPlatform.iOS;
+  String? _plain;
+  Object? _sealedError;
   _Parts _parts = const _Parts();
 
   // Oynarken yer değişmez: ölçü birkaç piksel oynasa da (sistem çubuğu, klavye) oynatıcı baştan başlatılmaz.
@@ -117,11 +127,15 @@ class _AnimAssetState extends State<AnimAsset> {
   bool _soundSlot = false;
   Duration _soundDelay = Duration.zero;
   Timer? _soundTimer;
+  String? _soundTemp;
 
   /// Açılamayan animasyonun yerine hediyenin simgesi bu kadar görünür, sonra sıra ilerler.
   static const _iconTime = Duration(seconds: 2);
 
   bool get _isMp4 => AnimAsset.extOf(widget.url) == 'mp4' || widget.format == 'mp4';
+
+  /// Kalıcı saklanması istenmeyen resim ([AnimAsset.cache] false) görsel önbelleğinden gösterilir; gerisi dosyadan oynar.
+  bool get _direct => !widget.cache && _kind == _Kind.image;
 
   // MP4 telefonun donanım video çözücüsünü kullanır; aynı anda oynayan sayısı sınırlıdır (FxLoad). Yer yoksa bu
   // animasyon oynatılmaz: tek seferlik olan hemen "bitti" sayılır (sıra ilerler), döngülü olan yer açılınca başlar.
@@ -143,7 +157,7 @@ class _AnimAssetState extends State<AnimAsset> {
         if (!mounted) return;
         _claimMp4(); // yine yer yoksa kendini yeniden kurar
         if (!_mp4Slot) return;
-        if (widget.cache && _file == null) {
+        if (_file == null) {
           _resolve();
         } else {
           setState(() {});
@@ -182,7 +196,7 @@ class _AnimAssetState extends State<AnimAsset> {
     // Kodla çizilen eşya ('style:'): indirilecek dosya yok.
     if (isStyleUrl(widget.url)) return;
     _claimMp4();
-    if (!_mp4Denied && widget.cache) _resolve();
+    if (!_mp4Denied && !_direct) _resolve();
   }
 
   /// Aynı parça başka bir dosyayla yeniden kurulursa (anahtarsız kullanım) yer, ses ve dosya baştan alınır.
@@ -197,17 +211,19 @@ class _AnimAssetState extends State<AnimAsset> {
       FxLoad.releaseMp4(loop: old.repeat);
     }
     _dropSound();
+    _dropPlain();
     _doneTimer?.cancel();
     _parts.fill?.dispose();
     _parts = const _Parts();
     _file = null;
+    _sealedError = null;
     _spot = null;
     _done = false;
     _started = false;
     _failed = false;
     _mp4Denied = false;
     _claimMp4();
-    if (!_mp4Denied && widget.cache) _resolve();
+    if (!_mp4Denied && !_direct) _resolve();
   }
 
   @override
@@ -220,14 +236,24 @@ class _AnimAssetState extends State<AnimAsset> {
     _doneTimer?.cancel();
     _releaseMp4();
     _dropSound();
+    _dropPlain();
     _parts.fill?.dispose();
     super.dispose();
   }
 
+  void _dropPlain() {
+    final p = _plain;
+    _plain = null;
+    if (p != null) PlainCopy.drop(p);
+  }
+
   void _dropSound() {
     _soundTimer?.cancel();
-    _audio?.dispose();
+    final temp = _soundTemp;
+    _soundTemp = null;
+    final closing = _audio?.dispose();
     _audio = null;
+    if (temp != null) (closing ?? Future<void>.value()).whenComplete(() => PlainCopy.drop(temp)).ignore();
     _soundDelay = Duration.zero;
     if (_soundSlot) {
       _soundSlot = false;
@@ -247,10 +273,14 @@ class _AnimAssetState extends State<AnimAsset> {
     } catch (_) {
       // Ses okunamadı: animasyon sessiz oynar.
     }
-    if (s == null || !mounted || _audio != null) return;
+    if (s == null) return;
     // Aynı anda en çok birkaç hediye sesi (her ses ayrı bir oynatıcıdır; hediye yağmurunda üst üste yığılmasın).
-    if (!FxLoad.acquireSound()) return;
+    if (!mounted || _audio != null || !FxLoad.acquireSound()) {
+      if (s.temp) PlainCopy.drop(s.path);
+      return;
+    }
     _soundSlot = true;
+    if (s.temp) _soundTemp = s.path;
     _soundDelay = s.delay;
     final p = _audio = AudioPlayer();
     p.setVolume(RoomAudio.effectVolume).catchError((_) {});
@@ -311,6 +341,9 @@ class _AnimAssetState extends State<AnimAsset> {
       _doneTimer?.cancel();
       _doneTimer = Timer(_iconTime, _finish);
     });
+    // Dosya inemediğinde ekranda kıpırdayan bir şey olmayabilir; o zaman yukarıdaki çağrı bir sonraki çizime, sıradaki
+    // hediye de ona kalırdı.
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   Future<void> _resolve() async {
@@ -320,13 +353,16 @@ class _AnimAssetState extends State<AnimAsset> {
       final f = await MediaCache.get(url);
       if (stale()) return;
       final parts = await _read(f);
+      final plain = f.sealed && _plainOnly && _kind == _Kind.mp4 ? await f.plainCopy() : null;
       if (stale()) {
         parts.fill?.dispose();
+        if (plain != null) PlainCopy.drop(plain);
         return;
       }
       setState(() {
         _parts = parts;
         _file = f;
+        _plain = plain;
       });
       // Duran / hareketli resim ilk kareyi bildirmez: dosya hazır olunca başlamış sayılır.
       if (_kind == _Kind.image) WidgetsBinding.instance.addPostFrameCallback((_) => _onStart());
@@ -344,18 +380,19 @@ class _AnimAssetState extends State<AnimAsset> {
 
   /// Oynatmadan önce: tuval ve çizimin yeri, ad / avatar içeriği ve ses (üçü aynı anda; fotoğraf en çok
   /// [GiftFusionBuilder.timeout] bekletir). Okunamayan bilgi animasyonu durdurmaz.
-  Future<_Parts> _read(File f) async {
+  Future<_Parts> _read(MediaFile f) async {
     final w = widget;
     if (w.stage == null && !w.seat && w.fusion == null && (!w.sound || w.repeat)) return const _Parts();
     try {
       switch (_kind) {
         case _Kind.mp4:
-          final clip = await VapFusionReader.clipOf(f.path);
-          final (fusion, _) = await (_fusion(clip.slots), _loadSound(() => Mp4Audio.of(f.path))).wait;
+          final clip = f.sealed ? await f.reading((r) => VapFusionReader.clipOf(f.path, readAt: r.read)) : await VapFusionReader.clipOf(f.path);
+          final (fusion, _) = await (_fusion(clip.slots), _loadSound(() => Mp4Audio.of(f))).wait;
           return _Parts(canvas: FxCanvas.ofVap(clip), fusion: fusion);
         case _Kind.svga:
           final head = await SvgaMovie.headOf(f);
-          final (fusion, _) = await (_fusion(head.slots), _loadSound(() async => head.sound?.save('${f.path}.mp3'))).wait;
+          Future<FxSound?> sound() async => f.sealed ? head.sound?.save(await PlainCopy.path('ses.mp3'), temp: true) : head.sound?.save('${f.path}.mp3');
+          final (fusion, _) = await (_fusion(head.slots), _loadSound(sound)).wait;
           final own = w.fusion != null && head.slots.isNotEmpty;
           return _Parts(canvas: head.canvas, fill: own ? await SvgaFill.of(head.slots, images: fusion?.images ?? const {}, texts: fusion?.texts ?? const {}) : null);
         case _Kind.lottie:
@@ -379,20 +416,38 @@ class _AnimAssetState extends State<AnimAsset> {
   }
 
   /// Lottie tuvali dosyanın başında yazar ("w", "h"); dosyanın tamamı bunun için ayrıştırılmaz.
-  static Future<FxCanvas?> _lottieCanvas(File f) async {
-    final raf = await f.open();
-    try {
-      var head = latin1.decode(await raf.read(2048));
-      for (final key in const ['"assets"', '"layers"']) {
-        final i = head.indexOf(key);
-        if (i >= 0) head = head.substring(0, i);
-      }
-      double? of(String key) => double.tryParse(RegExp('"$key"\\s*:\\s*([0-9.]+)').firstMatch(head)?.group(1) ?? '');
-      final w = of('w'), h = of('h');
-      return w == null || h == null ? null : FxCanvas(w, h);
-    } finally {
-      await raf.close();
+  static Future<FxCanvas?> _lottieCanvas(MediaFile f) async {
+    final all = f.packed ? await f.read() : await f.reading((r) => r.read(0, 2048));
+    var head = latin1.decode(Uint8List.sublistView(all, 0, math.min(all.length, 2048)));
+    for (final key in const ['"assets"', '"layers"']) {
+      final i = head.indexOf(key);
+      if (i >= 0) head = head.substring(0, i);
     }
+    double? of(String key) => double.tryParse(RegExp('"$key"\\s*:\\s*([0-9.]+)').firstMatch(head)?.group(1) ?? '');
+    final w = of('w'), h = of('h');
+    return w == null || h == null ? null : FxCanvas(w, h);
+  }
+
+  /// Video başlamadan hata verdi. Şifreli dosyaysa bir kez de geçici düz kopyayla denenir.
+  void _videoFailed(Object err) {
+    final f = _file;
+    if (f == null || !f.sealed || _plain != null || _started || _sealedError != null) return _fail(tx('MP4 oynatılamadı: {v1}', {'v1': err}));
+    _sealedError = err;
+    f.plainCopy().then((p) {
+      if (!mounted || !identical(_file, f)) return PlainCopy.drop(p);
+      setState(() => _plain = p);
+    }, onError: (Object e) {
+      if (mounted) _fail(tx('MP4 oynatılamadı: {v1}', {'v1': e}));
+    });
+  }
+
+  void _videoStarted() {
+    final err = _sealedError;
+    if (err != null && !_plainOnly) {
+      _plainOnly = true; // bu telefonda sonraki videolar beklemeden düz kopyayla açılır
+      ErrorLog.add('Hediye · video şifreli açılamadı, düz kopyayla oynadı', err);
+    }
+    _onStart();
   }
 
   // Animasyon kendi katmanında çizilir: her karede çevresindeki ekran (koltuklar, sohbet, arka plan) yeniden çizilmez.
@@ -433,7 +488,12 @@ class _AnimAssetState extends State<AnimAsset> {
     final w = widget;
     final kind = _kind;
     if (kind == _Kind.mp4 && !_mp4Slot) return const SizedBox.shrink();
-    if (!w.cache) return _network(w, kind);
+    if (_direct) {
+      return NetImg(w.url, fit: fit, gaplessPlayback: true, errorBuilder: (_, err, ___) {
+        _fail(tx('Görsel açılamadı: {v1}', {'v1': err}));
+        return const SizedBox.shrink();
+      });
+    }
     final file = _file;
     if (file == null) return const SizedBox.shrink();
     switch (kind) {
@@ -441,19 +501,20 @@ class _AnimAssetState extends State<AnimAsset> {
         return SvgaLite(file: file, fit: fit, repeat: w.repeat, fill: _parts.fill, onStart: _onStart, onDone: w.onDone == null ? null : _finish, onFail: _fail);
       case _Kind.mp4:
         return VapPlayer.file(
-          file.path,
+          _plain ?? file.path,
+          secret: _plain == null ? file.key : null,
           fit: fit,
           loop: w.repeat,
           fusion: _parts.fusion,
           // İlk karenin resmi ayrı bir video çözücüsüyle çıkarılır; yalnızca ekranda kalan (döngülü) eşyada değer.
           showPoster: w.repeat,
-          onStart: _onStart,
+          onStart: _videoStarted,
           onComplete: w.repeat ? null : _finish,
-          onError: (err) => _fail(tx('MP4 oynatılamadı: {v1}', {'v1': err})),
+          onError: _videoFailed,
         );
       case _Kind.lottie:
-        return Lottie.file(
-          file,
+        return LottieBuilder(
+          lottie: _FileLottie(file),
           fit: fit,
           repeat: w.repeat,
           onLoaded: (c) {
@@ -469,33 +530,7 @@ class _AnimAssetState extends State<AnimAsset> {
           },
         );
       case _Kind.image:
-        return Image.file(file, fit: fit, gaplessPlayback: true, errorBuilder: (_, err, ___) {
-          _fail(tx('Görsel açılamadı: {v1}', {'v1': err}));
-          return const SizedBox.shrink();
-        });
-    }
-  }
-
-  Widget _network(AnimAsset w, _Kind kind) {
-    switch (kind) {
-      case _Kind.svga:
-        return SvgaLite(url: w.url, fit: w.fit, repeat: w.repeat, onDone: w.onDone == null ? null : _finish, onFail: w.onFail == null ? null : _fail);
-      case _Kind.mp4:
-        return VapPlayer.network(
-          w.url,
-          headers: Api.mediaHeaders(w.url),
-          fit: w.fit,
-          loop: w.repeat,
-          onComplete: w.repeat ? null : _finish,
-          onError: (err) => _fail(tx('MP4 oynatılamadı: {v1}', {'v1': err})),
-        );
-      case _Kind.lottie:
-        return Lottie.network(w.url, headers: Api.mediaHeaders(w.url), fit: w.fit, repeat: w.repeat, errorBuilder: (_, err, ___) {
-          _fail(tx('Lottie açılamadı: {v1}', {'v1': err}));
-          return const SizedBox.shrink();
-        });
-      case _Kind.image:
-        return NetImg(w.url, fit: w.fit, gaplessPlayback: true, errorBuilder: (_, err, ___) {
+        return Image(image: _FileImage(file), fit: fit, gaplessPlayback: true, errorBuilder: (_, err, ___) {
           _fail(tx('Görsel açılamadı: {v1}', {'v1': err}));
           return const SizedBox.shrink();
         });
@@ -504,6 +539,52 @@ class _AnimAssetState extends State<AnimAsset> {
 }
 
 enum _Kind { svga, mp4, lottie, image }
+
+/// Telefondaki Lottie dosyası; şifreliyse bellekte açılır. Aynı dosya bir kez ayrıştırılır (kitaplığın önbelleği).
+@immutable
+class _FileLottie extends LottieProvider {
+  _FileLottie(this.file);
+  final MediaFile file;
+
+  @override
+  Future<LottieComposition> load({BuildContext? context}) => Lottie.cache.putIfAbsent(this, () async {
+        final plain = MemoryLottie(await file.read());
+        try {
+          return await plain.load();
+        } finally {
+          Lottie.cache.evict(plain); // açılmış metin önbellekte kalmasın, ayrıştırılmış hâli yeter
+        }
+      });
+
+  @override
+  bool operator ==(Object other) => other is _FileLottie && other.file.path == file.path;
+
+  @override
+  int get hashCode => file.path.hashCode;
+}
+
+/// Telefondaki resim dosyası; şifreliyse bellekte açılır.
+@immutable
+class _FileImage extends ImageProvider<_FileImage> {
+  const _FileImage(this.file);
+  final MediaFile file;
+
+  @override
+  Future<_FileImage> obtainKey(ImageConfiguration configuration) => SynchronousFuture<_FileImage>(this);
+
+  @override
+  ImageStreamCompleter loadImage(_FileImage key, ImageDecoderCallback decode) => MultiFrameImageStreamCompleter(
+        codec: key.file.read().then(ui.ImmutableBuffer.fromUint8List).then(decode),
+        scale: 1,
+        debugLabel: key.file.path,
+      );
+
+  @override
+  bool operator ==(Object other) => other is _FileImage && other.file.path == file.path;
+
+  @override
+  int get hashCode => file.path.hashCode;
+}
 
 /// Avatar çerçevesi: düzende her zaman avatar çapı × [kFrameScale] yer kaplar; çerçevenin kendi oranı
 /// daha büyükse taşarak çizilir (yerleşim kaymaz), avatarla aynı merkezde.

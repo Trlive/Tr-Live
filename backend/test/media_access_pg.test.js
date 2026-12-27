@@ -10,9 +10,12 @@
 //  M7 varlık listesi (/api/assets/manifest) girişsiz verilmez
 //  M8 zorunluluk kapalıyken (en düşük sürüm < 2.182.0) eski uygulamalar bozulmaz
 //  M9 depo (R2) açıkken korumalı dosya kalıcı CDN yerine süreli imzalı adrese, açık dosya CDN'e yönlenir
+//  M12-M16 şifreli teslim (media_seal.service.js): uygulama şifreli alır ve anahtarıyla açar; eski uygulama en düşük sürüm
+//          yükseltilene kadar düz alır; sonra düz dosyayı yalnız yönetim görür; anahtar girişsiz / kapatılan oturuma verilmez
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 
 const skip = !process.env.DATABASE_URL && 'DATABASE_URL yok';
 process.env.JWT_SECRET ||= 'media-access-pg-test-secret-0123456789abcdef';
@@ -22,7 +25,7 @@ const rnd = () => Math.random().toString(36).slice(2, 10);
 const V = { 'X-App-Version': '9.9.9' };
 
 describe('Korumalı medya erişimi (PostgreSQL + HTTP)', { skip, timeout: 120000 }, () => {
-  let db; let server; let base; let jwt; let cfgSvc; let access;
+  let db; let server; let base; let jwt; let cfgSvc; let access; let seal;
   let user; let token; let giftId; let uploadId; let avatarId;
   const media = [];
 
@@ -43,6 +46,7 @@ describe('Korumalı medya erişimi (PostgreSQL + HTTP)', { skip, timeout: 120000
     jwt = (await import('jsonwebtoken')).default;
     cfgSvc = await import('../src/modules/system/app_config.service.js');
     access = await import('../src/modules/media/media_access.service.js');
+    seal = await import('../src/modules/media/media_seal.service.js');
     const { signToken } = await import('../src/middleware/authentication/auth.js');
     const { app } = await import('../src/app.js');
     await new Promise((r) => { server = app.listen(0, '127.0.0.1', r); });
@@ -223,5 +227,134 @@ describe('Korumalı medya erişimi (PostgreSQL + HTTP)', { skip, timeout: 120000
     assert.equal(access.countHit(user.id, 'id-0', now), true);     // önceden görülen dosya: sorun değil
     assert.equal(access.countHit(user.id, 'id-yeni', now), false); // bir farklı dosya daha → eşik aşılır → 429
     access._resetMediaAccess();
+  });
+
+  // ---- şifreli teslim ----
+  const auth = () => ({ Authorization: `Bearer ${token}` });
+  const body = async (r) => Buffer.from(await r.arrayBuffer());
+  const stored = async (id) => (await db.query(`SELECT data FROM media_files WHERE id = $1`, [id])).rows[0].data;
+  // Dosyayı, uygulamanın yaptığı gibi, sunucudan alınan anahtarla açar.
+  const unseal = async (buf) => {
+    const k = await (await fetch(`${base}/api/media/key`, { headers: { ...V, ...auth() } })).json();
+    const mac = (key, ...p) => { const h = crypto.createHmac('sha256', key); p.forEach((x) => h.update(x)); return h.digest(); };
+    assert.equal(buf.subarray(0, 4).toString(), 'TRLB');
+    assert.equal(buf.subarray(8, 12).toString('hex'), k.id);
+    const key = mac(Buffer.from(k.key, 'base64'), Buffer.from('f76064e0dda5e2655eae5c635026832b984502556a549c1872c1bcc0bba9347d', 'hex'), buf.subarray(12, 28));
+    const iv = Buffer.alloc(16); iv.writeUInt32LE(1, 0);
+    const out = crypto.createDecipheriv('chacha20', key, iv).update(buf.subarray(32));
+    return buf[5] & 1 ? zlib.gunzipSync(out) : out;
+  };
+  const reset = async (min, protect = true) => {
+    await setProtect(protect); await setMin(min);
+    access._resetMediaAccess(); seal._resetSeal();
+  };
+
+  test('M12: uygulama korumalı dosyayı şifreli alır ve açar; kullanıcı fotoğrafı düz kalır', async () => {
+    await reset('2.182.0');
+    const r = await get(giftId, { ...auth(), 'X-Media-Seal': '1' });
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('x-media-seal'), '1');
+    assert.equal(r.headers.get('content-type'), 'application/octet-stream');
+    assert.match(r.headers.get('cache-control'), /^private/);
+    assert.match(r.headers.get('vary'), /X-Media-Seal/);
+    const buf = await body(r);
+    const plain = await stored(giftId);
+    assert.equal(buf.length, plain.length + 32);
+    assert.ok(!buf.includes(plain.subarray(8, 24)), 'düz içerik görünmez');
+    assert.deepEqual(await unseal(buf), plain);
+    // Bellek önbelleğinden gelen ikinci istek de aynı.
+    assert.deepEqual(await unseal(await body(await get(giftId, { ...auth(), 'X-Media-Seal': '1' }))), plain);
+    const photo = await get(uploadId, { ...auth(), 'X-Media-Seal': '1' });
+    assert.equal(photo.headers.get('content-type'), 'image/webp');
+    assert.deepEqual(await body(photo), await stored(uploadId));
+    // Şifreli istek de oturum ister.
+    assert.equal((await get(giftId, { 'X-Media-Seal': '1' })).status, 401);
+  });
+
+  test('M13: eski uygulama düz alır; en düşük sürüm 2.195.0 olunca düz dosyayı yalnız yönetim görür; koruma kapalıyken herkes', async () => {
+    const plain = await stored(giftId);
+    await reset('2.194.0');
+    assert.deepEqual(await body(await get(giftId, auth())), plain);
+    await reset('2.195.0');
+    const cookie = `trl_media=${access.issueCookieToken(user.id)}`;
+    for (const h of [auth(), { Cookie: cookie }]) {
+      const b = await body(await get(giftId, h));
+      assert.equal(b.subarray(0, 4).toString(), 'TRLB');
+      assert.deepEqual(await unseal(b), plain);
+    }
+    await db.query(`UPDATE users SET system_role = 'support' WHERE id = $1`, [user.id]);
+    seal._resetSeal();
+    try {
+      assert.deepEqual(await body(await get(giftId, { Cookie: cookie })), plain, 'panelde görsel açılır');
+    } finally { await db.query(`UPDATE users SET system_role = 'user' WHERE id = $1`, [user.id]); }
+    await reset('2.195.0', false);
+    assert.deepEqual(await body(await get(giftId, { ...auth(), 'X-Media-Seal': '1' })), plain, 'kapatma anahtarı');
+  });
+
+  test('M14: anahtar yalnız açık oturuma verilir', async () => {
+    await reset('2.182.0');
+    const { openSession } = await import('../src/modules/users/sessions.service.js');
+    assert.equal((await fetch(`${base}/api/media/key`, { headers: V })).status, 401);
+    const s = await openSession(user, { id: 'muhur-' + rnd(), name: 'test', platform: 'android', appVersion: '9.9.9', emulator: false }, '127.0.0.1');
+    const ask = () => fetch(`${base}/api/media/key`, { headers: { ...V, Authorization: `Bearer ${s.token}` } });
+    const r = await ask();
+    assert.equal(r.status, 200);
+    assert.equal(r.headers.get('cache-control'), 'no-store');
+    const k = await r.json();
+    assert.deepEqual([k.v, k.id.length, Buffer.from(k.key, 'base64').length], [1, 8, 32]);
+    // Değiştirilmiş uygulama bulununca oturum kapatılır (app_check): anahtar alamaz.
+    await db.query(`UPDATE user_sessions SET revoked_at = NOW() WHERE user_id = $1`, [user.id]);
+    assert.equal((await ask()).status, 401);
+  });
+
+  test('M15: istemcideki kopya aynı türdense 304; öbür türdense dosya yeniden gelir', async () => {
+    await reset('2.182.0');
+    const plain = await stored(giftId);
+    const tag = (await get(giftId, { ...auth(), 'X-Media-Seal': '1' })).headers.get('etag');
+    assert.match(tag, new RegExp(`^"${giftId}\\.[0-9a-f]{8}"$`));
+    const { forgetMedia } = await import('../src/modules/media/images.service.js');
+    for (const cold of [false, true]) {
+      if (cold) { forgetMedia(giftId); access._resetMediaAccess(); }
+      assert.equal((await get(giftId, { ...auth(), 'X-Media-Seal': '1', 'If-None-Match': tag })).status, 304);
+      if (cold) { forgetMedia(giftId); access._resetMediaAccess(); }
+      const again = await get(giftId, { ...auth(), 'X-Media-Seal': '1', 'If-None-Match': `"${giftId}"` });
+      assert.equal(again.status, 200);
+      assert.deepEqual(await unseal(await body(again)), plain);
+    }
+  });
+
+  test('M16: depo (R2) açıkken şifreli dosyayı sunucu depodan okur; depo cevap vermezse veritabanı kopyası; metin dosyası sıkıştırılır', async () => {
+    await reset('2.182.0');
+    const lottie = Buffer.from(JSON.stringify({ w: 750, h: 1624, layers: Array.from({ length: 400 }, (_, i) => ({ ind: i, nm: 'katman' })) }));
+    const id = (await db.query(
+      `INSERT INTO media_files(kind, mime, ext, size_bytes, data, meta) VALUES('lottie','application/json','json',$1,$2,'{"purpose":"gift"}') RETURNING id`, [lottie.length, lottie])).rows[0].id;
+    media.push(id);
+    await db.query(`UPDATE media_files SET storage_key = 'media/' || id || '.json' WHERE id = $1`, [id]);
+    for (const [k, v] of Object.entries(R2)) await setKey(k, v);
+    cfgSvc.clearConfigCache();
+    const { forgetMedia } = await import('../src/modules/media/images.service.js');
+    const real = globalThis.fetch;
+    let asked = 0; let up = true;
+    globalThis.fetch = (u, o) => {
+      if (!String(u).startsWith('https://acc.r2.cloudflarestorage.com/')) return real(u, o);
+      asked++;
+      return Promise.resolve(up ? new Response(lottie, { status: 200 }) : new Response('x', { status: 503 }));
+    };
+    try {
+      for (up of [true, false]) {
+        forgetMedia(id);
+        const r = await get(id, { ...auth(), 'X-Media-Seal': '1' });
+        assert.equal(r.status, 200);
+        const b = await body(r);
+        assert.ok(b.length < lottie.length / 4, 'sıkıştırılmış gider');
+        assert.deepEqual(await unseal(b), lottie);
+      }
+      assert.ok(asked >= 2);
+    } finally {
+      globalThis.fetch = real;
+      await db.query(`DELETE FROM app_config WHERE key = ANY($1)`, [Object.keys(R2)]);
+      for (const r of savedRows.filter((x) => x.key in R2)) await db.query(`INSERT INTO app_config(key, value) VALUES($1,$2)`, [r.key, JSON.stringify(r.value)]);
+      cfgSvc.clearConfigCache();
+    }
   });
 });

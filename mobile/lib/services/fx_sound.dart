@@ -1,10 +1,15 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'media_vault.dart';
+
 /// Bir efektin çalınacak sesi: [path] dosyası, efekt başladıktan [delay] sonra, dosyanın [from] anından başlar.
 class FxSound {
-  const FxSound(this.path, {this.delay = Duration.zero, this.from = Duration.zero});
+  const FxSound(this.path, {this.delay = Duration.zero, this.from = Duration.zero, this.temp = false});
   final String path;
+
+  /// Şifreli dosyadan çıkarılmış geçici ses: çalma bitince silinir ([PlainCopy.drop]).
+  final bool temp;
   final Duration delay;
   final Duration from;
 }
@@ -17,45 +22,43 @@ class FxSound {
 /// bakılmıyordu). Çözücü sayısı telefonda sınırlıdır: fazlası takılmaya, siyah kalmaya ve uygulamanın kapanmasına yol açar.
 ///
 /// AAC → `.aac` (ADTS), MP3 → `.mp3`. Çıkarılan dosya videonun yanında, aynı önbellek klasöründe durur ve onunla birlikte
-/// temizlenir.
+/// temizlenir; video şifreliyse ses geçici klasöre çıkarılır ve çalınca silinir.
 abstract final class Mp4Audio {
   static const int _maxMoov = 8 * 1024 * 1024;
   static const int _maxAudio = 6 * 1024 * 1024;
 
   /// Ses izi yoksa null (ses oynatıcısı hiç açılmaz). Ses var ama bilinen türde değilse / dosya alışılmadıksa dosyanın
   /// kendisi döner: ses yine çalar.
-  static Future<FxSound?> of(String path) async {
-    RandomAccessFile? raf;
+  static Future<FxSound?> of(MediaFile clip) async {
+    Future<FxSound> whole() async => clip.sealed ? FxSound(await clip.plainCopy(), temp: true) : FxSound(clip.path);
     try {
-      raf = await File(path).open();
-      final moov = await _moov(raf);
-      if (moov == null) return null;
-      final t = _Track.audio(moov);
-      if (t == null) return null;
-      final ext = t.ext;
-      if (ext == null || t.sizes.isEmpty) return FxSound(path);
-      final out = File('$path$ext');
-      if (!(await out.exists() && await out.length() > 0)) {
-        final bytes = await t.collect(raf);
-        if (bytes == null) return FxSound(path);
-        final tmp = File('${out.path}.part');
-        await tmp.writeAsBytes(bytes, flush: true);
-        await tmp.rename(out.path);
-      }
-      return FxSound(out.path, delay: t.delay);
+      return await clip.reading((r) async {
+        final moov = await _moov(r);
+        if (moov == null) return null;
+        final t = _Track.audio(moov);
+        if (t == null) return null;
+        final ext = t.ext;
+        if (ext == null || t.sizes.isEmpty) return whole();
+        final out = File(clip.sealed ? await PlainCopy.path('${clip.path.split('/').last}$ext') : '${clip.path}$ext');
+        if (!(await out.exists() && await out.length() > 0)) {
+          final bytes = await t.collect(r);
+          if (bytes == null) return whole();
+          final tmp = File('${out.path}.part');
+          await tmp.writeAsBytes(bytes, flush: true);
+          await tmp.rename(out.path);
+        }
+        return FxSound(out.path, delay: t.delay, temp: clip.sealed);
+      });
     } catch (_) {
-      return FxSound(path); // okunamadı: eskisi gibi dosyanın kendisinden denenir
-    } finally {
-      await raf?.close();
+      return clip.sealed ? null : FxSound(clip.path); // okunamadı: eskisi gibi dosyanın kendisinden denenir
     }
   }
 
-  static Future<Uint8List?> _moov(RandomAccessFile raf) async {
-    final length = await raf.length();
+  static Future<Uint8List?> _moov(MediaReader r) async {
+    final length = r.length;
     var pos = 0;
     while (pos + 8 <= length) {
-      await raf.setPosition(pos);
-      final head = await raf.read(16);
+      final head = await r.read(pos, 16);
       if (head.length < 8) return null;
       final b = ByteData.sublistView(head);
       var size = b.getUint32(0);
@@ -70,8 +73,7 @@ abstract final class Mp4Audio {
       if (size < skip) return null;
       if (String.fromCharCodes(head, 4, 8) == 'moov') {
         if (size > _maxMoov || pos + size > length) return null;
-        await raf.setPosition(pos + skip);
-        return raf.read(size - skip);
+        return r.read(pos + skip, size - skip);
       }
       pos += size;
     }
@@ -246,7 +248,7 @@ class _Track {
   }
 
   /// Örnekleri dosyadan toplar; AAC'de her birinin önüne ADTS başlığı koyar. Tablo tutarsızsa null.
-  Future<Uint8List?> collect(RandomAccessFile raf) async {
+  Future<Uint8List?> collect(MediaReader r) async {
     if (chunks.isEmpty || runs.isEmpty) return null;
     var total = 0;
     for (final s in sizes) {
@@ -265,8 +267,7 @@ class _Track {
       for (var i = sample; i < last; i++) {
         bytes += sizes[i];
       }
-      await raf.setPosition(chunks[c]);
-      final data = await raf.read(bytes);
+      final data = await r.read(chunks[c], bytes);
       if (data.length != bytes) return null;
       var p = 0;
       for (; sample < last; sample++) {

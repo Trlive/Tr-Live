@@ -21,8 +21,13 @@ abstract final class VapKit {
   /// Safe to call more than once; the work is only done the first time.
   static Future<void> preload(VapSource source, {bool poster = true}) async {
     final path = await resolve(source);
-    if (poster) await posterFor(path);
+    if (poster) await posterFor(path, secretOf(source));
   }
+
+  /// Key of a clip that is sealed on disk, or null.
+  @internal
+  static Uint8List? secretOf(VapSource source) =>
+      source is VapFileSource ? source.secret : null;
 
   /// Local file path for [source].
   @internal
@@ -60,10 +65,13 @@ abstract final class VapKit {
   /// First frame of the clip at [path] as a PNG, or null when the file has no
   /// VAP layout information.
   @internal
-  static Future<Uint8List?> posterFor(String path) {
+  static Future<Uint8List?> posterFor(String path, [Uint8List? secret]) {
     return _posters.putIfAbsent(path, () async {
       try {
-        return await _channel.invokeMethod<Uint8List>('poster', {'path': path});
+        return await _channel.invokeMethod<Uint8List>('poster', {
+          'path': path,
+          if (secret != null) 'key': secret,
+        });
       } catch (e) {
         debugPrint('flutter_vap_kit: poster failed for $path: $e');
         return null;

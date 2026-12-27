@@ -161,7 +161,7 @@ void main() {
 
   tearDownAll(() async {
     MediaCache.roomActive = realRoom;
-    final d = Directory('${Directory.systemTemp.path}/trlive_media');
+    final d = Directory(MediaCache.folder);
     if (await d.exists()) {
       await for (final e in d.list()) {
         if (e.path.contains('$run-')) await e.delete();

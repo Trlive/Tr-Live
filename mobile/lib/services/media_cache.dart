@@ -4,22 +4,36 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatf
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'api.dart';
+import 'media_vault.dart';
 import 'room_audio.dart';
 
 /// Önceden indirme sırasındaki dosya.
 typedef PrefetchItem = ({String url, int? bytes, void Function()? onFail});
 
 /// Hediye/çerçeve dosyalarını kullanıcının telefonuna (uygulama önbelleği) bir kez indirir; sonra internetsiz oynatır.
-/// Dosya adı sunucudaki benzersiz adrese bağlıdır, aynı dosya ikinci kez indirilmez.
+/// Dosya adı sunucudaki benzersiz adrese bağlıdır, aynı dosya ikinci kez indirilmez. Korumalı dosya geldiği gibi (şifreli)
+/// saklanır, yalnız oynatılırken açılır ([MediaFile]).
 class MediaCache {
-  static final Map<String, Future<File>> _inflight = {};
+  static final Map<String, Future<MediaFile>> _inflight = {};
   static Directory? _dir;
   static const int maxBytes = 400 * 1024 * 1024;
 
+  @visibleForTesting
+  static final String folder = '${Directory.systemTemp.path}/trlive_media2';
+
   static Future<Directory> _root() async {
-    final d = _dir ?? Directory('${Directory.systemTemp.path}/trlive_media');
+    final d = _dir ?? Directory(folder);
     if (!await d.exists()) await d.create(recursive: true);
+    if (_dir == null) _dropOld();
     return _dir = d;
+  }
+
+  /// 2.195.0 öncesinden kalan düz (şifresiz) kopyalar silinir; gereken dosya şifreli olarak yeniden iner.
+  static void _dropOld() {
+    for (final name in const ['trlive_media', 'trlive_img', 'flutter_vap_kit']) {
+      Directory('${Directory.systemTemp.path}/$name').delete(recursive: true).ignore();
+    }
+    PlainCopy.sweep();
   }
 
   static String _name(String url) {
@@ -33,23 +47,24 @@ class MediaCache {
   /// Dosya telefonda varsa onu, yoksa indirip kaydederek döndürür.
   /// [expectedBytes]: varlık listesinden (manifest) bilinen boyut. Sunucu `content-length`
   /// göndermezse bu kullanılır; ikisi de yoksa boyut denetimi atlanır.
-  static Future<File> get(String url, {int? expectedBytes}) {
+  static Future<MediaFile> get(String url, {int? expectedBytes}) {
     _slow.remove(url); // dosya şimdi gerekiyor: arka planda yavaş iniyorsa kalanı tam hızla iner
     return _fetch(url, expectedBytes);
   }
 
-  static Future<File> _fetch(String url, int? expectedBytes) {
+  static Future<MediaFile> _fetch(String url, int? expectedBytes) {
     return _inflight.putIfAbsent(url, () async {
       try {
         final dir = await _root();
         final f = File('${dir.path}/${_name(url)}');
         if (await f.exists()) {
-          final len = await f.length();
-          // Beklenen boyut biliniyorsa uyuşmayan dosya (eski sürümden kalan yarım indirme)
-          // silinip yeniden indirilir.
-          if (len > 0 && (expectedBytes == null || len == expectedBytes)) {
+          final m = await MediaFile.open(f);
+          final len = await m?.length() ?? 0;
+          // Beklenen boyut biliniyorsa uyuşmayan dosya (eski sürümden kalan yarım indirme) ve anahtarı
+          // artık tutmayan şifreli dosya silinip yeniden indirilir.
+          if (m != null && len > 0 && (expectedBytes == null || m.packed || len == expectedBytes)) {
             f.setLastModified(DateTime.now()).catchError((_) => null);
-            return f;
+            return m;
           }
           await f.delete().catchError((_) => f);
         }
@@ -57,7 +72,7 @@ class MediaCache {
         // (her biri 5–20 MB) belleği doldurup uygulamayı kapatmasın.
         final tmp = File('${f.path}.part');
         Future<http.StreamedResponse> fetch() async => Api.client
-            .send(http.Request('GET', Uri.parse(url))..headers.addAll(await Api.freshMediaHeaders(url)))
+            .send(http.Request('GET', Uri.parse(url))..headers.addAll(await MediaVault.headers(url)))
             .timeout(const Duration(seconds: 30));
         var r = await fetch();
         // Erişim token'ı tam o anda dolmuşsa bir kez yenilenip tekrar denenir (korumalı medya oturum ister).
@@ -72,7 +87,7 @@ class MediaCache {
         // Sunucunun söylediği boyut: inen baytlarla karşılaştırılacak.
         // CDN yönlendirmesi devreye girdiğinden beri bu daha da önemli — araya giren bir vekil
         // sunucu gövdeyi erken kesip 200 döndürebiliyor.
-        final declared = int.tryParse(r.headers['content-length'] ?? '') ?? expectedBytes ?? -1;
+        final declared = int.tryParse(r.headers['content-length'] ?? '') ?? (r.headers.containsKey('x-media-seal') ? null : expectedBytes) ?? -1;
         final sink = tmp.openWrite();
         var written = 0;
         final spent = Stopwatch()..start();
@@ -99,9 +114,14 @@ class MediaCache {
           await tmp.delete().catchError((_) => tmp);
           throw Exception('indirilemedi (eksik dosya: $written/$declared)');
         }
+        final m = await MediaFile.open(tmp);
+        if (m == null) {
+          await tmp.delete().catchError((_) => tmp);
+          throw Exception('indirilemedi (açılamayan dosya)');
+        }
         await tmp.rename(f.path);
         _trim(dir);
-        return f;
+        return MediaFile(f, key: m.key, packed: m.packed);
       } finally {
         _inflight.remove(url);
       }

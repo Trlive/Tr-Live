@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/painting.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_vap_kit/flutter_vap_kit.dart';
+import 'package:tr_live/services/media_vault.dart';
 import 'package:tr_live/widgets/svga_lite.dart';
 import 'package:tr_live/widgets/svga_path.dart';
 
@@ -78,7 +79,7 @@ Future<List<int>> _png(int w, int h, Color c) async {
 
 /// [frame] karesindeki (x, y) pikselinin RGBA değeri (100×100 tuval).
 Future<List<int> Function(int x, int y)> _render(File f, int frame, {SvgaFill? fill}) async {
-  final m = await SvgaMovie.acquire(file: f);
+  final m = await SvgaMovie.acquire(MediaFile(f));
   final img = await svgaRenderFrame(m, frame, const Size(100, 100), fill: fill);
   final data = (await img.toByteData(format: ui.ImageByteFormat.rawRgba))!;
   img.dispose();
@@ -214,7 +215,7 @@ void main() {
           sprites: [_sprite('pic', [_frame(w: 100, h: 100)])],
           audios: [_audio('ding', 0, 5), _audio('muzik', 10, 40, from: 250), _audio('yok', 0, 40)],
         ));
-        final head = await SvgaMovie.headOf(f);
+        final head = await SvgaMovie.headOf(MediaFile(f));
         expect(head.sound!.bytes, long);
         expect(head.sound!.delay, const Duration(milliseconds: 500), reason: '10. kare, saniyede 20 kare');
         expect(head.sound!.from, const Duration(milliseconds: 250));
@@ -224,7 +225,7 @@ void main() {
         expect(await File(path).readAsBytes(), long);
         expect((await _render(f, 0))(50, 50), red);
         final silent = await write(_svga(frames: 1, images: {'pic': await _png(4, 4, const Color(0xFFFF0000))}, sprites: [_sprite('pic', [_frame(w: 9, h: 9)])]));
-        expect((await SvgaMovie.headOf(silent)).sound, isNull);
+        expect((await SvgaMovie.headOf(MediaFile(silent))).sound, isNull);
       });
     });
 
@@ -237,7 +238,7 @@ void main() {
           _sprite('昵称', [_frame(w: 100, h: 30, m: const [1, 0, 0, 1, 0, 60])]),
           _sprite('pic', [_frame(w: 10, h: 10, m: const [1, 0, 0, 1, 45, 45])]),
         ]));
-        final slots = (await SvgaMovie.headOf(f)).slots;
+        final slots = (await SvgaMovie.headOf(MediaFile(f))).slots;
         expect(slots, const [
           VapFusionSlot('avatar_left', VapFusionKind.image),
           VapFusionSlot('avatar_right', VapFusionKind.image),
@@ -278,13 +279,13 @@ void main() {
           _sprite('pic', [_frame(w: 20, h: 20, m: const [1, 0, 0, 1, 10, 30]), _frame(w: 20, h: 20, m: const [2, 0, 0, 2, 40, 50])]),
           _sprite('pic', [_frame(alpha: 0, w: 100, h: 100), _frame(alpha: 0, w: 100, h: 100)]), // görünmeyen katman
         ]));
-        final c = (await SvgaMovie.headOf(f)).canvas;
+        final c = (await SvgaMovie.headOf(MediaFile(f))).canvas;
         expect((c.width, c.height, c.known), (100, 100, true));
         expect([c.box.left, c.box.top, c.box.right, c.box.bottom], [for (final v in const [.1, .3, .8, .9]) closeTo(v, 1e-6)]);
         final edge = await write(_svga(frames: 1, images: pic, sprites: [_sprite('pic', [_frame(w: 100, h: 20)])]));
-        expect((await SvgaMovie.headOf(edge)).canvas.known, isFalse);
+        expect((await SvgaMovie.headOf(MediaFile(edge))).canvas.known, isFalse);
         final vector = await write(_svga(frames: 1, sprites: [_sprite('v', [_frame(shapes: [_shape(type: 1, rect: [10, 10, 9, 9, 0], fill: _rgba(1, 0, 0, 1))])])]));
-        expect((await SvgaMovie.headOf(vector)).canvas.known, isFalse);
+        expect((await SvgaMovie.headOf(MediaFile(vector))).canvas.known, isFalse);
       });
     });
   });

@@ -15,6 +15,7 @@ import 'package:tr_live/services/room_audio.dart';
 import 'package:tr_live/services/session.dart';
 import 'package:tr_live/services/socket_service.dart';
 import 'package:tr_live/widgets/room_rocket.dart' show RoomRocketDock;
+import 'package:tr_live/widgets/net_image.dart' show ImageDiskCache;
 import '../support/fake_livekit.dart';
 import 'shot.dart';
 
@@ -23,7 +24,7 @@ const _photos = String.fromEnvironment('PHOTOS');
 String _photo(String name) {
   final url = Api.absoluteUrl('/uploads/ornek_$name.webp')!;
   if (_photos.isEmpty) return url;
-  final dir = Directory('${Directory.systemTemp.path}/trlive_img')..createSync(recursive: true);
+  final dir = Directory(ImageDiskCache.folder)..createSync(recursive: true);
   File('$_photos/$name.webp').copySync('${dir.path}/${url.hashCode.toUnsigned(32).toRadixString(16)}_ornek_$name.webp');
   return url;
 }

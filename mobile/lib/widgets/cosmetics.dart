@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import '../services/api.dart';
 import 'anim_asset.dart';
 import 'net_image.dart';
 import 'style_cosmetics.dart';
@@ -96,7 +95,7 @@ class _ImageMicWaveState extends State<_ImageMicWave> with SingleTickerProviderS
 DecorationImage? cardBackground(String? url) => url == null || isStyleUrl(url)
     ? null
     : DecorationImage(
-        image: NetworkImage(url, headers: Api.mediaHeaders(url)),
+        image: NetImage(url),
         fit: BoxFit.cover,
         colorFilter: ColorFilter.mode(Colors.black.withValues(alpha: 0.35), BlendMode.darken),
         onError: (_, __) {},
@@ -120,14 +119,7 @@ class CardBackdrop extends StatelessWidget {
         child: Stack(fit: StackFit.expand, children: [
           Align(
             alignment: Alignment.topCenter,
-            child: Image.network(
-              u,
-              headers: Api.mediaHeaders(u),
-              width: double.infinity,
-              fit: BoxFit.fitWidth,
-              alignment: Alignment.topCenter,
-              errorBuilder: (_, __, ___) => const SizedBox.shrink(),
-            ),
+            child: NetImg(u, width: double.infinity, fit: BoxFit.fitWidth, alignment: Alignment.topCenter),
           ),
           DecoratedBox(
             decoration: BoxDecoration(

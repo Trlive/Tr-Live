@@ -189,6 +189,9 @@ class VapFusion {
   }
 }
 
+/// Reads up to [count] bytes at [position] of a clip.
+typedef VapReadAt = Future<Uint8List> Function(int position, int count);
+
 /// Reads what a VAP clip declares about itself (canvas size, fusion slots,
 /// placement), without starting a player.
 ///
@@ -208,52 +211,59 @@ abstract final class VapFusionReader {
       (await clipOf(path)).slots;
 
   /// Everything the clip at [path] declares; [VapClip.none] when it has no
-  /// readable `vapc` box. Results are remembered per path.
-  static Future<VapClip> clipOf(String path) =>
-      _cache.putIfAbsent(path, () => _read(path));
+  /// readable `vapc` box. Results are remembered per path. TR Live: for a clip
+  /// that is sealed on disk the app passes its own [readAt].
+  static Future<VapClip> clipOf(String path, {VapReadAt? readAt}) =>
+      _cache.putIfAbsent(path, () async {
+        if (readAt != null) return _read(readAt);
+        RandomAccessFile? raf;
+        try {
+          final file = raf = await File(path).open();
+          return await _read((position, count) async {
+            await file.setPosition(position);
+            return file.read(count);
+          });
+        } catch (_) {
+          return VapClip.none;
+        } finally {
+          await raf?.close();
+        }
+      });
 
   @visibleForTesting
   static void clear() => _cache.clear();
 
-  static Future<VapClip> _read(String path) async {
-    RandomAccessFile? raf;
+  static Future<VapClip> _read(VapReadAt readAt) async {
     try {
-      raf = await File(path).open();
-      final length = await raf.length();
       var pos = 0;
-      while (pos + 8 <= length && pos < _scanLimit) {
-        await raf.setPosition(pos);
-        final head = await raf.read(8);
+      while (pos < _scanLimit) {
+        final head = await readAt(pos, 16);
         if (head.length < 8) break;
         var size = (head[0] << 24) | (head[1] << 16) | (head[2] << 8) | head[3];
         final type = String.fromCharCodes(head.sublist(4, 8));
         var headerSize = 8;
+        final toEnd = size == 0; // box runs to the end of the file
         if (size == 1) {
           // 64-bit size follows the type.
-          final big = await raf.read(8);
-          if (big.length < 8) break;
+          if (head.length < 16) break;
           size = 0;
-          for (final b in big) {
+          for (final b in head.sublist(8)) {
             size = (size << 8) | b;
           }
           headerSize = 16;
-        } else if (size == 0) {
-          size = length - pos; // box runs to the end of the file
         }
-        if (size < headerSize) break;
         if (type == 'vapc') {
-          final bodySize = size - headerSize;
+          final bodySize = toEnd ? _maxConfigBytes : size - headerSize;
           if (bodySize <= 0 || bodySize > _maxConfigBytes) return VapClip.none;
-          final body = await raf.read(bodySize);
+          final body = await readAt(pos + headerSize, bodySize);
           return parseConfig(utf8.decode(body, allowMalformed: true));
         }
+        if (toEnd || size < headerSize) break;
         pos += size;
       }
       return VapClip.none;
     } catch (_) {
       return VapClip.none;
-    } finally {
-      await raf?.close();
     }
   }
 

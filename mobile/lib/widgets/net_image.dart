@@ -7,10 +7,12 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import '../services/api.dart';
+import '../services/media_vault.dart';
 
 /// İnternetten gelen görseller için telefon önbelleği.
 /// Sunucudaki görsel adresleri değişmez (yeni yükleme = yeni adres), bu yüzden bir kez inen dosya tekrar indirilmez:
 /// uygulama her açıldığında avatarlar, oda kapakları ve bannerlar yeniden indirilmez (sunucu ve internet yükü azalır).
+/// Şifreli gelen korumalı görsel (hediye simgesi, çerçeve, rozet) diskte de şifreli durur, yalnız gösterilirken açılır.
 class ImageDiskCache {
   ImageDiskCache._();
   static Directory? _dir;
@@ -19,8 +21,11 @@ class ImageDiskCache {
   static const int maxBytes = 200 * 1024 * 1024;
   static DateTime? _lastTrim;
 
+  @visibleForTesting
+  static final String folder = '${Directory.systemTemp.path}/trlive_img2';
+
   static Future<Directory> _root() async {
-    final d = _dir ?? Directory('${Directory.systemTemp.path}/trlive_img');
+    final d = _dir ?? Directory(folder);
     if (!await d.exists()) await d.create(recursive: true);
     return _dir = d;
   }
@@ -62,18 +67,19 @@ class ImageDiskCache {
         final f = dir == null ? null : File('${dir.path}/${_name(url)}');
         if (f != null) {
           try {
-            final b = await f.readAsBytes();
-            if (b.isNotEmpty) return b;
+            final b = await MediaFile.unseal(await f.readAsBytes());
+            if (b != null && b.isNotEmpty) return b;
           } catch (_) {/* yok: indirilecek */}
         }
         final uri = Uri.parse(url);
-        var r = await retryOnce(() async => _client.get(uri, headers: await Api.freshMediaHeaders(url)).timeout(const Duration(seconds: 45)));
+        var r = await retryOnce(() async => _client.get(uri, headers: await MediaVault.headers(url)).timeout(const Duration(seconds: 45)));
         if (r.statusCode == 401 && Api.isOwnMedia(url) && await Api.refreshSession()) {
-          r = await _client.get(uri, headers: Api.mediaHeaders(url)).timeout(const Duration(seconds: 45));
+          r = await _client.get(uri, headers: await MediaVault.headers(url)).timeout(const Duration(seconds: 45));
         }
         if (r.statusCode != 200 || r.bodyBytes.isEmpty) throw NetworkImageLoadException(statusCode: r.statusCode, uri: uri);
-        final bytes = r.bodyBytes;
-        if (dir != null && f != null) unawaited(_store(dir, f, bytes));
+        final bytes = await MediaFile.unseal(r.bodyBytes);
+        if (bytes == null) throw NetworkImageLoadException(statusCode: r.statusCode, uri: uri);
+        if (dir != null && f != null) unawaited(_store(dir, f, r.bodyBytes));
         return bytes;
       } finally {
         _inflight.remove(url);
