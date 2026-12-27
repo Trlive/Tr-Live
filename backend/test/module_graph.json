@@ -25,6 +25,7 @@
   "agencies -> payroll",
   "agencies -> system",
   "agencies -> wallet",
+  "analytics -> events",
   "analytics -> users",
   "assets -> media",
   "auth -> contracts",

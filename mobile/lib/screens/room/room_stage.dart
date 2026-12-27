@@ -283,7 +283,9 @@ extension _RoomStage on _RoomScreenState {
               ),
             ),
           ),
-        if (!_inputOpen && _isVideo) Positioned(left: 8, bottom: _chatHidden ? 8 : null, top: _chatHidden ? null : chatTop - 30, child: _chatToggle()),
+        // Sohbet açıkken düğme sohbetin sağ üstünde: alt sıradaki karenin adını örtmesin.
+        if (!_inputOpen && _isVideo)
+          Positioned(left: _chatHidden ? 8 : null, right: _chatHidden ? null : 8, bottom: _chatHidden ? 8 : null, top: _chatHidden ? null : chatTop + (_sbSession == null ? 4 : 40), child: _chatToggle(compact: !_chatHidden)),
         if (_inputOpen) ...[
           Positioned.fill(child: GestureDetector(onTap: _closeInput, child: const ColoredBox(color: Color(0xB8000000)))),
           Positioned.fill(child: _inputChat(w)),
@@ -322,7 +324,7 @@ extension _RoomStage on _RoomScreenState {
     ]);
   }
 
-  /// Bir görüntü hücresi: kamera (kapalıysa avatar), altta ad ve elmas. Boş hücrede koltuk simgesi; dokununca oturulur.
+  /// Bir görüntü hücresi: dolu koltukta kişinin karesi ([SquareProfile]), boş hücrede koltuk simgesi; dokununca oturulur.
   /// [pip]: canlı yayında sağdaki küçük konuk penceresi (yuvarlak köşeli, çizgisiz).
   Widget _videoCell(int index, Map<String, dynamic>? m, Size size, {bool pip = false}) {
     final side = math.min(size.width, size.height);
@@ -349,52 +351,21 @@ extension _RoomStage on _RoomScreenState {
     }
     final userId = m['userId'].toString();
     final user = mapOf(m['user']);
-    final video = _videoFor(userId, cover: true);
-    final speaking = _isSpeaking(userId);
-    final isMe = userId == Session.id;
-    final nameColor = parseColor(user?['nameColor'] as String?);
-    final fs = (side * 0.11).clamp(9.0, 12.0).toDouble();
-    const shadow = [Shadow(color: Colors.black87, blurRadius: 3)];
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onTap: () => isMe ? _selfSeatSheet(m, index) : _memberSheet(m),
-      child: Container(
-        clipBehavior: Clip.hardEdge,
-        decoration: BoxDecoration(color: kGridHostFill, border: border, borderRadius: radius),
-        child: Stack(fit: StackFit.expand, children: [
-          KeyedSubtree(
-            key: _seatKeys.putIfAbsent(userId, () => GlobalKey()),
-            child: video ?? Center(child: UserAvatar(user: user, radius: side * 0.26)),
-          ),
-          if (_mutedSeats.contains(index)) Positioned(top: 4, right: 4, child: IgnorePointer(child: mutedBadge(side * 0.2))),
-          // Konuşma göstergesi: hücrenin kenarında yeşil çerçeve (düzeni değiştirmez).
-          IgnorePointer(
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 120),
-              decoration: BoxDecoration(borderRadius: radius, border: Border.all(color: speaking ? Colors.greenAccent : Colors.transparent, width: 2)),
-            ),
-          ),
-          Positioned(
-            left: 4,
-            right: 4,
-            bottom: 3,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-              Row(mainAxisSize: MainAxisSize.min, children: [
-                if (m['role'] == 'owner') Icon(Icons.star, size: fs + 1, color: Colors.amber),
-                Flexible(
-                  child: WipNameText(
-                    (user?['displayName'] ?? '').toString(),
-                    level: (user?['wipLevel'] as num?)?.toInt(),
-                    color: nameColor ?? Colors.white,
-                    style: TextStyle(fontSize: fs, height: 1.15, fontWeight: FontWeight.w700, shadows: shadow),
-                  ),
-                ),
-              ]),
-              if (_sbActive)
-                Text('💎 ${fmtCompact(_scores[userId] ?? 0)}', maxLines: 1, style: TextStyle(fontSize: fs * 0.95, height: 1.15, color: Colors.amberAccent, shadows: shadow)),
-            ]),
-          ),
-        ]),
+      onTap: () => userId == Session.id ? _selfSeatSheet(m, index) : _memberSheet(m),
+      child: SquareProfile(
+        user: user,
+        size: size,
+        pip: pip,
+        host: m['role'] == 'owner',
+        speaking: _isSpeaking(userId),
+        score: _sbActive ? '💎 ${fmtCompact(_scores[userId] ?? 0)}' : null,
+        badge: _mutedSeats.contains(index) ? mutedBadge(side * 0.2) : null,
+        content: KeyedSubtree(
+          key: _seatKeys.putIfAbsent(userId, () => GlobalKey()),
+          child: _videoFor(userId, cover: true) ?? CameraOff(user: user, radius: side * 0.24, alignment: const Alignment(0, -0.3)),
+        ),
       ),
     );
   }
@@ -407,7 +378,7 @@ extension _RoomStage on _RoomScreenState {
     if (host == null) return null;
     final uid = host['userId'].toString();
     final v = _videoFor(uid, cover: true);
-    return KeyedSubtree(key: _seatKeys.putIfAbsent(uid, () => GlobalKey()), child: v ?? Center(child: UserAvatar(user: mapOf(host['user']), radius: 34)));
+    return KeyedSubtree(key: _seatKeys.putIfAbsent(uid, () => GlobalKey()), child: v ?? CameraOff(user: mapOf(host['user']), radius: 34));
   }
 
   Widget _liveBackdrop() {
@@ -423,12 +394,11 @@ extension _RoomStage on _RoomScreenState {
       content = KeyedSubtree(
         key: _seatKeys.putIfAbsent(uid, () => GlobalKey()),
         child: _videoFor(uid, cover: true) ??
-            Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                UserAvatar(user: mapOf(host['user']), radius: 56),
-                const SizedBox(height: 10),
-                Text(tx('Kamera kapalı'), style: TextStyle(color: Colors.white60)),
-              ]),
+            CameraOff(
+              user: mapOf(host['user']),
+              radius: 56,
+              alignment: const Alignment(0, -0.42), // sohbet panelinin üstünde kalır
+              caption: Padding(padding: const EdgeInsets.only(top: 12), child: Text(tx('Kamera kapalı'), style: const TextStyle(color: Colors.white70, fontWeight: FontWeight.w600))),
             ),
       );
     }
@@ -465,22 +435,29 @@ extension _RoomStage on _RoomScreenState {
 
   /// Canlı yayın sahnesi (başlık ile alt bar arası): sağda konuk pencereleri, solda alttan akan sohbet.
   /// Görüntülü odada sohbeti gizle / göster düğmesi (yalnızca görüntüyü izlemek isteyenler için).
-  Widget _chatToggle() => Material(
-        color: Colors.black54,
-        shape: const StadiumBorder(side: BorderSide(color: Color(0x99F2B92A))),
-        child: InkWell(
-          customBorder: const StadiumBorder(),
-          onTap: () => _set(() => _chatHidden = !_chatHidden),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(_chatHidden ? Icons.chat_bubble_outline : Icons.visibility_off_outlined, size: 16, color: const Color(0xFFF2B92A)),
-              const SizedBox(width: 4),
-              Text(_chatHidden ? tx('Sohbeti göster') : tx('Sohbeti gizle'), style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
-            ]),
-          ),
+  /// Sohbeti gizle / göster. [compact]: yalnız simge (görüntülü odada mesajların yanındaki boşluğa sığsın, hiçbirini örtmesin).
+  Widget _chatToggle({bool compact = false}) {
+    final label = _chatHidden ? tx('Sohbeti göster') : tx('Sohbeti gizle');
+    final icon = Icon(_chatHidden ? Icons.chat_bubble_outline : Icons.visibility_off_outlined, size: compact ? 18 : 16, color: const Color(0xFFF2B92A));
+    return Material(
+      color: Colors.black54,
+      shape: const StadiumBorder(side: BorderSide(color: Color(0x99F2B92A))),
+      child: InkWell(
+        customBorder: const StadiumBorder(),
+        onTap: () => _set(() => _chatHidden = !_chatHidden),
+        child: Padding(
+          padding: compact ? const EdgeInsets.all(8) : const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          child: compact
+              ? Semantics(label: label, button: true, child: icon)
+              : Row(mainAxisSize: MainAxisSize.min, children: [
+                  icon,
+                  const SizedBox(width: 4),
+                  Text(label, style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.w700)),
+                ]),
         ),
-      );
+      ),
+    );
+  }
 
   Widget _liveStage(double w, double h) {
     final by = _bySeat;
@@ -510,7 +487,7 @@ extension _RoomStage on _RoomScreenState {
             Padding(padding: const EdgeInsets.only(bottom: 6), child: SizedBox(width: pw, height: ph, child: _videoCell(i, by[i], Size(pw, ph), pip: true))),
         ])),
       ),
-      if (!_inputOpen && !_chatHidden) Positioned(left: 0, right: pw + 12, bottom: 0, height: h * 0.46, child: _chatPanel(w, rightPad: 8)),
+      if (!_inputOpen && !_chatHidden) Positioned(left: 0, right: pw + 12, bottom: 0, height: h * 0.46, child: _chatPanel(w, rightPad: 8, side: pw + 12)),
       if (!_inputOpen) Positioned(left: 8, bottom: _chatHidden ? 8 : h * 0.46 + 4, child: _chatToggle()),
       if (_inputOpen) ...[
         Positioned.fill(child: GestureDetector(onTap: _closeInput, child: const ColoredBox(color: Color(0xB8000000)))),

@@ -331,35 +331,55 @@ extension _RoomBars on _RoomScreenState {
           color: _fav ? Colors.orange.shade800 : Colors.orange,
         ),
       ],
-      // Oda sahibinin ailesi; dokununca o ailenin sayfası açılır. Taç her durumda sağ kenarda kalır.
-      if (ownerFamily != null && ownerFamily['id'] != null)
-        Expanded(
-          child: Align(
-          alignment: Alignment.centerRight,
-          child: chip(
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              CircleAvatar(
-                radius: h * 0.36,
-                backgroundColor: Colors.amber,
-                backgroundImage: logo != null ? NetImage(logo, targetW: NetImage.px(h * 0.72, MediaQuery.devicePixelRatioOf(context)), targetH: NetImage.px(h * 0.72, MediaQuery.devicePixelRatioOf(context))) : null,
-                child: logo == null ? Icon(Icons.favorite, size: h * 0.45, color: Colors.black87) : null,
-              ),
-              const SizedBox(width: 4),
-              Flexible(
-                child: ConstrainedBox(
-                  constraints: BoxConstraints(maxWidth: g.w * 0.2),
-                  child: Text((ownerFamily['name'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: fs, fontWeight: FontWeight.w800, fontStyle: FontStyle.italic, height: 1.0)),
+      // Ortada oda sahibinin sırası ("Saatlik No.2") / Haftalık Yıldız etiketi, sağda ailesi; dar telefonda ikisi de küçülür.
+      // Taç her durumda sağ kenarda kalır.
+      Expanded(
+        child: LayoutBuilder(
+          builder: (_, box) => Row(children: [
+            if (_standing != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: box.maxWidth * (ownerFamily?['id'] == null ? 1 : 0.6)),
+                child: Padding(
+                  padding: const EdgeInsetsDirectional.only(start: 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: AlignmentDirectional.centerStart,
+                    child: StandingChip(standing: _standing!, height: h, onHourly: () => _openStanding(hourly: true), onWeekly: () => _openStanding(hourly: false)),
+                  ),
                 ),
               ),
-            ]),
-            onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyPage(familyId: ownerFamily['id'].toString()))),
-            border: Border.all(color: Colors.amber.withValues(alpha: 0.6)),
-            shrink: true,
-          ),
-          ),
-        )
-      else
-        const Spacer(),
+            if (ownerFamily != null && ownerFamily['id'] != null)
+              Expanded(
+                child: Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: Padding(
+                    padding: const EdgeInsetsDirectional.only(start: 6),
+                    child: chip(
+                      Row(mainAxisSize: MainAxisSize.min, children: [
+                        CircleAvatar(
+                          radius: h * 0.36,
+                          backgroundColor: Colors.amber,
+                          backgroundImage: logo != null ? NetImage(logo, targetW: NetImage.px(h * 0.72, MediaQuery.devicePixelRatioOf(context)), targetH: NetImage.px(h * 0.72, MediaQuery.devicePixelRatioOf(context))) : null,
+                          child: logo == null ? Icon(Icons.favorite, size: h * 0.45, color: Colors.black87) : null,
+                        ),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: g.w * 0.2),
+                            child: Text((ownerFamily['name'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: fs, fontWeight: FontWeight.w800, fontStyle: FontStyle.italic, height: 1.0)),
+                          ),
+                        ),
+                      ]),
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => FamilyPage(familyId: ownerFamily['id'].toString()))),
+                      border: Border.all(color: Colors.amber.withValues(alpha: 0.6)),
+                      shrink: true,
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ),
+      ),
       const SizedBox(width: 4),
       // Taç = Katkı Listesi (Yoho'daki "Haftalık" rozetinin yeri).
       InkWell(
@@ -367,6 +387,15 @@ extension _RoomBars on _RoomScreenState {
         child: CrownIcon(size: h * 1.25),
       ),
     ]);
+  }
+
+  /// Başlıktaki sıra etiketine dokunuldu: saatlik sıralama ya da haftanın etkinlik sayfası.
+  void _openStanding({required bool hourly}) {
+    final title = _standing?.title;
+    final royal = title == 'king' || title == 'queen';
+    Navigator.of(context).push(MaterialPageRoute(
+      builder: (_) => hourly ? const LeaderboardScreen(initialPeriod: 'hourly') : EventScreen(group: royal ? EventGroup.royal : EventGroup.star, initialKind: royal ? title : null),
+    ));
   }
 
   /// ••• : paylaş, oda bilgisi, şikâyet, küçült.

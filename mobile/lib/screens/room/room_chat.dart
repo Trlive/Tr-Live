@@ -177,12 +177,15 @@ extension _RoomChat on _RoomScreenState {
   Widget _joinLine(Map<String, dynamic>? ju, double maxW) {
     final id = ju?['id']?.toString();
     final isNew = ju?['isNew'] == true && id != Session.id;
+    final narrow = maxW < 270; // canlı yayında sohbet dar: rozetler biraz küçülür, satır tek satırda kalır
     final head = Wrap(spacing: 4, runSpacing: 2, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      badgeRow(ju, h: 15),
+      badgeRow(ju, h: narrow ? 12.5 : 15),
       nameText(ju),
-      Text(tx('odaya girdi'), style: TextStyle(fontSize: 13, color: Colors.white70)),
+      Text(tx('odaya girdi'), style: TextStyle(fontSize: narrow ? 12 : 13, color: const Color(0xFF84F2AE), fontWeight: FontWeight.w600)),
     ]);
     final hiddenJoin = ju?['isHidden'] == true;
+    // WIP 6+ girişi ince altın kenarla ayrılır.
+    final royal = (wipLevelOf(ju?['wipLevel']) ?? 0) >= 6;
     if (!isNew) {
       return Align(
         alignment: Alignment.centerLeft,
@@ -197,7 +200,11 @@ extension _RoomChat on _RoomScreenState {
                   borderRadius: BorderRadius.circular(14),
                   border: Border.all(color: const Color(0x99F2B92A)),
                 )
-              : BoxDecoration(color: const Color(0x6613285A), borderRadius: BorderRadius.circular(14)),
+              : BoxDecoration(
+                  gradient: const LinearGradient(colors: [Color(0xA6101A40), Color(0x5913285A)]),
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(color: Color(royal ? 0x99F2B92A : 0x24FFFFFF), width: 0.8),
+                ),
           child: head,
         ),
       );
@@ -254,7 +261,8 @@ extension _RoomChat on _RoomScreenState {
   /// koyu zemine dokunuş hiç ulaşmıyordu). Mesajların kendi dokunuşları (kart açma) aynen çalışır.
   Widget _inputChat(double w) => GestureDetector(behavior: HitTestBehavior.opaque, onTap: _closeInput, child: _chatPanel(w, overlay: true));
 
-  Widget _chatPanel(double w, {bool overlay = false, double? rightPad}) {
+  /// [side]: yanda konuk pencerelerine ayrılan yer (canlı yayın); kartlar kalan genişliğe göre ölçülür.
+  Widget _chatPanel(double w, {bool overlay = false, double? rightPad, double side = 0}) {
     // Sohbet yalnız _chatTick değişince (ya da oda ekranı başka bir nedenle yeniden kurulunca) yeniden çizilir.
     if (overlay) return ValueListenableBuilder<int>(valueListenable: _chatTick, builder: (_, _, _) => _chatList(w, overlay: true, rightPad: rightPad));
     return Column(children: [
@@ -269,7 +277,7 @@ extension _RoomChat on _RoomScreenState {
         child: ValueListenableBuilder<int>(
           valueListenable: _chatTick,
           builder: (_, _, _) => Stack(children: [
-          Positioned.fill(child: _chatList(w, rightPad: rightPad)),
+          Positioned.fill(child: _chatList(w, rightPad: rightPad, side: side)),
           // Eski mesajlar okunurken yeni mesaj gelirse: dokununca en alta iner.
           if (_unseen > 0)
             Positioned(
@@ -297,10 +305,10 @@ extension _RoomChat on _RoomScreenState {
     ]);
   }
 
-  Widget _chatList(double w, {bool overlay = false, double? rightPad}) {
+  Widget _chatList(double w, {bool overlay = false, double? rightPad, double side = 0}) {
     // Sabit başlık kartları: uygulama uyarı duyurusu ve oda duyurusu.
     final ann = (_room?['announcement'] ?? '').toString().trim();
-    final maxW = w * 0.78;
+    final maxW = math.min(w * 0.78, w - side - 8 - (rightPad ?? w * 0.2));
     // Duyurular: odaya ilk girişte kısa süre, ayrıca sohbette kimsenin yazısı yokken (ör. sohbet temizlenince) görünür;
     // biri yazınca kalkar.
     final noText = !_messages.any((m) => m['join'] != true && m['follow'] != true && m['system'] != true);

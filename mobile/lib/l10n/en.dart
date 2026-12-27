@@ -1115,6 +1115,8 @@ const kEn = <String, String>{
   'Haftalık Kral ve Kraliçe': 'Weekly King & Queen',
   'Haftanın en çok hediye alan erkeği ve kadını': 'The man and woman who received the most gifts this week',
   'Haftalık Yıldızlar': 'Weekly Stars',
+  'Haftalık Yıldız': 'Weekly Star',
+  'Saatlik No.{n}': 'Hourly No.{n}',
   'Seçili 4 hediyeden en çok gönderenler': 'Top senders of the 4 featured gifts',
   'Bu etkinlik şu an kapalı.': 'This event is currently closed.',
   'Etkinlik Kuralları': 'Event Rules',
