@@ -1,7 +1,20 @@
-# Dijital varlık koruma — APK denetimi, mimari, saldırı testleri (v2.182.0)
+# Dijital varlık koruma — APK denetimi, mimari, saldırı testleri (v2.182.0, 2.194.0'da güncellendi)
 
 Tarih: 2026-12-19 · Dal: `tr-live-security-hardening` · Dayanak APK: yayındaki `son-apk` 2.181.0+176
 (SHA-256 `b3337aea3f313904a33144f85667734f1d3acaf408ae563d06fd01b888eea074`).
+
+> **Güncelleme (2026-12-27, v2.194.0 — dal `ccr-80e047e0-r0c4op`):** İki değişiklik + bir sahip adımı.
+> 1. **Koruma artık varsayılan AÇIK.** Önceden korumalı medya yalnız "en düşük sürüm ≥ 2.182.0" yapılınca oturum
+>    istiyordu. Artık yeni `protectAssets` ayarı (varsayılan AÇIK) bunu kutudan çıktığı gibi zorunlu kılar; en düşük
+>    sürümle bağı kalmadı. Panelden "Varlık koruması" ile kapatılabilir (çok eski, token göndermeyen bir sürüm sorun
+>    çıkarırsa). Kod: `media_access.service.js` `enforced()`, `app_config.service.js` `CONFIG_DEFAULTS.protectAssets`.
+> 2. **Katalog tarama tespiti.** Saatlik 1500 indirme sınırına ek olarak, saatte **1200'den çok FARKLI** korumalı
+>    dosya isteyen hesap reddedilir (429) ve uyarı açılır. Normal kullanıcı birkaç odada aynı birkaç yüz dosyayı
+>    görür; bütün kataloğu tek tek çeken tarayıcı bu eşiği aşar. Kod: `media_access.service.js` `DISTINCT_LIMIT`,
+>    `countHit(uid, id, now)`.
+> 3. **Depoyu gizli (private) yap — en büyük sızıntıyı bu kapatır (sahip adımı).** Depo şu an herkese açık: kaynak kod,
+>    tasarımlar, APK'nın görsel şifre anahtarı ve silinmiş yüklemelerin PR sayfalarındaki kopyaları herkesçe
+>    görülebilir. Gizli yapınca hepsi aynı anda kapanır. Ayrıntı: Bölüm 7.
 
 **Temel kural:** Ekranda gösterilen bir görsel hiçbir zaman tamamen kopyalanamaz hâle getirilemez. Ekran kaydı her
 zaman mümkündür. Hedef, **yetkisiz erişimi ve toplu çıkarmayı** mümkün olduğunca zorlaştırmak ve kim ne kadar indirdi
@@ -39,8 +52,8 @@ sunucudadır; zayıf nokta da oradaydı:
  ─────────────────            ─────────────────────────                    ─────
  Authorization: Bearer  ──►  korumalı mı? (yönetici varlığı)               R2 (varsa)
  (yalnız kendi sunucumuza)   ├─ kullanıcı içeriği → herkese açık (eskisi gibi)
-                             ├─ oturum yok → 401 (zorunluluk açıksa)
- Panel: trl_media çerezi ──► ├─ hesap başı saatlik sınır (1500) → 429
+                             ├─ oturum yok → 401 (protectAssets AÇIK; varsayılan)
+ Panel: trl_media çerezi ──► ├─ hesap başı saatlik sınır (1500 indirme / 1200 farklı dosya) → 429
  (HttpOnly, SameSite=Strict, ├─ sayaç → media_access_stats (hesap × saat)
   yalnız /media yolu, 12 sa) └─ R2: 10 dk imzalı adres (302, no-store)
                                  veritabanı: private önbellek, Vary
@@ -48,12 +61,12 @@ sunucudadır; zayıf nokta da oradaydı:
 
 | Katman | Ne yapar | Dosya |
 |---|---|---|
-| Sunucu erişim denetimi | Yönetici varlıkları (hediye, çerçeve, efekt, simge) yalnız geçerli oturumla verilir. Kullanıcı içeriği (profil fotoğrafı, tema) açık kalır. | `backend/src/modules/media/media_access.service.js`, `backend/src/app.js` |
+| Sunucu erişim denetimi | Yönetici varlıkları (hediye, çerçeve, efekt, simge) yalnız geçerli oturumla verilir. Kullanıcı içeriği (profil fotoğrafı, tema) açık kalır. **2.194.0: `protectAssets` ayarı ile varsayılan AÇIK** (en düşük sürümden bağımsız). | `backend/src/modules/media/media_access.service.js`, `backend/src/app.js` |
 | Önbellek doğrulaması da izin ister | Kimliksiz `If-None-Match` ile 304 alınamaz. Bilinen korumalı dosyada izin önce denetlenir. | `app.js` |
 | Ortak önbellekte saklanmaz | Korumalı yanıt `private` + `Vary: Authorization, Cookie`. CDN/vekil saklamaz. | `app.js` |
 | Süreli imzalı adres | R2 açıkken korumalı dosya kalıcı CDN yerine 10 dakikalık SigV4 imzalı adrese gider. Paylaşılan adres 10 dakikada ölür. Açık dosya eskisi gibi CDN'e gider. | `infrastructure/storage/s3_sign.js` (`presignGet`), `storage.js` |
 | Varlık listesi girişli | `/api/assets/manifest` artık `requireAuth`, `private` önbellek. | `modules/assets/assets.routes.js` |
-| Kötüye kullanım takibi | Hesap başı saatlik sayaç. Sınır aşılınca 429, tek seferlik `media_abuse` günlüğü, tabloya yazım. Yönetimde en çok indirenler listesi: `GET /api/admin/media-access` (süper yönetici). | `media_access.service.js`, migration 158, `admin_catalog.routes.js` |
+| Kötüye kullanım takibi | Hesap başı saatlik sayaç: **1500 indirme** veya **1200 farklı dosya** (katalog tarama) aşılınca 429, tek seferlik `media_abuse` günlüğü, tabloya yazım. Yönetimde en çok indirenler listesi: `GET /api/admin/media-access` (süper yönetici). | `media_access.service.js`, migration 158, `admin_catalog.routes.js` |
 | Panel | `<img>` başlık taşıyamaz: girişte ve token yenilemede `/api/media/session` HttpOnly çerez verir, çıkışta silinir. | `web/panel/src/core/api/api.ts` |
 | Uygulama | Bütün ağ görselleri (önbellek, VAP, SVGA, Lottie, çerçeve, SDUI, roket) kendi sunucumuza giderken token ekler. 401'de oturumu tazeleyip bir kez yeniden dener. Token başka bir alana (R2/CDN) gitmez: Dart HttpClient alanlar arası yönlendirmede Authorization başlığını düşürür. | `mobile/lib/services/api.dart` (`mediaHeaders`), `media_cache.dart`, `net_image.dart`, `anim_asset.dart`, `svga_lite.dart`, `cosmetics.dart` |
 | Oda etkinlikleri sayfası (WebView) | `/media/` simgesi oturum biletiyle yeniden indirilir (WebView `<img>` başlık taşımaz). | `modules/rooms/activities_page.routes.js` |
@@ -64,11 +77,15 @@ sunucudadır; zayıf nokta da oradaydı:
 
 ### Geçiş: eski uygulamalar bozulmaz
 
-Zorunluluk, panelde **en düşük sürüm ≥ 2.182.0** yapıldığı anda açılır (`MEDIA_AUTH_SINCE`). Eski uygulamalar token
-göndermez. Ama en düşük sürüm yükseltildiğinde zaten "güncelleme gerekli" ekranına düşerler, yani ikisi aynı anda olur.
-O ana kadar kimliksiz korumalı istekler yalnız **sayılır** (`media_anon` günlüğü). Panelin çerez yolu sürüm kapısından
-muaftır (`update_gate.js` → `media`). Muaf olmasaydı en düşük sürüm yükseldiğinde paneldeki bütün görseller kırılırdı.
-Bu hata test sırasında yakalandı ve düzeltildi.
+**2.194.0'dan önce:** zorunluluk yalnız panelde **en düşük sürüm ≥ 2.182.0** (`MEDIA_AUTH_SINCE`) yapılınca açılırdı.
+
+**2.194.0'dan sonra:** koruma `protectAssets` ile **varsayılan AÇIK**; en düşük sürümden bağımsızdır (`enforced()` =
+`protectAssets !== false` **veya** en düşük sürüm ≥ 2.182.0). Yayındaki 2.193.0 APK zaten token gönderdiği için
+hediye/çerçeve/efekt bozulmadan çalışır. Token göndermeyen çok eski bir kurulum korumalı görseli alamaz — ama bu
+sürümler zaten en düşük-sürüm kapısından "güncelleme gerekli" ekranına düşer. Bir sorun çıkarsa panelden **Varlık
+koruması** kapatılıp eski davranışa anında dönülür (kod/APK değişmeden). Panelin çerez yolu (`/api/media/session`)
+`X-Client: web-panel` ile sürüm kapısından muaftır; muaf olmasaydı paneldeki bütün görseller kırılırdı (bu hata daha
+önce yakalanıp düzeltilmişti).
 
 ## 3. Saldırı testleri
 
@@ -119,16 +136,22 @@ Diğer test sonuçları:
 | Önbellekteki dosyaların şifrelenmesi | Uygulanmadı | VAP oynatıcısı oynatma sırasında düz dosya ister. Tehdit yalnız root'lu cihaz; orada bellekten de alınabilir. |
 | Kişiye özel filigran | Uygulanmadı | Her kullanıcı için animasyonu yeniden kodlamak ciddi işlemci maliyeti demek ("gereksiz sunucu maliyeti oluşturma"). Bunun yerine her indirme hesaba bağlı: sızıntıda kim, ne kadar indirdi listeden görülür. |
 | Play Integrity | Uygulanmadı | Google Play dağıtımı ve Play Console ayarı gerektirir. APK doğrudan dağıtılıyor. |
-| FLAG_SECURE (ekran görüntüsü engeli) | Uygulanmadı | Kullanıcıların oda paylaşımını bozar (tasarım ve deneyim değişmemeli). |
+| FLAG_SECURE oda/yayında (ekran görüntüsü engeli) | Uygulanmadı (2.194.0'da sahip kararıyla teyit edildi) | Kullanıcıların **şikâyet için kanıt** olarak ekran görüntüsü alması gerekiyor; odayı kilitlemek bunu ve oda paylaşımını bozar. Ayrıca ekranı gören birinin kayıt almasını tümden engellemek mümkün değil. Ekran kaydı yalnız düşük kaliteli, yeniden sıkıştırılmış bir kopya verir; **temiz kaynak dosya** sunucu + depo katmanıyla korunur. (Profil ekranlarında FLAG_SECURE açık kalır — orada paylaşım beklentisi yok.) |
 | Android Keystore cihaz anahtarı | Uygulanmadı | Yalnız bir cihaz anahtarı varlıkları korumaz: varlık yine ekranda çözülmüş hâlde olur. Oturum token'ı zaten güvenli depoda (`flutter_secure_storage`). |
 | R8 küçültme | Değişmedi | Eklenti/JNI kırılma riski. Varlık korumasına katkısı düşük. |
 
 ## 6. Açık riskler (dürüstçe)
 
-1. **APK görsel anahtarı uygulamanın içinde.** Tersine mühendislik yapan kararlı biri anahtarı bulup 162 arayüz
-   görselini çözebilir. Bu katman yalnız zip ile açan ve dosya yöneticisiyle bakan kişiyi durdurur.
-2. **Giriş yapmış kullanıcı görebildiğini kaydedebilir.** Saatte 1500'e kadar indirme, ağ dinleme ya da ekran kaydı.
-   Sınır, sayaç ve hesap bağlantısı bunu toplu çıkarmada zorlaştırır ve izlenebilir yapar, engellemez.
+0. **Depo herkese açık (EN BÜYÜK, sahip adımı).** Depo gizli yapılana kadar kaynak kod, tasarım dosyaları, APK'nın
+   görsel şifre anahtarı (aşağıdaki #1'i anlamsız kılar) ve silinmiş yüklemelerin PR sayfalarındaki kopyaları
+   herkesçe görülebilir. Bölüm 7'deki tek anahtarla kapanır. Bu yapılmadan diğer katmanların bir kısmı kâğıt üzerinde
+   kalır.
+1. **APK görsel anahtarı uygulamanın içinde.** Tersine mühendislik yapan kararlı biri anahtarı bulup arayüz
+   görsellerini çözebilir. Bu katman yalnız zip ile açan ve dosya yöneticisiyle bakan kişiyi durdurur. (Depo gizli
+   olunca anahtarın kaynaktan doğrudan okunması da biter; #0'a bağlı.)
+2. **Giriş yapmış kullanıcı görebildiğini kaydedebilir.** Saatte 1500 indirme / 1200 farklı dosya sınırı, ağ dinleme
+   ya da ekran kaydı. Sınır, tarama tespiti, sayaç ve hesap bağlantısı bunu toplu çıkarmada zorlaştırır ve izlenebilir
+   yapar, engellemez.
 3. **İptal edilen oturumun JWT'si en çok 1 saat daha medya alabilir.** Medya isteği her seferinde veritabanına
    sorulmuyor (performans). Eski tip 30 günlük tokenlar için bu süre daha uzun.
 4. **`/uploads/` altındaki eski dosyalar açık.** Eski yüklemeler `media_files`'a taşınmamışsa korunmuyor. Canlıda
@@ -142,10 +165,15 @@ Diğer test sonuçları:
 
 ## 7. Canlıya alma (sahip için)
 
-1. 2.182.0 APK'sını dağıt. Bu derleme CI'da şifreli görsel ve sertifika denetiminden geçer.
-2. Kullanıcıların çoğu güncelleyince panelde **en düşük sürümü 2.182.0** yap. Medya koruması o anda kendiliğinden
-   açılır. Başka ayar yok.
-3. İsteğe bağlı: yönetimde `GET /api/admin/media-access` ile en çok indirenlere bak.
+0. **Depoyu gizli (private) yap — en etkili ve en hızlı adım.** GitHub → depo → **Settings** → en altta **Danger
+   Zone** → **Change repository visibility** → **Make private**. Tek anahtar. Bunu yapınca: kaynak kod, tasarımlar,
+   APK görsel anahtarı ve silinmiş yüklemelerin PR sayfalarındaki kopyaları herkese kapanır. Sunucu güncellemesi
+   bozulmaz: güncelleme betiği (`deploy/oracle/update.sh`) zaten salt-okunur bir erişim anahtarıyla (panelden
+   **Sistem İzleme → GitHub erişim anahtarı**) çeker. Gizliye geçmeden önce o alana salt-okunur fine-grained bir PAT
+   yazıldığından emin olun (sohbete değil — panele). Not: gizli depoda CI dakikaları ücretlidir; aylık ~2000 dk.
+1. Medya koruması **2.194.0'da zaten varsayılan AÇIK** (`protectAssets`). Ayrı bir şey yapmaya gerek yok. Yayındaki
+   2.193.0/2.194.0 APK token gönderdiği için hediye/çerçeve/efekt sorunsuz gelir.
+2. İsteğe bağlı: yönetimde `GET /api/admin/media-access` ile en çok indirenlere / tarama uyarılarına bak.
 
-Geri dönüş: en düşük sürümü 2.181.0'a geri almak korumayı kapatır. Uygulama değişmeden çalışır. Migration 158 yalnız
-tablo ekler; geri almak için `DROP TABLE media_access_stats;` yeterli.
+Geri dönüş: panelden **Varlık koruması**'nı kapatmak (ya da `protectAssets=false`) korumayı kapatır; uygulama
+değişmeden çalışır. Migration 158 yalnız tablo ekler; geri almak için `DROP TABLE media_access_stats;` yeterli.
