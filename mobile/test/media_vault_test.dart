@@ -3,11 +3,13 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:tr_live/services/api.dart';
+import 'package:tr_live/services/app_integrity.dart';
 import 'package:tr_live/services/fx_sound.dart';
 import 'package:tr_live/services/media_cache.dart';
 import 'package:tr_live/services/media_vault.dart';
@@ -176,6 +178,26 @@ void main() {
       expect(keyCalls, 2);
       expect(await MediaFile.unseal(sealMedia([4, 5])), isNull, reason: 'eski anahtarla şifreli dosya artık açılmaz');
     });
+  });
+
+  test('uygulamanın içini okuyan araç bağlıyken hediye dosyası açılmaz ve düz istenmez; kullanıcı fotoğrafı etkilenmez', () async {
+    const device = MethodChannel('trlive/device');
+    final m = TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    var looks = 0;
+    m.setMockMethodCallHandler(device, (c) async => c.method == 'watched' && ++looks > 0);
+    AppIntegrity.resetForTest();
+    AppIntegrity.active = true;
+    addTearDown(() {
+      m.setMockMethodCallHandler(device, null);
+      AppIntegrity.active = false;
+      AppIntegrity.resetForTest();
+    });
+    fileAnswer = (_) => http.Response.bytes(sealMedia([1, 2, 3]), 200);
+    await expectLater(MediaCache.get(media('mp4')), throwsStateError);
+    expect(asked.single.headers['X-Media-Seal'], '1', reason: 'sunucudan düz dosya istenmez');
+    expect((keyCalls, looks), (0, 1));
+    fileAnswer = (_) => http.Response.bytes([7, 8], 200);
+    expect(await ImageDiskCache.load(media('jpg')), [7, 8]);
   });
 
   group('önbellek', () {

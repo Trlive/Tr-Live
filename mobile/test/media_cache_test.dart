@@ -155,6 +155,12 @@ void main() {
     sizeOf = (_) => 10000;
     final u = file();
     await expectLater(MediaCache.get(u, expectedBytes: 10000).then((f) => f.length()), completion(10000));
+    // Telefonda kalmış, boyutu tutmayan eski dosya silinip yeniden iner; tutan dosya yeniden istenmez.
+    asked.clear();
+    sizeOf = (_) => 12000;
+    expect(await (await MediaCache.get(u, expectedBytes: 12000)).length(), 12000);
+    expect(await (await MediaCache.get(u, expectedBytes: 12000)).length(), 12000);
+    expect(asked, [u]);
     Api.client = MockClient.streaming((_, _) async => http.StreamedResponse(Stream.value(List.filled(500, 1)), 200, headers: {'content-length': '10000'}));
     await expectLater(MediaCache.get(file()), throwsException);
   });

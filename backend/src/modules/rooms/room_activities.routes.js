@@ -7,7 +7,28 @@ import { isRoomMember } from './rooms.service.js';
 import { getConfig } from '../system/app_config.service.js';
 import { query } from '../../infrastructure/database/database.js';
 import { canSeeActivities } from '../games/activities.routes.js';
+import { r2Config } from '../../infrastructure/storage/storage.js';
+import { readMediaBytes } from '../media/media_bytes.service.js';
 import { renderActivitiesPage, renderErrorPage, safeVersion } from './activities_page.routes.js';
+
+const OWN_ICON = /^(?:https:\/\/[^/]+)?\/media\/([0-9a-f-]{36})(?:\.s\d{3})?\.[a-z0-9]{2,5}$/;
+
+/** Depomuzdaki simge korumalıdır: <img> isteğiyle gelmez, uygulamaya da şifreli gider. Bu yüzden sayfanın içine konur. */
+export async function withIcons(rows) {
+  const idOf = (r) => OWN_ICON.exec(r.icon ?? '')?.[1];
+  const ids = rows.map(idOf).filter(Boolean);
+  if (!ids.length) return rows;
+  const found = (await query(
+    `SELECT id, mime, data, storage_key, size_bytes, sha256 FROM media_files WHERE id = ANY($1::uuid[]) AND mime LIKE 'image/%' AND size_bytes <= 1048576`, [ids],
+  ).catch(() => ({ rows: [] }))).rows;
+  const r2 = r2Config(await getConfig());
+  const inline = new Map(await Promise.all(found.map(async (m) => {
+    const data = await readMediaBytes(m, r2).catch(() => null);
+    return [m.id, data?.length ? `data:${m.mime};base64,${data.toString('base64')}` : null];
+  })));
+  // Dosya yoksa: kendi yolumuzdaki kırık simge yerine oyun simgesi; başka sitenin adresi olduğu gibi kalır.
+  return rows.map((r) => (idOf(r) ? { ...r, icon: inline.get(idOf(r)) ?? (r.icon.startsWith('/') ? '🎮' : r.icon) } : r));
+}
 
 // GET /room-activities?roomId=<uuid>
 // Uygulamadaki WebView penceresinin açtığı SABİT H5 sayfası. Adres veritabanından okunmaz, dışarıdan değişmez.
@@ -47,6 +68,6 @@ router.get('/', ipLimit('room_activities', 600, 3600e3), async (req, res) => {
     .catch(() => ({ rows: null }))).rows;
   res.type('html').send(renderActivitiesPage({
     roomId, appVersion: safeVersion(req.get('X-App-Version')), nonce,
-    items: items ? items.map((r) => ({ id: r.id, title: r.title, subtitle: r.subtitle, icon: r.icon, ready: !!r.link_url })) : undefined,
+    items: items ? (await withIcons(items)).map((r) => ({ id: r.id, title: r.title, subtitle: r.subtitle, icon: r.icon, ready: !!r.link_url })) : undefined,
   }));
 });

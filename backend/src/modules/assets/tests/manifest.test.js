@@ -54,5 +54,6 @@ test('yarım inen dosya kalıcı önbelleğe girmiyor', async () => {
 test('önbellekteki eski yarım dosyalar da temizleniyor', async () => {
   const s = await readFile(CACHE, 'utf8');
   // Düzeltmeden önce inmiş bozuk dosyalar telefonlarda duruyor; boyut uyuşmazsa silinmeli.
-  assert.ok(/expectedBytes == null \|\| len == expectedBytes/.test(s), 'eldeki dosyanın boyutu denetlenmiyor');
+  // Sıkıştırılarak şifrelenen dosyanın açık boyutu dosyadan bilinmez; yalnız o atlanır.
+  assert.ok(/expectedBytes == null \|\| m\.packed \|\| len == expectedBytes/.test(s), 'eldeki dosyanın boyutu denetlenmiyor');
 });

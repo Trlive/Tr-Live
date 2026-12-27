@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../version.dart';
 import 'api.dart';
+import 'error_log.dart';
 import 'session.dart';
 
 /// Değiştirilmiş (yeniden imzalanmış) uygulama tespiti.
@@ -190,8 +191,35 @@ class AppIntegrity {
     } catch (_) {/* en geç bir hafta sonra yeniden sorulur */}
   }
 
+  static bool _watched = false;
+  static bool _logged = false;
+  static DateTime _lookAt = DateTime(2000);
+  static Future<bool>? _looking;
+
+  /// Uygulamanın içini okuyan bir araç (Frida, Xposed türü) bağlı mı. O sürede hediye ve çerçeve dosyaları açılmaz
+  /// (media_vault.dart). Dakikada bir bakılır; bakılamazsa yok sayılır.
+  static Future<bool> watched() async {
+    if (!active || DateTime.now().isBefore(_lookAt)) return _watched;
+    return _looking ??= _look().whenComplete(() => _looking = null);
+  }
+
+  static Future<bool> _look() async {
+    try {
+      _watched = await _device.invokeMethod<bool>('watched').timeout(const Duration(seconds: 2)) ?? false;
+    } catch (_) {/* son bilinen geçerli */}
+    _lookAt = DateTime.now().add(const Duration(minutes: 1));
+    if (_watched && !_logged) {
+      _logged = true;
+      ErrorLog.add('Güvenlik', 'Uygulamanın içini okuyan bir araç bağlı (Frida / Xposed türü); hediye dosyaları açılmadı');
+    }
+    return _watched;
+  }
+
   @visibleForTesting
   static void resetForTest() {
+    _watched = false;
+    _logged = false;
+    _lookAt = DateTime(2000);
     _locked = false;
     _busy = false;
     _told = false;

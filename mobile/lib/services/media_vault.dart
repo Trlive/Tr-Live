@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:trlive_asset_cipher/media_seal.dart';
 
 import 'api.dart';
+import 'app_integrity.dart';
 import 'error_log.dart';
 
 /// Hediye, çerçeve ve efekt dosyalarının anahtarı.
@@ -31,13 +32,17 @@ class MediaVault {
 
   /// Dosya isteğinin başlıkları: oturum ve (anahtar elimizdeyse) şifreli teslim isteği. Kendi sunucumuz dışına boş döner.
   static Future<Map<String, String>> headers(String url) async {
-    if (Api.isOwnMedia(url)) await _ready();
+    if (!Api.isOwnMedia(url)) return const {};
+    final watched = await AppIntegrity.watched(); // o sırada dosya düz istenmez ([keyFor])
+    if (!watched) await _ready();
     final h = await Api.freshMediaHeaders(url);
-    return h.isEmpty || _root == null ? h : {...h, 'X-Media-Seal': '1'};
+    return h.isEmpty || (_root == null && !watched) ? h : {...h, 'X-Media-Seal': '1'};
   }
 
-  /// [head] ile başlayan dosyanın anahtarı. Bu dosya elimizdeki anahtarla açılmıyorsa null; anahtar hiç yoksa hata.
+  /// [head] ile başlayan dosyanın anahtarı. Bu dosya elimizdeki anahtarla açılmıyorsa null; anahtar hiç yoksa ya da
+  /// uygulamanın içini okuyan bir araç bağlıysa hata (dosya silinmez, sonra açılır).
   static Future<Uint8List?> keyFor(List<int> head) async {
+    if (await AppIntegrity.watched()) throw StateError('izleyen araç açık');
     await _ready();
     // Sunucunun anahtarı değişmiş olabilir.
     if (_root != null && _id != mediaSealId(head)) await _ask();

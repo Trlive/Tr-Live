@@ -1,3 +1,24 @@
+## 2.195.0 — Hediye ve çerçeve dosyaları şifreli, King ve Kedi kaldırıldı (27.12.2026)
+
+Fiyatlar, Coin tutarları, ödüller ve kurallar değişmedi. Ekranlar aynı görünür.
+
+**Hediye, çerçeve, giriş efekti ve rozetler**
+- Dosyalar sunucudan **şifreli** iner, telefonda **şifreli** durur; yalnız oynarken bellekte açılır. Dosyayı kopyalayan ya da internet trafiğini dinleyen kişi açılmayan bir dosya görür. Kullanıcıların kendi fotoğrafları eskisi gibi.
+- Güncellemeden sonra her telefon hediye dosyalarını bir kez yeniden indirir; eski şifresiz kopyalar silinir.
+- **Tam koruma için:** yeni sürüm yayına girince panelde Uygulama ayarları → "En düşük uygulama sürümü" **2.195.0** yapılmalı. O zamana kadar eski uygulamalar dosyayı şifresiz almaya devam eder.
+- Uygulamanın içine giren araçlar (Frida, Xposed türü) görülünce hediye dosyaları açılmaz ve hata kaydına yazılır. Uygulama kapanmaz, hesap etkilenmez.
+
+**Oyunlar**
+- King ve Kedi tamamen kaldırıldı. Panelde "Oyun Paketleri"nde eskisi görünüyorsa **Kaldır** ile silinir.
+- Panelden eklenen web oyunu eskisi gibi sunucudan, Oyun Merkezi'nde ve uygulama içi pencerede açılır; uygulama güncellemesi istemez. Nasıl eklendiği: `docs/OYUN_EKLEME.md`.
+- Bu oyunların dosyaları artık adresinden indirilemez; yalnız oyunu uygulamadan açan kullanıcıya verilir.
+
+**Düzeltme**
+- İnemeyen bir hediye, ekran başka bir nedenle yenilenene kadar arkasındaki hediyeleri bekletebiliyordu; artık hemen sıradakine geçilir.
+
+Belge: `docs/security/VARLIK_KORUMA.md` (sınırları, açık riskleri ve yapılacak adımları da yazar). Veritabanı değişikliği yok.
+Gerçek telefonda denenmedi. Şifreli dosyaların gerçek Android'de oynadığını GitHub'daki emülatör denemesi sınar (`mobile/tools/sifreli_oynatma.dart`).
+
 ## 2.194.0 — Sade görüntülü oda, yeni ölçüler ve varlık koruması (27.12.2026)
 
 Fiyatlar, Coin tutarları, ödüller ve kurallar değişmedi.

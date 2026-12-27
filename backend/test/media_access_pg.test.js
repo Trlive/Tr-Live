@@ -12,6 +12,7 @@
 //  M9 depo (R2) açıkken korumalı dosya kalıcı CDN yerine süreli imzalı adrese, açık dosya CDN'e yönlenir
 //  M12-M16 şifreli teslim (media_seal.service.js): uygulama şifreli alır ve anahtarıyla açar; eski uygulama en düşük sürüm
 //          yükseltilene kadar düz alır; sonra düz dosyayı yalnız yönetim görür; anahtar girişsiz / kapatılan oturuma verilmez
+//  M17 oda içi Etkinlikler sayfası (WebView): korumalı simge sayfanın içinde gelir, <img> isteğine gerek kalmaz
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
@@ -356,5 +357,17 @@ describe('Korumalı medya erişimi (PostgreSQL + HTTP)', { skip, timeout: 120000
       for (const r of savedRows.filter((x) => x.key in R2)) await db.query(`INSERT INTO app_config(key, value) VALUES($1,$2)`, [r.key, JSON.stringify(r.value)]);
       cfgSvc.clearConfigCache();
     }
+  });
+
+  test('M17: Etkinlikler sayfası — korumalı simge sayfanın içine konur; dış adres ve emoji aynı kalır', async () => {
+    const { withIcons } = await import('../src/modules/rooms/room_activities.routes.js');
+    const { data } = (await db.query(`SELECT data FROM media_files WHERE id = $1`, [giftId])).rows[0];
+    const own = `data:image/webp;base64,${data.toString('base64')}`;
+    const gone = crypto.randomUUID();
+    const rows = await withIcons([
+      { icon: `/media/${giftId}.webp` }, { icon: `https://ornek.test/media/${giftId}.s125.webp` }, { icon: `/media/${gone}.png` },
+      { icon: `https://ornek.com/media/${gone}.png` }, { icon: 'https://ornek.com/x.png' }, { icon: '🎲' }, { icon: null },
+    ]);
+    assert.deepEqual(rows.map((r) => r.icon), [own, own, '🎮', `https://ornek.com/media/${gone}.png`, 'https://ornek.com/x.png', '🎲', null]);
   });
 });

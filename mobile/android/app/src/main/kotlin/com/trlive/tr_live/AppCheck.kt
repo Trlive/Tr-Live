@@ -5,6 +5,7 @@ import android.os.Build
 import com.google.android.play.core.integrity.IntegrityManagerFactory
 import com.google.android.play.core.integrity.StandardIntegrityException
 import com.google.android.play.core.integrity.StandardIntegrityManager
+import java.io.File
 
 /** Uygulama özgünlük denetiminin telefon tarafı. Kararı Dart (services/app_integrity.dart) ve sunucu verir. */
 internal object AppCheck {
@@ -21,6 +22,23 @@ internal object AppCheck {
             null
         }
         return mapOf("pkg" to ctx.packageName, "installer" to by)
+    }
+
+    private val hookFile = Regex("frida|xposed|lsposed|lspd|lspatch|edxp|libgadget", RegexOption.IGNORE_CASE)
+
+    /** Android'in klasörlere verdiği rastgele adlar ("~~Xy3lspd…=="): içlerinde benzer harfler geçebilir, bakılmaz. */
+    private val randomName = Regex("[^/@]*==")
+
+    /**
+     * Çalışan uygulamanın içine girip dosya ve anahtarları okuyan bir araç (Frida, Xposed türü) bağlı mı.
+     * Yalnız kendi sürecimize yüklenen dosyaların ve iş parçacıklarının adına bakılır; adını gizleyen araç görülmez.
+     */
+    fun watched(proc: File = File("/proc/self")): Boolean {
+        fun sure(look: () -> Boolean) = try { look() } catch (e: Exception) { false } // okunamadı: yok sayılır
+        return sure { File(proc, "maps").useLines { l -> l.any { '/' in it && hookFile.containsMatchIn(it.replace(randomName, "")) } } } ||
+            File(proc, "task").listFiles().orEmpty().any { t ->
+                sure { File(t, "comm").readText().trim().let { it == "gum-js-loop" || it.startsWith("frida") || it.startsWith("pool-frida") } }
+            }
     }
 
     /**
