@@ -6,6 +6,8 @@ Mevcut fiyatlar, bakiyeler, Elmas, ajans ve maaş kuralları değişmedi. Verita
 - Oda içi Mesajlar simgesi: okunmamış mesaj varken düğmenin dokunma alanı küçülüp kayıyordu, sayının üstü de dokunmayı yutuyordu. Artık düğmenin tamamı dokunulur; üst üste dokunuşta ikinci pencere açılmaz, son konuşmalar beklemeden görünür. Konuk düğmesi de aynı şekilde düzeldi.
 - Alt bar simgeleri yenilendi. Ortada kamera yerine taç var: seçilince açılır ve hafif eğilir, başka sekmede kapalı durur.
 - "Global" ve "Diğer" simgeleri ile ülke bayrakları yenilendi.
+- Sesli odada 1 numaralı koltuk boşken herkes oturabilir (eskiden yalnız oda sahibi oturabiliyordu). Başka boş koltuk varken kendiliğinden verilmez; oda yetkilisi isterse kilitler. Görüntülü odada ve PK modu açıkken 1 numara oda sahibinin kalır.
+- Sayı tahtası: koltuktan inen ya da çıkan kişinin sıfırlanan puanı herkesin ekranında da sıfırlanır; süre dolunca sayım hemen biter (eskiden 15 saniyeye kadar uzuyordu); kalan süre telefonun saatine bağlı değil; oda kapanınca sonuç kaybolmaz ve geçmiş, oda yeniden açılınca da durur; canlı yayında sayım çubuğu ve yayıncının puanı görünür. Oda ayarlarındaki işe yaramayan "Koltuk hediye sayacı" anahtarı kalktı.
 - Çoklu, toplu ve seri atılan hediyede animasyon ekranda bir kez oynar (100 ya da 1000 adet de olsa); adet sayaçta görünür. Koltuğa uçan simgeler değişmedi.
 
 **Mağaza:** "Safir Taç" ve "Kızıl Hilal" koleksiyonları; 8 dalın her birine ikişer eşya (çerçeve, balon, giriş efekti, profil kartı, mikrofon dalgası, araç, oda kartı, yayın çerçevesi). 30 günlük, satışta; iki koleksiyonda fiyatlar aynıdır ve panelden değiştirilir. 2.198.0'dan eski uygulamalar bu çizimleri tanımadığı için eşyalar onlara gösterilmez ve satılmaz.

@@ -101,7 +101,7 @@ describe('Çerçeve türleri (PostgreSQL)', { skip: skipPg, timeout: 120000 }, (
     await app.q(`UPDATE weekly_event_config SET enabled = FALSE WHERE kind NOT IN ('king','queen','star1')`);
     await app.q(`UPDATE weekly_event_config SET enabled = TRUE, gift_id = CASE WHEN kind = 'star1' THEN $1::uuid ELSE gift_id END WHERE kind IN ('king','queen','star1')`, [star.id]);
     const gift = (from, to, gid, n) => app.q(
-      `INSERT INTO gift_transactions(sender_id, receiver_id, gift_id, quantity, coin_amount, created_at) VALUES($1,$2,$3,1,$4,$5)`, [U[from], U[to], gid, n, at]);
+      `INSERT INTO gift_transactions(sender_id, receiver_id, gift_id, quantity, coin_amount, created_at) VALUES($1,$2,$3,$6,$4,$5)`, [U[from], U[to], gid, n, at, gid ? n : 1]); // yıldız sıralaması adede bakar: eşitlik olmasın
     await app.q(`UPDATE users SET gender = CASE id WHEN $1::uuid THEN 'male' ELSE 'female' END WHERE id = ANY(ARRAY[$1, $2]::uuid[])`, [U.king, U.queen]);
     await gift('payer', 'king', null, 900); // en çok hediye alan erkek = Kral, kadın = Kraliçe
     await gift('payer', 'queen', null, 800);

@@ -120,7 +120,7 @@ extension _RoomBars on _RoomScreenState {
 
   // ---------- Sayı tahtası (Yoho) ----------
   void _onScoreboardSession(Map<String, dynamic> e) {
-    final sess = mapOf(e['session']);
+    final sess = stampScoreboardSession(mapOf(e['session']));
     if (sess == null || !mounted) return;
     _sbKnown = true;
     if (e['action'] == 'start') {

@@ -18,6 +18,14 @@ const kScoreboardMinutes = [0, 5, 10, 15, 30, 60];
 
 String scoreboardModeText(int minutes) => minutes == 0 ? tx('Manuel Kontrollü') : tx('{n} dakika', {'n': minutes});
 
+/// Sunucu saati ile telefon saatinin farkını oturuma yazar: kalan süre telefonun saati yanlış olsa da doğru görünür.
+/// Bilgi sunucudan geldiği anda çağrılır.
+Map<String, dynamic>? stampScoreboardSession(Map<String, dynamic>? s) {
+  final srv = DateTime.tryParse('${s?['serverTime'] ?? ''}');
+  if (s == null || srv == null) return s;
+  return {...s, 'clockOffsetMs': srv.toUtc().difference(DateTime.now().toUtc()).inMilliseconds};
+}
+
 Widget _header(BuildContext context, String title, {List<Widget> leading = const []}) => Container(
       height: 58,
       padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -208,7 +216,10 @@ class ScoreboardPill extends StatefulWidget {
   final bool canStop;
   final VoidCallback onStop;
   final VoidCallback? onTap;
-  const ScoreboardPill({super.key, required this.session, required this.canStop, required this.onStop, this.onTap});
+
+  /// Canlı yayında yayıncının puanı (koltuk rozeti olmadığı için burada).
+  final String? score;
+  const ScoreboardPill({super.key, required this.session, required this.canStop, required this.onStop, this.onTap, this.score});
 
   @override
   State<ScoreboardPill> createState() => _ScoreboardPillState();
@@ -242,7 +253,7 @@ class _ScoreboardPillState extends State<ScoreboardPill> {
   Widget build(BuildContext context) {
     final start = DateTime.tryParse('${widget.session['startedAt']}')?.toLocal() ?? DateTime.now();
     final end = DateTime.tryParse('${widget.session['endsAt'] ?? ''}')?.toLocal();
-    final now = DateTime.now();
+    final now = DateTime.now().add(Duration(milliseconds: (widget.session['clockOffsetMs'] as num?)?.toInt() ?? 0));
     final text = end == null ? tx('devam ediyor: {t}', {'t': _fmt(now.difference(start))}) : tx('kalan: {t}', {'t': _fmt(end.difference(now))});
     return Material(
       color: Colors.transparent,
@@ -261,6 +272,10 @@ class _ScoreboardPillState extends State<ScoreboardPill> {
             const Icon(Icons.leaderboard_rounded, size: 16, color: _goldHi),
             const SizedBox(width: 6),
             Text(text, style: const TextStyle(color: _goldHi, fontWeight: FontWeight.w800, fontSize: 14, fontFeatures: [FontFeature.tabularFigures()])),
+            if (widget.score != null) ...[
+              const SizedBox(width: 8),
+              Text('💎${fmtCompact(widget.score!)}', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14)),
+            ],
             if (widget.canStop) ...[
               const SizedBox(width: 4),
               InkResponse(

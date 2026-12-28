@@ -63,14 +63,22 @@ test('moderatör yetkileri oda sahibine dokunamaz, normal kullanıcıya uygulan�
   assert.equal(canManage('user', 'user', 'moderate'), false);
 });
 
-import { pickNext, hasFreeSeat } from '../src/modules/rooms/mic_queue.rules.js';
+import { guestSeatStart, pickNext, hasFreeSeat } from '../src/modules/rooms/mic_queue.rules.js';
 test('mikrofon sırası: ilk uygun kişi seçilir, uygun olmayanlar düşer', () => {
   const q = [{ user_id: 'a' }, { user_id: 'b' }, { user_id: 'c' }];
   assert.deepEqual(pickNext(q, new Set(['b', 'c'])), { next: 'b', drop: ['a'] });
   assert.deepEqual(pickNext(q, new Set()), { next: null, drop: ['a', 'b', 'c'] });
   assert.deepEqual(pickNext([], new Set(['a'])), { next: null, drop: [] });
 });
-test('boş koltuk hesabı (0. koltuk sahibin, kilitliler sayılmaz)', () => {
+test('boş koltuk hesabı: sesli odada 1 numara (index 0) da sayılır; görüntülüde ve PK açıkken sayılmaz', () => {
+  assert.equal(guestSeatStart('audio'), 0);
+  assert.equal(guestSeatStart('audio', true), 1);
+  assert.equal(guestSeatStart('video'), 1);
+  assert.equal(hasFreeSeat(4, [], [1, 2, 3], 0), true);
+  assert.equal(hasFreeSeat(4, [0], [1, 2, 3], 0), false);
+  assert.equal(hasFreeSeat(4, [], [1, 2, 3], 1), false);
+});
+test('boş koltuk hesabı (kilitliler sayılmaz)', () => {
   assert.equal(hasFreeSeat(4, [], [0, 1, 2, 3]), false);
   assert.equal(hasFreeSeat(4, [3], [0, 1, 2]), false);
   assert.equal(hasFreeSeat(4, [], [0, 1, 2]), true);

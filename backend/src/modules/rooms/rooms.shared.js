@@ -21,8 +21,9 @@ import { loadPublicRow, loadPublicRows, activeEntranceEffect } from '../users/us
 import { leaveRoom, leaveOtherRooms, leaveStaleRooms, closeRoom, noteKick, recentlyKicked, SUPPORTED_SEATS } from './rooms.service.js';
 import { roomList } from './room_list.js';
 import { openMicSession, closeMicSessions, unseat } from './mic.service.js';
-import { scoreboardOf, activeSession, startSession, endSession, sessionHistory, sessionView, SCOREBOARD_DURATIONS } from './scoreboard.service.js';
+import { scoresMayReset, scoreboardOf, activeSession, startSession, endSession, sessionHistory, sessionView, SCOREBOARD_DURATIONS } from './scoreboard.service.js';
 import { queueOf, broadcastQueue, removeFromQueue, notifyNext, grantMicInvite, hasMicInvite, consumeMicInvite, isQueued } from './micqueue.service.js';
+import { guestSeatStart } from './mic_queue.rules.js';
 import { cleanPublic } from '../../middleware/security/safe_text.js';
 import crypto from 'node:crypto';
 import { noteTask } from '../events/daily.service.js';
@@ -154,7 +155,7 @@ export async function openFromProfile(userId, profile, hidden) {
     // Görüntülü yayın herkese açıktır ve zemini kameradır: şifre, gizleme ve tema yalnız sesli odada vardır.
     const video = profile.room_type === 'video';
     const isHidden = !video && (hidden || profile.is_hidden === true);
-    const lockedSeats = (profile.locked_seats ?? []).filter((i) => i > 0 && i < profile.seat_count);
+    const lockedSeats = (profile.locked_seats ?? []).filter((i) => i >= guestSeatStart(profile.room_type) && i < profile.seat_count);
     const r = (await c.query(
       `INSERT INTO rooms(name, room_type, seat_count, owner_id, tags, is_hidden, join_code, theme, room_number, announcement, cover_url, layout,
                          chat_enabled, theme_image_url, scoreboard_enabled, mic_request, locked_seats, password_hash)
@@ -189,6 +190,7 @@ export const MIC_EMOJI_COUNT = 24;
 
 export async function releaseSeat(roomId, userId) {
   await unseat(userId, roomId);
+  scoresMayReset(roomId);
   await setCanPublish(roomId, userId, false);
   hub.broadcastRoom(roomId, { type: 'room_seat_changed', roomId, userId, seatIndex: null, microphone: false });
   // Hayalet (SWIP) kullanıcı mikrofondan inince yeniden görünmez olur: diğerlerinin dinleyici listesinden düşer.
@@ -243,4 +245,4 @@ export async function scoreboardManager(roomId, userId) {
 
 // Alt rota dosyaları tek elden import eder: aynı paketi her dosyada ayrı ayrı import etmek yerine
 // ortak kapı. Adlar bölmeden önceki ile birebir aynı.
-export { CUSTOM_KEY, IMAGE_TYPES, KICK_BAN_HOURS, Router, SCOREBOARD_DURATIONS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeSession, banFromRoom, banMessage, broadcastQueue, canManage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, consumeMicInvite, crypto, endSession, express, fail, featuresFor, grantMicInvite, hasMicInvite, hashPassword, hitLimit, hub, isGhost, isQueued, leaveOtherRooms, leaveRoom, leaveStaleRooms, livekitToken, loadPublicRow, loadPublicRows, localImage, logModeration, moderationRows, newRoomNumber, noteKick, noteTask, noteViolation, notifyFriendsRoomOpen, notifyNext, oneOf, openMicSession, optionalAuth, ownUploadUrl, publicUser, query, queueOf, recentlyKicked, refreshGhost, removeFromQueue, removeParticipant, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomStaffShield, roomUser, saveUpload, scoreboardOf, sessionHistory, sessionView, setCanPublish, skinUntil, startSession, text, tx, unbanFromRoom, userLimit, uuid };
+export { CUSTOM_KEY, IMAGE_TYPES, KICK_BAN_HOURS, Router, SCOREBOARD_DURATIONS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeSession, banFromRoom, banMessage, broadcastQueue, canManage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, consumeMicInvite, crypto, endSession, express, fail, featuresFor, grantMicInvite, hasMicInvite, hashPassword, hitLimit, hub, isGhost, isQueued, leaveOtherRooms, leaveRoom, leaveStaleRooms, livekitToken, loadPublicRow, loadPublicRows, localImage, logModeration, moderationRows, newRoomNumber, noteKick, noteTask, noteViolation, notifyFriendsRoomOpen, notifyNext, oneOf, openMicSession, optionalAuth, ownUploadUrl, publicUser, query, queueOf, recentlyKicked, refreshGhost, removeFromQueue, removeParticipant, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomStaffShield, roomUser, saveUpload, scoreboardOf, scoresMayReset, sessionHistory, sessionView, setCanPublish, skinUntil, startSession, text, tx, unbanFromRoom, userLimit, uuid };

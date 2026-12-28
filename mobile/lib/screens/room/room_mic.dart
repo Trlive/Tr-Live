@@ -492,8 +492,8 @@ extension _RoomMic on _RoomScreenState {
 
   void _emptySeatTap(int index, bool reserved, bool locked) {
     if (reserved) return;
-    if (index == 0) {
-      _takeMic(0); // oda sahibi kendi koltuğuna geri döner
+    if (index == 0 && (_isVideo || (_myRole == 'owner' && !_onSeat))) {
+      _takeMic(0); // oda sahibi kendi koltuğuna tek dokunuşla geri döner
     } else if (_canSeatManage) {
       showModalBottomSheet<void>(
         context: context,

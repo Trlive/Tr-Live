@@ -549,7 +549,8 @@ extension _RoomAdmin on _RoomScreenState {
                     CheckboxListTile(dense: true, value: regen, title: Text(tx('Kodu yenile')), onChanged: (v) => setS(() => regen = v == true)),
                 ],
                 SwitchListTile(dense: true, title: Text(tx('Yazılı sohbet açık')), value: chatEnabled, onChanged: (v) => setS(() => chatEnabled = v)),
-                SwitchListTile(dense: true, title: Text(tx('Koltuk hediye sayacı')), value: scoreboard, onChanged: (v) => setS(() => scoreboard = v)),
+                // Sayım artık Sayı tahtası penceresinden başlar / biter; bu anahtar yalnız eski sunucuda işe yarar.
+                if (!_sbKnown) SwitchListTile(dense: true, title: Text(tx('Koltuk hediye sayacı')), value: scoreboard, onChanged: (v) => setS(() => scoreboard = v)),
                 if (themed) ...[
                   const SizedBox(height: 8),
                   Text(tx('Oda teması')),
@@ -578,7 +579,7 @@ extension _RoomAdmin on _RoomScreenState {
                           ),
                   ),
                 ],
-                if (scoreboard)
+                if (_sbKnown ? _sbSession != null : scoreboard)
                   TextButton.icon(
                     onPressed: () async {
                       if (await confirm(c, tx('Tüm koltuk hediye sayaçları sıfırlansın mı?'), action: tx('Sıfırla')) && mounted) {
@@ -606,7 +607,7 @@ extension _RoomAdmin on _RoomScreenState {
       context,
       () => Api.patch('/api/rooms/${widget.roomId}', {
         'chatEnabled': chatEnabled,
-        'scoreboardEnabled': scoreboard,
+        if (!_sbKnown) 'scoreboardEnabled': scoreboard,
         if (themed) 'theme': theme,
         if (themed && img != prevImg) 'themeImageUrl': img.isEmpty ? null : img,
         if (lockable) 'hidden': hidden,

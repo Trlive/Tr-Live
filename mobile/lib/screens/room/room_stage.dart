@@ -76,7 +76,7 @@ extension _RoomStage on _RoomScreenState {
   Widget _seatTile(int index, Map<String, dynamic>? m, double slotSize, {double? plusSize}) {
     final seatR = (slotSize - 8) / 2;
     if (m == null) {
-      final reserved = index == 0 && _myRole != 'owner';
+      final reserved = _seatReserved(index);
       final locked = _lockedSeats.contains(index);
       return _seatFrame(
         slotSize: slotSize,
@@ -273,15 +273,7 @@ extension _RoomStage on _RoomScreenState {
             left: 0,
             right: 0,
             top: chatTop + 4,
-            child: Center(
-              child: ScoreboardPill(
-                key: ValueKey('sb-${_sbSession!['id']}'),
-                session: _sbSession!,
-                canStop: _canSeatManage,
-                onStop: _stopScoreboard,
-                onTap: _canSeatManage ? () => showScoreboardSetup(context, roomId: widget.roomId, session: _sbSession) : null,
-              ),
-            ),
+            child: Center(child: _scorePill()),
           ),
         // Sohbet açıkken düğme sohbetin sağ üstünde: alt sıradaki karenin adını örtmesin.
         if (!_inputOpen && _isVideo)
@@ -308,6 +300,20 @@ extension _RoomStage on _RoomScreenState {
     });
   }
 
+  /// Süren sayımın çubuğu. [hostScore]: canlı yayında yayıncının puanı da çubukta yazar.
+  Widget _scorePill({bool hostScore = false}) {
+    final seat0 = hostScore ? _bySeat[0] : null;
+    final host = seat0 == null ? null : seat0['userId'].toString();
+    return ScoreboardPill(
+      key: ValueKey('sb-${_sbSession!['id']}'),
+      session: _sbSession!,
+      score: host == null ? null : _scores[host] ?? '0',
+      canStop: _canSeatManage,
+      onStop: _stopScoreboard,
+      onTap: _canSeatManage ? () => showScoreboardSetup(context, roomId: widget.roomId, session: _sbSession) : null,
+    );
+  }
+
   /// Çoklu yayın ızgarası (Figma): hücreler kenar boşluksuz, ince açık çizgilerle ayrılır.
   Widget _videoGrid(double gw, VideoGridSpec spec) {
     final by = _bySeat;
@@ -331,7 +337,7 @@ extension _RoomStage on _RoomScreenState {
     final radius = pip ? BorderRadius.circular(8) : null;
     final border = pip ? Border.all(color: Colors.white24, width: 0.8) : Border.all(color: kGridLine, width: 0.5);
     if (m == null) {
-      final reserved = index == 0 && _myRole != 'owner';
+      final reserved = _seatReserved(index);
       final locked = _lockedSeats.contains(index);
       return GestureDetector(
         behavior: HitTestBehavior.opaque,
@@ -499,10 +505,12 @@ extension _RoomStage on _RoomScreenState {
         Positioned.fill(child: GestureDetector(onTap: _closeInput, child: const ColoredBox(color: Color(0xB8000000)))),
         Positioned.fill(child: _inputChat(w)),
       ],
+      // Süren sayım: yayıncının koltuk rozeti olmadığı için puanı çubuğun içinde görünür.
+      if (_sbSession != null && !_inputOpen) Positioned(left: 0, right: 0, top: 4, child: Center(child: _scorePill(hostScore: true))),
       if (_canSeatManage && _queue.isNotEmpty && !_inputOpen)
         Positioned(
           left: 8,
-          top: 4,
+          top: _sbSession == null ? 4 : 44,
           child: InkWell(
             borderRadius: BorderRadius.circular(16),
             onTap: _guestRequestsSheet,

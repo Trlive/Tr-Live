@@ -581,7 +581,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     setState(() {
       if (s != null) {
         _sbKnown = s.containsKey('session');
-        _sbSession = mapOf(s['session']);
+        _sbSession = stampScoreboardSession(mapOf(s['session']));
         _scores
           ..clear()
           ..addEntries(listOf(s['scoreboard']).map((x) => MapEntry(x['userId'].toString(), x['coins'].toString())));
@@ -628,7 +628,12 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   bool _switching = false;
 
   bool get _inQueue => _queue.contains(Session.id);
-  bool get _noFreeSeat => noFreeSeat(members: _members, seatCount: _seatCount, lockedSeats: _lockedSeats);
+  /// Konuklara açık ilk koltuk: sesli odada 1 numara (index 0) da açıktır; görüntülüde ve PK açıkken sahibinindir.
+  int get _guestSeatStart => guestSeatStart(video: _isVideo, pkOpen: const ['preparing', 'active'].contains(_roomPk?['status']));
+
+  /// Boş koltuk bana kapalı mı (yıldız simgesi; dokununca oturulmaz).
+  bool _seatReserved(int index) => index < _guestSeatStart && _myRole != 'owner';
+  bool get _noFreeSeat => noFreeSeat(members: _members, seatCount: _seatCount, lockedSeats: _lockedSeats, first: _guestSeatStart);
 
   Future<void> _toggleQueue() async {
     final r = await guard(context, () => _inQueue ? Api.delete('/api/rooms/${widget.roomId}/mic/queue') : Api.post('/api/rooms/${widget.roomId}/mic/queue'));
@@ -869,7 +874,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   final Set<String> _accepting = {};
 
   /// Boş (kilitli olmayan) konuk yeri sayısı.
-  int get _freeGuestSeats => freeGuestSeats(members: _members, seatCount: _seatCount, lockedSeats: _lockedSeats);
+  int get _freeGuestSeats => freeGuestSeats(members: _members, seatCount: _seatCount, lockedSeats: _lockedSeats, first: _guestSeatStart);
 
   // ---------- Oda araçları (kayar pencere) ----------
   bool get _isOwnerOrCohost => _myRole == 'owner' || _myRole == 'cohost';

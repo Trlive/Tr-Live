@@ -11,12 +11,13 @@ import { distributeGift } from './gifts.rules.js';
 import { levelFromExp, levelExp, giftDisplayLevel } from '../users/levels.rules.js';
 import { scorePk, pkView } from '../rooms/pk.service.js';
 import { scoreRoomPk, broadcastRoomPk } from '../rooms/room_pk.service.js';
-import { scoreboardOf } from '../rooms/scoreboard.service.js';
+import { pushScoreboard } from '../rooms/scoreboard.service.js';
 import { loadPublicRows } from '../users/users.service.js';
 import { idempotent } from '../../middleware/validation/idempotency.js';
 import { COMBO_WINDOW_MS, LUCKY_COMBO_WINDOW_MS, nextCombo } from './combo.rules.js';
 import { addRocketFuel, announceRocket, selfFuelOn } from '../rooms/rocket.service.js';
-import { createGiftCoalescer, createKeyedThrottle } from './gift_burst.rules.js';
+import { createGiftCoalescer } from './gift_burst.rules.js';
+import { createKeyedThrottle } from '../../shared/utils/keyed_throttle.js';
 import { workSlots } from '../../shared/utils/load_guard.js';
 
 // Hediye yağmuru koruması: aynı serinin art arda olayları odaya birleştirilerek gider; skor tablosu ve PK puanı
@@ -477,7 +478,7 @@ router.post('/rooms/:roomId/gifts/send', userLimit('gift', 180, 60e3), idempoten
   }
 
   // "Son durum" yayınları: her hediyede değil, oda / PK başına en çok ~saniyede bir (son değer mutlaka gider).
-  lastState(`sb|${roomId}`, 900, () => scoreboardOf(roomId).then((scoreboard) => hub.broadcastRoom(roomId, { type: 'room_scoreboard', roomId, scoreboard })));
+  pushScoreboard(roomId);
   if (result.roomPkId) {
     const roomPkId = result.roomPkId;
     lastState(`rpk|${roomPkId}`, 600, () => broadcastRoomPk(roomPkId));

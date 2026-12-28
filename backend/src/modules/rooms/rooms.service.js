@@ -6,6 +6,7 @@ import { broadcastQueue, notifyNext } from './micqueue.service.js';
 import { closeMicSessions, closeRoomMicSessions, closeStaleMicSessions } from './mic.service.js';
 import { endPkForRoom } from './pk.service.js';
 import { cancelRoomGame, forfeitUserInRoom } from '../games/games.service.js';
+import { endSession, scoresMayReset } from './scoreboard.service.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
 import { roomList } from './room_list.js';
 
@@ -14,6 +15,8 @@ export const SUPPORTED_SEATS = new Set([2, 4, 5, 6, 8, 9, 12, 15, 20, 25, 30]);
 // Odayı kapatır: üyeleri temizler, yayın oturumlarını bitirir, herkese bildirir.
 export async function closeRoom(roomId) {
   await endPkForRoom(roomId).catch((e) => console.error('PK kapatma hatası:', e.message));
+  // Süren sayım, üyeler silinmeden sonuçlanır (silme tetikleyicisi puanları sıfırlar): sonuç geçmişte kalır.
+  await endSession(roomId, null, { silent: true }).catch((e) => console.error('Sayım kapatma hatası:', e.message));
   const closed = await tx(async (c) => {
     const r = await c.query(`UPDATE rooms SET is_active = FALSE, closed_at = NOW() WHERE id = $1 AND is_active = TRUE RETURNING id`, [roomId]);
     if (!r.rowCount) return false;
@@ -44,6 +47,7 @@ export async function leaveRoom(userId, roomId, { moved = false } = {}) {
     return d;
   });
   if (!r.rowCount) return false;
+  scoresMayReset(roomId);
   const queued = await query(`DELETE FROM room_mic_queue WHERE room_id = $1 AND user_id = $2`, [roomId, userId]);
   // Sahip odadan çıktı (oda yönetici sayesinde açık kalsa da): yayın süresi sayımı durur; dönünce yeniden başlar.
   if (r.rows[0].role === 'owner') {

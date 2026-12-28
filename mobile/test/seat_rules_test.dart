@@ -12,6 +12,15 @@ Map<String, dynamic> m(String uid, {int? seat, String role = 'member'}) =>
 
 void main() {
   group('boş koltuk sayımı', () {
+    test('sesli odada 1 numara (index 0) herkese açık; görüntülüde ve PK açıkken sahibinin', () {
+      expect(guestSeatStart(video: false), 0);
+      expect(guestSeatStart(video: false, pkOpen: true), 1);
+      expect(guestSeatStart(video: true), 1);
+      expect(freeGuestSeats(members: [], seatCount: 4, lockedSeats: {}, first: 0), 4);
+      expect(noFreeSeat(members: [m('a', seat: 1), m('b', seat: 2), m('c', seat: 3)], seatCount: 4, lockedSeats: {}, first: 0), isFalse);
+      expect(noFreeSeat(members: [m('a', seat: 1), m('b', seat: 2), m('c', seat: 3)], seatCount: 4, lockedSeats: {0}, first: 0), isTrue);
+    });
+
     test('0 numaralı koltuk (sahip) sayıma girmez', () {
       // 4 koltuklu odada 0 sahibindir: misafire açık koltuk en fazla 3'tür.
       expect(freeGuestSeats(members: [], seatCount: 4, lockedSeats: {}), 3);
