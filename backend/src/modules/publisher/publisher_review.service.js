@@ -5,8 +5,8 @@ import { fail } from '../../shared/errors/http.js';
 import { pushClientConfig } from '../../shared/utils/firebase_config.js';
 import { finCryptoReady, finHash } from '../finance/fin_crypto.js';
 import { notifyUser } from '../notifications/notify.service.js';
-import { FOREVER, LIMITS, decideTransfer, installRef, publisherRestricted } from './publisher_guard.rules.js';
-import { bindDevices, clearGuardCache, contactsOf, guardError, guardSettings, openRequest, ownership, phoneOf, recordEvent } from './publisher_guard.service.js';
+import { FOREVER, LIMITS, decideTransfer, installRef, publisherRestricted, trustedSince } from './publisher_guard.rules.js';
+import { bindDevices, clearGuardCache, contactsOf, enforces, guardError, guardSettings, mainRef, openRequest, ownership, phoneOf, phoneState, recordEvent } from './publisher_guard.service.js';
 
 const runOf = (c) => (s, p) => c.query(s, p);
 const short = (ref) => String(ref).slice(0, 8).toUpperCase();
@@ -17,26 +17,28 @@ export async function myStatus(user, device) {
   const cfg = await guardSettings();
   const phone = await phoneOf(query, user, device);
   const [acc, open, last, contact] = await Promise.all([
-    query(`SELECT a.status, a.reverify_reason, b.status AS host FROM publisher_accounts a LEFT JOIN broadcasters b ON b.user_id = a.user_id WHERE a.user_id = $1`, [user.id]).then((r) => r.rows[0]),
+    query(`SELECT a.status, a.reverify_reason, a.claimed_at, b.status AS host FROM publisher_accounts a LEFT JOIN broadcasters b ON b.user_id = a.user_id WHERE a.user_id = $1`, [user.id]).then((r) => r.rows[0]),
     query(`SELECT kind, status, created_at FROM publisher_requests WHERE user_id = $1 AND kind <> 'conflict' AND status = 'pending'`, [user.id]).then((r) => r.rows),
     query(`SELECT details->>'code' AS code FROM publisher_security_events WHERE user_id = $1 AND event_type IN ('application_rejected','broadcast_rejected') AND created_at > NOW() - INTERVAL '30 days' ORDER BY id DESC LIMIT 1`, [user.id]).then((r) => r.rows[0]),
     query(`SELECT phone, phone_verified_at, email, email_verified_at, totp_enabled_at FROM users WHERE id = $1`, [user.id]).then((r) => r.rows[0]),
   ]);
-  const own = await ownership(query, user.id, phone.refs);
+  const own = await phoneState(query, user.id, phone);
+  const active = enforces(cfg, user.id);
+  const since = acc?.claimed_at ?? 0;
   const restricted = publisherRestricted(user);
   let deviceState = 'ok';
-  if (acc?.host === 'approved' && cfg.mode === 'enforce') {
+  if (acc?.host === 'approved' && active) {
     if (!phone.refs.length) deviceState = 'app_required';
     else if (own.taken && !own.mine) deviceState = 'taken';
     else if (acc.reverify_reason || (!own.mine && (await query(`SELECT 1 FROM publisher_devices WHERE user_id = $1 AND status IN ('bound','conflict') LIMIT 1`, [user.id])).rowCount)) deviceState = 'verify';
   }
   return {
-    active: cfg.mode === 'enforce', publisher: acc?.host === 'approved', deviceState, restricted,
+    active, publisher: acc?.host === 'approved', deviceState, restricted,
     restrictedUntil: restricted && new Date(user.publisher_restricted_until).getTime() < Date.parse(FOREVER) ? user.publisher_restricted_until : null,
     methods: [
-      ...(contact.totp_enabled_at ? ['totp'] : []),
-      ...(contact.email && contact.email_verified_at ? ['email'] : []),
-      ...(contact.phone && contact.phone_verified_at && acc?.reverify_reason !== 'phone' ? ['phone'] : []),
+      ...(trustedSince(contact.totp_enabled_at, since) ? ['totp'] : []),
+      ...(contact.email && trustedSince(contact.email_verified_at, since) ? ['email'] : []),
+      ...(contact.phone && trustedSince(contact.phone_verified_at, since) && acc?.reverify_reason !== 'phone' ? ['phone'] : []),
     ],
     pending: open.map((r) => ({ kind: r.kind, createdAt: r.created_at })),
     canAppeal: (restricted || Boolean(last)) && !open.some((r) => r.kind === 'appeal'),
@@ -58,15 +60,15 @@ export async function transferDevice(user, { device, proof, strong, method, mess
     if (publisherRestricted(user)) throw guardError('publisher_restricted');
     const phone = await phoneOf(run, user, device);
     if (!phone.refs.length) throw guardError('publisher_app_required');
-    const own = await ownership(run, user.id, phone.refs);
+    const own = await phoneState(run, user.id, phone);
     const old = (await run(`SELECT device_ref FROM publisher_devices WHERE user_id = $1 AND status IN ('bound','conflict') ORDER BY first_claimed_at`, [user.id])).rows.map((r) => r.device_ref);
     const transfers = (await run(`SELECT COUNT(*)::int AS n FROM publisher_requests WHERE user_id = $1 AND kind = 'device_transfer' AND status = 'approved' AND created_at > NOW() - INTERVAL '30 days'`, [user.id])).rows[0].n;
     const d = decideTransfer({ deviceTaken: own.taken && !own.mine, emulator: phone.emulator, transfers: own.mine ? 0 : transfers, attestation: proof.status, attestationMode: cfg.attestation, strong });
-    const info = { platform: phone.platform, label: phone.label, method, attestation: proof.status };
+    const info = { platform: phone.platform, label: phone.label, method, attestation: proof.status, google: proof.google };
     if (d.action === 'reject') return { refuse: d, phone };
     if (d.action === 'review') {
       await openRequest(run, { userId: user.id, kind: 'device_transfer', level: d.level, reasons: d.reasons, refs: phone.refs, oldRefs: old, device: info, message });
-      await recordEvent(run, { userId: user.id, type: 'device_transfer_held', level: d.level, ref: phone.refs[0].ref, details: { ...info, reasons: d.reasons } });
+      await recordEvent(run, { userId: user.id, type: 'device_transfer_held', level: d.level, ref: mainRef(phone.refs), details: { ...info, reasons: d.reasons } });
       return { status: 'pending' };
     }
     await bindDevices(c, user.id, phone, { source: 'transfer', attestation: proof.status });
@@ -77,15 +79,17 @@ export async function transferDevice(user, { device, proof, strong, method, mess
         `INSERT INTO publisher_requests(user_id, kind, status, risk_level, old_device_refs, new_device_refs, device, decided_at, decision_note) VALUES($1,'device_transfer','approved','low',$2,$3,$4,NOW(),'Kendiliğinden: güçlü doğrulama')`,
         [user.id, old, phone.refs.map((r) => r.ref), JSON.stringify(info)]);
     }
-    await recordEvent(run, { userId: user.id, type: 'device_transfer_approved', ref: phone.refs[0].ref, details: info });
-    return { status: 'approved' };
+    await recordEvent(run, { userId: user.id, type: 'device_transfer_approved', ref: mainRef(phone.refs), details: info });
+    return { status: 'approved', added: !own.mine };
   });
   if (out.refuse) {
-    await recordEvent(query, { userId: user.id, type: 'device_transfer_rejected', level: 'high', ref: out.phone.refs[0].ref, details: { code: out.refuse.code } });
+    await recordEvent(query, { userId: user.id, type: 'device_transfer_rejected', level: 'high', ref: mainRef(out.phone.refs), details: { code: out.refuse.code } });
     throw guardError(out.refuse.code);
   }
   clearGuardCache();
-  return out;
+  // Hesap çalındıysa sahibi hemen görsün.
+  if (out.added) await notifyUser(user.id, 'publisher_guard', 'Yayıncı güvenliği', 'Yayıncı hesabınıza yeni bir telefon bağlandı. Bunu siz yapmadıysanız hemen şifrenizi değiştirin ve destekle iletişime geçin.');
+  return { status: out.status };
 }
 
 /** İtiraz: yalnız ret ya da kısıtlama almış kişi, aynı anda bir tane. */
@@ -95,10 +99,11 @@ export async function appeal(user, message, device) {
   if (!s.canAppeal) throw fail('İtiraz edilecek bir güvenlik kararı yok.', 409);
   const phone = await phoneOf(query, user, device);
   await openRequest(query, { userId: user.id, kind: 'appeal', level: 'medium', refs: phone.refs, device: { platform: phone.platform, label: phone.label }, message });
-  await recordEvent(query, { userId: user.id, type: 'appeal_opened', level: 'medium', ref: phone.refs[0]?.ref ?? null });
+  await recordEvent(query, { userId: user.id, type: 'appeal_opened', level: 'medium', ref: mainRef(phone.refs) });
 }
 
 // ---------- Yönetim ----------
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const REASON_KEEP = (note) => { if (!note || note.trim().length < 5) throw fail('Gerekçe en az 5 karakter olmalı.'); return note.trim(); };
 
 /** Bekleyen isteği karara bağlar. releaseDevices (yalnız işletme sahibi): itirazda telefonun eski yayıncıyla bağı kaldırılır. */
@@ -193,6 +198,8 @@ export async function recordIdentity(actor, userId, { provider, subject, country
   const out = await tx(async (c) => {
     const run = runOf(c);
     if (!(await run(`SELECT 1 FROM users WHERE id = $1 AND account_status = 'active' FOR UPDATE`, [userId])).rowCount) throw fail('Kullanıcı bulunamadı.', 404);
+    // Üzerine yazmak eski kişiyi iz bırakmadan serbest bırakırdı: önce gerekçeli kaldırma.
+    if ((await run(`SELECT 1 FROM publisher_identity_claims WHERE user_id = $1 AND verification_status = 'verified' AND identity_fingerprint <> $2`, [userId, fp])).rowCount) throw fail('Bu hesapta başka bir kişi kayıtlı. Önce o kaydı gerekçesiyle kaldırın.', 409);
     await run(
       `INSERT INTO publisher_identity_claims(user_id, identity_fingerprint, verification_provider, provider_reference, verification_status, verified_by) VALUES($1,$2,$3,$4,'verified',$5)
        ON CONFLICT (user_id) DO UPDATE SET identity_fingerprint = EXCLUDED.identity_fingerprint, verification_provider = EXCLUDED.verification_provider,
@@ -223,7 +230,7 @@ export async function revokeIdentity(actor, userId, note) {
 async function survey(run) {
   const hosts = (await run(
     `SELECT b.user_id, b.status, u.account_status, u.username, u.display_name, (a.user_id IS NOT NULL) AS registered
-       FROM broadcasters b JOIN users u ON u.id = b.user_id LEFT JOIN publisher_accounts a ON a.user_id = b.user_id
+       FROM broadcasters b JOIN users u ON u.id = b.user_id LEFT JOIN publisher_accounts a ON a.user_id = b.user_id AND (a.status = 'active' OR u.account_status = 'deleted')
       WHERE b.status = 'approved' OR b.approved_at IS NOT NULL ORDER BY b.approved_at NULLS LAST, b.user_id`)).rows;
   const sess = (await run(
     `SELECT user_id, device_id, device_ref, MAX(device_name) AS label, MAX(platform) AS platform FROM user_sessions
@@ -250,7 +257,7 @@ export async function previewExisting(run = query) {
   return {
     total: hosts.length, registered: hosts.filter((h) => h.registered).length,
     approved: hosts.filter((h) => h.status === 'approved').length,
-    unregisteredApproved: hosts.filter((h) => h.status === 'approved' && !h.registered).length,
+    unregisteredApproved: hosts.filter((h) => h.status === 'approved' && !h.registered && h.account_status !== 'deleted').length,
     withoutDevice: hosts.filter((h) => h.status === 'approved' && !seen.has(h.user_id)).length,
     inactiveApproved: hosts.filter((h) => h.status === 'approved' && h.account_status !== 'active').map((h) => name.get(h.user_id)),
     sharedDevices: devices.filter((d) => d.users.size > 1).slice(0, 100).map((d) => ({ device: short(d.ref), label: [...d.users.values()][0].label, users: [...d.users.keys()].map((u) => name.get(u)) })),
@@ -269,7 +276,8 @@ export async function registerExisting(actor) {
       const { hashes } = await contactsOf(run, h.user_id);
       const closed = h.account_status === 'deleted';
       added += (await run(
-        `INSERT INTO publisher_accounts(user_id, status, source, contact_hashes, closed_at) VALUES($1, CASE WHEN $2::boolean THEN 'closed' ELSE 'active' END, 'existing', $3, CASE WHEN $2::boolean THEN NOW() END) ON CONFLICT DO NOTHING`,
+        `INSERT INTO publisher_accounts(user_id, status, source, contact_hashes, closed_at) VALUES($1, CASE WHEN $2::boolean THEN 'closed' ELSE 'active' END, 'existing', $3, CASE WHEN $2::boolean THEN NOW() END)
+         ON CONFLICT (user_id) DO UPDATE SET status = 'active', closed_at = NULL WHERE publisher_accounts.status = 'closed' AND NOT $2::boolean`,
         [h.user_id, closed, hashes])).rowCount;
     }
     let bound = 0; const conflicts = new Map();
@@ -293,6 +301,24 @@ export async function registerExisting(actor) {
   });
 }
 
+// ---------- Hazırlık ----------
+/**
+ * Engelleme açılmadan önce tamamlanması gerekenler. Hiçbiri elle işaretlenmez: deneme hesaplarıyla yapılan gerçek işlemlerin
+ * bıraktığı kayıttan okunur. Eksik varken 'enforce' reddedilir; 'observe' ve 'off'a dönmek her zaman serbesttir.
+ */
+export async function readiness(run = query) {
+  const r = (await run(
+    `SELECT NOT EXISTS (SELECT 1 FROM broadcasters b JOIN users u ON u.id = b.user_id WHERE b.status = 'approved' AND u.account_status <> 'deleted'
+                          AND NOT EXISTS (SELECT 1 FROM publisher_accounts a WHERE a.user_id = b.user_id AND a.status = 'active')) AS existing,
+            EXISTS (SELECT 1 FROM publisher_security_events WHERE event_type IN ('publisher_claimed','publisher_claimed_observed','device_transfer_approved')
+                      AND details->>'attestation' = 'ok' AND details ? 'google') AS google,
+            (SELECT COUNT(DISTINCT device_ref) FROM publisher_security_events WHERE event_type = 'application_rejected' AND details->>'code' = 'publisher_device_taken') >= 2 AS second_account,
+            EXISTS (SELECT 1 FROM publisher_requests WHERE kind = 'device_transfer' AND status = 'approved' AND cardinality(old_device_refs) > 0
+                      AND device->>'method' IN ('email','phone','totp')) AS transfer,
+            EXISTS (SELECT 1 FROM publisher_requests WHERE kind = 'appeal' AND status <> 'pending') AS appeal`)).rows[0];
+  return ['existing', 'google', 'second_account', 'transfer', 'appeal'].map((key) => ({ key, ok: r[key] }));
+}
+
 // ---------- Ayar ----------
 export async function saveSettings(actor, b) {
   const next = await tx(async (c) => {
@@ -300,20 +326,22 @@ export async function saveSettings(actor, b) {
     const cur = (await run(`SELECT * FROM publisher_guard_settings WHERE id = 1 FOR UPDATE`)).rows[0];
     const n = {
       mode: b.mode ?? cur.mode, attestation: b.attestation ?? cur.attestation,
-      person_enabled: b.personEnabled ?? cur.person_enabled, person_required: b.personRequired ?? cur.person_required,
+      person_enabled: b.personEnabled ?? cur.person_enabled, person_required: b.personRequired ?? cur.person_required, pilot_user_ids: b.pilotUsers ?? cur.pilot_user_ids,
     };
     if (!['off', 'observe', 'enforce'].includes(n.mode) || !['off', 'review', 'required'].includes(n.attestation) || typeof n.person_enabled !== 'boolean' || typeof n.person_required !== 'boolean') throw fail('Ayar geçersiz.');
+    if (b.pilotUsers !== undefined) {
+      const ids = n.pilot_user_ids;
+      if (!Array.isArray(ids) || ids.length > LIMITS.pilots || !ids.every((x) => typeof x === 'string' && UUID.test(x))) throw fail(`Deneme hesapları geçersiz (en çok ${LIMITS.pilots}).`);
+      if ((await run(`SELECT COUNT(*)::int AS n FROM users WHERE id = ANY($1::uuid[]) AND account_status = 'active'`, [ids])).rows[0].n !== new Set(ids).size) throw fail('Deneme hesaplarından biri bulunamadı.');
+    }
     if (n.person_enabled && !cur.person_enabled && b.legalApproved !== true) throw fail('Kişi doğrulamasını açmak için hukuki değerlendirmenin (KVKK) tamamlandığını onaylayın.');
     if (n.person_enabled && !finCryptoReady()) throw fail('Kişi özeti için FIN_HASH_KEY anahtarı sunucuda tanımlı olmalı.', 409);
     if (n.person_required && !n.person_enabled) throw fail('Önce kişi doğrulamasını açın.');
     if (n.attestation === 'required' && !pushClientConfig()) throw fail('Google bağlantısı kurulmadan cihaz belgesi zorunlu yapılamaz.', 409);
-    if (n.mode === 'enforce' && cur.mode !== 'enforce') {
-      const left = (await run(`SELECT COUNT(*)::int AS n FROM broadcasters b WHERE b.status = 'approved' AND NOT EXISTS (SELECT 1 FROM publisher_accounts a WHERE a.user_id = b.user_id)`)).rows[0].n;
-      if (left) throw fail(`Önce mevcut yayıncıları kaydedin (${left} yayıncının kaydı yok).`, 409);
-    }
-    await run(`UPDATE publisher_guard_settings SET mode = $1, attestation = $2, person_enabled = $3, person_required = $4, updated_by = $5, updated_at = NOW() WHERE id = 1`,
-      [n.mode, n.attestation, n.person_enabled, n.person_required, actor.id]);
-    await recordEvent(run, { actorId: actor.id, type: 'settings_changed', level: 'medium', details: { from: { mode: cur.mode, attestation: cur.attestation, person: cur.person_enabled, required: cur.person_required }, to: n } });
+    if (n.mode === 'enforce' && cur.mode !== 'enforce' && (await readiness(run)).some((x) => !x.ok)) throw fail('Engelleme açılamaz: hazırlık listesinde tamamlanmamış madde var.', 409);
+    await run(`UPDATE publisher_guard_settings SET mode = $1, attestation = $2, person_enabled = $3, person_required = $4, pilot_user_ids = $6, updated_by = $5, updated_at = NOW() WHERE id = 1`,
+      [n.mode, n.attestation, n.person_enabled, n.person_required, actor.id, n.pilot_user_ids]);
+    await recordEvent(run, { actorId: actor.id, type: 'settings_changed', level: 'medium', details: { from: { mode: cur.mode, attestation: cur.attestation, person: cur.person_enabled, required: cur.person_required, pilots: cur.pilot_user_ids }, to: n } });
     return n;
   });
   clearGuardCache();
@@ -325,8 +353,10 @@ const person = (r, p = 'u_') => ({ id: r[`${p}id`], username: r[`${p}username`],
 const U = `u.id AS u_id, u.username AS u_username, u.display_name AS u_name, u.avatar_url AS u_avatar`;
 
 export async function guardOverview() {
-  const [cfg, n] = await Promise.all([
+  const [cfg, ready, pilots, n] = await Promise.all([
     guardSettings(query),
+    readiness(),
+    query(`SELECT ${U} FROM publisher_guard_settings g JOIN users u ON u.id = ANY(g.pilot_user_ids) WHERE g.id = 1 ORDER BY u.username`),
     query(`SELECT (SELECT COUNT(*)::int FROM publisher_requests WHERE status = 'pending') AS pending,
                   (SELECT COUNT(*)::int FROM publisher_accounts WHERE status = 'active') AS accounts,
                   (SELECT COUNT(*)::int FROM users WHERE publisher_restricted_until > NOW()) AS restricted,
@@ -334,6 +364,7 @@ export async function guardOverview() {
   ]);
   return {
     settings: { mode: cfg.mode, attestation: cfg.attestation, personEnabled: cfg.person_enabled, personRequired: cfg.person_required, updatedAt: cfg.updated_at },
+    readiness: ready, pilots: pilots.rows.map((r) => person(r)),
     ready: { google: Boolean(pushClientConfig()), hashKey: finCryptoReady() }, counts: n.rows[0],
   };
 }

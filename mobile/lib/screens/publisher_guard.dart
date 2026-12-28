@@ -38,11 +38,11 @@ class PublisherGuard {
 
   /// Hassas isteğe eklenen bilgi: bu telefon ve (alınabilirse) yalnız bu istek için geçerli Google belgesi. Belge alınamazsa
   /// istek yine gider; ne olacağına sunucu karar verir.
-  static Future<Map<String, dynamic>> evidence() async {
+  static Future<Map<String, dynamic>> evidence(String purpose) async {
     final device = await DeviceInfo.withKey();
     final uid = Session.id;
     try {
-      final c = await Api.post('/api/publisher/challenge').timeout(const Duration(seconds: 8));
+      final c = await Api.post('/api/publisher/challenge', {'purpose': purpose}).timeout(const Duration(seconds: 8));
       final secret = c['challenge'];
       final project = int.tryParse('${c['project']}');
       if (secret is! String || project == null) return {'device': device};
@@ -133,7 +133,7 @@ class _PublisherGuardSheetState extends State<PublisherGuardSheet> {
   }
 
   Future<void> _send(String method, Map<String, dynamic> extra) => _run(() async {
-        final r = await Api.post('/api/publisher/device/verify', {'method': method, ...extra, ...await PublisherGuard.evidence()});
+        final r = await Api.post('/api/publisher/device/verify', {'method': method, ...extra, ...await PublisherGuard.evidence('device')});
         if (!mounted) return;
         toast(context, r['status'] == 'approved' ? tx('Yeni cihazın yayıncı hesabına bağlandı. Yayına başlayabilirsin.') : tx('İsteğin incelemeye alındı. Sonuçlanınca bildirim gelir.'));
         Navigator.pop(context);

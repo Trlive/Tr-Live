@@ -1,3 +1,18 @@
+## 2.197.1 — Yayıncı güvenliği sertleştirmesi (28.12.2026)
+
+Fiyatlar, Coin, Elmas, ajans ve maaş kuralları değişmedi. Veritabanı: 172 (yalnız ekler; geri alma: `tools/sql/geri_al_172_publisher_hardening.sql`).
+Denetim "Yalnız izle" olarak kalır; kimse engellenmez. Ayrıntı ve sonuçlar: `docs/security/YAYINCI_GUVENLIGI.md`.
+
+- Çalınan hesaba sonradan eklenen e-posta, numara ya da iki adımlı kod, yeni telefonu bağlamaya yetmez; yönetim inceler. Yeni telefon bağlanınca hesaba bildirim gider.
+- Uygulama verisi kopyalanan telefon ya da başka yayıncının telefonu yayıncınınki sayılmaz.
+- Google belgesi yapılan işe bağlandı; uygulama ve telefon sonucu panelde ayrı yazılır. Deneme cevabı gerçek sayılmaz.
+- Sıfırlanmış olabilecek yayıncı telefonu incelemeye düşer (kesin tanıma değildir).
+- Panelde deneme hesapları: engelleme yalnız onlarda çalışır, gerçek telefonla denemek için.
+- Panelde hazırlık listesi: gerçek denemelerin kaydı oluşmadan "Engelle" açılmaz.
+- Güvenlik kayıtları veritabanında toplu da silinemez; doğrulanmış kişinin üzerine yazılamaz.
+
+Gerçek Google doğrulaması ve gerçek telefon denemesi yapılmadı.
+
 ## 2.197.0 — Yayıncı güvenliği: bir telefon, bir yayıncı hesabı (28.12.2026)
 
 Fiyatlar, Coin, Elmas, ajans ve maaş kuralları değişmedi. Veritabanı: 171 (yalnız ekler; geri alma: `tools/sql/geri_al_171_publisher_guard.sql`).

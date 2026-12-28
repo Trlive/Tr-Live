@@ -17,7 +17,7 @@ import { pushClientConfig } from '../../shared/utils/firebase_config.js';
 import { finCryptoReady, finHash } from '../finance/fin_crypto.js';
 import { decode, playSigners } from '../system/app_check.service.js';
 import { judgeGoogle } from '../system/app_check.rules.js';
-import { MESSAGES, androidRef, decide, genuineDevice, installRef, proofHash, publisherRestricted } from './publisher_guard.rules.js';
+import { MESSAGES, PURPOSES, androidRef, decide, genuineDevice, installRef, proofHash, publisherRestricted } from './publisher_guard.rules.js';
 
 const runOf = (c) => (s, p) => c.query(s, p);
 
@@ -27,12 +27,17 @@ export function clearGuardCache() { cached = { v: null, at: 0 }; okUntil.clear()
 /** Ayar (10 sn önbellek; karar işleminin içinde taze okunur). */
 export async function guardSettings(run = null) {
   if (!run && cached.v && Date.now() - cached.at < 10e3) return cached.v;
-  const r = (await (run ?? query)(`SELECT mode, attestation, person_enabled, person_required, updated_at FROM publisher_guard_settings WHERE id = 1`)).rows[0];
+  const r = (await (run ?? query)(`SELECT mode, attestation, person_enabled, person_required, pilot_user_ids, updated_at FROM publisher_guard_settings WHERE id = 1`)).rows[0];
   if (!run) cached = { v: r, at: Date.now() };
   return r;
 }
 
+/** Bu hesap için engelleme çalışıyor mu? 'observe' kipinde yalnız deneme hesapları için (gerçek telefon denemesi). */
+export const enforces = (cfg, userId) => cfg.mode === 'enforce' || (cfg.mode === 'observe' && cfg.pilot_user_ids.includes(userId));
+
 // ---------- Olay günlüğü ----------
+/** Olayda gösterilecek telefon kimliği: uygulama silinip kurulunca değişmeyen Android kimliği, yoksa kurulum kimliği. */
+export const mainRef = (refs) => (refs.find((r) => r.kind === 'android') ?? refs[0])?.ref ?? null;
 export const recordEvent = (run, { userId = null, actorId = null, type, level = 'low', ref = null, details = {} }) => run(
   `INSERT INTO publisher_security_events(user_id, actor_id, event_type, risk_level, device_ref, details) VALUES($1,$2,$3,$4,$5,$6)`,
   [userId, actorId, type, level, ref, JSON.stringify(details)],
@@ -55,9 +60,9 @@ export async function withGuard(work) {
 async function recordRefusal(g) {
   // Aynı ret (düğmeye tekrar tekrar basma) 1 dakikada bir yazılır: günlük şişmesin, deneme sayısı da haksız artmasın.
   const again = await query(
-    `SELECT 1 FROM publisher_security_events WHERE user_id = $1 AND event_type = $2 AND details->>'code' = $3 AND created_at > NOW() - INTERVAL '1 minute' LIMIT 1`,
-    [g.userId, g.type, g.code]);
-  if (!again.rowCount) await recordEvent(query, { userId: g.userId, actorId: g.actorId, type: g.type, level: g.level, ref: g.refs[0]?.ref ?? null, details: { code: g.code, reasons: g.reasons, via: g.via } });
+    `SELECT 1 FROM publisher_security_events WHERE user_id = $1 AND event_type = $2 AND details->>'code' = $3 AND device_ref IS NOT DISTINCT FROM $4 AND created_at > NOW() - INTERVAL '1 minute' LIMIT 1`,
+    [g.userId, g.type, g.code, mainRef(g.refs)]);
+  if (!again.rowCount) await recordEvent(query, { userId: g.userId, actorId: g.actorId, type: g.type, level: g.level, ref: mainRef(g.refs), details: { code: g.code, reasons: g.reasons, via: g.via, google: g.google } });
   if (g.action === 'review') await openRequest(query, { ...g, kind: g.kind ?? 'application' });
 }
 
@@ -75,11 +80,11 @@ export async function openRequest(run, { userId, kind, level = 'high', reasons =
 /**
  * İsteği yapan telefon. Asıl kaynak girişte sunucuya yazılan oturumdur; istek gövdesindeki bilgi yalnız EKLENİR: başka cihaz
  * bildirerek oturumdaki cihazın sahipliğinden kurtulunamaz. Oturuma Android kimliği bir kez yazılır, sonra değiştirilemez.
- * Dönüş: { refs: [{ref, kind}], platform, label, emulator, key, installs }
+ * Dönüş: { refs: [{ref, kind}], platform, label, emulator, installs, ip }
  */
 export async function phoneOf(run, user, raw) {
   const s = user.session_id
-    ? (await run(`SELECT device_id, device_ref, device_name, platform, emulator FROM user_sessions WHERE id = $1 AND user_id = $2`, [user.session_id, user.id])).rows[0]
+    ? (await run(`SELECT device_id, device_ref, device_name, platform, emulator, ip FROM user_sessions WHERE id = $1 AND user_id = $2`, [user.session_id, user.id])).rows[0]
     : null;
   if (!s) return { refs: [], platform: null, label: null, emulator: false, installs: [] };
   const d = cleanDevice(raw);
@@ -96,7 +101,7 @@ export async function phoneOf(run, user, raw) {
   return {
     refs: [...refs].map(([ref, kind]) => ({ ref, kind })).sort((a, b) => (a.ref < b.ref ? -1 : 1)), // sabit sıra: aynı anda gelen iki istek kilitlenmesin
     platform: s.platform ?? d.platform, label: s.device_name ?? d.name, emulator: s.emulator === true || d.emulator,
-    installs: [s.device_id, d.id].filter(Boolean),
+    installs: [s.device_id, d.id].filter(Boolean), ip: s.ip,
   };
 }
 
@@ -116,7 +121,25 @@ export async function ownership(run, userId, refs) {
   const rows = refs.length ? (await run(
     `SELECT device_ref, user_id, status FROM publisher_devices WHERE device_ref = ANY($1) AND status IN ('bound','conflict')`, [refs.map((r) => r.ref)])).rows : [];
   const mine = new Set(rows.filter((r) => r.user_id === userId).map((r) => r.device_ref));
-  return { mine: mine.size > 0, taken: rows.some((r) => r.user_id !== userId && !mine.has(r.device_ref)), free: refs.filter((r) => !rows.some((x) => x.device_ref === r.ref)) };
+  return { owned: mine, mine: mine.size > 0, taken: rows.some((r) => r.user_id !== userId && !mine.has(r.device_ref)), free: refs.filter((r) => !rows.some((x) => x.device_ref === r.ref)) };
+}
+
+/**
+ * Bu TELEFON kimin? Telefonu Android kimliği belirler; kurulum kimliği uygulamanın verisiyle birlikte kopyalanabilir.
+ * Android kimliği yayıncınınki değilse kurulum kimliğinin tutması yetmez: kimlik başkasınınsa telefon başkasınındır, daha önce
+ * başka bir Android kimliğiyle görülmüşse uygulama verisi kopyalanmıştır (doğrulama istenir). Hiç görülmemişse öğrenilir.
+ */
+export async function phoneState(run, userId, phone) {
+  const own = await ownership(run, userId, phone.refs);
+  const androids = phone.refs.filter((r) => r.kind === 'android');
+  const strange = androids.filter((r) => !own.owned.has(r.ref));
+  if (!strange.length) return own;
+  if (strange.some((r) => !own.free.includes(r))) return { ...own, mine: false, taken: true };
+  if (!own.mine) return own;
+  const copied = androids.length > 1 || (await run(
+    `SELECT 1 FROM user_sessions WHERE user_id = $1 AND device_id = ANY($2::text[]) AND device_ref IS NOT NULL AND device_ref <> ALL($3::text[]) LIMIT 1`,
+    [userId, phone.installs, androids.map((r) => r.ref)])).rowCount > 0;
+  return copied ? { ...own, mine: false } : own;
 }
 
 /** Cihazları yayıncıya bağlar. Aynı anda başka hesap aldıysa (benzersiz indeks bekletir) 'enforce'ta ret, 'observe'da çakışma yazılır. */
@@ -165,21 +188,27 @@ const addContacts = (run, userId, hashes) => run(
 
 // ---------- Google belgesi ----------
 /** Tek kullanımlık değer (10 dk). Belge buna bağlanır: eski ya da başka istek için alınmış belge geçmez. */
-export async function newChallenge(userId) {
+export async function newChallenge(userId, purpose = null) {
   const secret = crypto.randomBytes(24).toString('base64url');
   await query(`DELETE FROM publisher_challenges WHERE expires_at < NOW() - INTERVAL '1 day'`);
-  await query(`INSERT INTO publisher_challenges(user_id, secret, expires_at) VALUES($1,$2, NOW() + INTERVAL '10 minutes')`, [userId, secret]);
+  await query(`INSERT INTO publisher_challenges(user_id, secret, purpose, expires_at) VALUES($1,$2,$3, NOW() + INTERVAL '10 minutes')`, [userId, secret, PURPOSES.includes(purpose) ? purpose : null]);
   return { challenge: secret, project: pushClientConfig()?.senderId ?? null };
 }
 
-/** İstekle gelen belgenin sonucu: { status: 'ok'|'unknown'|'bad'|'none', note }. Ağ isteği yapar: veritabanı işleminin DIŞINDA çağrılır. */
-export async function readProof(user, body) {
+/**
+ * İstekle gelen belgenin sonucu: { status: 'ok'|'unknown'|'bad'|'none', note, google }. 'ok' yalnız Google'ın kendisi o anda
+ * onaylayınca döner. Uygulama ve cihaz sonucu ayrı taşınır (google.app, google.device). Hata, zaman aşımı ve deneme cevabı
+ * "belirsiz"dir. Ağ isteği yapar: veritabanı işleminin DIŞINDA çağrılır. purpose: belgenin istendiği iş.
+ */
+export async function readProof(user, body, purpose) {
   const p = body?.proof;
   const token = typeof p?.token === 'string' ? p.token.slice(0, 60000) : null;
   if (!token) return { status: 'none', note: 'belge yok' };
   const secret = typeof p.challenge === 'string' ? p.challenge.slice(0, 64) : '';
-  const used = await query(`UPDATE publisher_challenges SET used_at = NOW() WHERE secret = $1 AND user_id = $2 AND used_at IS NULL AND expires_at > NOW()`, [secret, user.id]);
+  const used = await query(`UPDATE publisher_challenges SET used_at = NOW() WHERE secret = $1 AND user_id = $2 AND used_at IS NULL AND expires_at > NOW() RETURNING purpose`, [secret, user.id]);
   if (!used.rowCount) return { status: 'bad', note: 'tek kullanımlık değer geçersiz' };
+  if (used.rows[0].purpose === null) return { status: 'unknown', note: 'işlem belirtilmemiş' }; // 2.197.1 öncesi uygulama
+  if (used.rows[0].purpose !== purpose) return { status: 'bad', note: 'belge başka işlem için' };
   if (!pushClientConfig()) return { status: 'unknown', note: 'proje yok' };
   let payload;
   try { payload = await decode(token); } catch (e) {
@@ -187,9 +216,13 @@ export async function readProof(user, body) {
     return /^Google 400/.test(e.message) ? { status: 'bad', note: 'Google belgeyi tanımadı' } : { status: 'unknown', note: String(e.message).slice(0, 60) };
   }
   const j = judgeGoogle(payload, { userId: user.id, play: await playSigners(), hash: proofHash(user.id, secret, cleanDevice(body.device).key) });
-  if (j.state === 'modified' || j.note === 'belge başka istek için' || j.note === 'belge eski') return { status: 'bad', note: j.note };
-  if (j.state !== 'ok') return { status: 'unknown', note: j.note };
-  return genuineDevice(payload) ? { status: 'ok', note: 'google' } : { status: 'bad', note: 'cihaz doğrulanamadı' };
+  const list = payload?.deviceIntegrity?.deviceRecognitionVerdict;
+  const google = { app: String(payload?.appIntegrity?.appRecognitionVerdict ?? 'boş').slice(0, 40), device: (Array.isArray(list) ? list : []).slice(0, 5).map((v) => String(v).slice(0, 40)) };
+  const out = (status, note) => ({ status, note, google });
+  if (j.state === 'modified' || j.note === 'belge başka istek için' || j.note === 'belge eski') return out('bad', j.note);
+  if (j.state !== 'ok') return out('unknown', j.note);
+  if (payload.testingDetails?.isTestingResponse === true) return out('unknown', 'Play Console deneme cevabı');
+  return genuineDevice(payload) ? out('ok', 'google') : out('bad', 'cihaz doğrulanamadı');
 }
 
 // ---------- Yayıncılık hakkı ----------
@@ -204,10 +237,10 @@ export async function claimPublisher(c, { user, device = null, proof = { status:
     throw guardError('publisher_restricted', { action: 'reject', type: 'application_rejected', code: 'publisher_restricted', level: 'confirmed', reasons: ['restricted'], userId: user.id, actorId, refs: [], via });
   }
   if (cfg.mode === 'off') return;
-  const enforce = cfg.mode === 'enforce';
+  const enforce = enforces(cfg, user.id);
   const byAdmin = actorId !== null;
   const phone = byAdmin ? await lastPhone(run, user.id) : await phoneOf(run, user, device);
-  const own = await ownership(run, user.id, phone.refs);
+  const own = await phoneState(run, user.id, phone);
   const acc = (await run(`SELECT status FROM publisher_accounts WHERE user_id = $1 FOR UPDATE`, [user.id])).rows[0];
   const bound = acc ? (await run(`SELECT COUNT(*)::int AS n FROM publisher_devices WHERE user_id = $1 AND status IN ('bound','conflict')`, [user.id])).rows[0].n : 0;
   const person = (await run(`SELECT identity_fingerprint AS fp FROM publisher_identity_claims WHERE user_id = $1 AND verification_status = 'verified'`, [user.id])).rows[0];
@@ -228,18 +261,26 @@ export async function claimPublisher(c, { user, device = null, proof = { status:
   const past = (await run(
     `SELECT DISTINCT device_id, device_ref FROM user_sessions WHERE user_id = $1 AND created_at > NOW() - INTERVAL '180 days' AND device_id IS NOT NULL ORDER BY 1 LIMIT 50`, [user.id])).rows
     .flatMap((s) => [{ ref: installRef(s.device_id) }, ...(s.device_ref ? [{ ref: s.device_ref }] : [])]);
+  // Fabrika ayarı kesin anlaşılamaz (iki kimlik de değişir). Güçlü benzerlik incelemeye gider: başka yayıncının telefonuyla aynı
+  // model, aynı internet bağlantısı VE o telefon bu telefon ortaya çıktığından beri hiç kullanılmamış. Tek başına hiçbiri yetmez.
+  const reset = byAdmin || own.mine || !phone.ip || !phone.label ? false : (await run(
+    `SELECT 1 FROM publisher_devices d JOIN user_sessions s ON s.device_ref = d.device_ref AND s.user_id = d.user_id
+      WHERE d.status IN ('bound','conflict') AND d.user_id <> $1 AND d.label = $2 AND s.ip = $3 AND s.last_used_at > NOW() - INTERVAL '30 days'
+        AND NOT EXISTS (SELECT 1 FROM user_sessions n WHERE n.device_ref = d.device_ref
+              AND n.last_used_at > (SELECT MIN(m.created_at) FROM user_sessions m WHERE m.device_id = ANY($4::text[]))) LIMIT 1`,
+    [user.id, phone.label, phone.ip, phone.installs])).rowCount > 0;
   const d = decide({
     // Android'de uygulamaya özel kimlik de istenir: uygulamanın verisini silip yeni kurulum gibi görünen telefon tanınsın.
     hasDevice: phone.platform === 'ios' ? refs.length > 0 : phone.refs.some((r) => r.kind === 'android'), platform: phone.platform, deviceTaken: own.taken, personTaken: f.person_taken, personVerified: Boolean(person), personRequired: cfg.person_required,
     contactVerified: contact.verified, contactMatch: f.contact_match, nameMatch: f.name_match, emulator: phone.emulator,
     attestation: proof.status, attestationMode: cfg.attestation, pastDevice: (await ownership(run, user.id, past)).taken,
     attempts: f.attempts, signups: f.signups, newAccount: Date.now() - new Date(contact.user.created_at).getTime() < 24 * 3600e3,
-    closed: acc?.status === 'closed', reviewed: f.reviewed, owner: acc?.status === 'active', unknownDevice: bound > 0 && !own.mine, byAdmin,
+    possibleReset: reset, closed: acc?.status === 'closed', reviewed: f.reviewed, owner: acc?.status === 'active', unknownDevice: bound > 0 && !own.mine, byAdmin,
   });
   if (d.action !== 'allow' && enforce) {
     throw guardError(d.code, {
       action: d.action, code: d.code, level: d.level, reasons: d.reasons, userId: user.id, actorId, via, refs: phone.refs,
-      type: d.action === 'review' ? 'application_held' : 'application_rejected', device: { platform: phone.platform, label: phone.label },
+      google: proof.google, type: d.action === 'review' ? 'application_held' : 'application_rejected', device: { platform: phone.platform, label: phone.label },
     });
   }
   const fp = f.person_taken ? null : person?.fp ?? null; // yalnız 'observe'da: çakışan kişi yazılmaz, incelemeye düşer
@@ -257,8 +298,8 @@ export async function claimPublisher(c, { user, device = null, proof = { status:
   await bindDevices(c, user.id, phone, { source: via, attestation: byAdmin ? 'none' : proof.status, enforce });
   await run(`UPDATE publisher_requests SET used_at = NOW() WHERE user_id = $1 AND kind = 'application' AND status = 'approved' AND used_at IS NULL`, [user.id]);
   await recordEvent(run, {
-    userId: user.id, actorId, type: d.action === 'allow' ? 'publisher_claimed' : 'publisher_claimed_observed', level: d.level, ref: refs[0] ?? null,
-    details: { via, reasons: d.reasons, wouldBe: d.action === 'allow' ? undefined : d.code, attestation: proof.status, note: proof.note },
+    userId: user.id, actorId, type: d.action === 'allow' ? 'publisher_claimed' : 'publisher_claimed_observed', level: d.level, ref: mainRef(phone.refs),
+    details: { via, reasons: d.reasons, wouldBe: d.action === 'allow' ? undefined : d.code, attestation: proof.status, note: proof.note, google: proof.google },
   });
   // Yalnız izlerken bulunan çakışma kimseyi engellemez; engelleme açılmadan önce yönetim baksın.
   if (d.level === 'high' && d.action !== 'allow') await openRequest(run, { userId: user.id, kind: 'conflict', level: d.level, reasons: d.reasons, refs: phone.refs, device: { platform: phone.platform, label: phone.label } });
@@ -278,12 +319,12 @@ export async function assertBroadcast(user, device = null) {
   const b = (await query(
     `SELECT a.reverify_reason FROM broadcasters b JOIN publisher_accounts a ON a.user_id = b.user_id WHERE b.user_id = $1 AND b.status = 'approved' AND a.status = 'active'`, [user.id])).rows[0];
   if (!b) return remember(key);
-  const enforce = cfg.mode === 'enforce';
+  const enforce = enforces(cfg, user.id);
   const refuse = (code, reasons, level) => withGuard(async () => {
     throw guardError(code, { action: 'reject', type: 'broadcast_rejected', code, level, reasons, userId: user.id, refs: phone.refs, via: 'broadcast' });
   });
   const phone = await phoneOf(query, user, device);
-  const own = await ownership(query, user.id, phone.refs);
+  const own = await phoneState(query, user.id, phone);
   if (own.mine && !b.reverify_reason) {
     // Aynı telefonun yeni öğrenilen kimliği (uygulama güncellenince Android kimliği gelir) kendiliğinden eklenir.
     if (own.free.length) await tx((c) => bindDevices(c, user.id, { ...phone, refs: own.free }, { source: 'learned', enforce: false }));
@@ -291,7 +332,10 @@ export async function assertBroadcast(user, device = null) {
   }
   if (!enforce) {
     // İzlerken yayıncının kullandığı telefonlar öğrenilir; engelleme açılınca kimse kendi telefonunda takılmaz.
-    if (own.free.length) await tx((c) => bindDevices(c, user.id, { ...phone, refs: own.free }, { source: 'observed', enforce: false }));
+    const rest = own.taken ? phone.refs.filter((r) => !own.owned.has(r.ref)) : own.free;
+    if (rest.length) await tx((c) => bindDevices(c, user.id, { ...phone, refs: rest }, { source: 'observed', enforce: false }));
+    // Başka yayıncının telefonunu kullanan yayıncı: kimse engellenmez, engelleme açılmadan önce yönetim görsün.
+    if (own.taken) await openRequest(query, { userId: user.id, kind: 'conflict', reasons: ['shared_device'], refs: phone.refs, device: { platform: phone.platform, label: phone.label } });
     return remember(key);
   }
   if (!phone.refs.length) return refuse('publisher_app_required', ['no_device'], 'medium');
@@ -302,7 +346,7 @@ export async function assertBroadcast(user, device = null) {
   // Hiç cihazı bilinmeyen yayıncı (yönetim onayladı ya da eski kayıt): ilk kullandığı boş telefon onun olur.
   await tx(async (c) => {
     await bindDevices(c, user.id, phone, { source: 'first_use' });
-    await recordEvent(runOf(c), { userId: user.id, type: 'device_first_use', ref: phone.refs[0].ref });
+    await recordEvent(runOf(c), { userId: user.id, type: 'device_first_use', ref: mainRef(phone.refs) });
   });
   remember(key);
 }

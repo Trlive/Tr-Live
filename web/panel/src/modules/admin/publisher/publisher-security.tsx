@@ -5,14 +5,16 @@ import { ShieldCheck, Smartphone } from "lucide-react";
 import { api, fmtDate } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { useIsOwner } from "@/core/api/use-owner";
+import { UserPicker } from "@/modules/admin/users/user-picker";
 import { Badge, Card, Empty, ErrorBox, Loading, Notice, PageHeader, StatCard, inputCls } from "@/shared/components/ui";
 import { ActionMsg, Field, KV, Tabs, UserLink, btnDangerOutline, btnGhost, btnOk, btnSmall, hostStatusText, selectCls, useAction, type Brief } from "@/shared/components/kit";
 
 type Tone = "gold" | "green" | "red" | "gray" | "blue";
 type Settings = { mode: "off" | "observe" | "enforce"; attestation: "off" | "review" | "required"; personEnabled: boolean; personRequired: boolean; updatedAt: string };
-type Overview = { settings: Settings; ready: { google: boolean; hashKey: boolean }; counts: { pending: number; accounts: number; restricted: number; refused30: number } };
+type Ready = { key: string; ok: boolean };
+type Overview = { settings: Settings; readiness: Ready[]; pilots: Brief[]; ready: { google: boolean; hashKey: boolean }; counts: { pending: number; accounts: number; restricted: number; refused30: number } };
 type Req = {
-  id: string; kind: string; status: string; risk: string; reasons: string[]; user: Brief; device: { platform?: string; label?: string; method?: string; attestation?: string };
+  id: string; kind: string; status: string; risk: string; reasons: string[]; user: Brief; device: { platform?: string; label?: string; method?: string; attestation?: string; google?: unknown };
   message: string | null; newDevices: string[]; oldDevices: string[]; linked: Brief[]; createdAt: string; decidedAt: string | null; decidedBy: string | null; note: string | null;
 };
 type Account = { user: Brief; status: string; host: string | null; agency: string | null; personVerified: boolean; devices: number; conflicts: number; restrictedUntil: string | null; claimedAt: string };
@@ -38,7 +40,7 @@ const reasonText: Record<string, string> = {
   contact_of_other_publisher: "numara ya da e-posta başka (belki silinmiş) bir yayıncıya aitti", legal_name_of_other_publisher: "kimlik onayındaki ad başka yayıncıyla aynı",
   used_other_publishers_device: "geçmişte başka yayıncının telefonunu kullanmış", emulator: "emülatör", platform_unverified: "iPhone doğrulaması yok", repeated_applications: "tekrarlanan reddedilmiş başvuru",
   attestation_failed: "Google telefonu ya da uygulamayı doğrulamadı", attestation_missing: "Google belgesi yok", new_account: "yeni hesap", many_accounts_on_device: "telefonda çok hesap",
-  unknown_device: "bağlı olmayan telefon", too_many_transfers: "ayda çok sık telefon değişikliği", no_strong_verification: "güçlü doğrulama yapılamadı", shared_device: "aynı telefonda birden çok yayıncı",
+  possible_reset: "kaybolan bir yayıncı telefonuna çok benziyor (sıfırlanmış olabilir, kesin değil)", unknown_device: "bağlı olmayan telefon", too_many_transfers: "ayda çok sık telefon değişikliği", no_strong_verification: "güçlü doğrulama yapılamadı", shared_device: "aynı telefonda birden çok yayıncı",
   restricted: "kısıtlı hesap", reverify_phone: "telefon numarası değişti",
 };
 const eventText: Record<string, string> = {
@@ -52,6 +54,20 @@ const eventText: Record<string, string> = {
 };
 const deviceStatus: Record<string, [string, Tone]> = { bound: ["Bağlı", "green"], conflict: ["Çakışma", "gold"], released: ["Bağ kaldırıldı", "gray"] };
 const attText: Record<string, string> = { ok: "Google doğruladı", bad: "Google doğrulamadı", unknown: "Google cevap vermedi", none: "belge yok" };
+/** Google'ın uygulama ve telefon sonucu ayrı ayrı gösterilir. */
+const googleText = (g: unknown) => {
+  if (!g || typeof g !== "object") return "";
+  const { app, device } = g as { app?: string; device?: string[] };
+  const good = ["MEETS_DEVICE_INTEGRITY", "MEETS_STRONG_INTEGRITY"].some((x) => device?.includes(x));
+  return `Google: uygulama ${app === "PLAY_RECOGNIZED" ? "özgün" : "doğrulanmadı"}, telefon ${good ? "sağlam" : "doğrulanmadı"}`;
+};
+const readyText: Record<string, [string, string]> = {
+  existing: ["Bütün mevcut yayıncılar kayıtlı", "Aşağıdaki 1. adımdaki düğmeye basın."],
+  google: ["Gerçek Google doğrulaması", "Play Store'dan inen uygulamayla bir deneme hesabını yayıncı yapın."],
+  second_account: ["İkinci hesap iki ayrı telefonda reddedildi", "Yayıncı deneme hesabının telefonunda öbür deneme hesabıyla davet kabul edin; ikinci telefonda tekrarlayın."],
+  transfer: ["Yayıncı yeni telefona geçti", "Yayıncı deneme hesabıyla ikinci telefonda girin, yayın açın, gelen kodla doğrulayın."],
+  appeal: ["İtiraz gönderildi ve sonuçlandı", "Reddedilen deneme hesabından itiraz edin, İnceleme sekmesinden karara bağlayın."],
+};
 const reasons = (r: unknown) => (Array.isArray(r) ? r.map((x) => reasonText[String(x)] ?? String(x)).join(", ") : "");
 const forever = (d: string) => new Date(d).getFullYear() > 9000;
 
@@ -151,7 +167,7 @@ function Requests({ onOpen, onChanged }: { onOpen: (id: string) => void; onChang
                 Telefon: {r.device.label ?? "bilinmiyor"}
                 {r.newDevices.length > 0 && ` (${r.newDevices.join(", ")})`}
                 {r.oldDevices.length > 0 && ` · Önceki: ${r.oldDevices.join(", ")}`}
-                {r.device.attestation && ` · ${attText[r.device.attestation] ?? r.device.attestation}`}
+                {r.device.attestation && ` · ${googleText(r.device.google) || (attText[r.device.attestation] ?? r.device.attestation)}`}
               </p>
               {r.linked.length > 0 && (
                 <div className="flex flex-wrap items-center gap-3 text-xs text-gray-400">
@@ -245,7 +261,7 @@ function EventLine({ e, withUser }: { e: Ev; withUser?: boolean }) {
       {withUser && e.user && <UserLink user={e.user} size={24} />}
       <span className="text-white">{eventText[e.type] ?? e.type}</span>
       {e.risk !== "low" && <Risk level={e.risk} />}
-      <span className="min-w-0 text-xs text-gray-400">{[why, note, e.device && `telefon ${e.device}`, e.by && `işlemi yapan: ${e.by}`].filter(Boolean).join(" · ")}</span>
+      <span className="min-w-0 text-xs text-gray-400">{[why, googleText(e.details.google) || note, e.device && `telefon ${e.device}`, e.by && `işlemi yapan: ${e.by}`].filter(Boolean).join(" · ")}</span>
     </div>
   );
 }
@@ -413,6 +429,7 @@ function SettingsTab({ ov, onChanged }: { ov: Overview; onChanged: () => void })
   const { busy, msg, run } = useAction();
   const pre = useApi<Existing>("/api/admin/publisher/existing");
   const [legal, setLegal] = useState(false);
+  const missing = ov.readiness.filter((x) => !x.ok).length;
   const save = (body: Record<string, unknown>) =>
     run("Kaydedildi.", async () => {
       await api("/api/admin/publisher/settings", { method: "PUT", body });
@@ -473,23 +490,55 @@ function SettingsTab({ ov, onChanged }: { ov: Overview; onChanged: () => void })
           </div>
         )}
       </Card>
-      <Card title="2. Denetim" subtitle="Engelle seçilince ikinci yayıncı hesabı ve bağlı olmayan telefondan yayın durdurulur. Önce yeni uygulama sürümü yayılmalı: eski sürümle yayıncı olunamaz.">
+      <Card title="2. Deneme hesapları" subtitle="Engelleme yalnız buradaki hesaplarda çalışır; başka hiçbir yayıncı etkilenmez. Gerçek telefon denemesi için en az iki hesap ekleyin (en çok 10).">
+        <div className="space-y-3">
+          {ov.pilots.map((u) => (
+            <div key={u.id} className="flex items-center gap-3">
+              <UserLink user={u} size={28} />
+              {owner && (
+                <button type="button" className={`${btnSmall} ml-auto`} disabled={busy} onClick={() => save({ pilotUsers: ov.pilots.filter((x) => x.id !== u.id).map((x) => x.id) })}>
+                  Çıkar
+                </button>
+              )}
+            </div>
+          ))}
+          {ov.pilots.length === 0 && <p className="text-sm text-gray-500">Deneme hesabı yok.</p>}
+          {owner && ov.pilots.length < 10 && <UserPicker key={ov.pilots.length} onPick={(u) => save({ pilotUsers: [...new Set([...ov.pilots.map((x) => x.id), u.id])] })} placeholder="Deneme hesabı ekle: ad, kullanıcı adı ya da ID" />}
+        </div>
+      </Card>
+      <Card title="3. Hazırlık" subtitle="Bu maddeler elle işaretlenmez, yapılan gerçek denemelerden okunur. Hepsi tamamlanmadan engelleme açılamaz.">
+        <ul className="space-y-3">
+          {ov.readiness.map((x) => {
+            const [title, how] = readyText[x.key] ?? [x.key, ""];
+            return (
+              <li key={x.key} className="flex items-start gap-3 text-sm">
+                <Badge tone={x.ok ? "green" : "red"}>{x.ok ? "Tamam" : "Bekliyor"}</Badge>
+                <span className="min-w-0">
+                  <span className="text-white">{title}</span>
+                  {!x.ok && <span className="block text-xs text-gray-400">{how}</span>}
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+      </Card>
+      <Card title="4. Denetim" subtitle="Engelle seçilince ikinci yayıncı hesabı ve bağlı olmayan telefondan yayın durdurulur. Önce yeni uygulama sürümü yayılmalı: eski sürümle yayıncı olunamaz.">
         <div className="flex flex-wrap gap-2">
           {(Object.keys(modeText) as Settings["mode"][]).map((m) => (
-            <button key={m} type="button" disabled={!owner || busy || s.mode === m} className={s.mode === m ? btnOk : btnGhost} onClick={() => save({ mode: m })}>
+            <button key={m} type="button" disabled={!owner || busy || s.mode === m || (m === "enforce" && missing > 0)} className={s.mode === m ? btnOk : btnGhost} onClick={() => save({ mode: m })}>
               {modeText[m]}
             </button>
           ))}
         </div>
       </Card>
-      <Card title="3. Google telefon doğrulaması" subtitle={ov.ready.google ? "Zorunlu yapılırsa belge gönderemeyen her başvuru incelemeye düşer." : "Google bağlantısı kurulmamış."}>
+      <Card title="5. Google telefon doğrulaması" subtitle={ov.ready.google ? "Zorunlu yapılırsa belge gönderemeyen her başvuru incelemeye düşer." : "Google bağlantısı kurulmamış."}>
         <select value={s.attestation} disabled={!owner || busy} onChange={(e) => save({ attestation: e.target.value })} className={selectCls} aria-label="Google telefon doğrulaması">
           <option value="off">Kapalı</option>
           <option value="review">Sahte çıkan incelemeye düşsün</option>
           <option value="required">Zorunlu</option>
         </select>
       </Card>
-      <Card title="4. Kişi doğrulaması" subtitle="Farklı telefondaki aynı kişi yalnız bununla kesin tanınır. Açmadan önce hukuki değerlendirme (KVKK) gerekir.">
+      <Card title="6. Kişi doğrulaması" subtitle="Farklı telefondaki aynı kişi yalnız bununla kesin tanınır. Açmadan önce hukuki değerlendirme (KVKK) gerekir.">
         {!ov.ready.hashKey && <p className="mb-3 text-sm text-[#e5c77e]">Sunucuda finans şifreleme anahtarı tanımlı değil; önce o gerekir.</p>}
         {!s.personEnabled ? (
           <div className="space-y-3">

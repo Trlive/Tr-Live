@@ -21,7 +21,7 @@ describe('Yayıncı Güvenliği (PostgreSQL + HTTP)', { skip: skipPg, timeout: 1
   const one = (s, p) => app.one(s, p);
 
   /** Bir telefon: kurulum kimliği + uygulamaya özel Android kimliği. reinstall: uygulama silinip kuruldu (kurulum kimliği değişir). */
-  const phone = (o = {}) => ({ id: `kur_${crypto.randomBytes(8).toString('hex')}`, key: crypto.randomBytes(32).toString('hex'), name: 'Test Telefon', platform: 'android', appVersion: '9.9.9', emulator: false, ...o });
+  const phone = (o = {}) => ({ id: `kur_${crypto.randomBytes(8).toString('hex')}`, key: crypto.randomBytes(32).toString('hex'), name: `Telefon ${rnd()}`, platform: 'android', appVersion: '9.9.9', emulator: false, ...o });
   const reinstall = (p) => ({ ...p, id: `kur_${crypto.randomBytes(8).toString('hex')}` });
   const login = async (id, dev) => {
     const { cleanDevice } = await import('../src/shared/rules/device.rules.js');
@@ -164,7 +164,7 @@ describe('Yayıncı Güvenliği (PostgreSQL + HTTP)', { skip: skipPg, timeout: 1
     refused(await accept(c, await login(c, {}), { device: phone() }), 'publisher_app_required'); // tarayıcı oturumu cihaz uyduramaz
   });
 
-  test('S10 fabrika ayarı: Android kimliği de değişince telefon TANINMAZ (bilinen sınır; Google Device Recall gerekir)', async () => {
+  test('S10 fabrika ayarı: Android kimliği de değişince telefon KESİN tanınmaz; başka model/bağlantı gibi görünürse geçer (bilinen sınır)', async () => {
     await host(); const wiped = phone(); // aynı telefonun sıfırlandıktan sonraki hâli: iki kimlik de yeni
     const b = await person(); assert.equal((await accept(b, await login(b, wiped))).status, 200);
   });
@@ -214,7 +214,7 @@ describe('Yayıncı Güvenliği (PostgreSQL + HTTP)', { skip: skipPg, timeout: 1
     await mode('enforce', { attestation: 'required' });
     const go = async (make) => {
       const u = await person(); const dev = phone(); const t = await login(u, dev);
-      const c = (await app.call('POST', '/api/publisher/challenge', { token: t })).body; assert.equal(c.project, '123456');
+      const c = (await app.call('POST', '/api/publisher/challenge', { token: t, body: { purpose: 'application' } })).body; assert.equal(c.project, '123456');
       const ch = await make(u, c.challenge, dev, t);
       const r = await accept(u, t, { device: dev, proof: ch === null ? undefined : { token: 'belge', challenge: ch ?? c.challenge } });
       return { r, u, t, dev, c };
@@ -230,7 +230,7 @@ describe('Yayıncı Güvenliği (PostgreSQL + HTTP)', { skip: skipPg, timeout: 1
     const good = await go((u, c, d) => { google = paper(u, c, d.key); });
     assert.equal(good.r.status, 200, JSON.stringify(good.r.body));
     // Aynı değer ikinci kez kullanılamaz.
-    const again = await guard.readProof({ id: good.u }, { device: good.dev, proof: { token: 'belge', challenge: good.c.challenge } });
+    const again = await guard.readProof({ id: good.u }, { device: good.dev, proof: { token: 'belge', challenge: good.c.challenge } }, 'application');
     assert.equal(again.status, 'bad');
   });
 
@@ -354,7 +354,7 @@ describe('Yayıncı Güvenliği (PostgreSQL + HTTP)', { skip: skipPg, timeout: 1
   test('geri alma betiği çalışır ve migration yeniden uygulanabilir (en sonda)', async () => {
     const back = fs.readFileSync(new URL('../../tools/sql/geri_al_171_publisher_guard.sql', import.meta.url), 'utf8');
     const n = (await one(`SELECT COUNT(*)::int AS n FROM broadcasters`)).n;
-    await q(back);
+    await q(fs.readFileSync(new URL('../../tools/sql/geri_al_172_publisher_hardening.sql', import.meta.url), 'utf8')); await q(back);
     assert.equal((await one(`SELECT to_regclass('publisher_accounts') AS t`)).t, null); assert.equal((await one(`SELECT COUNT(*)::int AS n FROM broadcasters`)).n, n);
     const r = spawnSync(process.execPath, ['src/infrastructure/database/migration_runner.js'], { env: { ...process.env, DATABASE_URL: app.url }, encoding: 'utf8' });
     assert.equal(r.status, 0, r.stderr); assert.match(r.stdout, /171_publisher_guard/);

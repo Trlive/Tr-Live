@@ -246,7 +246,7 @@ router.post('/agency-requests/:requestId/respond', async (req, res) => {
   const accept = req.body?.accept === true;
   const cfg = await loadConfig();
   const wait = cfg.settings.transferWaitHours;
-  const proof = accept ? await readProof(req.user, req.body) : null;
+  const proof = accept ? await readProof(req.user, req.body, 'application') : null;
   const out = await withGuard(() => tx(async (c) => {
     // Kişinin bekleyen bütün istekleri tek sırada kilitlenir: kabul, diğerlerini de iptal eder. Yalnız kendi satırını
     // kilitleseydi iki davete aynı anda basınca işlemler birbirini beklerdi (veritabanı 1 sn sonra birini düşürürdü).
@@ -328,7 +328,7 @@ router.post('/agencies/:agencyId/self-join', async (req, res) => {
   const a = acc.agency;
   if (a.owner_id !== req.user.id) throw fail('Yalnızca ajans sahibi.', 403);
   if (a.status !== 'active') throw fail('Ajans henüz aktif değil.', 409);
-  const proof = await readProof(req.user, req.body);
+  const proof = await readProof(req.user, req.body, 'application');
   await withGuard(() => tx(async (c) => {
     const b = (await c.query(`SELECT status, agency_id FROM broadcasters WHERE user_id = $1 FOR UPDATE`, [req.user.id])).rows[0];
     if (b?.status === 'suspended') throw fail('Yayıncılığınız askıya alınmış. Destek ile iletişime geçin.', 409);

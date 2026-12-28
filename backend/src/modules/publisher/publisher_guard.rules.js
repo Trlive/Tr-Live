@@ -5,7 +5,8 @@
 //  * Aynı kişi : doğrulanmış kimlik özeti başka bir yayıncıdaysa KESİN ret. Kimliği doğrulanmamış iki hesabın aynı kişiye ait
 //    olduğu cihaz ve iletişim bilgisinden kesin anlaşılamaz: bu durumda yalnız "incele" denir, ret denmez.
 //  * Zayıf işaretler (geçmiş cihaz, silinmiş hesaba ait numara, emülatör) tek başına ceza doğurmaz: incelemeye gider.
-//  * IP adresi hiçbir kararda kullanılmaz (aile, yurt, işyeri aynı bağlantıdadır).
+//  * IP adresi tek başına hiçbir kararı etkilemez (aile, yurt, işyeri aynı bağlantıdadır). Yalnız aynı model + ortadan kaybolan
+//    yayıncı telefonuyla birlikte "incele" dedirtir (fabrika ayarı şüphesi); ret dedirtmez.
 import crypto from 'node:crypto';
 
 export const MESSAGES = Object.freeze({
@@ -24,6 +25,9 @@ const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
 export const installRef = (id) => sha(`trlive-device:install:${id}`);
 export const androidRef = (key) => sha(`trlive-device:android:${key}`);
 
+/** Google belgesinin istenebildiği işler. */
+export const PURPOSES = Object.freeze(['application', 'device']);
+
 /** Google belgesinin bağlandığı istek: belge yalnız bu kişi, bu tek kullanımlık değer ve bu cihaz için geçerlidir. */
 export const proofBind = (userId, secret, key) => `trlive-publisher:${userId}:${secret}:${key ?? ''}`;
 export const proofHash = (userId, secret, key) => sha(proofBind(userId, secret, key));
@@ -34,7 +38,13 @@ export const genuineDevice = (payload) => {
   return Array.isArray(v) && (v.includes('MEETS_DEVICE_INTEGRITY') || v.includes('MEETS_STRONG_INTEGRITY'));
 };
 
-export const LIMITS = Object.freeze({ attemptsForReview: 3, transfersPerMonth: 3, signupsOnDevice: 4, maxTempRestrictDays: 30 });
+export const LIMITS = Object.freeze({ attemptsForReview: 3, transfersPerMonth: 3, signupsOnDevice: 4, maxTempRestrictDays: 30, proofAgeDays: 7, pilots: 10 });
+
+/**
+ * Doğrulama yolu (e-posta, numara, iki adımlı kod) yeni telefon için kanıt sayılır mı? Yayıncı olunduğunda zaten vardıysa ya da bir
+ * haftadır duruyorsa. Yoksa hesabı çalan kişi kendi e-postasını ekleyip o e-postaya gelen kodla kendi telefonunu bağlardı.
+ */
+export const trustedSince = (at, claimedAt, now = Date.now()) => Boolean(at) && (new Date(at) <= new Date(claimedAt) || now - new Date(at).getTime() > LIMITS.proofAgeDays * 86400e3);
 
 /** Süresiz kısıtlama (kanıtlanmış ihlal). Postgres 'infinity' JavaScript'te tarih sayılmadığı için uzak bir tarih kullanılır. */
 export const FOREVER = '9999-12-31T00:00:00Z';
@@ -45,7 +55,7 @@ export const publisherRestricted = (x, now = Date.now()) => Boolean(x?.publisher
  *  restricted, hasDevice, deviceTaken, personTaken, personVerified, personRequired, contactVerified, emulator, attestation
  *  ('ok'|'unknown'|'bad'|'none'), attestationMode ('off'|'review'|'required'), contactMatch, nameMatch, pastDevice,
  *  attempts, signups, newAccount, closed, reviewed (yönetim bu başvuruyu inceleyip onayladı), owner (zaten yayıncı),
- *  unknownDevice (yayıncının bağlı cihazları var ama bu onlardan değil), byAdmin
+ *  possibleReset (başka yayıncının ortadan kaybolan telefonuna çok benziyor), unknownDevice (yayıncının bağlı cihazları var ama bu onlardan değil), byAdmin
  * Dönüş: { action: 'allow'|'verify'|'review'|'reject', level: 'low'|'medium'|'high'|'confirmed', code, reasons }
  */
 export function decide(f) {
@@ -63,6 +73,7 @@ export function decide(f) {
   if (f.contactMatch) high.push('contact_of_other_publisher');
   if (f.nameMatch) high.push('legal_name_of_other_publisher');
   if (f.pastDevice) high.push('used_other_publishers_device');
+  if (f.possibleReset) high.push('possible_reset');
   if (f.emulator) high.push('emulator');
   // iPhone uygulaması ve Apple doğrulaması yok: iPhone olduğunu söyleyen istek kendiliğinden kabul edilmez.
   if (f.platform === 'ios' && !f.byAdmin) high.push('platform_unverified');

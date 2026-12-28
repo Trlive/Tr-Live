@@ -76,12 +76,13 @@ void main() {
   });
 
   test('belge bu isteğe, bu hesaba ve bu telefona bağlı istenir; Google yoksa istek belgesiz gider', () async {
-    final e = await PublisherGuard.evidence();
+    final e = await PublisherGuard.evidence('application');
     expect(e['proof'], {'challenge': 'tek-sefer', 'token': 'google-belgesi'});
+    expect(sent['/api/publisher/challenge'], {'purpose': 'application'});
     expect((e['device'] as Map)['key'], _key);
     expect(asked.single, {'project': 123456, 'bind': 'trlive-publisher:u-1:tek-sefer:$_key'});
     tokenError = PlatformException(code: '-2');
-    expect((await PublisherGuard.evidence()).containsKey('proof'), isFalse);
+    expect((await PublisherGuard.evidence('application')).containsKey('proof'), isFalse);
   });
 
   testWidgets('ikinci yayıncı hesabı: neden yazar, itiraz gider', (t) async {
@@ -113,6 +114,7 @@ void main() {
     await t.pumpAndSettle();
     final v = sent['/api/publisher/device/verify']!;
     expect([v['method'], v['code'], v['proof']], ['email', '123456', {'challenge': 'tek-sefer', 'token': 'google-belgesi'}]);
+    expect(sent['/api/publisher/challenge'], {'purpose': 'device'});
     expect(find.byType(PublisherGuardSheet), findsNothing);
     await t.pump(const Duration(seconds: 6));
   });
