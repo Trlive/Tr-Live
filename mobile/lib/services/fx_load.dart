@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserver;
 import 'package:flutter_vap_kit/flutter_vap_kit.dart' show VapKit;
 import 'package:lottie/lottie.dart' show Lottie;
@@ -126,6 +127,7 @@ class FxLoad {
     _rssAt = DateTime(2000);
     _tight = false;
     _trimmedAt = DateTime(2000);
+    _lowAt = DateTime(2000);
   }
 
   // ---- bellek baskısı ----
@@ -158,10 +160,11 @@ class FxLoad {
   static DateTime _rssAt = DateTime(2000);
   static bool _tight = false;
 
-  /// Uygulamanın kullandığı bellek sınırı (MB): toplam belleğin ~%38'i, 650–1700 MB arasında.
+  /// Uygulamanın kullandığı bellek sınırı (MB): toplam belleğin ~%38'i, 650–1700 MB arasında. 4,5 GB'a kadar %30: Android
+  /// uygulamayı öndeyken 905 MB'ta kapattı (27.12.2026 kaydı, telefonun belleği bilinmiyor).
   static int get rssLimitMb {
     if (_totalMb == 0) return 1200;
-    final v = (_totalMb * 0.38).round();
+    final v = (_totalMb * (_totalMb <= 4500 ? 0.30 : 0.38)).round();
     return v < 650 ? 650 : (v > 1700 ? 1700 : v);
   }
 
@@ -189,14 +192,44 @@ class FxLoad {
   /// yenisi engellenmez. [memoryTight] yalnız yeni süsleme başlarken bakar: ekran değiştirmeden odada kalındığında bellek
   /// denetimsiz büyüyebiliyordu. En çok dakikada bir.
   @visibleForTesting
-  static bool trimIdle(int rssMb) {
-    if (rssMb <= rssLimitMb * 0.7) return false;
+  static bool trimIdle(int rssMb, {bool force = false}) {
+    if (!force && rssMb <= rssLimitMb * 0.7) return false;
     final now = DateTime.now();
     if (now.difference(_trimmedAt) < const Duration(minutes: 1)) return false;
     _trimmedAt = now;
     PaintingBinding.instance.imageCache.clear();
     _purge();
     return true;
+  }
+
+  static DateTime _lowAt = DateTime(2000);
+
+  /// Telefonun kendi bellek durumu. Android 14–17 öndeki uygulamaya "bellek azaldı" demiyor (ComponentCallbacks2:
+  /// TRIM_MEMORY_RUNNING_LOW / CRITICAL "not notified in API level range 34-37"), yani [_MemoryWatch] oralarda hiç
+  /// çalışmaz ve sistem uyarmadan kapatır. Bu yüzden durum burada sorulur.
+  ///  * sistem "az" diyor: bildirim gelmiş gibi süslemeler durur (en çok dakikada bir);
+  ///  * sınıra yaklaştı ya da uygulama büyüdü: yalnız bekletilenler bırakılır.
+  @visibleForTesting
+  static void checkMemory({required int rssMb, int availMb = 0, int thresholdMb = 0, bool low = false}) {
+    final now = DateTime.now();
+    if (low && now.difference(_lowAt) >= const Duration(minutes: 1)) {
+      _lowAt = now;
+      _trimmedAt = now;
+      memoryPressure();
+      return;
+    }
+    trimIdle(rssMb, force: low || (thresholdMb > 0 && availMb < thresholdMb * 1.5));
+  }
+
+  static Future<void> _poll() async {
+    try {
+      final rss = ProcessInfo.currentRss ~/ (1024 * 1024);
+      Map<String, dynamic>? m;
+      try {
+        m = await const MethodChannel('trlive/device').invokeMapMethod<String, dynamic>('memory');
+      } catch (_) {/* sistem durumu okunamadı: yalnız uygulamanın belleğine bakılır */}
+      checkMemory(rssMb: rss, availMb: (m?['availMb'] as num?)?.toInt() ?? 0, thresholdMb: (m?['thresholdMb'] as num?)?.toInt() ?? 0, low: m?['low'] == true);
+    } catch (_) {/* bellek okunamadı */}
   }
 
   static void _purge() {
@@ -215,11 +248,7 @@ class FxLoad {
     _installed = true;
     probe();
     WidgetsBinding.instance.addObserver(_MemoryWatch());
-    Timer.periodic(const Duration(seconds: 10), (_) {
-      try {
-        trimIdle(ProcessInfo.currentRss ~/ (1024 * 1024));
-      } catch (_) {/* bellek okunamadı */}
-    });
+    Timer.periodic(const Duration(seconds: 10), (_) => _poll());
     // Açılmış Lottie'ler (içlerindeki resimlerle) sayı sınırıyla tutulur; paketin varsayılanı 1000 dosyadır.
     Lottie.cache.maximumSize = 8;
     addPurger(Lottie.cache.clear);
