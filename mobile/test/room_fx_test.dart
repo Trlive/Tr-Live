@@ -36,13 +36,14 @@ void main() {
         'user': {'id': 'u1', 'displayName': 'Ayşe'},
         'entranceEffect': {'kind': 'entrance', 'animationUrl': url, 'durationMs': ms},
       });
-  void gift(String url, {int quantity = 1}) => SocketService.instance.emitLocal({
+  void gift(String url, {int quantity = 1, String id = 'g1', String sender = 'u1', int combo = 1, List<String> to = const []}) => SocketService.instance.emitLocal({
         'type': 'room_gift',
         'roomId': 'r1',
         'quantity': quantity,
-        'gift': {'id': 'g1', 'name': 'Gül', 'animationUrl': url, 'animationFormat': 'mp4'},
-        'sender': {'id': 'u1', 'displayName': 'Ayşe'},
-        'receivers': const <Object>[],
+        'combo': combo,
+        'gift': {'id': id, 'name': 'Gül', 'animationUrl': url, 'animationFormat': 'mp4'},
+        'sender': {'id': sender, 'displayName': 'Ayşe'},
+        'receivers': [for (final u in to) {'user': {'id': u, 'displayName': u}, 'quantity': quantity}],
       });
   double label(WidgetTester t) => t.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity;
 
@@ -105,25 +106,67 @@ void main() {
     await fx.close();
   });
 
-  testWidgets('hediye adedi kadar art arda oynar; süre sınırı ilk kareden sayılır', (t) async {
+  testWidgets('çoklu ve toplu hediye TEK kez oynar; süre sınırı ilk kareden sayılır', (t) async {
     final fx = await room(t);
     const url = 'https://cdn.test/g/gul.mp4';
     fx.file(url, mp4Movie(vapc: vapcOf(place: video)));
-    gift(url, quantity: 2);
+    gift(url, quantity: 1000, to: ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h']); // 8 kişiye 1000'er
     await t.pump(const Duration(milliseconds: 1300));
     await fx.until(() => fx.plays.isNotEmpty);
     await t.pump(const Duration(seconds: 1)); // ilk kare gecikti
     await fx.video('onStart');
     await t.pump(const Duration(milliseconds: 19500));
     expect(find.byType(VapPlayer), findsOneWidget, reason: 'süre ilk kareden sayılır: uzun hediye yarıda kesilmez');
-    expect(fx.plays.length, 1);
     await fx.video('onComplete');
+    await t.pump(const Duration(seconds: 5));
+    expect(fx.plays.length, 1, reason: 'adet ve alıcı sayısı görseli çoğaltmaz');
+    expect(find.byType(VapPlayer), findsNothing);
+    // Bitince yeniden atılan hediye yine oynar; oynatıcı bitiş bildirmezse katman kendiliğinden kalkar.
+    gift(url);
+    await t.pump(const Duration(milliseconds: 1300));
     await fx.until(() => fx.plays.length == 2);
     await fx.video('onStart');
-    // Oynatıcı bitiş bildirmezse katman yine de kalkar.
     await t.pump(const Duration(seconds: 21));
     await t.pump();
     expect(find.byType(VapPlayer), findsNothing);
+    await fx.close();
+  });
+
+  testWidgets('seri atış (combo) tek görsel: oynarken, biterken ve bittikten sonra gelen dokunuş yeniden başlatmaz', (t) async {
+    final fx = await room(t);
+    const gul = 'https://cdn.test/g/gul2.mp4', araba = 'https://cdn.test/g/araba.mp4';
+    for (final u in [gul, araba]) {
+      fx.file(u, mp4Movie(vapc: vapcOf(place: video)));
+    }
+    gift(gul, quantity: 10, to: ['a']);
+    await t.pump(const Duration(milliseconds: 1300));
+    await fx.until(() => fx.plays.length == 1);
+    await fx.video('onStart');
+    for (var i = 2; i <= 12; i++) {
+      gift(gul, quantity: 10, combo: i, to: ['a']);
+      await t.pump(const Duration(milliseconds: 100));
+    }
+    await fx.video('onComplete');
+    gift(gul, quantity: 10, combo: 13, to: ['a']);
+    await t.pump(const Duration(milliseconds: 1400));
+    await fx.quiet();
+    expect(fx.plays.length, 1);
+    expect(find.byType(VapPlayer), findsNothing);
+    // Başka hediye ve başka gönderen kendi sırasını alır.
+    gift(araba, id: 'g2', to: ['a']);
+    gift(gul, sender: 'u2', to: ['a']);
+    await t.pump(const Duration(milliseconds: 1300));
+    for (var n = 2; n <= 3; n++) {
+      await fx.until(() => fx.plays.length == n);
+      await fx.video('onStart');
+      await fx.video('onComplete');
+    }
+    // Seri bitti (sayaç 1'den başladı): yeni atış yeniden oynar.
+    gift(gul, to: ['a']);
+    await t.pump(const Duration(milliseconds: 1300));
+    await fx.until(() => fx.plays.length == 4);
+    await fx.video('onStart');
+    await fx.video('onComplete');
     await fx.close();
   });
 }

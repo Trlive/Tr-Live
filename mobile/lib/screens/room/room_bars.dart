@@ -42,7 +42,7 @@ extension _RoomBars on _RoomScreenState {
     final seatFx = <SeatFx>[];
     final anim = Api.absoluteUrl(gift?['animationUrl'] as String?);
     final animFormat = (gift?['animationFormat'] ?? '').toString();
-    final onSeat = gift?['playMode'] == 'seat' && EffectPrefs.giftAnim;
+    final onSeat = gift?['playMode'] == 'seat' && EffectPrefs.giftAnim && !_seatSeries.isRepeat(e); // seri atış tek görseldir
     // Kalabalıkta ikonlar sadeleşir (parıltısız, daha az kopya).
     final lite = _flights.length >= 4 || receivers.length > 4;
     for (final r in receivers.take(math.min(20, room))) {
@@ -52,16 +52,18 @@ extension _RoomBars on _RoomScreenState {
       final to = seat?.$1 ?? (rid == null ? null : centerOfBox(_viewersKey));
       final qty = _asInt(r is Map ? r['quantity'] : null) ?? _asInt(e['quantity']) ?? 1;
       if (to != null) fresh.add(GiftFlightData(++_flightSeq, icon, from, to, qty < 1 ? 1 : qty, lite));
-      // Yalnızca mikteki alıcının dairesinde oynar (seyirci rozetinde oynamaz).
-      if (onSeat && anim != null && seat != null && _seatFx.length + seatFx.length < FxLoad.maxSeatFx) {
+      // Yalnızca mikteki alıcının dairesinde oynar (seyirci rozetinde oynamaz). Toplu atışta da ekranda TEK oynatma: mikteki
+      // ilk alıcıda; ikon herkese uçar.
+      if (onSeat && seatFx.isEmpty && anim != null && seat != null && _seatFx.length + seatFx.length < FxLoad.maxSeatFx) {
         final (at, size, round) = seat;
-        seatFx.add(SeatFx(++_flightSeq, anim, animFormat, at, size, sound: seatFx.isEmpty, round: round));
+        seatFx.add(SeatFx(++_flightSeq, anim, animFormat, at, size, sound: true, round: round));
       }
     }
     if (fresh.isEmpty) return;
     _flights.addAll(fresh);
     _fxChanged();
     if (seatFx.isNotEmpty) {
+      _seatSeries.shown(e);
       // İkon koltuğa varınca hediye o dairenin içinde oynar.
       Future.delayed(const Duration(milliseconds: 1300), () {
         if (!mounted || !EffectPrefs.giftAnim || !FxLoad.canDecorate) return;

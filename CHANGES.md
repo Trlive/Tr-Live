@@ -6,6 +6,7 @@ Mevcut fiyatlar, bakiyeler, Elmas, ajans ve maaş kuralları değişmedi. Verita
 - Oda içi Mesajlar simgesi: okunmamış mesaj varken düğmenin dokunma alanı küçülüp kayıyordu, sayının üstü de dokunmayı yutuyordu. Artık düğmenin tamamı dokunulur; üst üste dokunuşta ikinci pencere açılmaz, son konuşmalar beklemeden görünür. Konuk düğmesi de aynı şekilde düzeldi.
 - Alt bar simgeleri yenilendi. Ortada kamera yerine taç var: seçilince açılır ve hafif eğilir, başka sekmede kapalı durur.
 - "Global" ve "Diğer" simgeleri ile ülke bayrakları yenilendi.
+- Çoklu, toplu ve seri atılan hediyede animasyon ekranda bir kez oynar (100 ya da 1000 adet de olsa); adet sayaçta görünür. Koltuğa uçan simgeler değişmedi.
 
 **Mağaza:** "Safir Taç" ve "Kızıl Hilal" koleksiyonları; 8 dalın her birine ikişer eşya (çerçeve, balon, giriş efekti, profil kartı, mikrofon dalgası, araç, oda kartı, yayın çerçevesi). 30 günlük, satışta; iki koleksiyonda fiyatlar aynıdır ve panelden değiştirilir. 2.198.0'dan eski uygulamalar bu çizimleri tanımadığı için eşyalar onlara gösterilmez ve satılmaz.
 
