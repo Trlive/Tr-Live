@@ -9,7 +9,7 @@ import { ActionMsg, Field, btnGhost, btnSmall, isFullAdmin, selectCls, useAction
 
 type TierItem = { category: string; itemKey: string; name: string; hours: number };
 type Tier = { from: number; to: number; badgeHours: number; items: TierItem[] };
-type Champion = { pinMinutes: number; rewardHours: number; supporterRanks: number; coinAmount: number; coinMinTotal: number };
+type Champion = { pinMinutes: number; hostHours: number; rewardHours: number; supporterRanks: number; coinAmount: number; coinMinTotal: number };
 type Config = { enabled: boolean; minTotal: number | string; tiers: Tier[]; champion?: Champion };
 type Grantable = { key: string; name: string; wip: boolean };
 type Entry = { rank: number; total: string; badgeUntil: string | null; user: { id: string; displayName?: string; publicId?: string } | null };
@@ -118,7 +118,8 @@ export default function HourlyRankAdmin() {
 
 const CHAMPION_FIELDS: { key: keyof Champion; label: string }[] = [
   { key: "pinMinutes", label: "1. yayıncının odası listede üstte (dakika)" },
-  { key: "rewardHours", label: "Şampiyon seti süresi (saat)" },
+  { key: "hostHours", label: "Yayıncı ödülünün süresi (saat): set, kartlar, rozet, kademe eşyası" },
+  { key: "rewardHours", label: "Destekçi seti süresi (saat)" },
   { key: "supporterRanks", label: "Set verilen destekçi sayısı (ilk N)" },
   { key: "coinAmount", label: "Coin ödülü (1. yayıncı ve 1. destekçi) — yalnız owner" },
   { key: "coinMinTotal", label: "Coin için en düşük saatlik puan — yalnız owner" },
@@ -126,7 +127,7 @@ const CHAMPION_FIELDS: { key: keyof Champion; label: string }[] = [
 
 /** 1. yayıncı: cinsiyete göre pembe/mavi çerçeve + sohbet balonu + rozet, özel profil ve oda kartı. İlk N destekçi: çerçeve + balon + rozet. */
 function ChampionCard({ value, disabled, onSave }: { value?: Champion; disabled: boolean; onSave: (c: Champion) => void }) {
-  const [form, setForm] = useState<Record<keyof Champion, string>>({ pinMinutes: "", rewardHours: "", supporterRanks: "", coinAmount: "", coinMinTotal: "" });
+  const [form, setForm] = useState<Record<keyof Champion, string>>({ pinMinutes: "", hostHours: "", rewardHours: "", supporterRanks: "", coinAmount: "", coinMinTotal: "" });
   useEffect(() => {
     if (value) setForm(Object.fromEntries(CHAMPION_FIELDS.map((f) => [f.key, String(value[f.key])])) as Record<keyof Champion, string>);
   }, [value]);
@@ -177,7 +178,7 @@ function TierEditor({ tier, kinds, disabled, onTo, onChange, onRemove }: { tier:
             ))}
           </select>
         </Field>
-        <Field label="Rozet süresi (saat, 0 = rozet yok)">
+        <Field label="Rozet süresi (saat, 0 = rozet yok; yayıncıda en çok yayıncı ödülü süresi)">
           <input className={inputCls} inputMode="numeric" value={tier.badgeHours} disabled={disabled} onChange={(e) => onChange({ badgeHours: Math.min(168, Number(e.target.value.replace(/\D/g, "")) || 0) })} />
         </Field>
         {onRemove && (

@@ -1,7 +1,7 @@
 // Saatlik sıralama ve ödülleri — gerçek PostgreSQL. Yalnız izole test veritabanında.
 //  H1 kapanış sonucu gift_transactions toplamıyla birebir; kendine hediye ve banlı hesap sayılmaz; eşitlikte önce ulaşan önde
 //  H2 aynı saat iki kez / iki sunucuda aynı anda kapatılsa da sonuç ve ödül BİR kez yazılır
-//  H3 kademeler: 1. → 24 sa, 2-3 → 12 sa, 4-10 → 6 sa rozet; eşya süreli verilir, tekrarında süresi uzar; profilde rozet görünür
+//  H3 kademeler: destekçide 1. → 24 sa, 2-3 → 12 sa, 4-10 → 6 sa rozet; yayıncıda hepsi 1 sa; eşya süreli verilir, tekrarında süresi uzar; profilde rozet görünür
 //  H4 saat sınırı UTC: hh:59:59.999 o saate, (hh+1):00:00 sonraki saate sayılır
 //  H5 ödüller kapalıyken sonuç kaydedilir ama rozet/eşya verilmez
 //  H7 HTTP: canlı liste (bitiş zamanı, kendi sıram), geçmiş saat, ödül geçmişi; panel ayarı yalnız yöneticiye, Coin ödülü reddedilir
@@ -105,14 +105,15 @@ describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
 
     // Kademe süreleri (NOW() + saat; 1 dk tolerans).
     const hoursLeft = (r) => (new Date(r.badge_until) - Date.now()) / 3600e3;
-    assert.ok(Math.abs(hoursLeft(rec[0]) - 24) < 0.05);
-    assert.ok(Math.abs(hoursLeft(rec[1]) - 12) < 0.05 && Math.abs(hoursLeft(rec[2]) - 12) < 0.05);
-    assert.ok(Math.abs(hoursLeft(rec[3]) - 6) < 0.05 && Math.abs(hoursLeft(rec[9]) - 6) < 0.05);
+    assert.ok(rec.every((r) => Math.abs(hoursLeft(r) - 1) < 0.05), 'yayıncı rozeti 1 saat');
+    assert.deepEqual(snd.map((r) => Math.round(hoursLeft(r))), snd.map((r) => (r.rank === 1 ? 24 : r.rank <= 3 ? 12 : 6)), 'destekçi kademeleri değişmedi');
 
     // 1.'ye (alan ve gönderen tarafı) süreli çerçeve verildi, takıldı; ödül bir kez.
     const inv = (await db.query(`SELECT user_id, expires_at, metadata FROM inventory_items WHERE item_type = 'frame' AND item_key = $1`, [frameId])).rows;
     assert.deepEqual(inv.map((x) => x.user_id).sort(), [U.host.id, U.a.id].sort());
     assert.ok(inv.every((x) => x.metadata.equipped === true));
+    const frameLeft = (id) => Math.round((new Date(inv.find((x) => x.user_id === id).expires_at) - Date.now()) / 3600e3);
+    assert.deepEqual([frameLeft(U.host.id), frameLeft(U.a.id)], [1, 24], 'kademe eşyası: yayıncıda 1 saat, destekçide seçilen süre');
 
     // Profilde rozet: en iyi sırası.
     const pu = views.publicUser(await users.loadPublicRow(U.host.id), null);
@@ -125,7 +126,8 @@ describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
     await hr.settleHour(H2, { notify: false });
     const inv2 = (await db.query(`SELECT expires_at FROM inventory_items WHERE item_type = 'frame' AND item_key = $1 AND user_id = $2`, [frameId, U.host.id])).rows;
     assert.equal(inv2.length, 1);
-    assert.ok(new Date(inv2[0].expires_at) - new Date(inv.find((x) => x.user_id === U.host.id).expires_at) > 23.9 * 3600e3);
+    const added = new Date(inv2[0].expires_at) - new Date(inv.find((x) => x.user_id === U.host.id).expires_at);
+    assert.ok(Math.abs(added - 3600e3) < 5e3, 'süre 1 saat uzar');
 
     // H6: Coin / Elmas hiç değişmedi.
     const after = (await db.query(`SELECT id, coins::text, diamonds::text FROM users WHERE id = ANY($1::uuid[]) ORDER BY id`, [Object.values(U).map((u) => u.id)])).rows;
@@ -253,9 +255,12 @@ describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
     // Saatlik oda kartı kadın / erkek için aynıdır: önceki saati de kazanan yayıncıda yeni satır açılmaz, süresi uzar.
     const hourlyCard = (await inv('host')).filter((r) => r.url === 'style:room_hourly');
     assert.equal(hourlyCard.length, 1);
-    assert.ok(new Date(hourlyCard[0].expires_at) - Date.now() > 24 * 3600e3);
+    assert.ok(new Date(hourlyCard[0].expires_at) - Date.now() > 3600e3 + 5e3);
     const left = new Date(hostInv[0].expires_at) - Date.now();
-    assert.ok(left > 23.9 * 3600e3 && left <= 24 * 3600e3 + 5e3, '1 günlük');
+    assert.ok(left > 0.98 * 3600e3 && left <= 3600e3 + 5e3, 'yayıncı seti 1 saatlik');
+    // e önceki saatlerde de ilk 3 destekçideydi: süresi her kazançta 24 saat uzar.
+    const supporterHours = Math.round((new Date((await inv('e'))[0].expires_at) - Date.now()) / 3600e3);
+    assert.ok(supporterHours >= 24 && supporterHours % 24 === 0, `destekçi seti günlük (${supporterHours} sa)`);
     assert.deepEqual((await inv('a')).map((r) => r.url).sort(), ['style:badge_champ_blue', 'style:bubble_champ_blue', 'style:frame_champ_blue', 'style:live_blue'], 'erkek destekçi mavi set');
     assert.equal((await inv('e')).length, 4, '2. destekçi set alır');
     assert.equal((await inv('f')).length, 4, '3. destekçi set alır');
@@ -272,6 +277,12 @@ describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
     await db.query(`DELETE FROM hourly_rank_settlements WHERE hour = $1`, [recent]);
     await db.query(`INSERT INTO hourly_rank_settlements(hour) VALUES($1)`, [recent]);
     await db.query(`INSERT INTO hourly_rank_results(hour, kind, rank, user_id, total) VALUES($1,'receivers',1,$2,5)`, [recent, U.host.id]);
+
+    // Süresi biten ödül bir kez duyurulur (odadakiler çıkıp girmeden kalkar); süren ödül duyurulmaz.
+    const t0 = Date.now();
+    assert.ok(!(await hr.announceEndedPrizes(new Date(t0))).includes(U.host.id), 'ödül sürüyor');
+    assert.ok((await hr.announceEndedPrizes(new Date(t0 + 2 * 3600e3))).includes(U.host.id), 'yayıncı seti bitti');
+    assert.ok(!(await hr.announceEndedPrizes(new Date(t0 + 2 * 3600e3 + 30e3))).includes(U.host.id), 'ikinci kez duyurulmaz');
     // Saatin hangi dakikasında koşulduğundan bağımsız: süre önce saatin sonuna uzatılır, sonra sıfırlanır.
     const pinFor = (m) => db.query(`UPDATE hourly_rank_config SET champion = champion || jsonb_build_object('pinMinutes', $1::int) WHERE id = TRUE`, [m]);
     assert.equal(cfg0.pinMinutes, 15, 'varsayılan 15 dk');

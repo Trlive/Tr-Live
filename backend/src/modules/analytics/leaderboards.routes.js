@@ -7,7 +7,7 @@ import { loadPublicRows } from '../users/users.service.js';
 import { publicUser } from '../../shared/utils/views.js';
 import { cpLevelFor } from '../users/levels.rules.js';
 import { weeklyTitles } from '../events/weekly_titles.service.js';
-import { HOURLY_KINDS, HOURLY_ITEM_KINDS, KIND_TITLES, getHourlyConfig, hourlyRanking, hourResults, hourStart, liveHostRanks, myHourlyRewards, recentHours } from './hourly_rank.service.js';
+import { HOURLY_KINDS, HOURLY_ITEM_KINDS, KIND_TITLES, getHourlyConfig, hourlyRanking, hourResults, hourStart, liveHostRanks, myHourlyRewards, recentHours, tierForKind } from './hourly_rank.service.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -52,7 +52,7 @@ router.get('/hourly', async (req, res) => {
     kind, title: KIND_TITLES[kind], hourStart: start.toISOString(), endsAt: end.toISOString(), serverTime: new Date().toISOString(),
     entries, me,
     rewardsEnabled: cfg.enabled,
-    tiers: cfg.tiers.map((t) => ({ from: t.from, to: t.to, badgeHours: t.badgeHours, items: (t.items ?? []).map((it) => ({ kindLabel: HOURLY_ITEM_KINDS[it.category], name: it.name, imageUrl: it.assetUrl, hours: it.hours })) })),
+    tiers: cfg.tiers.map((x) => tierForKind(kind, x, cfg.champion)).map((t) => ({ from: t.from, to: t.to, badgeHours: t.badgeHours, items: (t.items ?? []).map((it) => ({ kindLabel: HOURLY_ITEM_KINDS[it.category], name: it.name, imageUrl: it.assetUrl, hours: it.hours })) })),
   });
 });
 

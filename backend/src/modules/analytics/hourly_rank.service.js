@@ -14,8 +14,10 @@ import { loadPublicRows, wearPrize, announceUserChange } from '../users/users.se
 //    birebir aynıdır ve sonradan değişmez.
 // Saat sınırları UTC'dir (Türkiye UTC+3, tam saat farkı olduğu için saat başları aynıdır); uygulama yerel saatle gösterir.
 // Ödüller (sahibin kararı, migration 160): kademe rozeti + (seçilirse) katalogdan süreli eşya, ayrıca şampiyon ödülleri:
-//  - 1. yayıncı ve ilk N destekçi: 1 günlük şampiyon seti (çerçeve + sohbet balonu + rozet; kadın: pembe, diğer: mavi)
-//  - 1. yayıncı: ayrıca 1 günlük özel oda kartı ve profil kartı; odası 15 dk oda listesinin en üstünde ("Saatlik 1")
+//  - 1. yayıncı ve ilk N destekçi: şampiyon seti (çerçeve + sohbet balonu + rozet; kadın: pembe, diğer: mavi)
+//  - Yayıncı ödüllerinin hepsi (set, kartlar, rozet, kademe eşyası) hostHours sürer: 1 saat, yani sonraki saatin sonucuna
+//    kadar (sahibin kararı, 28.12.2026). Destekçi setinin süresi rewardHours'tur (1 gün).
+//  - 1. yayıncı: ayrıca özel oda kartı ve profil kartı; odası 15 dk oda listesinin en üstünde ("Saatlik 1")
 //  - 1. yayıncı ve 1. destekçi: saatlik toplamı coinMinTotal ve üzeriyse coinAmount Coin ('event_reward' cüzdan kaydı)
 // Coin ödülü ayarını yalnız işletme sahibi değiştirir (uygulama + veritabanı tetikleyicisi, migration 160).
 
@@ -36,7 +38,7 @@ export const DEFAULT_TIERS = [
   { from: 4, to: 10, badgeHours: 6, items: [] },
 ];
 
-export const DEFAULT_CHAMPION = { pinMinutes: 15, rewardHours: 24, supporterRanks: 3, coinAmount: 0, coinMinTotal: 1000000 };
+export const DEFAULT_CHAMPION = { pinMinutes: 15, hostHours: 1, rewardHours: 24, supporterRanks: 3, coinAmount: 0, coinMinTotal: 1000000 };
 // Kodla çizilen şampiyon eşyaları (migration 160 ve 170; image_url = 'style:<anahtar>').
 const CHAMPION_SET = {
   female: { frame: 'style:frame_champ_pink', chat_bubble: 'style:bubble_champ_pink', badge: 'style:badge_champ_pink', mini_card: 'style:card_aurora', live_frame: 'style:live_pink', room_card: 'style:room_hourly' },
@@ -67,6 +69,13 @@ export async function getHourlyConfig(run = query) {
     enabled: r.enabled, minTotal: Number(r.min_total), tiers: Array.isArray(r.tiers) ? r.tiers : DEFAULT_TIERS,
     champion: { ...DEFAULT_CHAMPION, ...(r.champion ?? {}) }, updatedAt: r.updated_at,
   };
+}
+
+/** Kademenin o türdeki gerçek süreleri: yayıncının rozeti ve kademe eşyası da hostHours'u aşmaz. */
+export function tierForKind(kind, tier, champion) {
+  if (!tier || kind !== 'receivers') return tier;
+  const cap = (h) => Math.min(Number(h) || 0, champion.hostHours);
+  return { ...tier, badgeHours: cap(tier.badgeHours), items: (tier.items ?? []).map((it) => ({ ...it, hours: cap(it.hours) })) };
 }
 
 export const tierFor = (tiers, rank) => tiers.find((t) => rank >= t.from && rank <= t.to) ?? null;
@@ -118,6 +127,7 @@ export function validateChampion(input, cur = DEFAULT_CHAMPION) {
   const c = { ...DEFAULT_CHAMPION, ...cur, ...(input ?? {}) };
   return {
     pinMinutes: intIn(c.pinMinutes, 0, 60, 'Üstte kalma süresi (dk)'),
+    hostHours: intIn(c.hostHours, 1, 168, 'Yayıncı ödülü süresi (saat)'),
     rewardHours: intIn(c.rewardHours, 1, 168, 'Şampiyon eşyası süresi (saat)'),
     supporterRanks: intIn(c.supporterRanks, 0, TOP_N, 'Ödül alan destekçi sayısı'),
     coinAmount: intIn(c.coinAmount, 0, 100000, 'Coin ödülü'),
@@ -178,7 +188,7 @@ export async function settleHour(hour, { notify = true } = {}) {
         const rank = i + 1;
         const row = top[i];
         const eligible = cfg.enabled && BigInt(row.total) >= BigInt(cfg.minTotal);
-        const tier = eligible ? tierFor(cfg.tiers, rank) : null;
+        const tier = eligible ? tierForKind(kind, tierFor(cfg.tiers, rank), cfg.champion) : null;
         const badgeHours = tier?.badgeHours ?? 0;
         const ch = cfg.champion;
         const items = [...(tier?.items ?? [])];
@@ -188,7 +198,7 @@ export async function settleHour(hour, { notify = true } = {}) {
             : kind === 'senders' && rank <= ch.supporterRanks ? ['frame', 'live_frame', 'chat_bubble', 'badge'] : [];
           if (cats.length) {
             const gender = (await run(`SELECT gender FROM users WHERE id = $1`, [row.user_id])).rows[0]?.gender ?? null;
-            items.push(...await championItems(run, gender, cats, ch.rewardHours));
+            items.push(...await championItems(run, gender, cats, kind === 'receivers' ? ch.hostHours : ch.rewardHours));
           }
           if (rank === 1 && ch.coinAmount > 0 && BigInt(row.total) >= BigInt(ch.coinMinTotal)) coins = ch.coinAmount;
         }
@@ -282,10 +292,33 @@ export async function announceHostRanks(now = new Date()) {
   return sent;
 }
 
+let endedSince = null; // bu sunucunun süresi biten ödüllere son baktığı an
+/**
+ * Saatlik ödülünün süresi biten kişileri bulundukları odalara bildirir: çerçeve ve rozet, odadakiler çıkıp girmeden kalkar.
+ * Dönüş: bildirilen kişilerin kimlikleri.
+ */
+export async function announceEndedPrizes(now = new Date()) {
+  const from = endedSince ?? new Date(now.getTime() - 90e3);
+  endedSince = now;
+  const rows = (await query(
+    `WITH w AS (SELECT user_id, MAX(badge_until) FILTER (WHERE badge_until > $1 AND badge_until <= $2) AS badge_end
+                  FROM hourly_rank_results WHERE hour > $2::timestamptz - INTERVAL '8 days' GROUP BY user_id)
+     SELECT w.user_id FROM w WHERE w.badge_end IS NOT NULL OR EXISTS (
+       SELECT 1 FROM inventory_items i WHERE i.user_id = w.user_id AND i.expires_at > $1 AND i.expires_at <= $2 AND i.metadata ? 'hourlyReward')`,
+    [from, now],
+  )).rows;
+  for (const r of rows) await announceUserChange(r.user_id);
+  return rows.map((r) => r.user_id);
+}
+
 export function startHourlyRankTicker() {
   const run = nonOverlapping(() => settleDueHours().then((n) => {
     if (n) console.log(`[saatlik] saat kapatıldı, ${n} ödül sahibi.`);
   }).catch((e) => console.error('[saatlik] kapanış hatası:', e.message)));
+  const ended = nonOverlapping(async () => {
+    if (hub.onlineUserCount()) await announceEndedPrizes().catch((e) => console.error('[saatlik] süre bitişi hatası:', e.message));
+  });
+  setInterval(ended, 30e3).unref();
   setTimeout(run, 25e3).unref();
   // Dakikada bir: saat başından en geç ~1 dakika sonra sonuç açıklanır.
   const t = setInterval(run, 60e3);

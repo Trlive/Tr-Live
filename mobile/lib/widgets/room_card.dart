@@ -268,8 +268,9 @@ class RoomCard extends StatelessWidget {
               child: Padding(
                 padding: EdgeInsets.fromLTRB(cw * 0.036, 0, cw * 0.02, 0),
                 child: Align(
-                  // Süslü çerçevenin alt ucu ada değmesin.
-                  alignment: Alignment(-1, framed ? 0.45 : -0.25),
+                  // Yan yana kartlarda ad aynı satırda durur (çerçeveli kartta ad aşağı kayıyordu); bu yükseklikte süslü
+                  // çerçevenin alt ucu da ada değmez.
+                  alignment: Alignment.centerLeft,
                   child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Pal.text, fontWeight: FontWeight.w800, fontSize: (cw * 0.082).clamp(13.0, 17.0).toDouble())),
                 ),
               ),

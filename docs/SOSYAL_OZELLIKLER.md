@@ -23,7 +23,7 @@ Durum etiketleri: **Tamamlandı ve test edildi** (otomatik test var) · **Kodlan
 Her saat kapanınca, ödül açıksa (migration 160 açar):
 
 - **1. yayıncı:** cinsiyet kadınsa pembe, değilse mavi **çerçeve + sohbet balonu + rozet**, ayrıca **özel profil kartı**
-  (kadın: Aurora, diğer: Kraliyet), **yayın çerçevesi** (pembe / mavi) ve **Saatlik Yıldız oda kartı**. Süre 24 saat.
+  (kadın: Aurora, diğer: Kraliyet), **yayın çerçevesi** (pembe / mavi) ve **Saatlik Yıldız oda kartı**. Süre 1 saat (sonraki saatin sonucuna kadar); destekçi setinin süresi 24 saat.
 - **İlk 3 destekçi:** cinsiyet rengine göre çerçeve + yayın çerçevesi + sohbet balonu + rozet, 24 saat.
 - **Coin:** saatlik puanı **1.000.000** ve üstüyse 1. yayıncıya ve 1. destekçiye **10.000 Coin** (bir kez; cüzdan
   geçmişinde "saatlik ödül" olarak görünür). Destekçi için de aynı eşik uygulanır.

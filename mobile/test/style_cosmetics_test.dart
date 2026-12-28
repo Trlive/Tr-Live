@@ -85,6 +85,23 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('yan yana çerçeveli ve çerçevesiz oda kartında oda adı aynı satırdadır, çerçeveye değmez', (tester) async {
+    for (final w in const [320.0, 393.0, 430.0]) {
+      final cw = (w - 40) / 2;
+      Widget card(String name, String? url) => SizedBox(
+          width: cw,
+          height: cw + RoomCard.titleAreaFor(w),
+          child: RoomCard(room: {'name': name, 'roomType': 'audio', 'memberCount': 1, 'tags': <String>[], 'owner': {'roomCardUrl': ?url}}, onTap: () {}));
+      await tester.pumpWidget(_app(Row(mainAxisSize: MainAxisSize.min, children: [card('Düz', null), card('Süslü', 'style:room_king'), card('Saat', 'style:room_hourly')])));
+      await tester.pump(const Duration(milliseconds: 100));
+      tester.takeException(); // dar deneme yüzeyinde üç kart yan yana sığmayabilir
+      final y = tester.getTopLeft(find.text('Düz')).dy;
+      expect(tester.getTopLeft(find.text('Süslü')).dy, y, reason: '$w');
+      expect(tester.getTopLeft(find.text('Saat')).dy, y, reason: '$w');
+      expect(y, greaterThan(tester.getBottomLeft(find.byType(RoomOrnamentFrame).first).dy), reason: '$w: ad çerçevenin alt süsüne değmez');
+    }
+  });
+
   testWidgets('ana sayfadaki oda kartı yalnız sahibinin seçtiği oda kartıdır (unvan, sıra, profil / yayın çerçevesi ezmez)', (tester) async {
     Future<RoomOrnament?> frameOf(String? card, {bool top = false, String? title}) async {
       final room = {
