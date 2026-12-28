@@ -4,18 +4,20 @@
 // böylece "uygulama ne gösteriyor" ile "ses sunucusu neye izin veriyor" ayrışmaz. Eskiden koltuk susturma yalnızca
 // istemcide uygulanıyordu: değiştirilmiş bir uygulama susturulmuş koltukta konuşmaya devam edebiliyordu.
 import { TrackSource } from 'livekit-server-sdk';
+import { publisherRestricted } from '../publisher/publisher_guard.rules.js';
 
 /**
  * room: { room_type, muted_seats } · member: { seat_index } | null
  * Dönüş: { canPublish, sources } — sources null ise tüm kaynaklar serbest; dizi ise yalnızca onlar.
  *  - Koltukta değil (ya da odada değil): yayın yok.
  *  - Yayın yasağı süren (member.live_banned_until, moderation/live_moderation.rules.js): yayın yok.
+ *  - Yayıncılığı güvenlik nedeniyle kısıtlanmış (member.publisher_restricted_until): yayın yok.
  *  - Susturulmuş koltuk: sesli odada yayın yok; görüntülü odada yalnızca kamera (görüntü sürer, ses kapanır).
  *  - Diğer: tam izin.
  */
 export function publishPolicy(room, member) {
   if (!room || !member || member.seat_index === null || member.seat_index === undefined) return { canPublish: false, sources: null };
-  if (liveBanned(member)) return { canPublish: false, sources: null };
+  if (liveBanned(member) || publisherRestricted(member)) return { canPublish: false, sources: null };
   const muted = (room.muted_seats ?? []).includes(member.seat_index);
   if (!muted) return { canPublish: true, sources: null };
   if (room.room_type === 'video') return { canPublish: true, sources: [TrackSource.CAMERA] };

@@ -1,3 +1,20 @@
+## 2.197.0 — Yayıncı güvenliği: bir telefon, bir yayıncı hesabı (28.12.2026)
+
+Fiyatlar, Coin, Elmas, ajans ve maaş kuralları değişmedi. Veritabanı: 171 (yalnız ekler; geri alma: `tools/sql/geri_al_171_publisher_guard.sql`).
+Ayrıntı ve test sonuçları: `docs/security/YAYINCI_GUVENLIGI.md`.
+
+**Kurulunca kimse engellenmez:** denetim "Yalnız izle" ile gelir. İşletme sahibi panelden (Destek ve Güvenlik → Yayıncı Güvenliği → Ayarlar) "Engelle"yi seçince çalışır.
+
+- Bir telefonda yayıncı olmuş hesap varken başka hesap o telefondan yayıncı olamaz. Çıkış yapmak, uygulamayı silmek, hesabı silmek, farklı e-posta ya da numara kullanmak bunu değiştirmez.
+- Yayıncı yeni telefonda e-posta, SMS ya da iki adımlı kodla doğrulanır; eski telefonun geçmişi silinmez. Bunlara erişemeyen kişiyi yönetim inceler.
+- Yayıncı yetkisi veren her yol (ajans daveti, ajansa katılma, panel) ve yayın yolları (oda açma, koltuk, ses anahtarı) aynı denetimden geçer. "Engelle" açıkken veritabanı da sahiplik kaydı olmayan yayıncıyı kabul etmez.
+- Panelde yeni sayfa: inceleme kuyruğu, itirazlar, telefonlar, kısıtlama, silinemeyen olay günlüğü, mevcut yayıncıların kaydı.
+- Kişi doğrulaması altyapısı hazır, KVKK değerlendirmesi yapılana kadar kapalı.
+- Telefon numarası yönetici tarafından değiştirilen yayıncıdan da yeniden doğrulama istenir.
+- Gizlilik metnine telefon kimliği özeti ve saklama süresi eklendi.
+
+Gerçek telefonda denenmedi. Fabrika ayarına dönen telefon tanınmaz; başka telefondaki aynı kişi, kişi doğrulaması olmadan kesin bulunamaz.
+
 ## 2.196.2 — Saatlik yayıncı ödülü 1 saat, oda adı hizası (28.12.2026)
 
 Fiyatlar ve Coin tutarları değişmedi. Veritabanı değişikliği yok.

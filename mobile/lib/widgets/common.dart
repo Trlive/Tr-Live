@@ -1,5 +1,6 @@
 import 'dart:async';
 import '../l10n/l10n.dart';
+import '../screens/publisher_guard.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
 import 'app_theme.dart';
@@ -132,7 +133,12 @@ Future<T?> guard<T>(BuildContext context, Future<T> Function() action) async {
   try {
     return await action();
   } catch (e) {
-    if (context.mounted) toast(context, errorText(e), error: true);
+    if (!context.mounted) return null;
+    if (e is ApiException && PublisherGuard.handles(e)) {
+      unawaited(PublisherGuard.show(context, e)); // yayıncı güvenliği: neden + doğrulama / itiraz
+    } else {
+      toast(context, errorText(e), error: true);
+    }
     return null;
   }
 }

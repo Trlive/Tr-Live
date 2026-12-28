@@ -12,5 +12,7 @@ export function cleanDevice(raw) {
     platform: ['android', 'ios'].includes(d.platform) ? d.platform : null,
     appVersion: version && /^\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(version) ? version : null,
     emulator: d.emulator === true,
+    // Android'in bu uygulamaya özel kimliğinin (ANDROID_ID) özeti: uygulama silinip kurulunca değişmez, donanım kimliği değildir.
+    ...(typeof d.key === 'string' && /^[0-9a-f]{64}$/.test(d.key) ? { key: d.key } : {}),
   };
 }

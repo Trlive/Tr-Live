@@ -15,6 +15,7 @@ import '../widgets/event_results_card.dart';
 import '../widgets/presence_widgets.dart';
 import 'messages_screen.dart';
 import 'notification_screens.dart';
+import 'publisher_guard.dart';
 import 'social_screens.dart';
 import 'support_screens.dart';
 import 'user_screens.dart';
@@ -613,7 +614,7 @@ class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
     if (_busy.contains(id)) return;
     setState(() => _busy.add(id));
     // Daveti kabul etmek = Yayıncı Sözleşmesi'ni kabul etmek (düğmenin altındaki not). Sunucu kaydı davetle aynı işlemde yazar.
-    final r = await guard(context, () => Api.post('/api/agency-requests/$id/respond', {'accept': accept, if (accept) 'contract': true}));
+    final r = await guard(context, () async => Api.post('/api/agency-requests/$id/respond', {'accept': accept, if (accept) ...{'contract': true, ...await PublisherGuard.evidence()}}));
     if (!mounted) return;
     setState(() => _busy.remove(id));
     if (r != null) {

@@ -14,7 +14,7 @@ import { DIRECT_SIGNERS, PACKAGE, fromPlay, isResigned, judgeGoogle, signerList 
 const DECODE = `https://playintegrity.googleapis.com/v1/${PACKAGE}:decodeIntegrityToken`;
 
 /** Telefondan gelen belgeyi Google'a çözdürür (belgeyi yalnız Google açabilir). */
-async function decode(token) {
+export async function decode(token) {
   const sa = firebaseAccount();
   const r = await fetch(DECODE, {
     method: 'POST',

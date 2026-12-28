@@ -248,6 +248,7 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(hashes)
                 }
+                "appDeviceKey" -> result.success(AppCheck.deviceKey(this))
                 "appSource" -> result.success(AppCheck.source(this))
                 "watched" -> Thread {
                     val on = AppCheck.watched()

@@ -30,6 +30,7 @@ import '../widgets/room_sheets.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
 import '../services/api.dart';
+import 'publisher_guard.dart';
 import '../services/app_permission.dart';
 import '../services/background_service.dart';
 import '../services/beauty.dart';

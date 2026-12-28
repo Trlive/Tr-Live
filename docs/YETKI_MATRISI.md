@@ -52,6 +52,7 @@ Kaynak dosyalar:
 | `/api/admin/usd` (Fasulye cüzdanı: görme, çekim reddi) | `requireSuperAdmin` | ✅ | ❌ | ✅ |
 | `/api/admin/usd/withdrawals/:id/pay` (çekimi ödendi yapmak) | `requireOwner` | ❌ | ❌ | ✅ |
 | `/api/admin/usd/adjust` (bakiye düzeltme) | `requireOwner` | ❌ | ❌ | ✅ |
+| `/api/admin/publisher` (yayıncı güvenliği) | okuma, başvuru / itiraz kararı ve geçici kısıtlama `requireSuperAdmin`; telefon ve kişi bağı, süresiz kısıtlama, kısıtlamayı kaldırma, ayarlar `requireOwner` | kısmen | ❌ | ✅ |
 | `/api/admin/contracts` (sözleşme şablonları) | `requireSuperAdmin` | ✅ | ❌ | ✅ |
 | `/api/admin/payments` (ödeme siparişleri) | `requireSuperAdmin` | ✅ | ❌ | ✅ |
 | `/api/admin/payments/orders/:no/confirm` (havale teyidi) | `requireOwner` | ❌ | ❌ | ✅ |

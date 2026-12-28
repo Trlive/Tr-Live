@@ -248,8 +248,14 @@ extension _RoomLivekit on _RoomScreenState {
         _exit(tx('Oda kapandı.')); // ses anahtarı istenirken oda kapanmış
         return;
       }
+      // Yayıncı güvenliği bu telefondan yayına izin vermedi: koltuktan inilir (dinlemeye devam edilir), neden ve doğrulama gösterilir.
+      final guarded = e is ApiException && PublisherGuard.handles(e);
+      if (guarded) {
+        if (_onSeat) unawaited(_leaveMic());
+        unawaited(PublisherGuard.show(context, e));
+      }
       // Sunucu bizi odanın üyesi saymıyor (üyelik düşmüş): yeniden katılınır; ses ardından yeniden denenir.
-      if (code == 403) _rejoin();
+      if (code == 403 && !guarded) _rejoin();
       // İlk denemeler sessizdir: 2, 4, 8 sn sonra yeniden denenir. Üçü de olmazsa uyarı çıkar ("Tekrar" ile elle denenir)
       // ama arka planda 15 sn'de bir denemeye devam edilir: bağlantı gelince ses kendiliğinden döner. (Eskiden üç
       // denemeden sonra vazgeçiliyor, kullanıcı "Tekrar"a dokunana kadar ses gelmiyordu.)

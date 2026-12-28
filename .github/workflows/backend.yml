@@ -120,7 +120,7 @@ jobs:
       # kayıtlı hediye videolarının arka plan bakımı ve panelden yükleme (media_care), hazır hediye paketinin kurulması (gift_pack),
       # haftalık unvan ve odadaki saatlik sıra yalnız görünümdür, gizli kullanıcıyı ele vermez (titles_view),
       # değiştirilmiş uygulamanın oturumu kapanır, gerçek kullanıcı ve hesap etkilenmez (app_check).
-      - run: node --test --test-force-exit test/idempotency_commit_pg.test.js test/payouts_pg.test.js test/mic_session_pg.test.js test/staff_guard_pg.test.js test/owner_only_pg.test.js test/account_security_pg.test.js test/social_lists_pg.test.js test/privacy_media_pg.test.js test/load_pg.test.js test/lock_order_pg.test.js test/media_care_pg.test.js test/gift_pack_pg.test.js test/titles_view_pg.test.js test/app_check_pg.test.js test/frame_types_pg.test.js
+      - run: node --test --test-force-exit test/idempotency_commit_pg.test.js test/payouts_pg.test.js test/mic_session_pg.test.js test/staff_guard_pg.test.js test/owner_only_pg.test.js test/account_security_pg.test.js test/social_lists_pg.test.js test/privacy_media_pg.test.js test/load_pg.test.js test/lock_order_pg.test.js test/media_care_pg.test.js test/gift_pack_pg.test.js test/titles_view_pg.test.js test/app_check_pg.test.js test/frame_types_pg.test.js test/publisher_guard_pg.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
       # Migration 134-137 provası (veri dolu e2e veritabanında): geri al → uygula → geri al → yeniden uygula; para ve

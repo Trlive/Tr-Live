@@ -36,14 +36,14 @@ export const requestHash = (userId) => crypto.createHash('sha256').update(`trliv
 export const isForeign = (signers, play) => play.length > 0 && signers.length > 0
   && !signers.some((s) => DIRECT_SIGNERS.includes(s) || play.includes(s));
 
-/** Google'ın çözülmüş belgesinden karar: { state, note, signers }. learned: belgedeki imza gerçek Play imzası olarak saklanır. */
-export function judgeGoogle(payload, { userId, play, now = Date.now() }) {
+/** Google'ın çözülmüş belgesinden karar: { state, note, signers }. hash: belgenin bağlı olması gereken istek özeti. learned: belgedeki imza gerçek Play imzası olarak saklanır. */
+export function judgeGoogle(payload, { userId, play, now = Date.now(), hash = requestHash(userId) }) {
   const req = payload?.requestDetails ?? {};
   const app = payload?.appIntegrity ?? {};
   const signers = signerList(app.certificateSha256Digest);
   const verdict = String(app.appRecognitionVerdict ?? 'boş').slice(0, 40);
   const out = (state, note, learned = false) => ({ state, note, signers, learned });
-  if (req.requestHash !== requestHash(userId)) return out('unknown', 'belge başka istek için');
+  if (req.requestHash !== hash) return out('unknown', 'belge başka istek için');
   if (!(Math.abs(now - Number(req.timestampMillis)) < MAX_AGE_MS)) return out('unknown', 'belge eski');
   // Play Console'da tanımlanan deneme cevabı gerçek imzayı öğretmez.
   if (verdict === 'PLAY_RECOGNIZED' && app.packageName === PACKAGE) return out('ok', 'google', payload.testingDetails?.isTestingResponse !== true);
