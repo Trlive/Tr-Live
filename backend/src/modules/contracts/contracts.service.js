@@ -138,7 +138,7 @@ export async function recordAcceptance(user, kind, { shownSha = null, via = 'pan
     const row = (await cc.query(
       `INSERT INTO contract_acceptances(contract_no, user_id, template_id, kind, version, rendered_sha256, template_sha256, party, method, phone, ip, device, via)
        VALUES($1,$2,$3,$4,$5,$6,$7,$8,'clickwrap',$9,$10,$11,$12) RETURNING id, accepted_at`,
-      [contractNo, user.id, v.templateId, kind, v.version, v.sha256, v.template.sha256, JSON.stringify(party), user.phone ?? null, ip, JSON.stringify(device ?? {}), via],
+      [contractNo, user.id, v.templateId, kind, v.version, v.sha256, v.template.sha256, JSON.stringify(party), user.phone ?? null, ip, JSON.stringify({ ...device, key: undefined }), via], // telefon kimliği sözleşme kaydına yazılmaz
     )).rows[0];
     return { id: row.id, contractNo, acceptedAt: row.accepted_at, already: false };
   };

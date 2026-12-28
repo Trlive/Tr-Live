@@ -64,7 +64,9 @@ Bu belge uygulamada **şu an çalışan** korumaları ve bilinçli olarak açık
 * Token'lar Android Keystore / iOS Keychain ile şifreli depoda (`services/token_store.dart`, `flutter_secure_storage`). Eski
   sürümden gelen düz kopya ilk okumada taşınıp silinir; iOS'ta silinip yeniden kurulan uygulama eski oturumla açılmaz.
   Çıkışta sunucudaki oturum da kapatılır.
-* Cihaz kimliği kuruluma özel rastgele değerdir; telefonun donanım kimliği okunmaz.
+* Cihaz kimliği kuruluma özel rastgele değerdir; telefonun donanım kimliği (IMEI, seri no, MAC, reklam kimliği) okunmaz.
+  Girişte ve yayıncı isteklerinde Android'in yalnız bu uygulamaya verdiği kimliğin (ANDROID_ID) özeti de gider: bir telefonda
+  tek yayıncı hesabı kuralı için (bkz. `security/YAYINCI_GUVENLIGI.md`).
 * Emülatörden açılan oturumlar panelde "EMÜLATÖR" olarak işaretlenir (engellenmez).
 * Uygulama hataları yerelde saklanır ve sunucuya gönderilir (kullanıcı verisi içermez: yalnızca hata metni, ekran adı, sürüm, cihaz modeli).
 

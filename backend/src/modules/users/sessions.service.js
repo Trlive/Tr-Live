@@ -6,6 +6,7 @@ import { fail } from '../../shared/errors/http.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { banExpired, banMessage } from '../../shared/rules/staff.rules.js';
 import { cleanDevice } from '../../shared/rules/device.rules.js';
+import { androidRef } from '../publisher/publisher_guard.rules.js';
 
 // Erişim token'ı kısa ömürlüdür; uygulama süresi dolmadan yenileme token'ıyla yenisini alır.
 export const ACCESS_TTL_SEC = 60 * 60;
@@ -54,13 +55,13 @@ async function revokeWhere(sql, params, reason) {
 export async function openSession(user, device, ip, legacyToken = null, { mfa = false } = {}) {
   const refresh = newRefresh();
   const r = await query(
-    `INSERT INTO user_sessions(user_id, refresh_hash, device_id, device_name, platform, app_version, emulator, ip, expires_at, legacy_hash, mfa_at)
-     SELECT $1,$2,$3,$4,$5,$6,$7,$8, NOW() + make_interval(days => $9::int), $11, CASE WHEN $12::boolean THEN NOW() END
+    `INSERT INTO user_sessions(user_id, refresh_hash, device_id, device_name, platform, app_version, emulator, ip, expires_at, legacy_hash, mfa_at, device_ref)
+     SELECT $1,$2,$3,$4,$5,$6,$7,$8, NOW() + make_interval(days => $9::int), $11, CASE WHEN $12::boolean THEN NOW() END, $13
      WHERE EXISTS (SELECT 1 FROM users WHERE id = $1 AND token_version = $10 AND account_status = 'active')
      ON CONFLICT DO NOTHING
      RETURNING id`,
     [user.id, sha(refresh), device.id, device.name, device.platform, device.appVersion, device.emulator, ip ?? null, REFRESH_TTL_DAYS,
-      user.token_version ?? 0, legacyToken ? sha(legacyToken) : null, mfa === true],
+      user.token_version ?? 0, legacyToken ? sha(legacyToken) : null, mfa === true, device.id && device.key ? androidRef(device.key) : null],
   );
   if (!r.rowCount) throw fail(legacyToken ? 'Bu oturum zaten yükseltilmiş. Lütfen yeniden giriş yapın.' : EXPIRED, legacyToken ? 409 : 401);
   const sid = r.rows[0].id;
@@ -106,9 +107,10 @@ export async function refreshSession(token, ip, device) {
     const next = nextRefresh(s.id, h);
     await c.query(
       `UPDATE user_sessions SET refresh_hash = $2, prev_hash = $3, rotated_at = CASE WHEN $7::boolean THEN rotated_at ELSE NOW() END, last_used_at = NOW(),
-         ip = COALESCE($4, ip), app_version = COALESCE($5, app_version), expires_at = NOW() + make_interval(days => $6::int)
+         ip = COALESCE($4, ip), app_version = COALESCE($5, app_version), expires_at = NOW() + make_interval(days => $6::int),
+         device_ref = COALESCE(device_ref, CASE WHEN device_id IS NOT NULL THEN $8 END)
        WHERE id = $1`,
-      [s.id, sha(next), h, ip ?? null, device?.appVersion ?? null, REFRESH_TTL_DAYS, viaPrev],
+      [s.id, sha(next), h, ip ?? null, device?.appVersion ?? null, REFRESH_TTL_DAYS, viaPrev, device?.key ? androidRef(device.key) : null],
     );
     return { user, sid: s.id, refreshToken: next };
   });

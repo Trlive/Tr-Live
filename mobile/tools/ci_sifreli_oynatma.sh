@@ -7,6 +7,9 @@ mkdir -p "$OUT"
 adb() { timeout 120 adb "$@"; }
 bitti() { echo "ŞİFRELİ OYNATMA: $*"; [ "$1" = GEÇTİ ]; exit $?; }
 
+# Önceki denemenin güncellemesinden kalan sistem bildirimi (MY_PACKAGE_REPLACED) henüz dağıtılmamış olabilir. Şimdi kaldırılırsa
+# Android onu silinmiş kuruluma iletir ve o süreç, uygulama kodu başlamadan çöker. Önce bildirim kuyruğu boşalsın.
+adb shell am wait-for-broadcast-idle >/dev/null 2>&1 || true
 adb uninstall "$PKG" >/dev/null 2>&1 || true
 KURULUM="$(adb install "$APK" 2>&1)"
 case "$KURULUM" in *Success*) ;; *) echo "$KURULUM"; bitti "KALDI (kurulamadı)" ;; esac

@@ -24,6 +24,21 @@ internal object AppCheck {
         return mapOf("pkg" to ctx.packageName, "installer" to by)
     }
 
+    /**
+     * Android'in yalnız bu uygulamaya (bu imza anahtarına) verdiği kimliğin özeti. Donanım kimliği değildir: IMEI, seri numarası,
+     * MAC ve reklam kimliği okunmaz. Uygulama silinip kurulunca aynı kalır, fabrika ayarına dönünce değişir. Kendisi telefondan çıkmaz.
+     */
+    @android.annotation.SuppressLint("HardwareIds")
+    fun deviceKey(ctx: Context): String? {
+        val id = try {
+            android.provider.Settings.Secure.getString(ctx.contentResolver, android.provider.Settings.Secure.ANDROID_ID)
+        } catch (e: Exception) {
+            null
+        }
+        if (id.isNullOrBlank()) return null
+        return java.security.MessageDigest.getInstance("SHA-256").digest("trlive-device:$id".toByteArray()).joinToString("") { "%02x".format(it) }
+    }
+
     private val hookFile = Regex("frida|xposed|lsposed|lspd|lspatch|edxp|libgadget", RegexOption.IGNORE_CASE)
 
     /** Android'in klasörlere verdiği rastgele adlar ("~~Xy3lspd…=="): içlerinde benzer harfler geçebilir, bakılmaz. */

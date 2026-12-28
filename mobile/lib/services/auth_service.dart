@@ -58,7 +58,7 @@ class AuthService {
       await _save(await Api.post('/api/auth/login', {
         'username': username,
         'password': password,
-        'device': await DeviceInfo.collect(),
+        'device': await DeviceInfo.withKey(),
         if (totpCode != null && totpCode.isNotEmpty) 'totpCode': totpCode,
       }));
     } on ApiException catch (e) {
@@ -73,7 +73,7 @@ class AuthService {
         'password': password,
         'displayName': displayName,
         if (idToken != null) 'idToken': idToken,
-        'device': await DeviceInfo.collect(),
+        'device': await DeviceInfo.withKey(),
       }));
 
   /// Sunucuda açık olan giriş yöntemleri (Google / Facebook ayarlanmadıysa düğmesi gizlenir).
@@ -113,7 +113,7 @@ class AuthService {
         if (cancelled()) return;
         Map<String, dynamic> r;
         try {
-          r = await Api.post('/api/auth/oauth/poll', {'state': state, 'poll': poll, if (code != null) 'code': code, 'device': await DeviceInfo.collect()});
+          r = await Api.post('/api/auth/oauth/poll', {'state': state, 'poll': poll, if (code != null) 'code': code, 'device': await DeviceInfo.withKey()});
         } on ApiException catch (e) {
           final s = e.statusCode;
           if (s != null && s < 500 && s != 429) rethrow; // kesin hata (ör. geçersiz kod)
@@ -143,7 +143,7 @@ class AuthService {
         'username': username,
         'password': password,
         'displayName': displayName,
-        'device': await DeviceInfo.collect(),
+        'device': await DeviceInfo.withKey(),
       }));
 
   static Future<void>? _restoring;
@@ -183,7 +183,7 @@ class AuthService {
   static Future<void> upgradeLegacySession() async {
     if (Api.token == null || Api.refreshToken != null) return;
     try {
-      final r = await Api.post('/api/auth/session', {'device': await DeviceInfo.collect()});
+      final r = await Api.post('/api/auth/session', {'device': await DeviceInfo.withKey()});
       if (r['refreshToken'] is String) {
         Api.setTokens(r);
         await persistTokens();

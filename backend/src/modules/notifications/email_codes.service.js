@@ -22,21 +22,25 @@ const TEXTS = {
   tr: {
     verify: ['TR Live doğrulama kodun', 'E-posta adresini doğrulamak için kodun'],
     reset: ['TR Live şifre sıfırlama kodu', 'Şifreni sıfırlamak için kodun'],
+    device: ['TR Live yeni cihaz kodu', 'Yeni cihazını yayıncı hesabına bağlamak için kodun'],
     foot: (m) => `Kod ${m} dakika geçerlidir. Bu isteği sen yapmadıysan bu e-postayı yok say; kodu kimseyle paylaşma.`,
   },
   en: {
     verify: ['Your TR Live verification code', 'Your code to verify your email address'],
     reset: ['Your TR Live password reset code', 'Your code to reset your password'],
+    device: ['Your TR Live new device code', 'Your code to link your new device to your host account'],
     foot: (m) => `The code is valid for ${m} minutes. If you didn't request this, ignore this email and never share the code.`,
   },
   ar: {
     verify: ['رمز التحقق من TR Live', 'رمزك للتحقق من بريدك الإلكتروني'],
     reset: ['رمز إعادة تعيين كلمة مرور TR Live', 'رمزك لإعادة تعيين كلمة المرور'],
+    device: ['رمز الجهاز الجديد في TR Live', 'رمزك لربط جهازك الجديد بحساب المضيف'],
     foot: (m) => `الرمز صالح لمدة ${m} دقائق. إذا لم تطلب ذلك فتجاهل هذه الرسالة ولا تشارك الرمز مع أحد.`,
   },
   hi: {
     verify: ['आपका TR Live सत्यापन कोड', 'अपना ईमेल सत्यापित करने के लिए आपका कोड'],
     reset: ['आपका TR Live पासवर्ड रीसेट कोड', 'पासवर्ड रीसेट करने के लिए आपका कोड'],
+    device: ['आपका TR Live नया डिवाइस कोड', 'नए डिवाइस को अपने होस्ट खाते से जोड़ने के लिए आपका कोड'],
     foot: (m) => `कोड ${m} मिनट तक मान्य है। अगर आपने यह अनुरोध नहीं किया तो इस ईमेल को अनदेखा करें और कोड किसी से साझा न करें।`,
   },
 };

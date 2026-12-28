@@ -6,6 +6,7 @@ import { hub } from '../../infrastructure/websocket/realtime.js';
 import { closeRoom, leaveRoom } from '../rooms/rooms.service.js';
 import { forgetMedia } from '../media/images.service.js';
 import { detachUploads } from '../media/media_refs.service.js';
+import { closePublisher } from '../publisher/publisher_guard.service.js';
 import { revokeAllSessions } from './sessions.service.js';
 
 export async function deleteAccount(userId) {
@@ -21,6 +22,8 @@ export async function deleteAccount(userId) {
     await leaveRoom(userId, r.room_id).catch(() => {});
   }
   const files = await tx(async (c) => {
+    // Yayıncı sahipliği silinmez: hesabını silen kişi aynı telefonla ya da numarayla yeniden yayıncı olamaz (itiraz hakkı var).
+    await closePublisher(c, userId);
     // Kullanıcı adı tam kimlikten türetilir (8 karakterlik kısaltma çakışıp silmeyi engelleyebiliyordu).
     await c.query(
       `UPDATE users SET account_status = 'deleted', username = 'del_' || replace(id::text, '-', ''), display_name = 'Silinmiş Kullanıcı',

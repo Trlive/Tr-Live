@@ -16,7 +16,7 @@ const C = COMPANY;
 export const PRIVACY_EN = {
   title: 'TR Live Privacy Policy',
   updatedLabel: 'Last updated',
-  updated: 'December 27, 2026',
+  updated: 'December 28, 2026',
   sections: [
     {
       blocks: [
@@ -44,6 +44,7 @@ export const PRIVACY_EN = {
         { h: 'Information collected automatically' },
         { list: [
           'Device information: device model, operating system and app version, whether the device appears to be an emulator, and a random installation identifier the app creates (not a hardware identifier such as IMEI).',
+          'On Android, when you sign in or use host features we also receive a one-way digest of the app-specific identifier that Android gives only to our app (ANDROID_ID). It is used only for security, to prevent one phone or one person from holding more than one host account; it is not used for advertising or tracking. IMEI, serial number, MAC address and advertising identifier are not read.',
           'App authenticity: to protect you from altered copies of the app, we check the signing certificate of the installed app and the program that installed it. On Android this check may use Google Play Integrity; Google then processes technical information about the app and the device for this purpose.',
           'Network information: IP address.',
           'Usage information: sign-in times, entering and leaving rooms, time spent on the microphone, gifts sent and received, searches and other in-app interactions.',
@@ -117,6 +118,7 @@ export const PRIVACY_EN = {
         ] },
         { h: 'How to delete your account' },
         { p: `In the app, go to Profile → Settings → Account & Security → Delete account (in Turkish: Profil → Ayarlar → Hesap & Güvenlik → Hesabı sil) to permanently delete your account. If you cannot access the app, email us at ${C.email} and include your username. When your account is deleted, your profile is removed and your personal information is deleted or anonymized within a reasonable period. Financial records and information we are legally required to keep are retained for the period required by law. Unused Coins and Diamonds are deleted together with the account.` },
+        { p: 'If you become a host: the record that links your host account to your phones and one-way digests of your verified phone number and email are kept for as long as needed to prevent duplicate host accounts, including after the account is deleted. This record does not contain your name, phone number or email in readable form.' },
         { p: 'You can send requests through Customer Service or by email; we may need to verify your identity. We will respond within a reasonable time.' },
       ],
     },

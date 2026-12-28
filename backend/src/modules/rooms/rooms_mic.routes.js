@@ -1,6 +1,7 @@
 // rooms — mic. Ortak yardımcılar: rooms.shared.js
 import { Router } from 'express';
 import { setPublishPermission } from '../../infrastructure/livekit/livekit.js';
+import { assertBroadcast } from '../publisher/publisher_guard.service.js';
 import { liveBanText, liveBanned, publishPolicy } from './publish_policy.rules.js';
 import { MIC_EMOJI_COUNT, SEAT_MANAGERS, activeRoom, broadcastQueue, consumeMicInvite, fail, hasMicInvite, hub, isGhost, loadPublicRow, memberOf, noteTask, notifyNext, openMicSession, query, queueOf, releaseSeat, removeFromQueue, requireAuth, roomUser, tx, userLimit, uuid } from './rooms.shared.js';
 
@@ -14,6 +15,7 @@ router.post('/:roomId/mic/take', requireAuth, userLimit('mic', 60, 60e3), async 
   const member = await memberOf(roomId, userId);
   if (!member) throw fail('Önce odaya girin.', 403);
   if (liveBanned(req.user)) throw fail(liveBanText(req.user.live_banned_until), 403);
+  await assertBroadcast(req.user, req.body?.device);
   const live = room.layout === 'live';
   const { seatIndex, wasSeated } = await tx(async (c) => {
     await c.query(`SELECT id FROM rooms WHERE id = $1 FOR UPDATE`, [roomId]); // koltuk atamalarını sıraya sokar

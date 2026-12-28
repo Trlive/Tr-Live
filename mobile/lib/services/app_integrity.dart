@@ -168,6 +168,16 @@ class AppIntegrity {
     }
   }
 
+  /// Tek bir istek için Google belgesi ([bind] belgeyi o isteğe bağlar). Alınamazsa null.
+  static Future<String?> tokenFor(int project, String bind) async {
+    if (defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      return await _device.invokeMethod<String>('integrityToken', {'project': project, 'bind': bind}).timeout(const Duration(seconds: 20));
+    } catch (_) {
+      return null; // Google Play yok, ağ yok ya da süre doldu
+    }
+  }
+
   static Future<Map<String, dynamic>> _send(String? token, String note) async {
     final f = await _facts();
     return Api.post('/api/me/app-check', {'token': token, 'note': note, 'signers': f.certs, 'pkg': f.pkg, 'installer': f.installer});

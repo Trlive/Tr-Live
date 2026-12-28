@@ -7,6 +7,7 @@ import { BROADCASTER_CONTRACT_SQL, agencyContractSql } from '../contracts/contra
 import { PAYOUT_HELD_SQL } from '../finance/disputes.service.js';
 import { SALARY_PAYABLE_SQL, STATEMENT_TABLES, agencyStatementJson, announceUserChange, assertUser, mayActOnUser, normalizePhone, assistantStatementJson, closePeriod, creditPeriod, creditStatement, fail, hostStatementJson, isWalletPeriod, loadConfig, notifyUser, oneOf, parsePeriodKey, periodKey, previousPeriod, query, referralStatementJson, requireSuperAdmin, text, tx, uuid } from './admin.shared.js';
 import { assertFinanceOpen, statementOp } from '../finance/finance_lock.service.js';
+import { phoneChanged } from '../publisher/publisher_guard.service.js';
 
 export const router = Router();
 
@@ -283,6 +284,7 @@ router.post('/users/:userId/phone-verify', requireSuperAdmin, async (req, res) =
   if (target.account_status === 'deleted') throw fail('Silinmiş hesap değiştirilemez.', 409);
   if (!mayActOnUser(req.user.system_role, target.system_role, userId === req.user.id)) throw fail('Bu hesap üzerinde işlem yetkiniz yok.', 403);
   const verified = req.body?.verified !== false;
+  const oldPhone = (await query(`SELECT phone FROM users WHERE id = $1`, [userId])).rows[0]?.phone ?? null;
   const phone = req.body?.phone ? normalizePhone(req.body.phone) : undefined;
   if (req.body?.phone && !phone) throw fail('Telefon numarası geçersiz (ör. +905xxxxxxxxx).');
   let r;
@@ -296,6 +298,7 @@ router.post('/users/:userId/phone-verify', requireSuperAdmin, async (req, res) =
     if (e.code === '23505') throw fail('Bu telefon numarası başka bir hesapta kayıtlı.', 409);
     throw e;
   }
+  if (r.rowCount && phone) await phoneChanged(query, userId, oldPhone, phone, req.user.id);
   if (!r.rowCount) throw fail(verified ? 'Kullanıcının telefon numarası yok; önce numarayı girin.' : 'Kullanıcı bulunamadı.', verified ? 400 : 404);
   await query(`INSERT INTO financial_audit_logs(admin_id, user_id, action, reference_type, metadata) VALUES($1,$2,'phone_verify_manual','user',$3)`,
     [req.user.id, userId, JSON.stringify({ verified, phone: r.rows[0].phone })]);

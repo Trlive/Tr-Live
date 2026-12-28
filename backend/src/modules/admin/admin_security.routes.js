@@ -11,6 +11,7 @@ import { HOURLY_ITEM_KINDS, HOURLY_KINDS, getHourlyConfig, hourResults, recentHo
 import { EXIT_SOURCE, LINK_SQL } from '../system/client_errors.rules.js';
 import { appCheckStatus } from '../system/app_check.service.js';
 import '../agencies/salary_loop_guard.service.js'; // kur değişikliğinde para döngüsü denetimi (saveConfig'e kendini kaydeder)
+import { phoneChanged } from '../publisher/publisher_guard.service.js';
 
 export const router = Router();
 
@@ -610,6 +611,7 @@ router.post('/users/:userId/credentials', requireSuperAdmin, async (req, res) =>
       for (const [k, v] of Object.entries(changes)) { vals.push(v); sets.push(`${k} = $${vals.length}`); }
       if (passwordHash) { vals.push(passwordHash); sets.push(`password_hash = $${vals.length}`, 'token_version = token_version + 1'); }
       if (sets.length) await c.query(`UPDATE users SET ${sets.join(', ')}, updated_at = NOW() WHERE id = $1`, vals);
+      if ('phone' in changes) await phoneChanged((s, p) => c.query(s, p), userId, before.phone, changes.phone, req.user.id);
       await auditStaff(c, req.user.id, userId, 'credentials_update', {
         username: changes.username ? { before: before.username, after: changes.username } : undefined,
         phone: 'phone' in changes ? { before: before.phone, after: changes.phone } : undefined,

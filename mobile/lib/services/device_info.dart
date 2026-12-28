@@ -1,11 +1,15 @@
 import 'dart:io' show Platform;
 import 'dart:math';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../version.dart';
 
 /// Oturumlarım ekranında görünen cihaz bilgisi. Cihaz kimliği uygulama kurulumuna özel rastgele bir değerdir
-/// (telefonun donanım kimliği okunmaz); uygulama silinip kurulunca yenisi üretilir.
+/// (telefonun donanım kimliği okunmaz); uygulama silinip kurulunca yenisi üretilir. `key`, Android'in yalnız bu uygulamaya
+/// verdiği kimliğin (ANDROID_ID) özetidir: uygulama yeniden kurulunca değişmez, fabrika ayarına dönünce değişir. Bir telefonda
+/// birden çok yayıncı hesabı açılmasın diye sunucuya gider; reklam ya da izleme için kullanılmaz.
 class DeviceInfo {
   DeviceInfo._();
   static const _key = 'device_id';
@@ -20,6 +24,24 @@ class DeviceInfo {
     final id = List.generate(32, (_) => chars[rnd.nextInt(chars.length)]).join();
     await prefs.setString(_key, id);
     return id;
+  }
+
+  /// [collect] + telefon kimliğinin özeti. Yalnız giriş ve yayıncı isteklerinde kullanılır; hata kaydına ve sözleşmeye gitmez.
+  static Future<Map<String, dynamic>> withKey() async {
+    final (info, key) = (await collect(), await appKey());
+    return {...info, if (key != null) 'key': key};
+  }
+
+  static String? _appKey;
+
+  /// Uygulamaya özel telefon kimliğinin özeti (64 onaltılık hane); okunamazsa null.
+  static Future<String?> appKey() async {
+    if (_appKey != null || defaultTargetPlatform != TargetPlatform.android) return _appKey;
+    try {
+      final k = await const MethodChannel('trlive/device').invokeMethod<String>('appDeviceKey').timeout(const Duration(seconds: 3));
+      if (k != null && RegExp(r'^[0-9a-f]{64}$').hasMatch(k)) _appKey = k;
+    } catch (_) {/* okunamadı: bir sonraki istekte yeniden denenir */}
+    return _appKey;
   }
 
   /// {id, name, platform, appVersion, emulator}. Okunamayan alanlar boş geçilir; hata fırlatmaz.

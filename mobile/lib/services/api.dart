@@ -7,6 +7,7 @@ import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import '../version.dart';
+import 'device_info.dart';
 
 class ApiException implements Exception {
   final String message;
@@ -112,6 +113,7 @@ class Api {
   static Future<bool> _doRefresh() async {
     await Future<void>.delayed(Duration.zero); // _refreshing atanmadan iş bitmesin
     try {
+      final key = await DeviceInfo.appKey();
       final rt = refreshToken;
       if (rt == null) return false;
       http.Response r;
@@ -119,7 +121,7 @@ class Api {
         r = await client
             .post(_uri('/api/auth/refresh'),
                 headers: {'Content-Type': 'application/json', 'X-App-Version': kAppVersion, 'X-App-Lang': L10n.lang.value, 'X-App-Channel': kAppChannel, if (Api.playCountry != null) 'X-Play-Country': Api.playCountry!},
-                body: jsonEncode({'refreshToken': rt, 'device': {'appVersion': kAppVersion}}))
+                body: jsonEncode({'refreshToken': rt, 'device': {'appVersion': kAppVersion, if (key != null) 'key': key}}))
             .timeout(_timeout);
       } on TimeoutException {
         throw ApiException(tx('Sunucu yanıt vermedi. Lütfen tekrar deneyin.'));

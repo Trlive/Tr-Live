@@ -26,6 +26,8 @@ import { hostedGamesRouter, playRouter as activityPlayRouter, router as activiti
 import { router as adminRouter } from './modules/admin/admin.routes.js';
 import { router as giftsRouter } from './modules/gifts/gifts.routes.js';
 import { router as agenciesRouter } from './modules/agencies/agencies.routes.js';
+import { router as publisherRouter } from './modules/users/publisher.routes.js';
+import { router as publisherAdminRouter } from './modules/admin/admin_publisher.routes.js';
 import { router as agencyCenterRouter } from './modules/agencies/agency_center.routes.js';
 import { router as musicRouter } from './modules/music/music.routes.js';
 import { router as chatRouter } from './modules/messaging/chat.routes.js';
@@ -286,6 +288,7 @@ app.use('/api/checkin', checkinRouter);
 app.use('/api/admin/screenshots', screenshotsAdminRouter);
 app.use('/api/admin/image-review', imageReviewRouter);
 app.use('/api/admin/live-violations', liveViolationsAdminRouter);
+app.use('/api/admin/publisher', publisherAdminRouter); // yayıncı güvenliği (yönetici; sahiplik kararları işletme sahibi)
 app.use('/api/live-moderation', liveModerationRouter);
 app.use('/api/support', supportRouter);
 app.use('/api/leaderboards', leaderboardsRouter);
@@ -314,6 +317,7 @@ app.use('/api/events', eventsRouter);
 // Aşağıdakiler '/api' altında birden çok yol tanımladığı için en sona konur.
 app.use('/api', feedRouter);
 app.use('/api', giftsRouter);
+app.use('/api/publisher', publisherRouter);
 app.use('/api', agenciesRouter);
 app.use('/api', agencyCenterRouter);
 app.use('/api', assetsRouter);

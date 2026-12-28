@@ -55,13 +55,13 @@ void main() {
     final m = homeMargin(w), gap = homeGap(w);
     final cw = (w - 2 * m - gap) / 2;
     final rooms = [
-      _room('Haftanın Yıldızı', 'kisi1', card: 'style:room_star'),
+      _room('Sade Oda', 'kisi6'),
       _room('Saatin Birincisi', 'kisi2', top: true, bags: 1, card: 'style:room_hourly'),
       _room('Altın Sohbet', 'kisi4', card: 'style:room_gold', hot: true),
       _room('Neon Gece', 'kisi5', card: 'style:room_neon', type: 'video', pk: true),
       _room('Kral Sofrası', 'kral', card: 'style:room_king'),
       _room('Kraliçe Köşkü', 'kralice', card: 'style:room_queen', type: 'video'),
-      _room('Sade Oda', 'kisi6'),
+      _room('Haftanın Yıldızı', 'kisi1', card: 'style:room_star'),
       _room('Müzik Odası', 'kisi3', bags: 1, top: true),
     ];
     await shot(

@@ -1,3 +1,42 @@
+## 2.197.1 — Yayıncı güvenliği sertleştirmesi (28.12.2026)
+
+Fiyatlar, Coin, Elmas, ajans ve maaş kuralları değişmedi. Veritabanı: 172 (yalnız ekler; geri alma: `tools/sql/geri_al_172_publisher_hardening.sql`).
+Denetim "Yalnız izle" olarak kalır; kimse engellenmez. Ayrıntı ve sonuçlar: `docs/security/YAYINCI_GUVENLIGI.md`.
+
+- Çalınan hesaba sonradan eklenen e-posta, numara ya da iki adımlı kod, yeni telefonu bağlamaya yetmez; yönetim inceler. Yeni telefon bağlanınca hesaba bildirim gider.
+- Uygulama verisi kopyalanan telefon ya da başka yayıncının telefonu yayıncınınki sayılmaz.
+- Google belgesi yapılan işe bağlandı; uygulama ve telefon sonucu panelde ayrı yazılır. Deneme cevabı gerçek sayılmaz.
+- Sıfırlanmış olabilecek yayıncı telefonu incelemeye düşer (kesin tanıma değildir).
+- Panelde deneme hesapları: engelleme yalnız onlarda çalışır, gerçek telefonla denemek için.
+- Panelde hazırlık listesi: gerçek denemelerin kaydı oluşmadan "Engelle" açılmaz.
+- Güvenlik kayıtları veritabanında toplu da silinemez; doğrulanmış kişinin üzerine yazılamaz.
+
+Gerçek Google doğrulaması ve gerçek telefon denemesi yapılmadı.
+
+## 2.197.0 — Yayıncı güvenliği: bir telefon, bir yayıncı hesabı (28.12.2026)
+
+Fiyatlar, Coin, Elmas, ajans ve maaş kuralları değişmedi. Veritabanı: 171 (yalnız ekler; geri alma: `tools/sql/geri_al_171_publisher_guard.sql`).
+Ayrıntı ve test sonuçları: `docs/security/YAYINCI_GUVENLIGI.md`.
+
+**Kurulunca kimse engellenmez:** denetim "Yalnız izle" ile gelir. İşletme sahibi panelden (Destek ve Güvenlik → Yayıncı Güvenliği → Ayarlar) "Engelle"yi seçince çalışır.
+
+- Bir telefonda yayıncı olmuş hesap varken başka hesap o telefondan yayıncı olamaz. Çıkış yapmak, uygulamayı silmek, hesabı silmek, farklı e-posta ya da numara kullanmak bunu değiştirmez.
+- Yayıncı yeni telefonda e-posta, SMS ya da iki adımlı kodla doğrulanır; eski telefonun geçmişi silinmez. Bunlara erişemeyen kişiyi yönetim inceler.
+- Yayıncı yetkisi veren her yol (ajans daveti, ajansa katılma, panel) ve yayın yolları (oda açma, koltuk, ses anahtarı) aynı denetimden geçer. "Engelle" açıkken veritabanı da sahiplik kaydı olmayan yayıncıyı kabul etmez.
+- Panelde yeni sayfa: inceleme kuyruğu, itirazlar, telefonlar, kısıtlama, silinemeyen olay günlüğü, mevcut yayıncıların kaydı.
+- Kişi doğrulaması altyapısı hazır, KVKK değerlendirmesi yapılana kadar kapalı.
+- Telefon numarası yönetici tarafından değiştirilen yayıncıdan da yeniden doğrulama istenir.
+- Gizlilik metnine telefon kimliği özeti ve saklama süresi eklendi.
+
+Gerçek telefonda denenmedi. Fabrika ayarına dönen telefon tanınmaz; başka telefondaki aynı kişi, kişi doğrulaması olmadan kesin bulunamaz.
+
+## 2.196.2 — Saatlik yayıncı ödülü 1 saat, oda adı hizası (28.12.2026)
+
+Fiyatlar ve Coin tutarları değişmedi. Veritabanı değişikliği yok.
+
+- Saatlik yayıncı ödülü artık 1 saat sürer (set, özel kartlar, rozet ve kademe eşyası); sonraki saatin sonucuyla yer değiştirir. Eskiden 24 saatti. Destekçi ödülleri değişmedi. Süre panelden ayarlanır (Etkinlikler → Şampiyon ödülleri). Süre bitince çerçeve ve rozet odadakilerde de kendiliğinden kalkar.
+- Ana sayfada çerçeveli kartın oda adı aşağı kayıyordu; artık yan yana kartlarda adlar aynı satırda.
+
 ## 2.196.1 — Kapanma kayıtları: bellek ve teşhis (27.12.2026)
 
 Ekranlar, fiyatlar, Coin tutarları ve kurallar değişmedi. Veritabanı değişikliği yok.

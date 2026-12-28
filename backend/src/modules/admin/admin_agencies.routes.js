@@ -8,6 +8,7 @@ import { lockOpenTransfers } from '../agencies/agency_ops.service.js';
 import { paybackPreview, payLevelJson } from '../payroll/paytable.rules.js';
 import { PAY_PLANS, PLAN_DIAMONDS_PER_USD, presetLevels, voiceShareBps, videoShareBps } from '../payroll/pay_presets.js';
 import { adminList as listDisputes, adminDecide as decideDispute } from '../agencies/agency_disputes.service.js';
+import { claimPublisher, withGuard } from '../publisher/publisher_guard.service.js';
 
 export const router = Router();
 
@@ -107,10 +108,12 @@ router.get('/broadcasters', async (req, res) => {
 router.post('/broadcasters/:userId/status', async (req, res) => {
   const userId = uuid(req.params.userId, 'Kullanıcı');
   const status = oneOf(req.body?.status, ['approved', 'rejected', 'suspended'], 'Durum');
-  const row = await tx(async (c) => {
+  const row = await withGuard(() => tx(async (c) => {
     await lockOpenTransfers(c, userId);
-    const prev = (await c.query(`SELECT agency_id FROM broadcasters WHERE user_id = $1 FOR UPDATE`, [userId])).rows[0];
+    const prev = (await c.query(`SELECT agency_id, status FROM broadcasters WHERE user_id = $1 FOR UPDATE`, [userId])).rows[0];
     if (!prev) throw fail('Yayıncı başvurusu bulunamadı.', 404);
+    // Yönetici de cihaz ve kişi denetimini atlayamaz.
+    if (status === 'approved' && prev.status !== 'approved') await claimPublisher(c, { user: { id: userId }, via: 'admin', actorId: req.user.id });
     const r = await c.query(
       `UPDATE broadcasters SET status = $2::text,
          approved_by = CASE WHEN $2::text = 'approved' THEN $3::uuid ELSE approved_by END,
@@ -132,7 +135,7 @@ router.post('/broadcasters/:userId/status', async (req, res) => {
       [req.user.id, userId, JSON.stringify({ status })],
     );
     return r.rows[0];
-  });
+  }));
   res.json({ broadcaster: { user_id: row.user_id, status: row.status } });
 });
 

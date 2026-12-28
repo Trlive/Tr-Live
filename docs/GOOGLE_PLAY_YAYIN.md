@@ -77,7 +77,7 @@ ve kopyanın oturumunu kapatır (hesaba dokunmaz). 2.194.0 ve sonrası için:
 | Hedef kitle | **18+** (canlı yayın, yabancılarla sohbet, sanal hediye) |
 | Reklamlar | Uygulamada reklam yok |
 | İçerik derecelendirme anketi | Kullanıcılar etkileşir: evet · Kullanıcı içeriği: evet · Dijital satın alma: evet · Rastgele ödüllü satın alma (şanslı hediye): **evet** — olasılıklar hediye ekranında gösteriliyor |
-| Veri güvenliği | Toplanan: ad, e-posta, telefon, fotoğraf, ses/görüntü (canlı yayın, kaydedilmez), kullanıcı kimlikleri, satın alma geçmişi, uygulama içi mesajlar, çökme kayıtları, cihaz kimliği (amaç: hesap ve oturum yönetimi; sahtekârlığı önleme ve güvenlik: Play Integrity denetimi de bu amaca girer). Aktarımda şifreli: evet. Silme talebi: evet. Üçüncü tarafa satış: hayır. |
+| Veri güvenliği | Toplanan: ad, e-posta, telefon, fotoğraf, ses/görüntü (canlı yayın, kaydedilmez), kullanıcı kimlikleri, satın alma geçmişi, uygulama içi mesajlar, çökme kayıtları, cihaz kimliği (amaç: hesap ve oturum yönetimi; sahtekârlığı önleme ve güvenlik: Play Integrity denetimi ve yayıncı hesabını telefona bağlayan ANDROID_ID özeti de bu amaca girer; reklam için kullanılmaz). Aktarımda şifreli: evet. Silme talebi: evet. Üçüncü tarafa satış: hayır. |
 
 ## 6. Uygulamada Play için yapılanlar (v2.157.0)
 

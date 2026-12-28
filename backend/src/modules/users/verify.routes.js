@@ -8,6 +8,7 @@ import { verifyPhoneToken } from '../notifications/firebase_verify.service.js';
 import { issueEmailCode, checkEmailCode, useEmailCode, normalizeEmail } from '../notifications/email_codes.service.js';
 import { revokeAllSessions } from './sessions.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
+import { phoneChanged } from '../publisher/publisher_guard.service.js';
 import { selfUser } from '../../shared/utils/views.js';
 
 /**
@@ -38,6 +39,7 @@ router.post('/phone/link', requireAuth, userLimit('phone_link', 10, 3600e3), asy
     `UPDATE users SET phone = $1, phone_verified_at = NOW(), updated_at = NOW() WHERE id = $2 RETURNING *`,
     [phone, req.user.id],
   )).rows[0];
+  await phoneChanged(query, req.user.id, req.user.phone, phone);
   res.json({ ok: true, user: selfUser(row) });
 });
 

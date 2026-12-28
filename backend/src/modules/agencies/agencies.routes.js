@@ -14,6 +14,7 @@ import { loadConfig, configJson, hostProgress, hostStatementJson, agencyStatemen
 import { estimateHosts, agencyGiftRows, agencyPrimSummary } from '../payroll/agency_metrics.service.js';
 import { salaryStatus } from '../wallet/instant_salary.service.js';
 import { agencyAccess, requireOwner, logTransfer, applyTransfer, lockOpenTransfers, notifyTransferResult, ESCALATE_DAYS } from './agency_ops.service.js';
+import { claimPublisher, readProof, withGuard } from '../publisher/publisher_guard.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import { openDispute, listMine as listMyDisputes } from './agency_disputes.service.js';
 
@@ -245,7 +246,8 @@ router.post('/agency-requests/:requestId/respond', async (req, res) => {
   const accept = req.body?.accept === true;
   const cfg = await loadConfig();
   const wait = cfg.settings.transferWaitHours;
-  const out = await tx(async (c) => {
+  const proof = accept ? await readProof(req.user, req.body, 'application') : null;
+  const out = await withGuard(() => tx(async (c) => {
     // Kişinin bekleyen bütün istekleri tek sırada kilitlenir: kabul, diğerlerini de iptal eder. Yalnız kendi satırını
     // kilitleseydi iki davete aynı anda basınca işlemler birbirini beklerdi (veritabanı 1 sn sonra birini düşürürdü).
     const q = (await c.query(
@@ -293,7 +295,8 @@ router.post('/agency-requests/:requestId/respond', async (req, res) => {
           result = { accepted: true, transfer: 'pending', transferId: t.id, autoAt: t.auto_at, fromAgencyId: b.agency_id };
         }
       } else {
-        // Ajansı olmayan kullanıcı ajansın onaylı yayıncısı olur (eski başvuru durumu ne olursa olsun).
+        // Ajansı olmayan kullanıcı ajansın onaylı yayıncısı olur (eski başvuru durumu ne olursa olsun). Önce cihaz ve kişi denetimi.
+        await claimPublisher(c, { user: req.user, device: req.body?.device, proof, via: 'agency_invite' });
         await c.query(
           `INSERT INTO broadcasters(user_id, agency_id, status, approved_at, joined_agency_at, invited_by) VALUES($1,$2,'approved',NOW(),NOW(),$3)
            ON CONFLICT (user_id) DO UPDATE SET agency_id = EXCLUDED.agency_id, status = 'approved',
@@ -306,7 +309,7 @@ router.post('/agency-requests/:requestId/respond', async (req, res) => {
     }
     await c.query(`UPDATE agency_requests SET status = $2, responded_at = NOW() WHERE id = $1`, [q.id, accept ? 'accepted' : 'rejected']);
     return result;
-  });
+  }));
   if (out.transfer === 'pending') {
     const src = (await query(`SELECT owner_id, name FROM agencies WHERE id = $1`, [out.fromAgencyId])).rows[0];
     if (src) {
@@ -325,12 +328,14 @@ router.post('/agencies/:agencyId/self-join', async (req, res) => {
   const a = acc.agency;
   if (a.owner_id !== req.user.id) throw fail('Yalnızca ajans sahibi.', 403);
   if (a.status !== 'active') throw fail('Ajans henüz aktif değil.', 409);
-  await tx(async (c) => {
+  const proof = await readProof(req.user, req.body, 'application');
+  await withGuard(() => tx(async (c) => {
     const b = (await c.query(`SELECT status, agency_id FROM broadcasters WHERE user_id = $1 FOR UPDATE`, [req.user.id])).rows[0];
     if (b?.status === 'suspended') throw fail('Yayıncılığınız askıya alınmış. Destek ile iletişime geçin.', 409);
     if (b?.agency_id === a.id && b.status === 'approved') throw fail('Zaten bu ajansın yayıncısısınız.', 409);
     await acceptWithAction(c, req.user, 'broadcaster', { via: 'self_join', ip: clientIp(req), device: cleanDevice(req.body?.device) });
     if (b?.agency_id && b.agency_id !== a.id) throw fail('Başka bir ajansa bağlısınız. Önce o ajanstan ayrılın.', 409);
+    await claimPublisher(c, { user: req.user, device: req.body?.device, proof, via: 'self_join' });
     await c.query(
       `INSERT INTO broadcasters(user_id, agency_id, status, approved_at, joined_agency_at) VALUES($1,$2,'approved',NOW(),NOW())
        ON CONFLICT (user_id) DO UPDATE SET agency_id = EXCLUDED.agency_id, status = 'approved',
@@ -339,7 +344,7 @@ router.post('/agencies/:agencyId/self-join', async (req, res) => {
     );
     await c.query(`UPDATE agency_requests SET status = 'cancelled', responded_at = NOW() WHERE user_id = $1 AND status = 'pending'`, [req.user.id]);
     await logTransfer(c, { userId: req.user.id, to: a.id, kind: 'join', decidedBy: req.user.id });
-  });
+  }));
   res.json({ ok: true });
 });
 
