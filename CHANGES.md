@@ -8,6 +8,7 @@ Ekranlar, fiyatlar, Coin tutarları ve kurallar değişmedi. Veritabanı değiş
 **Belleği azaltan önlemler** (kapanmanın kesin nedeni kanıtlanmadı)
 - Android 14–17, öndeki uygulamaya "bellek azaldı" bildirimini göndermiyor; uygulamanın bellek koruması ise bu bildirimi bekliyordu ve o telefonlarda kendiliğinden devreye girmiyordu. Artık telefonun bellek durumu 10 saniyede bir sorulur: azalmaya başlayınca ekranda olmayan resim ve animasyonlar bırakılır (oynayan hediye durmaz), sistem "az" derse süslemeler kısa süre durur. Ses ve sohbet etkilenmez.
 - 3–4 GB bellekli telefonlarda uygulamanın bellek sınırı %38'den %30'a indi. Kapanma kaydında uygulama 905 MB'taydı; 4 GB telefonda eski sınır yaklaşık 1400 MB'tı.
+- Yavaş telefonda kayıtlı oturum 5 saniyede okunamayınca uygulama giriş ekranını açıyordu; oturum duruyordu ama kullanıcı çıkış yapılmış sanıyordu. Artık okuma en çok 30 saniye daha beklenir.
 - Bellekte tutulan açılmış Lottie sayısı en çok 8 (paketin varsayılanı 1000'di). Hediye videolarının ilk kare resimleri de bellek azalınca bırakılır.
 
 **Teşhis**
