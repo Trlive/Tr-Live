@@ -1,3 +1,23 @@
+## 2.196.1 — Kapanma kayıtları: bellek ve teşhis (27.12.2026)
+
+Ekranlar, fiyatlar, Coin tutarları ve kurallar değişmedi. Veritabanı değişikliği yok.
+
+**Düzeltilen**
+- "MediaStreamTrack has been disposed" kaydı: konuşmacı ayrılırken, bırakılmış sese "aç / kapa" komutu gidiyordu. Sesi ya da odayı etkilemiyordu, uygulamayı kapatmıyordu; artık hata sayılmaz.
+
+**Belleği azaltan önlemler** (kapanmanın kesin nedeni kanıtlanmadı)
+- Android 14–17, öndeki uygulamaya "bellek azaldı" bildirimini göndermiyor; uygulamanın bellek koruması ise bu bildirimi bekliyordu ve o telefonlarda kendiliğinden devreye girmiyordu. Artık telefonun bellek durumu 10 saniyede bir sorulur: azalmaya başlayınca ekranda olmayan resim ve animasyonlar bırakılır (oynayan hediye durmaz), sistem "az" derse süslemeler kısa süre durur. Ses ve sohbet etkilenmez.
+- 3–4 GB bellekli telefonlarda uygulamanın bellek sınırı %38'den %30'a indi. Kapanma kaydında uygulama 905 MB'taydı; 4 GB telefonda eski sınır yaklaşık 1400 MB'tı.
+- Yavaş telefonda kayıtlı oturum 5 saniyede okunamayınca uygulama giriş ekranını açıyordu; oturum duruyordu ama kullanıcı çıkış yapılmış sanıyordu. Artık okuma en çok 30 saniye daha beklenir.
+- Bellekte tutulan açılmış Lottie sayısı en çok 8 (paketin varsayılanı 1000'di). Hediye videolarının ilk kare resimleri de bellek azalınca bırakılır.
+
+**Teşhis**
+- Yerel (native) çökmede çöken yer (kütüphane ve işlev adı) hata kaydına yazılır (Android 12 ve üstü). Telefon belleğinin içeriği okunmaz.
+- Bellek yüzünden kapanmada, kapanmadan önceki son bellek dökümü (sürüm, odada mıydı, belleği ne doldurmuştu) yazılır (Android 11 ve üstü).
+- Kayıtlarda telefon modeli her zaman yazar.
+
+Gerçek telefonda denenmedi.
+
 ## 2.196.0 — Çerçeve türleri ayrıldı (27.12.2026)
 
 Fiyatlar ve Coin tutarları değişmedi. Yeni eşyalar satışta değildir (fiyatı 0); satmak için panelden fiyat verilip satışa açılır.

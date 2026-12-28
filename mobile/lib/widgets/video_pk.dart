@@ -438,6 +438,7 @@ class _PkPeerVideoState extends State<PkPeerVideo> {
       for (final pub in p.audioTrackPublications) {
         if (host && !pub.subscribed) pub.subscribe().catchError((_) {});
         if (!host && pub.subscribed) pub.unsubscribe().catchError((_) {});
+        if (!host || !pub.subscribed) continue; // aboneliği biten yayının izi bırakılmıştır
         try {
           pub.track?.mediaStreamTrack.enabled = !widget.muted;
         } catch (_) {/* iz henüz hazır değil */}

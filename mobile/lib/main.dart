@@ -51,7 +51,9 @@ Future<void> main() async {
     ErrorLog.add('Beklenmeyen hata', error, stack);
     return true;
   };
-  runZonedGuarded(_boot, (error, stack) => ErrorLog.add('Bölge hatası', error, stack));
+  runZonedGuarded(_boot, (error, stack) {
+    if (!ErrorLog.isGoneTrack(error)) ErrorLog.add('Bölge hatası', error, stack);
+  });
 }
 
 Future<void> _boot() async {
@@ -85,6 +87,8 @@ Future<void> _boot() async {
   Future<void> restore() async {
     try {
       await AuthService.restore().timeout(const Duration(seconds: 5));
+    } on TimeoutException {
+      // Okuma sürüyor: uygulama açılır, _Boot giriş ekranından önce sonucu bekler (AuthService.settle).
     } catch (e, s) {
       ErrorLog.add('Oturum okunamadı', e, s);
     }
@@ -273,6 +277,8 @@ class _BootState extends State<_Boot> {
   }
 
   Future<void> _start() async {
+    await AuthService.settle();
+    if (!mounted) return;
     if (Api.token == null) {
       _go(const LoginScreen());
       return;

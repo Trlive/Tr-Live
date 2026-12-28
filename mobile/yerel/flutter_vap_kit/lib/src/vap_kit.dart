@@ -120,6 +120,9 @@ abstract final class VapKit {
     return '${hash.toRadixString(16)}.mp4';
   }
 
+  /// TR Live: drops the first-frame pictures held in memory (the app calls this when memory runs low).
+  static void forgetPosters() => _posters.clear();
+
   /// Forgets everything held in memory and deletes downloaded clips.
   static Future<void> clearCache() async {
     _paths.clear();

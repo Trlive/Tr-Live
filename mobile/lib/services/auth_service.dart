@@ -146,7 +146,24 @@ class AuthService {
         'device': await DeviceInfo.collect(),
       }));
 
-  static Future<void> restore() async {
+  static Future<void>? _restoring;
+
+  /// Kayıtlı oturumu okur. Aynı anda ikinci kez çağrılırsa süren okuma beklenir.
+  static Future<void> restore() => _restoring ??= _restore().whenComplete(() => _restoring = null);
+
+  /// Açılıştaki süre sınırını aşan okuma sürüyorsa bekler. Yavaş telefonda (3 GB, Android 9) güvenli deponun ilk açılışı
+  /// 5 sn'yi geçebiliyor; beklenmeden giriş ekranı açılıyor ve oturumu duran kullanıcı çıkış yapılmış sanıyordu.
+  static Future<void> settle({Duration limit = const Duration(seconds: 30)}) async {
+    final r = _restoring;
+    if (r == null || Api.token != null) return;
+    try {
+      await r.timeout(limit);
+    } catch (e, s) {
+      ErrorLog.add('Oturum okunamadı', e, s);
+    }
+  }
+
+  static Future<void> _restore() async {
     // İLK iş: yenilenen token'lar her durumda diske yazılsın. Eskiden bu satır sondaydı; okuma hata verirse ya da açılıştaki
     // süre sınırı (main.dart, 5 sn) aşılırsa hiç kurulmuyordu. O oturumda yenilenen token'lar kaydedilmiyor, sonraki açılışta
     // eski yenileme token'ı gönderiliyor ve sunucu bunu "tekrar kullanım" sayıp oturumu güvenlik gereği kapatıyordu.

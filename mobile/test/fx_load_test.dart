@@ -67,4 +67,38 @@ void main() {
     FxLoad.applyImageCacheLimit();
     expect(PaintingBinding.instance.imageCache.maximumSizeBytes, 100 * 1024 * 1024);
   });
+
+  test('odada kalınırken bellek büyürse bekletilenler bırakılır, oynayan efekt durmaz', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    FxLoad.debugSetTotalMb(3700); // 4 GB telefon: sınır 1110 MB, eşik 777 MB
+    var purged = 0;
+    void purge() => purged++;
+    FxLoad.addPurger(purge);
+    expect(FxLoad.trimIdle(700), isFalse);
+    expect(FxLoad.trimIdle(905), isTrue, reason: '27 Aralık kaydındaki değer');
+    expect(purged, 1);
+    expect(FxLoad.cooling, isFalse);
+    expect(FxLoad.trimIdle(905), isFalse, reason: 'dakikada en çok bir kez');
+    expect(purged, 1);
+  });
+
+  test('sistem bildirim göndermese de (Android 14+) telefonun belleği azalınca koruma çalışır', () {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    FxLoad.debugSetTotalMb(3700);
+    var purged = 0;
+    FxLoad.addPurger(() => purged++);
+    final p0 = FxLoad.pressure.value;
+    FxLoad.checkMemory(rssMb: 400, availMb: 1500, thresholdMb: 216);
+    expect(purged, 0, reason: 'bellek bol: hiçbir şey bırakılmaz');
+    FxLoad.checkMemory(rssMb: 400, availMb: 300, thresholdMb: 216);
+    expect(purged, 1, reason: 'sınıra yaklaştı: bekletilenler bırakılır');
+    expect(FxLoad.pressure.value, p0, reason: 'oynayan efekt durmaz');
+    FxLoad.checkMemory(rssMb: 400, availMb: 200, thresholdMb: 216, low: true);
+    expect(FxLoad.pressure.value, p0 + 1);
+    expect(FxLoad.canDecorate, isFalse);
+    FxLoad.checkMemory(rssMb: 400, availMb: 200, thresholdMb: 216, low: true);
+    expect(FxLoad.pressure.value, p0 + 1, reason: 'süslemeler sürekli kapalı kalmasın: dakikada en çok bir');
+    FxLoad.checkMemory(rssMb: 400);
+    expect(FxLoad.pressure.value, p0 + 1, reason: 'sistem durumu okunamadı');
+  });
 }

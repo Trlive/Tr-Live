@@ -1,7 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/painting.dart';
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:flutter/widgets.dart' show WidgetsBinding, WidgetsBindingObserver;
+import 'package:flutter_vap_kit/flutter_vap_kit.dart' show VapKit;
+import 'package:lottie/lottie.dart' show Lottie;
 
 /// Efekt yük koruması: hediye yağmurunda telefonun belleği ve video çözücüleri tükenmesin diye aynı anda oynayan
 /// efekt sayısını ve bellek kullanımını sınırlar. Sınırlar telefonun belleğine göre seçilir (düşük / orta / yüksek).
@@ -122,6 +126,8 @@ class FxLoad {
     _coolUntil = DateTime(2000);
     _rssAt = DateTime(2000);
     _tight = false;
+    _trimmedAt = DateTime(2000);
+    _lowAt = DateTime(2000);
   }
 
   // ---- bellek baskısı ----
@@ -147,21 +153,18 @@ class FxLoad {
       PaintingBinding.instance.imageCache.clear();
       PaintingBinding.instance.imageCache.clearLiveImages();
     } catch (_) {/* henüz kurulmadıysa yoksay */}
-    for (final f in List<VoidCallback>.of(_purgers)) {
-      try {
-        f();
-      } catch (_) {/* yoksay */}
-    }
+    _purge();
     pressure.value++;
   }
 
   static DateTime _rssAt = DateTime(2000);
   static bool _tight = false;
 
-  /// Uygulamanın kullandığı bellek sınırı (MB): toplam belleğin ~%38'i, 650–1700 MB arasında.
+  /// Uygulamanın kullandığı bellek sınırı (MB): toplam belleğin ~%38'i, 650–1700 MB arasında. 4,5 GB'a kadar %30: Android
+  /// uygulamayı öndeyken 905 MB'ta kapattı (27.12.2026 kaydı, telefonun belleği bilinmiyor).
   static int get rssLimitMb {
     if (_totalMb == 0) return 1200;
-    final v = (_totalMb * 0.38).round();
+    final v = (_totalMb * (_totalMb <= 4500 ? 0.30 : 0.38)).round();
     return v < 650 ? 650 : (v > 1700 ? 1700 : v);
   }
 
@@ -183,6 +186,60 @@ class FxLoad {
   /// Yeni bir süsleme başlatılabilir mi.
   static bool get canDecorate => !cooling && !memoryTight;
 
+  static DateTime _trimmedAt = DateTime(2000);
+
+  /// Sınırın %70'i aşıldıysa yalnız bekletilen (ekranda olmayan) görsel ve animasyonlar bırakılır; oynayan efekt durmaz,
+  /// yenisi engellenmez. [memoryTight] yalnız yeni süsleme başlarken bakar: ekran değiştirmeden odada kalındığında bellek
+  /// denetimsiz büyüyebiliyordu. En çok dakikada bir.
+  @visibleForTesting
+  static bool trimIdle(int rssMb, {bool force = false}) {
+    if (!force && rssMb <= rssLimitMb * 0.7) return false;
+    final now = DateTime.now();
+    if (now.difference(_trimmedAt) < const Duration(minutes: 1)) return false;
+    _trimmedAt = now;
+    PaintingBinding.instance.imageCache.clear();
+    _purge();
+    return true;
+  }
+
+  static DateTime _lowAt = DateTime(2000);
+
+  /// Telefonun kendi bellek durumu. Android 14–17 öndeki uygulamaya "bellek azaldı" demiyor (ComponentCallbacks2:
+  /// TRIM_MEMORY_RUNNING_LOW / CRITICAL "not notified in API level range 34-37"), yani [_MemoryWatch] oralarda hiç
+  /// çalışmaz ve sistem uyarmadan kapatır. Bu yüzden durum burada sorulur.
+  ///  * sistem "az" diyor: bildirim gelmiş gibi süslemeler durur (en çok dakikada bir);
+  ///  * sınıra yaklaştı ya da uygulama büyüdü: yalnız bekletilenler bırakılır.
+  @visibleForTesting
+  static void checkMemory({required int rssMb, int availMb = 0, int thresholdMb = 0, bool low = false}) {
+    final now = DateTime.now();
+    if (low && now.difference(_lowAt) >= const Duration(minutes: 1)) {
+      _lowAt = now;
+      _trimmedAt = now;
+      memoryPressure();
+      return;
+    }
+    trimIdle(rssMb, force: low || (thresholdMb > 0 && availMb < thresholdMb * 1.5));
+  }
+
+  static Future<void> _poll() async {
+    try {
+      final rss = ProcessInfo.currentRss ~/ (1024 * 1024);
+      Map<String, dynamic>? m;
+      try {
+        m = await const MethodChannel('trlive/device').invokeMapMethod<String, dynamic>('memory');
+      } catch (_) {/* sistem durumu okunamadı: yalnız uygulamanın belleğine bakılır */}
+      checkMemory(rssMb: rss, availMb: (m?['availMb'] as num?)?.toInt() ?? 0, thresholdMb: (m?['thresholdMb'] as num?)?.toInt() ?? 0, low: m?['low'] == true);
+    } catch (_) {/* bellek okunamadı */}
+  }
+
+  static void _purge() {
+    for (final f in List<VoidCallback>.of(_purgers)) {
+      try {
+        f();
+      } catch (_) {/* yoksay */}
+    }
+  }
+
   static bool _installed = false;
 
   /// Sistemin "bellek azaldı" bildirimini dinlemeye başlar ve telefonun belleğini okur (uygulama açılışında bir kez).
@@ -191,6 +248,11 @@ class FxLoad {
     _installed = true;
     probe();
     WidgetsBinding.instance.addObserver(_MemoryWatch());
+    Timer.periodic(const Duration(seconds: 10), (_) => _poll());
+    // Açılmış Lottie'ler (içlerindeki resimlerle) sayı sınırıyla tutulur; paketin varsayılanı 1000 dosyadır.
+    Lottie.cache.maximumSize = 8;
+    addPurger(Lottie.cache.clear);
+    addPurger(VapKit.forgetPosters);
   }
 }
 
