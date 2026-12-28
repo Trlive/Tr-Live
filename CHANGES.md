@@ -1,13 +1,24 @@
 ## 2.198.0 — Taçlı alt bar, iki koleksiyon, haftalık yayın çerçevesi, fotoğraf incelemesi (28.12.2026)
 
-Fiyatlar, Coin, Elmas, ajans ve maaş kuralları değişmedi. Veritabanı: 173 ve 174 (geri alma: `tools/sql/geri_al_174_store_collections.sql`, sonra `tools/sql/geri_al_173_image_rescan.sql`).
+Mevcut fiyatlar, bakiyeler, Elmas, ajans ve maaş kuralları değişmedi. Veritabanı: 173 ve 174 (geri alma: `tools/sql/geri_al_174_store_collections.sql`, sonra `tools/sql/geri_al_173_image_rescan.sql`).
 
 **Uygulama**
 - Oda içi Mesajlar simgesi: okunmamış mesaj varken düğmenin dokunma alanı küçülüp kayıyordu, sayının üstü de dokunmayı yutuyordu. Artık düğmenin tamamı dokunulur; üst üste dokunuşta ikinci pencere açılmaz, son konuşmalar beklemeden görünür. Konuk düğmesi de aynı şekilde düzeldi.
 - Alt bar simgeleri yenilendi. Ortada kamera yerine taç var: seçilince açılır ve hafif eğilir, başka sekmede kapalı durur.
 - "Global" ve "Diğer" simgeleri ile ülke bayrakları yenilendi.
 
-**Mağaza:** "Safir Taç" ve "Kızıl Hilal" koleksiyonları; 8 dalın her birine ikişer eşya (çerçeve, balon, giriş efekti, profil kartı, mikrofon dalgası, araç, oda kartı, yayın çerçevesi). Satışta değil, fiyatı 0 gelir; fiyat ve satış panelden açılır. Eski sürümler bu çizimleri tanımaz.
+**Mağaza:** "Safir Taç" ve "Kızıl Hilal" koleksiyonları; 8 dalın her birine ikişer eşya (çerçeve, balon, giriş efekti, profil kartı, mikrofon dalgası, araç, oda kartı, yayın çerçevesi). 30 günlük, satışta; iki koleksiyonda fiyatlar aynıdır ve panelden değiştirilir. 2.198.0'dan eski uygulamalar bu çizimleri tanımadığı için eşyalar onlara gösterilmez ve satılmaz.
+
+| Dal | Coin |
+|---|---|
+| Sohbet balonu | 20.000 |
+| Mikrofon dalgası | 30.000 |
+| Profil çerçevesi | 40.000 |
+| Profil kartı | 50.000 |
+| Oda kartı | 60.000 |
+| Yayın çerçevesi | 70.000 |
+| Giriş efekti | 85.000 |
+| Araç | 100.000 |
 
 **Ödüller**
 - Saatlik yayıncı sıralaması yalnız görüntülü odadaki hediyeleri sayar; "Saatlik 1" yalnız görüntülü odada görünür. Destekçi sıralaması değişmedi.

@@ -5,7 +5,8 @@
 --    (Coin ödülünü yalnız işletme sahibi değiştirir, migration 135). Eski liste weekly_event_rewards_174 tablosunda saklanır.
 -- 2) Saatlik Şampiyon Rozeti kalkar: katalogda pasif, çantadakiler görünmez (kayıt silinmez).
 -- 3) Mağazanın 8 dalına ikişer yeni eşya: "Safir Taç" ve "Kızıl Hilal" koleksiyonları. Çizimleri uygulamadadır
---    (style:*_sapphire / style:*_crescent). SATIŞTA DEĞİL, fiyatı 0: fiyat ve satış yönetim panelinden açılır.
+--    (style:*_sapphire / style:*_crescent). SATIŞTA: 30 günlük, 20.000–100.000 Coin (işletme sahibinin kararı); fiyat ve satış
+--    yönetim panelinden değiştirilir. 2.198.0'dan eski uygulamalara gösterilmez (store.routes.js).
 --
 -- Bakiye ve mali kayıtlara dokunmaz. Geri alma: tools/sql/geri_al_174_store_collections.sql
 
@@ -58,23 +59,23 @@ INSERT INTO store_items(category, name, image_url, ref_id, price_coins, duration
 SELECT v.category, v.name, v.url,
        CASE v.category WHEN 'frame' THEN (SELECT f.id FROM frames f WHERE f.image_url = v.url LIMIT 1)
                        WHEN 'entrance_effect' THEN (SELECT e.id FROM entrance_effects e WHERE e.animation_url = v.url LIMIT 1) END,
-       0, 30, TRUE, FALSE, 900
+       v.price, 30, TRUE, TRUE, 900
   FROM (VALUES
-    ('frame',           'Safir Taç Çerçeve',            'style:frame_sapphire'),
-    ('frame',           'Kızıl Hilal Çerçeve',          'style:frame_crescent'),
-    ('chat_bubble',     'Safir Taç Balonu',             'style:bubble_sapphire'),
-    ('chat_bubble',     'Kızıl Hilal Balonu',           'style:bubble_crescent'),
-    ('entrance_effect', 'Safir Taç Girişi',             'style:entry_sapphire'),
-    ('entrance_effect', 'Kızıl Hilal Girişi',           'style:entry_crescent'),
-    ('mini_card',       'Safir Taç Profil Kartı',       'style:card_sapphire'),
-    ('mini_card',       'Kızıl Hilal Profil Kartı',     'style:card_crescent'),
-    ('mic_wave',        'Safir Taç Dalgası',            'style:wave_sapphire'),
-    ('mic_wave',        'Kızıl Hilal Dalgası',          'style:wave_crescent'),
-    ('vehicle',         'Safir Fayton',                 'style:ride_sapphire'),
-    ('vehicle',         'Hilal Gemisi',                 'style:ride_crescent'),
-    ('room_card',       'Safir Taç Oda Kartı',          'style:room_sapphire'),
-    ('room_card',       'Kızıl Hilal Oda Kartı',        'style:room_crescent'),
-    ('live_frame',      'Safir Taç Yayın Çerçevesi',    'style:live_sapphire'),
-    ('live_frame',      'Kızıl Hilal Yayın Çerçevesi',  'style:live_crescent')
-  ) AS v(category, name, url)
+    ('frame',           'Safir Taç Çerçeve',            'style:frame_sapphire', 40000),
+    ('frame',           'Kızıl Hilal Çerçeve',          'style:frame_crescent', 40000),
+    ('chat_bubble',     'Safir Taç Balonu',             'style:bubble_sapphire', 20000),
+    ('chat_bubble',     'Kızıl Hilal Balonu',           'style:bubble_crescent', 20000),
+    ('entrance_effect', 'Safir Taç Girişi',             'style:entry_sapphire', 85000),
+    ('entrance_effect', 'Kızıl Hilal Girişi',           'style:entry_crescent', 85000),
+    ('mini_card',       'Safir Taç Profil Kartı',       'style:card_sapphire', 50000),
+    ('mini_card',       'Kızıl Hilal Profil Kartı',     'style:card_crescent', 50000),
+    ('mic_wave',        'Safir Taç Dalgası',            'style:wave_sapphire', 30000),
+    ('mic_wave',        'Kızıl Hilal Dalgası',          'style:wave_crescent', 30000),
+    ('vehicle',         'Safir Fayton',                 'style:ride_sapphire', 100000),
+    ('vehicle',         'Hilal Gemisi',                 'style:ride_crescent', 100000),
+    ('room_card',       'Safir Taç Oda Kartı',          'style:room_sapphire', 60000),
+    ('room_card',       'Kızıl Hilal Oda Kartı',        'style:room_crescent', 60000),
+    ('live_frame',      'Safir Taç Yayın Çerçevesi',    'style:live_sapphire', 70000),
+    ('live_frame',      'Kızıl Hilal Yayın Çerçevesi',  'style:live_crescent', 70000)
+  ) AS v(category, name, url, price)
  WHERE NOT EXISTS (SELECT 1 FROM store_items s WHERE s.image_url = v.url);

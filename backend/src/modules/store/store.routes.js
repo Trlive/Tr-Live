@@ -5,6 +5,7 @@ import { userLimit } from '../../middleware/security/firewall.js';
 import { fail, uuid } from '../../shared/errors/http.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { idempotent } from '../../middleware/validation/idempotency.js';
+import { compareVersions } from '../system/app_config.service.js';
 import { equipIfNone, announceUserChange } from '../users/users.service.js';
 
 import { addLeaderSpend } from '../families/family.service.js';
@@ -13,6 +14,10 @@ export const router = Router();
 router.use(requireAuth);
 
 export const STORE_CATEGORIES = ['frame', 'chat_bubble', 'entrance_effect', 'mini_card', 'mic_wave', 'vehicle', 'room_card', 'live_frame'];
+
+// Bu koleksiyonların çizimi uygulamanın 2.198.0 sürümüyle geldi: daha eski sürüm eşyayı çizemez, bu yüzden ona satılmaz.
+const NEW_ART = `image_url ~ '^style:[a-z]+_(sapphire|crescent)$'`;
+const drawsNewArt = (req) => compareVersions(req.get('X-App-Version'), '2.198.0') >= 0;
 
 const view = (x) => ({
   id: x.id, category: x.category, name: x.name, imageUrl: x.image_url, priceCoins: String(x.price_coins), durationDays: x.duration_days,
@@ -29,8 +34,9 @@ router.get('/items', async (req, res) => {
   if (category && !STORE_CATEGORIES.includes(category)) throw fail('Geçersiz kategori.');
   const r = await query(
     `SELECT * FROM store_items WHERE is_active = TRUE AND for_sale = TRUE AND price_coins > 0 AND category <> 'badge' AND ($1::text IS NULL OR category = $1)
+       AND ($2::boolean OR image_url IS NULL OR NOT ${NEW_ART})
      ORDER BY sort_order, created_at DESC LIMIT 200`,
-    [category],
+    [category, drawsNewArt(req)],
   );
   res.json({ items: r.rows.map(view) });
 });
@@ -40,7 +46,8 @@ router.post('/buy', idempotent('store_buy'), userLimit('store_buy', 30, 3600e3),
   const itemId = uuid(req.body?.itemId, 'Ürün');
   const toUserId = req.body?.toUserId ? uuid(req.body.toUserId, 'Alıcı') : req.user.id;
   const result = await tx(async (c) => {
-    const item = (await c.query(`SELECT * FROM store_items WHERE id = $1 AND is_active = TRUE AND for_sale = TRUE AND price_coins > 0 AND category <> 'badge'`, [itemId])).rows[0];
+    const item = (await c.query(`SELECT * FROM store_items WHERE id = $1 AND is_active = TRUE AND for_sale = TRUE AND price_coins > 0 AND category <> 'badge'
+      AND ($2::boolean OR image_url IS NULL OR NOT ${NEW_ART})`, [itemId, drawsNewArt(req)])).rows[0];
     if (!item) throw fail('Ürün bulunamadı.', 404);
     if (toUserId !== req.user.id) {
       const u = (await c.query(`SELECT account_status FROM users WHERE id = $1`, [toUserId])).rows[0];

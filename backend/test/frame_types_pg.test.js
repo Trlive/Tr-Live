@@ -169,14 +169,31 @@ describe('Çerçeve türleri (PostgreSQL)', { skip: skipPg, timeout: 120000 }, (
     assert.deepEqual([o.wipFrame, o.wipLiveFrame], [0, null], 'yalnız profil çerçevesi kapandı');
   });
 
-  test('Ç7 panel: süreli verme, satış ve fiyat; varsayılan satışta değil', async () => {
+  test('Ç7 panel: süreli verme, satış ve fiyat; koleksiyonlar 20–100 bin Coinle satışta, ödüller satışta değil', async () => {
     const sets = ['frame', 'bubble', 'entry', 'card', 'wave', 'ride', 'room', 'live'].flatMap((k) => [`${k}_sapphire`, `${k}_crescent`]);
-    const added = [...sets, 'live_king', 'live_queen', 'live_star', 'live_gold', 'live_blue', 'live_pink', 'live_violet', 'room_king', 'room_queen', 'room_star', 'room_hourly'].map((k) => items[`style:${k}`]);
-    assert.ok(added.every((x) => x && x.for_sale === false && x.price === '0'));
+    const added = ['live_king', 'live_queen', 'live_star', 'live_gold', 'live_blue', 'live_pink', 'live_violet', 'room_king', 'room_queen', 'room_star', 'room_hourly'].map((k) => items[`style:${k}`]);
+    assert.ok(added.every((x) => x && x.for_sale === false && x.price === '0'), 'ödül eşyaları satılmaz');
+    const PRICE = { chat_bubble: 20000, mic_wave: 30000, frame: 40000, mini_card: 50000, room_card: 60000, live_frame: 70000, entrance_effect: 85000, vehicle: 100000 };
+    for (const k of sets) { const x = items[`style:${k}`]; assert.deepEqual([x.for_sale, x.price], [true, String(PRICE[x.category])], k); }
+    // Çizimi tanımayan eski uygulama bu eşyaları ne görür ne satın alır; yeni uygulama fiyatı öder, eşya çantaya girer.
+    const listFor = async (v) => (await app.call('GET', '/api/store/items', { token: T.plain, headers: { 'X-App-Version': v } })).body.items.map((x) => x.imageUrl);
+    assert.deepEqual(await listFor('2.197.1'), []);
+    assert.deepEqual((await listFor('2.198.0')).sort(), sets.map((k) => `style:${k}`).sort());
+    const rich = (await app.one(`INSERT INTO users(username, display_name, coins) VALUES($1,$1,125000) RETURNING id`, [`ct_alan_${rnd()}`])).id;
+    const buy = async (url, v) => app.call('POST', '/api/store/buy', { token: await app.tokenFor(rich), body: { itemId: items[url].id }, headers: { 'X-App-Version': v, 'Idempotency-Key': `alim-${rnd()}-${rnd()}` } });
+    const coins = async () => (await app.one(`SELECT coins::text AS c FROM users WHERE id = $1`, [rich])).c;
+    assert.equal((await buy('style:frame_sapphire', '2.197.1')).status, 404);
+    assert.equal(await coins(), '125000', 'eski sürümden Coin düşmez');
+    for (const [url, left] of [['style:frame_sapphire', '85000'], ['style:entry_crescent', '0']]) {
+      const r = await buy(url, '2.198.0');
+      assert.equal(r.status, 200, JSON.stringify(r.body)); assert.equal(await coins(), left);
+    }
+    assert.equal((await buy('style:bubble_sapphire', '2.198.0')).status, 400, 'Coin yetmeyince alınmaz');
+    assert.deepEqual((await app.q(`SELECT item_type, ROUND(EXTRACT(EPOCH FROM expires_at - NOW()) / 86400)::int AS d FROM inventory_items WHERE user_id = $1 ORDER BY 1`, [rich])).rows, [{ item_type: 'entrance_effect', d: 30 }, { item_type: 'frame', d: 30 }]);
     const { buildManifest } = await import('../src/modules/assets/manifest.service.js');
     assert.equal((await buildManifest()).assets.some((x) => x.url.startsWith('style:')), false, 'kodla çizilen giriş, indirilecek dosya listesine girmez');
     const shop = async () => (await app.call('GET', '/api/store/items?category=live_frame', { token: T.plain })).body.items ?? [];
-    assert.deepEqual(await shop(), [], 'mağazada satılık yayın çerçevesi yok');
+    assert.equal((await shop()).length, 2, 'mağazada yalnız koleksiyonların yayın çerçevesi');
     const owner = await app.mkOwner();
     const tok = await app.tokenFor(owner);
     const g = await app.call('POST', `/api/admin/users/${U.viewer}/grant`, { token: tok, body: { category: 'live_frame', itemKey: items['style:live_blue'].id, days: 3 } });
@@ -187,7 +204,7 @@ describe('Çerçeve türleri (PostgreSQL)', { skip: skipPg, timeout: 120000 }, (
     assert.ok(left > 2.9 * 864e5 && left <= 3 * 864e5 + 5e3, '3 gün');
     const put = await app.call('POST', `/api/admin/store/items/${items['style:live_blue'].id}/edit`, { token: tok, body: { priceCoins: 500, forSale: true, durationDays: 7 } });
     assert.ok(put.status < 300, JSON.stringify(put.body));
-    assert.deepEqual((await shop()).map((x) => [x.imageUrl, String(x.priceCoins)]), [['style:live_blue', '500']]);
+    assert.deepEqual((await shop()).filter((x) => x.imageUrl === 'style:live_blue').map((x) => String(x.priceCoins)), ['500']);
   });
 
   test('Ç8 geri alma + yeniden uygulama, geçen haftanın birincileri', async () => {
@@ -196,8 +213,8 @@ describe('Çerçeve türleri (PostgreSQL)', { skip: skipPg, timeout: 120000 }, (
     const sale = await app.one(`UPDATE store_items SET for_sale = TRUE, price_coins = 10 WHERE image_url = 'style:frame_sapphire' RETURNING ref_id`);
     await app.q(`INSERT INTO inventory_items(user_id, item_type, item_key, item_name, metadata) VALUES($1,'frame',$2,'Safir','{}')`, [U.viewer, sale.ref_id]);
     await app.q(fs.readFileSync(new URL('../../tools/sql/geri_al_174_store_collections.sql', import.meta.url), 'utf8'));
-    assert.deepEqual((await app.q(`SELECT image_url, is_active, for_sale FROM store_items WHERE image_url ~ '_(sapphire|crescent)$'`)).rows,
-      [{ image_url: 'style:frame_sapphire', is_active: false, for_sale: false }], 'yalnız kullanıcıda olan eşya kalır, satışı kapanır');
+    assert.deepEqual((await app.q(`SELECT image_url, is_active, for_sale FROM store_items WHERE image_url ~ '_(sapphire|crescent)$' ORDER BY 1`)).rows,
+      ['style:entry_crescent', 'style:frame_sapphire'].map((image_url) => ({ image_url, is_active: false, for_sale: false })), 'yalnız kullanıcıda olan eşya kalır, satışı kapanır');
     assert.equal((await app.one(`SELECT rewards->'1'->0->>'type' AS t FROM weekly_event_config WHERE kind = 'king'`)).t, 'wip', 'eski ödül listesi döndü');
     assert.equal((await app.one(`SELECT SUM(coins)::text AS c FROM users`)).c, money0);
     await app.q(down);
