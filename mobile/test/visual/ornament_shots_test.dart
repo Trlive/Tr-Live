@@ -272,7 +272,6 @@ void main() {
         padding: const EdgeInsets.all(14),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           for (final a in all) Padding(padding: const EdgeInsets.only(bottom: 14), child: StandingChip(standing: HostStanding.of(a), height: 21, onHourly: () {}, onWeekly: () {})),
-          for (final r in [1, 2, 3, 7]) Padding(padding: const EdgeInsets.only(bottom: 10), child: HourlyBadgeChip(badge: {'rank': r, 'kind': r.isOdd ? 'hosts' : 'senders'}, height: 20)),
           Row(children: [for (final r in [1, 2, 3, 4, 10]) Padding(padding: const EdgeInsets.only(right: 8), child: HourlyRankDot(r))]),
           const SizedBox(height: 10),
           SizedBox(width: 70, child: FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: StandingChip(standing: HostStanding.of(all[1]), height: 21, onHourly: () {}, onWeekly: () {}))),

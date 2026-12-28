@@ -29,20 +29,20 @@ const DEFAULT_RULES = {
     'Profilinde cinsiyeti "Erkek" olan kullanıcılar yarışır.',
     'Hafta boyunca aldığın tüm hediyelerin Coin değeri toplanır (kendine gönderdiğin de sayılır).',
     'Hafta Pazartesi 00:00\'da başlar, Pazar 23:59\'da biter (Türkiye saati).',
-    'Hafta bitince ilk 3\'e ödüller otomatik verilir.',
+    'Hafta bitince 1.ye 7 günlük Yayın Çerçevesi otomatik verilir.',
   ].join('\n'),
   queen: [
     'Profilinde cinsiyeti "Kadın" olan kullanıcılar yarışır.',
     'Hafta boyunca aldığın tüm hediyelerin Coin değeri toplanır (kendine gönderdiğin de sayılır).',
     'Hafta Pazartesi 00:00\'da başlar, Pazar 23:59\'da biter (Türkiye saati).',
-    'Hafta bitince ilk 3\'e ödüller otomatik verilir.',
+    'Hafta bitince 1.ye 7 günlük Yayın Çerçevesi otomatik verilir.',
   ].join('\n'),
   star: [
     'Her hafta 4 yıldız hediyesi seçilir; her hediye ayrı bir yarıştır.',
     'Destekçi: o hediyeden hafta boyunca başkasına en çok gönderen (adet) kazanır. Kendine gönderilen sayılmaz.',
     'Yayıncı: o hediyeden en çok alan (kendine gönderilen de sayılır).',
     'Hafta Pazartesi 00:00\'da başlar, Pazar 23:59\'da biter (Türkiye saati).',
-    'Hafta bitince her hediyenin ilk 3\'üne kendi ödülleri otomatik verilir.',
+    'Hafta bitince her hediyenin 1.sine 7 günlük Yayın Çerçevesi otomatik verilir.',
   ].join('\n'),
 };
 export const defaultRules = (kind) => DEFAULT_RULES[isStar(kind) ? 'star' : kind];

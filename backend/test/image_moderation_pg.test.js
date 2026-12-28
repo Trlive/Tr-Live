@@ -10,6 +10,8 @@
 //  I9 silinen hesabın başkasının odasına / ailesine yüklediği görsel de kalmaz; yönetici banner'ı silinmez
 //  I10 açılınca belleği dolduran dev görsel alınmaz; aynı anda çok yükleme sunucuyu yormaz
 //  I11 hareketli WebP profil fotoğrafı denetlenir ve onay beklemeden herkese görünür
+//  I12 taranamayan fotoğraf sonradan kendiliğinden taranır: temiz olan herkese açılır, şüpheli olan yetkiliyi bekler,
+//      hata sürerse aralık açılır; eski "açık giyim" kaydı onaylanır, yetkilinin kararına dokunulmaz
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -248,5 +250,61 @@ describe('Görsel müstehcenlik denetimi (PostgreSQL + HTTP)', { skip: skip || (
     assert.deepEqual([r.status, b.animated], [200, true], JSON.stringify(b));
     assert.equal((await media(b.url)).status, 200, 'başkaları da görür');
     assert.equal((await one(`SELECT COUNT(*)::int AS n FROM image_moderation WHERE url = $1`, [b.url])).n, 0);
+  });
+
+  test('I12 taranamayan fotoğraf kendiliğinden yeniden taranır', async () => {
+    const { rescanPending } = await import('../src/modules/media/image_rescan.service.js');
+    const u = await one(`INSERT INTO users(username, display_name) VALUES($1,$1) RETURNING *`, ['im_' + rnd()]);
+    users.push(u.id);
+    const { signToken } = await import('../src/middleware/authentication/auth.js');
+    const ut = signToken(u);
+    const rowOf = (url) => one(`SELECT id, verdict, reason, scan_error, scan_tries, scan_next > NOW() AS later, scan_next = 'infinity' AS done FROM image_moderation WHERE url = $1`, [url]);
+    const broken = async () => { throw new Error("Unrecognized option 'vsync'"); };
+
+    mod.setScorerForTest(broken);
+    const r = await upload(ut, jpg());
+    assert.equal(r.status, 200);
+    const { url } = await r.json();
+    let row = await rowOf(url);
+    assert.deepEqual([row.verdict, row.reason], ['pending', 'scan_failed']);
+    assert.match(row.scan_error, /vsync/, 'neden panelde görünür');
+    assert.equal((await media(url)).status, 404, 'taranmadan başkasına görünmez');
+
+    await rescanPending(500); // tarayıcı hâlâ bozuk
+    row = await rowOf(url);
+    assert.deepEqual([row.verdict, row.scan_tries, row.later], ['pending', 1, true], 'aralık açılır, art arda denenmez');
+    mod.setScorerForTest(async () => [{ drawing: 0, hentai: 0, neutral: 0.2, porn: 0.02, sexy: 0.78 }]);
+    await rescanPending(500);
+    assert.equal((await rowOf(url)).verdict, 'pending', 'sırası gelmeden taranmaz');
+    await db.query(`UPDATE image_moderation SET scan_next = NOW() WHERE id = $1`, [row.id]);
+    await rescanPending(500);
+    row = await rowOf(url);
+    assert.deepEqual([row.verdict, row.reason, row.scan_error], ['approved', 'auto', null]);
+    assert.equal((await media(url)).status, 200, 'temiz fotoğraf kimse onaylamadan herkese açılır');
+
+    // Gerçek modelle: şüpheli görünen eski kayıt ile yetkilinin kararı.
+    const mk = async (scores, reason, verdict = 'pending') => {
+      const f = await file(u.id, 'post', verdict === 'pending' ? { mod: 'pending' } : {});
+      await db.query(`UPDATE media_files SET data = $2 WHERE id = $1`, [f.id, jpg()]);
+      await db.query(`INSERT INTO image_moderation(user_id, purpose, verdict, media_id, url, scores, reason) VALUES($1,'post',$2,$3,$4,$5,$6)`, [u.id, verdict, f.id, f.url, scores, reason]);
+      return f.url;
+    };
+    const sexy = await mk({ porn: 0.05, hentai: 0.01, sexy: 0.93 }, 'model');
+    const suspect = await mk(null, 'scan_failed');
+    const waiting = await mk({ porn: 0.5, hentai: 0.01, sexy: 0.2 }, 'model');
+    const removed = await mk(null, 'scan_failed', 'removed');
+    mod.setScorerForTest(null);
+    await db.query(`UPDATE image_moderation SET scan_next = 'infinity' WHERE url = $1`, [suspect]);
+    await rescanPending(500);
+    assert.equal((await rowOf(sexy)).verdict, 'approved', 'yalnız açık giyim artık beklemez');
+    assert.deepEqual([(await rowOf(waiting)).verdict, (await rowOf(waiting)).scan_tries], ['pending', 0], 'çıplaklık şüphesi yetkiliyi bekler');
+    assert.equal((await rowOf(removed)).verdict, 'removed');
+    await db.query(`UPDATE image_moderation SET scan_next = NOW() WHERE url = $1`, [suspect]);
+    mod.setScorerForTest(async () => [{ drawing: 0, hentai: 0, neutral: 0.2, porn: 0.6, sexy: 0.2 }]);
+    await rescanPending(500);
+    row = await rowOf(suspect);
+    assert.deepEqual([row.verdict, row.reason, row.done], ['pending', 'model', true]);
+    assert.equal((await media(suspect)).status, 404);
+    mod.setScorerForTest(null);
   });
 });

@@ -48,6 +48,8 @@ class RoomOrnament {
   static const queen = RoomOrnament._('oda_kralice');
   static const gold = RoomOrnament._('oda_altin');
   static const crystal = RoomOrnament._('oda_kristal');
+  static const sapphire = RoomOrnament._('oda_safir');
+  static const crescent = RoomOrnament._('oda_hilal');
 
   /// Her kenardan taşma (kart genişliğine oran).
   static const overflow = 0.045;
@@ -65,6 +67,8 @@ class RoomOrnament {
     return switch (styleKeyOf(url)) {
       'room_gold' => gold,
       'room_neon' => crystal,
+      'room_sapphire' => sapphire,
+      'room_crescent' => crescent,
       'room_king' => king,
       'room_queen' => queen,
       'room_star' => weekStar,
@@ -242,7 +246,14 @@ enum SquareTone {
   gold('altin'),
   blue('mavi'),
   pink('pembe'),
-  violet('mor');
+  violet('mor'),
+  // Haftalık birincilerin ödülü.
+  king('kral'),
+  queen('kralice'),
+  star('yildiz'),
+  // Mağaza koleksiyonları.
+  sapphire('safir'),
+  crescent('hilal');
 
   final String key;
   const SquareTone(this.key);
@@ -272,6 +283,11 @@ class LiveFrame {
       'live_blue' => const LiveFrame(SquareTone.blue),
       'live_pink' => const LiveFrame(SquareTone.pink),
       'live_violet' => const LiveFrame(SquareTone.violet),
+      'live_king' => const LiveFrame(SquareTone.king),
+      'live_queen' => const LiveFrame(SquareTone.queen),
+      'live_star' => const LiveFrame(SquareTone.star),
+      'live_sapphire' => const LiveFrame(SquareTone.sapphire),
+      'live_crescent' => const LiveFrame(SquareTone.crescent),
       _ => null,
     };
   }
@@ -509,10 +525,10 @@ class SquareProfile extends StatelessWidget {
   const SquareProfile({super.key, required this.user, required this.size, required this.content, this.speaking = false, this.host = false, this.pip = false, this.score, this.badge});
 
   static (List<Color>, Color) _plate(SquareTone t) => switch (t) {
-        SquareTone.gold => (const [Color(0xF2611019), Color(0xF2240508)], const Color(0xFFF5CE6A)),
-        SquareTone.blue => (const [Color(0xF21D55C4), Color(0xF20A2056)], const Color(0xFFF5CE6A)),
-        SquareTone.pink => (const [Color(0xF2C02C7E), Color(0xF24E0C34)], const Color(0xFFFFD0A8)),
-        SquareTone.violet => (const [Color(0xF26A3CC8), Color(0xF2280F5E)], const Color(0xFFD9C6FF)),
+        SquareTone.gold || SquareTone.king || SquareTone.crescent => (const [Color(0xF2611019), Color(0xF2240508)], const Color(0xFFF5CE6A)),
+        SquareTone.blue || SquareTone.sapphire => (const [Color(0xF21D55C4), Color(0xF20A2056)], const Color(0xFFF5CE6A)),
+        SquareTone.pink || SquareTone.queen => (const [Color(0xF2C02C7E), Color(0xF24E0C34)], const Color(0xFFFFD0A8)),
+        SquareTone.violet || SquareTone.star => (const [Color(0xF26A3CC8), Color(0xF2280F5E)], const Color(0xFFD9C6FF)),
       };
 
   @override

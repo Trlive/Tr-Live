@@ -1,5 +1,6 @@
 // Kodla çizilen kozmetikler ('style:' adresleri): indirme yok, doğru çizim seçilir, hareketi azalt'ta durur,
 // oda kartında "Saatlik 1" yalnız sabitlenen odada görünür.
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tr_live/services/api.dart';
@@ -9,6 +10,7 @@ import 'package:tr_live/widgets/cosmetics.dart';
 import 'package:tr_live/widgets/net_image.dart';
 import 'package:tr_live/widgets/ornaments.dart';
 import 'package:tr_live/widgets/room_card.dart';
+import 'package:tr_live/widgets/style_collections.dart';
 import 'package:tr_live/widgets/style_cosmetics.dart';
 
 Widget _app(Widget child, {bool still = false}) => MaterialApp(
@@ -160,5 +162,42 @@ void main() {
     expect(of({'liveFrameUrl': 'style:live_gold', 'isHidden': true}), isNull);
     expect(of({'liveFrameUrl': 'style:yeni_bir_sey'}), isNull);
     expect(of({'liveFrameUrl': '/uploads/cerceve.png'})?.url, endsWith('/uploads/cerceve.png'));
+  });
+
+  testWidgets('migration 174ün eklediği her eşyayı uygulama tanır ve çizer (çizim dosyaları pakette)', (tester) async {
+    final sql = File('../backend/src/migrations/174_store_collections.sql').readAsStringSync();
+    final urls = RegExp(r"'(style:[a-z_]+_(?:sapphire|crescent|king|queen|star))'").allMatches(sql).map((m) => m[1]!).toSet().where((u) => !u.contains('badge')).toList();
+    expect(urls, hasLength(19)); // 2 koleksiyon × 8 dal + 3 haftalık yayın çerçevesi
+    for (final n in ['kral', 'kralice', 'yildiz', 'safir', 'hilal']) {
+      expect(File('assets/figma/kare_$n.webp').existsSync() && File('assets/figma/kareust_$n.webp').existsSync(), isTrue, reason: n);
+    }
+    for (final n in ['cerceve', 'oda', 'amblem', 'arac']) {
+      for (final k in ['safir', 'hilal']) {
+        expect(File('assets/figma/${n}_$k.webp').existsSync(), isTrue, reason: '${n}_$k');
+      }
+    }
+    for (final url in urls) {
+      final kind = url.substring(6).split('_').first;
+      await tester.pumpWidget(_app(SizedBox(width: 180, height: 180, child: StylePreview(url: url))));
+      await tester.pump(const Duration(milliseconds: 900));
+      expect(tester.takeException(), isNull, reason: url);
+      switch (kind) {
+        case 'live':
+          expect(LiveFrame.ofItem(url), isNotNull, reason: url);
+        case 'entry' || 'ride':
+          expect(isStyleEntrance(url), isTrue, reason: url);
+          await tester.pumpWidget(_app(SizedBox(width: 300, height: 300, child: StyleEntrance(url: url, repeat: true))));
+          for (var i = 0; i < 6; i++) {
+            await tester.pump(const Duration(milliseconds: 900));
+          }
+          expect(tester.takeException(), isNull, reason: url);
+        case 'room':
+          expect(RoomOrnament.of(url), isNotNull, reason: url);
+        default:
+          expect(StyleSet.of(url.substring(6)), isNotNull, reason: url);
+      }
+    }
+    // Haftalık çerçeveler birbirinden ayrı çizilir.
+    expect({for (final k in ['king', 'queen', 'star']) LiveFrame.ofItem('style:live_$k')!.tone}, hasLength(3));
   });
 }

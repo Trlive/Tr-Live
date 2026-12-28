@@ -684,13 +684,8 @@ extension _RoomBars on _RoomScreenState {
       );
       final mail = ValueListenableBuilder<int>(
         valueListenable: Inbox.unread,
-        builder: (_, n, __) => Badge(
-          isLabelVisible: n > 0,
-          label: Text('$n'),
-          offset: const Offset(-2, 2),
-          // Yoho: alttan açılan "Sohbet" penceresi; oda arkada çalışmaya devam eder.
-          child: circle(Icons.mail_outline, tx('Mesajlar'), () => showInboxSheet(context)),
-        ),
+        // Yoho: alttan açılan "Sohbet" penceresi; oda arkada çalışmaya devam eder.
+        builder: (_, n, __) => CountedButton(count: n, child: circle(Icons.mail_outline, tx('Mesajlar'), () => showInboxSheet(context))),
       );
       // Oda sesi (yalnızca bu cihazda): konuşanlar, müzik ve hediye sesleri. Oyunlar araçlar menüsünde.
       final sound = circle(_roomMuted ? Icons.volume_off : Icons.volume_up, _roomMuted ? tx('Oda sesini aç') : tx('Oda sesini kapat'), _toggleRoomSound,
@@ -713,10 +708,8 @@ extension _RoomBars on _RoomScreenState {
       // Canlı (tekli) görüntülü yayın alt barı (Figma): sohbet · PK · mikrofon · ∞ konuk · hediye · menü.
       if (_isLive) {
         final pkFree = _pk == null || !['pending', 'active'].contains(_pk!['status']);
-        final guestBtn = Badge(
-          isLabelVisible: _canSeatManage && _queue.isNotEmpty,
-          label: Text('${_queue.length}'),
-          offset: const Offset(-2, 2),
+        final guestBtn = CountedButton(
+          count: _canSeatManage ? _queue.length : 0,
           child: circle(
             Icons.all_inclusive,
             _canSeatManage ? tx('Konuk istekleri') : (_onSeat ? tx('Konukluktan ayrıl') : (_inQueue ? tx('Konuk isteğin gönderildi') : tx('Konuk ol'))),

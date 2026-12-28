@@ -15,6 +15,8 @@ import 'common.dart';
 import 'fig.dart';
 import 'ornaments.dart';
 import 'room_rocket.dart';
+import 'style_collections.dart';
+import 'style_cosmetics.dart';
 import 'global_gift_strip.dart';
 import 'wip_items.dart';
 
@@ -395,7 +397,8 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     final seq = ++_entranceSeq;
     // Dosyadan oynayan efekt: süre ilk karede başlar ([_entranceShown]); inmezse bu sürede kapanır. Eskiden süre olay
     // geldiği anda başlıyordu: indirme süresi efektten kesiliyor, uzun efekt yarıda kalıyordu.
-    final file = Api.absoluteUrl(effect['animationUrl'] as String?) != null && !_drivenPicture(effect);
+    // Kodla çizilen giriş (style:entry_* / style:ride_*) dosya beklemez.
+    final file = Api.absoluteUrl(effect['animationUrl'] as String?) != null && !_drivenPicture(effect) && !isStyleUrl(effect['animationUrl'] as String?);
     // Animasyon hemen gelmezse kimin girdiği yine de yazılır; ad animasyonun içinde yazıyorsa sonradan kalkar.
     setState(() => _entrance = {'user': e['user'], 'effect': effect, 'seq': seq, 'label': !file});
     if (file) {
@@ -738,6 +741,8 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
           // WIP aracı: kodla çizilir (dosya gerekmez).
           if (wipVehicle && wipLevel != null && url == null)
             WipVehicleDrive(key: ValueKey('wipveh-$seq'), level: wipLevel, durationMs: ms)
+          else if (isStyleUrl(url))
+            Positioned.fill(child: StyleEntrance(key: ValueKey('ent-$seq'), url: url!, durationMs: ms))
           else if (url != null && _drivenPicture(effect))
             _VehicleDrive(key: ValueKey('veh-$seq'), url: url, durationMs: ms)
           else if (url != null)

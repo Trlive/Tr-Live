@@ -85,7 +85,7 @@ async function decodeWebpAnim(buf) {
   const { W, H, frames } = webpFrames(buf);
   if (!frames.length) throw new Error('görsel çözülemedi');
   const raw = await run('ffmpeg', [...IN, '-f', 'webp_pipe', '-i', 'pipe:0', '-vf', `scale=${SIZE}:${SIZE}:flags=bilinear,format=rgba`,
-    '-vsync', '0', '-f', 'rawvideo', 'pipe:1'], { input: Buffer.concat(frames.map((f) => f.still)), timeoutMs: 15000 });
+    '-fps_mode', 'passthrough', '-f', 'rawvideo', 'pipe:1'], { input: Buffer.concat(frames.map((f) => f.still)), timeoutMs: 15000 });
   const per = SIZE * SIZE * 4;
   if (raw.length !== per * frames.length) throw new Error('görsel çözülemedi');
   const wanted = new Set(spread(frames.length));
@@ -120,7 +120,7 @@ export async function decodeFrames(buf) {
   if (!total) throw new Error('görsel çözülemedi');
   const pick = spread(total);
   const raw = await run('ffmpeg', [...IN, '-i', 'pipe:0',
-    '-vf', `select='${pick.map((i) => `eq(n\\,${i})`).join('+')}',scale=${SIZE}:${SIZE}:flags=bilinear`, '-vsync', '0',
+    '-vf', `select='${pick.map((i) => `eq(n\\,${i})`).join('+')}',scale=${SIZE}:${SIZE}:flags=bilinear`, '-fps_mode', 'passthrough',
     '-frames:v', String(pick.length), '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1'], { input: buf, timeoutMs: 15000 });
   const per = SIZE * SIZE * 3;
   const n = Math.floor(raw.length / per);

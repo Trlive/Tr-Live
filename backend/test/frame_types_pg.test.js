@@ -1,12 +1,12 @@
 // Çerçeve türleri (migration 170) — gerçek PostgreSQL + gerçek HTTP uçları, kendi geçici veritabanında.
 //  Ç1 dört tür ayrı eşyadır: profil çerçevesi, yayın çerçevesi ve oda kartı birbirini değiştirmez, birbirinden türetilmez
 //  Ç2 oda kartı seçimi hemen odanın kartına yansır; çıkarınca kalkar; başka kart seçince o geçerli olur
-//  Ç3 haftalık Kral / Kraliçe / Yıldız 1.si oda kartını ödül olarak alır, kendiliğinden takılır; kendi kartı silinmez
-//  Ç4 ödülün süresi bitince kişinin kendi kartı geri gelir; ödül takılıyken başka kart seçerse o kart geçerlidir
+//  Ç3 haftalık Kral / Kraliçe / Yıldız: yalnız 1. ödül alır, o da yayın çerçevesidir (2.198.0); kendiliğinden takılır, kendi çerçevesi silinmez
+//  Ç4 ödülün süresi bitince kişinin kendi çerçevesi geri gelir; ödül takılıyken başkasını seçerse o geçerlidir
 //  Ç5 gizli kullanıcının kartı ve yayın çerçevesi kimseye gönderilmez
 //  Ç6 WIP yayın çerçevesi ayrı eşyadır: kapatmak profil çerçevesini etkilemez
 //  Ç7 panel: yayın çerçevesi süreli verilir, satışa açma / fiyat panelden; yeni eşyalar satışta DEĞİL
-//  Ç8 geri alma betiği + yeniden uygulama; geçen haftanın birincisine kart verilir, kart takmış olanın seçimine dokunulmaz
+//  Ç8 geri alma betikleri (174, 170) + yeniden uygulama; geçen haftanın birincisine kart verilir, kart takmış olanın seçimine dokunulmaz
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -85,15 +85,15 @@ describe('Çerçeve türleri (PostgreSQL)', { skip: skipPg, timeout: 120000 }, (
     assert.equal((await card('plain', { cached: true })).owner.roomCardUrl, null);
   });
 
-  test('Ç3 haftalık birincilere oda kartı', async () => {
-    const own = await give('king', 'style:room_neon', 30);
+  test('Ç3 haftalık birincilere yalnız yayın çerçevesi', async () => {
+    const own = await give('king', 'style:live_blue', 30);
     await equip('king', own);
     const cfg = (await app.q(`SELECT kind, rewards FROM weekly_event_config`)).rows;
     for (const c of cfg) {
-      const cards = (c.rewards['1'] ?? []).filter((x) => x.category === 'room_card').map((x) => x.assetUrl);
-      const want = c.kind === 'couple' ? [] : [{ king: 'style:room_king', queen: 'style:room_queen' }[c.kind] ?? 'style:room_star'];
-      assert.deepEqual(cards, want, c.kind);
-      assert.equal((c.rewards['2'] ?? []).some((x) => x.category === 'room_card'), false);
+      if (c.kind === 'couple') { assert.ok(c.rewards['1'].length && c.rewards['2'].length && c.rewards['3'].length, 'çift ödülleri değişmedi'); continue; }
+      const url = { king: 'style:live_king', queen: 'style:live_queen' }[c.kind] ?? 'style:live_star';
+      assert.deepEqual(c.rewards['1'].map((x) => [x.type, x.category, x.assetUrl, x.days, x.itemKey]), [['item', 'live_frame', url, 7, items[url].id]], c.kind);
+      assert.deepEqual([c.rewards['2'], c.rewards['3']], [[], []], `${c.kind}: 2. ve 3. ödül almaz`);
     }
     const { start, end } = await ev.weekBounds(-1);
     const at = new Date(start.getTime() + 3600e3);
@@ -106,41 +106,42 @@ describe('Çerçeve türleri (PostgreSQL)', { skip: skipPg, timeout: 120000 }, (
     await gift('payer', 'king', null, 900); // en çok hediye alan erkek = Kral, kadın = Kraliçe
     await gift('payer', 'queen', null, 800);
     await gift('star', 'payer', star.id, 50);
+    await gift('plain', 'payer', star.id, 20); // 2. yıldız: listede, ödülsüz
     await app.q(`DELETE FROM weekly_event_settlements WHERE week_start = $1`, [start]); // migration 038 geçen haftayı kapanmış sayar
     await ev.settleWeek(start, end);
     const res = (await app.q(`SELECT kind, rank, user_id FROM weekly_event_results WHERE rank = 1 ORDER BY kind`)).rows;
     assert.deepEqual(res.map((x) => [x.kind, Object.keys(U).find((k) => U[k] === x.user_id)]), [['king', 'king'], ['queen', 'queen'], ['star1', 'star']]);
-    assert.equal((await card('king')).owner.roomCardUrl, 'style:room_king', 'kendi kartı takılıyken de ödül kartı görünür');
-    assert.equal((await card('queen')).owner.roomCardUrl, 'style:room_queen');
-    assert.equal((await card('star')).owner.roomCardUrl, 'style:room_star');
-    // Yüklü 2.193-2.195 uygulamaları çerçeveyi bu alandan çizer; yalnız kart takılıysa gider.
-    assert.deepEqual([(await card('king')).ownerTitle, (await card('queen')).ownerTitle, (await card('star')).ownerTitle], ['king', 'queen', 'star']);
-    const worn = (await bag('king')).filter((x) => x.itemType === 'room_card' && x.equipped).map((x) => x.assetUrl);
-    assert.deepEqual(worn, ['style:room_king'], 'çantada tek kart "takılı" görünür');
-    assert.ok(await bagOf('king', 'style:room_neon'), 'kendi kartı çantada duruyor');
+    assert.equal((await card('king')).owner.liveFrameUrl, 'style:live_king', 'kendi çerçevesi takılıyken de ödül çerçevesi görünür');
+    assert.equal((await card('queen')).owner.liveFrameUrl, 'style:live_queen');
+    assert.equal((await card('star')).owner.liveFrameUrl, 'style:live_star');
+    assert.equal((await card('king')).owner.roomCardUrl, null, 'oda kartı ödülü yok');
+    assert.equal((await app.q(`SELECT 1 FROM user_wip WHERE user_id = ANY($1::uuid[])`, [[U.king, U.queen, U.star, U.plain]])).rowCount, 0, 'üyelik ödülü yok');
+    assert.equal((await app.q(`SELECT 1 FROM inventory_items WHERE user_id = $1 AND metadata ? 'eventReward'`, [U.plain])).rowCount, 0, '2. ödül almaz');
+    const worn = (await bag('king')).filter((x) => x.itemType === 'live_frame' && x.equipped).map((x) => x.assetUrl);
+    assert.deepEqual(worn, ['style:live_king'], 'çantada tek çerçeve "takılı" görünür');
+    assert.ok(await bagOf('king', 'style:live_blue'), 'kendi çerçevesi çantada duruyor');
     const { loadProfile } = await import('../src/modules/users/profile.service.js');
-    const eq = (await loadProfile(U.viewer, U.king)).equipped.filter((x) => x.itemType === 'room_card').map((x) => x.assetUrl);
-    assert.deepEqual(eq, ['style:room_king'], 'profilde tür başına tek eşya');
+    const eq = (await loadProfile(U.viewer, U.king)).equipped.filter((x) => x.itemType === 'live_frame').map((x) => x.assetUrl);
+    assert.deepEqual(eq, ['style:live_king'], 'profilde tür başına tek eşya');
   });
 
-  test('Ç4 süre bitince kendi kartı geri gelir; seçim her zaman geçerli', async () => {
-    const prize = await bagOf('king', 'style:room_king');
-    const own = await bagOf('king', 'style:room_neon');
-    // Kendi kartını seçerse o görünür, eski uygulamaya da unvan gitmez.
+  test('Ç4 süre bitince kendi çerçevesi geri gelir; seçim her zaman geçerli', async () => {
+    const prize = await bagOf('king', 'style:live_king');
+    const own = await bagOf('king', 'style:live_blue');
     await equip('king', own.id);
     let c = await card('king');
-    assert.deepEqual([c.owner.roomCardUrl, c.ownerTitle], ['style:room_neon', undefined]);
+    assert.equal(c.owner.liveFrameUrl, 'style:live_blue');
     await equip('king', prize.id);
-    assert.equal((await card('king')).owner.roomCardUrl, 'style:room_king');
-    // Ödül otomatik takılmış hâlde süresi biterse: kendi kartı kendiliğinden döner.
+    assert.equal((await card('king')).owner.liveFrameUrl, 'style:live_king');
+    // Ödül otomatik takılmış hâlde süresi biterse: kendi çerçevesi kendiliğinden döner.
     const { wearPrize } = await import('../src/modules/users/users.service.js');
     await equip('king', own.id);
-    await wearPrize(app.q, U.king, 'room_card', prize.id);
-    assert.equal((await card('king')).owner.roomCardUrl, 'style:room_king');
+    await wearPrize(app.q, U.king, 'live_frame', prize.id);
+    assert.equal((await card('king')).owner.liveFrameUrl, 'style:live_king');
     await app.q(`UPDATE inventory_items SET expires_at = NOW() - INTERVAL '1 second' WHERE id = $1`, [prize.id]);
     c = await card('king');
-    assert.deepEqual([c.owner.roomCardUrl, c.ownerTitle], ['style:room_neon', undefined]);
-    assert.equal((await bagOf('king', 'style:room_neon')).equipped, true);
+    assert.equal(c.owner.liveFrameUrl, 'style:live_blue');
+    assert.equal((await bagOf('king', 'style:live_blue')).equipped, true);
   });
 
   test('Ç5 gizli kullanıcının kartı ve yayın çerçevesi gönderilmez', async () => {
@@ -169,8 +170,11 @@ describe('Çerçeve türleri (PostgreSQL)', { skip: skipPg, timeout: 120000 }, (
   });
 
   test('Ç7 panel: süreli verme, satış ve fiyat; varsayılan satışta değil', async () => {
-    const added = ['live_gold', 'live_blue', 'live_pink', 'live_violet', 'room_king', 'room_queen', 'room_star', 'room_hourly'].map((k) => items[`style:${k}`]);
+    const sets = ['frame', 'bubble', 'entry', 'card', 'wave', 'ride', 'room', 'live'].flatMap((k) => [`${k}_sapphire`, `${k}_crescent`]);
+    const added = [...sets, 'live_king', 'live_queen', 'live_star', 'live_gold', 'live_blue', 'live_pink', 'live_violet', 'room_king', 'room_queen', 'room_star', 'room_hourly'].map((k) => items[`style:${k}`]);
     assert.ok(added.every((x) => x && x.for_sale === false && x.price === '0'));
+    const { buildManifest } = await import('../src/modules/assets/manifest.service.js');
+    assert.equal((await buildManifest()).assets.some((x) => x.url.startsWith('style:')), false, 'kodla çizilen giriş, indirilecek dosya listesine girmez');
     const shop = async () => (await app.call('GET', '/api/store/items?category=live_frame', { token: T.plain })).body.items ?? [];
     assert.deepEqual(await shop(), [], 'mağazada satılık yayın çerçevesi yok');
     const owner = await app.mkOwner();
@@ -188,6 +192,14 @@ describe('Çerçeve türleri (PostgreSQL)', { skip: skipPg, timeout: 120000 }, (
 
   test('Ç8 geri alma + yeniden uygulama, geçen haftanın birincileri', async () => {
     const down = fs.readFileSync(new URL('../../tools/sql/geri_al_170_frame_types.sql', import.meta.url), 'utf8');
+    const money0 = (await app.one(`SELECT SUM(coins)::text AS c FROM users`)).c;
+    const sale = await app.one(`UPDATE store_items SET for_sale = TRUE, price_coins = 10 WHERE image_url = 'style:frame_sapphire' RETURNING ref_id`);
+    await app.q(`INSERT INTO inventory_items(user_id, item_type, item_key, item_name, metadata) VALUES($1,'frame',$2,'Safir','{}')`, [U.viewer, sale.ref_id]);
+    await app.q(fs.readFileSync(new URL('../../tools/sql/geri_al_174_store_collections.sql', import.meta.url), 'utf8'));
+    assert.deepEqual((await app.q(`SELECT image_url, is_active, for_sale FROM store_items WHERE image_url ~ '_(sapphire|crescent)$'`)).rows,
+      [{ image_url: 'style:frame_sapphire', is_active: false, for_sale: false }], 'yalnız kullanıcıda olan eşya kalır, satışı kapanır');
+    assert.equal((await app.one(`SELECT rewards->'1'->0->>'type' AS t FROM weekly_event_config WHERE kind = 'king'`)).t, 'wip', 'eski ödül listesi döndü');
+    assert.equal((await app.one(`SELECT SUM(coins)::text AS c FROM users`)).c, money0);
     await app.q(down);
     assert.equal((await app.q(`SELECT 1 FROM store_items WHERE category = 'live_frame'`)).rowCount, 0);
     assert.equal((await app.q(`SELECT 1 FROM weekly_event_config WHERE rewards::text LIKE '%style:room_%'`)).rowCount, 0);

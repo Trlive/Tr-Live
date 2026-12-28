@@ -107,10 +107,10 @@ router.get('/', optionalAuth, async (req, res) => {
     return { x, hot, score };
   });
   scored.sort((a, b) => b.score - a.score || new Date(b.x.room_created_at) - new Date(a.x.room_created_at));
-  // Saatin 1. yayıncısının odası, saat kapandıktan sonra 15 dk listenin en üstünde ("Saatlik 1" etiketi).
+  // Saatin 1. yayıncısının görüntülü odası, saat kapandıktan sonra 15 dk listenin en üstünde ("Saatlik 1" etiketi).
   const pinned = await hourlyPinnedHost();
   if (pinned) {
-    const i = scored.findIndex((e) => e.x.owner_id === pinned.userId);
+    const i = scored.findIndex((e) => e.x.owner_id === pinned.userId && e.x.room_type === 'video');
     if (i >= 0) scored.unshift({ ...scored.splice(i, 1)[0], hourlyTop: pinned.until });
   }
   // Kullanıcı sütunlarındaki "id" (= sahip kimliği) oda kimliğiyle karışmasın diye oda alanları takma adla alınır.

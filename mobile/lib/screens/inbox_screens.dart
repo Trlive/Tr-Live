@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../services/api.dart';
 import '../services/inbox_service.dart';
 import '../services/presence_service.dart';
+import '../services/session.dart';
 import '../services/socket_service.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
@@ -66,6 +67,9 @@ class MessagesHome extends StatefulWidget {
 }
 
 class _MessagesHomeState extends State<MessagesHome> {
+  /// Son yüklenen liste (kullanıcı kimliğiyle): pencere açılır açılmaz görünür, yenisi arkadan gelir.
+  static (String, List<Map<String, dynamic>>)? _last;
+
   List<Map<String, dynamic>> _conv = [];
   Map<String, dynamic> _sum = {};
   int _support = 0;
@@ -91,6 +95,10 @@ class _MessagesHomeState extends State<MessagesHome> {
   @override
   void initState() {
     super.initState();
+    if (_last case (final id, final list) when id == Session.id) {
+      _conv = list;
+      _loading = false;
+    }
     _load();
     Inbox.unread.addListener(_onTotal);
     _sub = SocketService.instance.events.listen((e) {
@@ -148,6 +156,7 @@ class _MessagesHomeState extends State<MessagesHome> {
         PresenceService.seed(id, c['presence']);
       }
       PresenceService.watch(ids);
+      _last = (Session.id, conv);
       if (!mounted) return;
       setState(() {
         _conv = conv;
@@ -445,7 +454,20 @@ class _InboxCard {
 
 /// Oda içinde zarf düğmesi: alttan açılan "Sohbet" penceresi (Yoho). Sohbete dokununca sohbet tam ekran açılır,
 /// geri gelince pencere yerinde durur; oda arkada çalışmaya devam eder.
-Future<void> showInboxSheet(BuildContext context) {
+bool _inboxSheetOpen = false;
+
+Future<void> showInboxSheet(BuildContext context) async {
+  // Üst üste dokunuşta ikinci pencere açılmaz.
+  if (_inboxSheetOpen) return;
+  _inboxSheetOpen = true;
+  try {
+    await _openInboxSheet(context);
+  } finally {
+    _inboxSheetOpen = false;
+  }
+}
+
+Future<void> _openInboxSheet(BuildContext context) {
   final h = MediaQuery.sizeOf(context).height;
   return showModalBottomSheet<void>(
     context: context,

@@ -45,6 +45,7 @@ const SQL = `
     -- Giriş efektleri: odaya biri girdiği anda gerekir, beklemeye tahammülü yok.
     SELECT 'entrance', id::text, animation_url, 1
       FROM entrance_effects WHERE is_active AND animation_url IS NOT NULL AND animation_url <> ''
+       AND animation_url NOT LIKE 'style:%' -- uygulamada çizilir, indirilecek dosyası yok
   ),
   resolved AS (
     SELECT i.kind, i.ref, i.url, i.priority,

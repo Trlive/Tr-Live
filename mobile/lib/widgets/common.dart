@@ -844,3 +844,31 @@ List<Map<String, dynamic>> padRanking(List<Map<String, dynamic>> list, {int coun
     for (var i = list.length; i < count; i++) <String, dynamic>{'rank': i + 1, scoreKey: '0', 'placeholder': true},
   ];
 }
+
+/// Köşesinde sayı olan düğme. Düğme kutusunun tamamını kaplar (Flutter'ın Badge'i sayı görününce düğmeyi simge boyuna
+/// küçültüyordu: dokunma alanı daralıyor, düğme kayıyordu) ve sayı dokunmayı yutmaz.
+class CountedButton extends StatelessWidget {
+  final int count;
+  final Widget child;
+  const CountedButton({super.key, required this.count, required this.child});
+
+  @override
+  Widget build(BuildContext context) => Stack(fit: StackFit.expand, clipBehavior: Clip.none, children: [
+        child,
+        if (count > 0)
+          Positioned(
+            right: -5,
+            top: -4,
+            child: IgnorePointer(
+              child: Container(
+                constraints: const BoxConstraints(minWidth: 17),
+                height: 17,
+                padding: const EdgeInsets.symmetric(horizontal: 4.5),
+                alignment: Alignment.center,
+                decoration: BoxDecoration(color: const Color(0xFFFF3B4E), borderRadius: BorderRadius.circular(9), border: Border.all(color: Colors.white, width: 1)),
+                child: Text(count > 99 ? '99+' : '$count', style: const TextStyle(fontSize: 9.5, height: 1, fontWeight: FontWeight.w800, color: Colors.white)),
+              ),
+            ),
+          ),
+      ]);
+}

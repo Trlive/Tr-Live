@@ -339,7 +339,7 @@ class FakeRoomApi {
           'profile': {
             'id': p.split('/').last, 'displayName': 'Konuk 1', 'publicId': '51234567', 'gender': 'female', 'age': 24, 'city': 'Izmir', 'country': 'Turkiye',
             'bio': 'Her aksam canli muzik ve sohbet, herkes davetlidir.', 'followers': 12840, 'following': 96, 'friends': 41, 'isFollowing': false,
-            'hostBadge': 'altin', 'hourlyBadge': {'rank': 1, 'kind': 'senders'}, 'family': {'name': 'Anadolu Kartallari'},
+            'hostBadge': 'altin', 'family': {'name': 'Anadolu Kartallari'},
           },
         });
       }

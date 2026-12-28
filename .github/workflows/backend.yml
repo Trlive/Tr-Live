@@ -26,6 +26,16 @@ jobs:
       - run: npm run check
       - run: npm test
 
+      # Sunucuda çalışan imajın KENDİSİ: imajdaki ffmpeg, test makinesindekinden yeni olabilir. Aralık 2026'da imaj ffmpeg 9'a
+      # geçti, bir seçenek kalktı ve hiçbir fotoğraf taranamadı; testler eski ffmpeg ile geçtiği için görülmedi.
+      - name: Sunucu imajında fotoğraf ve video testleri
+        run: |
+          docker build -q -t trlive-backend .
+          docker run --rm -v "$PWD/test:/app/test:ro" -v "$PWD/../mobile/test/fixtures:/mobile/test/fixtures:ro" trlive-backend sh -ec '
+            ffmpeg -version | head -1
+            node --test --test-force-exit test/image_moderation.test.js test/live_moderation.test.js test/svga_matte.test.js \
+              test/media.test.js test/media_bytes.test.js test/media_budget.test.js test/media_vap.test.js'
+
       # Bağımlılık güvenlik taraması (denetim S-07).
       #
       # Sattığın kodda bilinen açıklı bir paket bulunması, alıcının ilk tarayacağı şeydir.

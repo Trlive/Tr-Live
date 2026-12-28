@@ -9,6 +9,8 @@ import '../widgets/common.dart';
 import '../widgets/id_badge.dart';
 import '../widgets/ornaments.dart';
 import '../widgets/room_card.dart';
+import '../widgets/style_collections.dart';
+import '../widgets/style_cosmetics.dart';
 import '../widgets/wip_items.dart';
 
 /// Kategoriler: [anahtar, Mağaza adı, Görünüm adı]
@@ -47,6 +49,11 @@ Widget _whereLine(String category) {
 Widget? _inPlace(String category, {String? url, int? wip}) {
   final me = Session.me.value;
   switch (category) {
+    // Kodla çizilen eşyalar: odada / profilde göründüğü gibi, kendi fotoğrafınla.
+    case 'frame' when isStyleUrl(url):
+      return IgnorePointer(child: SizedBox.square(dimension: 250, child: Stack(alignment: Alignment.center, children: [UserAvatar(user: me, radius: 78), FrameBox(url: url!, avatarRadius: 78)])));
+    case 'entrance_effect' || 'vehicle' when isStyleEntrance(url):
+      return IgnorePointer(child: ClipRRect(borderRadius: BorderRadius.circular(14), child: SizedBox(width: 260, height: 260, child: StyleEntrance(url: url!, repeat: true))));
     case 'room_card':
       return IgnorePointer(
         child: SizedBox(

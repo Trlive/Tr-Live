@@ -553,7 +553,8 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     if (ownerId == null) return;
     try {
       final r = await Api.get('/api/leaderboards/hourly/host/$ownerId');
-      if (mounted) setState(() => _standing = HostStanding.of(r));
+      // Saatlik yayıncı sıralaması yalnız görüntülü odadadır; sesli odada yalnız haftalık unvan görünür.
+      if (mounted) setState(() => _standing = HostStanding.of(_isVideo ? r : {...r, 'rank': null}));
     } catch (_) {/* eski sunucu ya da bağlantı */}
   }
 

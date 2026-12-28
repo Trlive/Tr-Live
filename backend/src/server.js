@@ -51,6 +51,7 @@ import { seedAssetPacks } from './modules/assets/asset_packs.service.js';
 import { loadBans, startFirewallJanitor, wsClientIp, isBanned, noteViolation } from './middleware/security/firewall.js';
 import { startOffloadTicker } from './modules/media/offload.service.js';
 import { startMediaCareTicker } from './modules/media/media_budget.service.js';
+import { startImageRescanTicker } from './modules/media/image_rescan.service.js';
 import { startMediaAccessTicker, flushCounters as flushMediaAccess } from './modules/media/media_access.service.js';
 import { backfillHashes } from './modules/assets/manifest.service.js';
 
@@ -88,6 +89,7 @@ const reconcileTicker = startReconcileTicker(); // günlük bakiye ↔ defter mu
 const dealerDeliveryTicker = startDealerDeliveryTicker();
 const offloadTicker = startOffloadTicker({ backfillHashes }); // medyayı veritabanından R2'ye taşır (R2 kapalıysa iş yapmaz)
 const mediaCareTicker = startMediaCareTicker(); // kayıtlı şeffaf videoların arka plan bakımı (teker teker, makine boşken)
+const imageRescanTicker = startImageRescanTicker(); // taranamayan fotoğrafları yeniden tarar, temiz çıkanı kendisi onaylar
 const mediaAccessTicker = startMediaAccessTicker(); // korumalı medya indirme sayaçlarını dakikada bir tabloya yazar
 const gameTicker = startGameTicker();
 const gameCenterTicker = startGameCenterTicker(); // süresi dolan / sahipsiz Game Center oturumları (iade kuralıyla)
@@ -169,6 +171,7 @@ async function shutdown(signal) {
   clearInterval(financeChecksTicker);
   clearInterval(offloadTicker);
   clearInterval(mediaCareTicker);
+  clearInterval(imageRescanTicker);
   clearInterval(mediaAccessTicker);
   await flushMediaAccess().catch(() => {});
   clearInterval(gameTicker);

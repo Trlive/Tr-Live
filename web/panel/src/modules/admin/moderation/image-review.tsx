@@ -7,7 +7,8 @@ import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, Notice, PageHeader, StatCard } from "@/shared/components/ui";
 import { UserLink } from "@/shared/components/kit";
 
-// Müstehcenlik denetimi (sunucudaki model) emin olamadığı görselleri buraya bırakır. Açıkça müstehcen olanlar hiç
+// Müstehcenlik denetimi (sunucudaki model) çıplaklık şüphesi olan görselleri buraya bırakır; temiz olanlar sorulmadan
+// yayına girer. Taranamayanlar arka planda yeniden denenir ve temiz çıkarsa kendiliğinden onaylanır. Açıkça müstehcen olanlar hiç
 // saklanmaz; burada yalnız kaydı (kim, ne zaman, puan) görünür.
 type Scores = Partial<Record<"porn" | "hentai" | "sexy" | "neutral" | "drawing", number>>;
 type Item = {
@@ -17,12 +18,13 @@ type Item = {
   url: string | null;
   scores: Scores | null;
   reason: string | null;
+  scanError?: string | null;
   createdAt: string;
   reviewedAt: string | null;
   strikes24h: number;
   user: { id: string; username?: string; displayName?: string } | null;
 };
-type Res = { counts: { pending: number; rejected24h: number; locked: number }; scanner?: { ok: boolean | null; reason: string | null }; items: Item[] };
+type Res = { counts: { pending: number; rejected24h: number; locked: number }; scanner?: { ok: boolean | null; reason: string | null; detail?: string | null }; items: Item[] };
 
 const TABS: [Item["verdict"], string][] = [
   ["pending", "Bekleyenler"],
@@ -70,7 +72,7 @@ export default function AdminImageReview() {
         icon={<ImageOff size={18} />}
         kicker="Destek ve güvenlik"
         title="Fotoğraf İnceleme"
-        description="Yüklenen her fotoğraf sunucuda otomatik taranır. Açıkça müstehcen olanlar kabul edilmez ve saklanmaz. Emin olunamayanlar yayında kalır ama yalnız sahibi görür; burada onaylayın ya da kaldırın. 24 saatte 3 kez reddedilen hesap bir gün fotoğraf yükleyemez."
+        description="Yüklenen her fotoğraf sunucuda otomatik taranır. Temiz olanlar kendiliğinden onaylanır, açıkça müstehcen olanlar kabul edilmez. Buraya yalnız çıplaklık şüphesi olanlar düşer; siz karar verene kadar onları yalnız sahibi görür. Irkçı ve siyasi içeriği tarayıcı tanıyamaz, onlar kullanıcı şikâyetiyle gelir. 24 saatte 3 kez reddedilen hesap bir gün fotoğraf yükleyemez."
       />
       {data && (
         <div className="mb-6 grid gap-4 sm:grid-cols-3">
@@ -83,7 +85,7 @@ export default function AdminImageReview() {
         <Notice tone="error">
           {data.scanner.reason === "ffmpeg_missing"
             ? "Sunucuda ffmpeg bulunamadı: fotoğraflar şu an TARANMIYOR. Sunucu güncellemesini (update.sh) yeniden çalıştırın."
-            : "Son fotoğraf taranamadı; taranamayanlar incelemeye düşer. Sunucu kayıtlarına bakın."}
+            : `Fotoğraf tarayıcısı çalışmadı. Bekleyenler dakikada bir yeniden denenir; düzelince temiz olanlar kendiliğinden onaylanır.${data.scanner.detail ? ` Hata: ${data.scanner.detail}` : ""}`}
         </Notice>
       )}
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
@@ -135,8 +137,10 @@ export default function AdminImageReview() {
                         <Badge tone={(s.porn ?? 0) >= 0.35 ? "red" : "gray"}>Çıplaklık {pct(s.porn)}</Badge>
                         <Badge tone={(s.hentai ?? 0) >= 0.45 ? "red" : "gray"}>Çizim +18 {pct(s.hentai)}</Badge>
                         <Badge tone={(s.sexy ?? 0) >= 0.85 ? "gold" : "gray"}>Açık giyim {pct(s.sexy)}</Badge>
-                        {it.reason === "scan_failed" && <Badge tone="blue">Taranamadı</Badge>}
+                        {it.reason === "scan_failed" && <Badge tone="blue">Yeniden taranacak</Badge>}
+                        {it.reason === "auto" && <Badge tone="green">Otomatik onaylandı</Badge>}
                       </div>
+                      {it.verdict === "pending" && it.scanError && <div className="break-words text-xs text-gray-500">Tarama hatası: {it.scanError}</div>}
                       {it.verdict === "pending" && (
                         <div className="flex gap-2 pt-1">
                           <button type="button" disabled={busy === it.id} onClick={() => act(it.id, "approve")} className={`${btn} flex-1 border-emerald-700/50 text-emerald-300 hover:bg-emerald-900/30`}>

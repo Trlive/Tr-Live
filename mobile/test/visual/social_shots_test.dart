@@ -51,9 +51,9 @@ void main() {
           'serverTime': now.toIso8601String(),
           'rewardsEnabled': on,
           'tiers': [
-            {'from': 1, 'to': 1, 'badgeHours': 24, 'items': [{'name': 'Altın Çerçeve', 'hours': 24}]},
-            {'from': 2, 'to': 3, 'badgeHours': 12, 'items': []},
-            {'from': 4, 'to': 10, 'badgeHours': 6, 'items': []},
+            {'from': 1, 'to': 1, 'items': [{'name': 'Altın Çerçeve', 'hours': 24}]},
+            {'from': 2, 'to': 3, 'items': []},
+            {'from': 4, 'to': 10, 'items': []},
           ],
         };
     final key = GlobalKey();
@@ -68,16 +68,6 @@ void main() {
               HourlyHeader(data: data(false), accent: Colors.amber, onHourEnd: () {}),
               const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 0), child: Text('Ödül panelden açılırsa', style: TextStyle(color: Colors.white70, fontSize: 12))),
               HourlyHeader(data: data(true), accent: Colors.amber, onHourEnd: () {}),
-              const Padding(padding: EdgeInsets.fromLTRB(16, 16, 16, 6), child: Text('Profil / üye listesi rozeti (yalnız ödül açıkken verilir)', style: TextStyle(color: Colors.white70, fontSize: 12))),
-              const Padding(
-                padding: EdgeInsets.symmetric(horizontal: 16),
-                child: Wrap(spacing: 8, runSpacing: 8, children: [
-                  HourlyBadgeChip(badge: {'rank': 1, 'kind': 'receivers'}, height: 22),
-                  HourlyBadgeChip(badge: {'rank': 2, 'kind': 'senders'}, height: 22),
-                  HourlyBadgeChip(badge: {'rank': 3, 'kind': 'receivers'}, height: 22),
-                  HourlyBadgeChip(badge: {'rank': 7, 'kind': 'senders'}, height: 22),
-                ]),
-              ),
             ]),
           ),
         ),
