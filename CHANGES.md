@@ -1,3 +1,10 @@
+## 2.196.2 — Saatlik yayıncı ödülü 1 saat, oda adı hizası (28.12.2026)
+
+Fiyatlar ve Coin tutarları değişmedi. Veritabanı değişikliği yok.
+
+- Saatlik yayıncı ödülü artık 1 saat sürer (set, özel kartlar, rozet ve kademe eşyası); sonraki saatin sonucuyla yer değiştirir. Eskiden 24 saatti. Destekçi ödülleri değişmedi. Süre panelden ayarlanır (Etkinlikler → Şampiyon ödülleri). Süre bitince çerçeve ve rozet odadakilerde de kendiliğinden kalkar.
+- Ana sayfada çerçeveli kartın oda adı aşağı kayıyordu; artık yan yana kartlarda adlar aynı satırda.
+
 ## 2.196.1 — Kapanma kayıtları: bellek ve teşhis (27.12.2026)
 
 Ekranlar, fiyatlar, Coin tutarları ve kurallar değişmedi. Veritabanı değişikliği yok.
@@ -8,8 +15,6 @@ Ekranlar, fiyatlar, Coin tutarları ve kurallar değişmedi. Veritabanı değiş
 **Belleği azaltan önlemler** (kapanmanın kesin nedeni kanıtlanmadı)
 - Android 14–17, öndeki uygulamaya "bellek azaldı" bildirimini göndermiyor; uygulamanın bellek koruması ise bu bildirimi bekliyordu ve o telefonlarda kendiliğinden devreye girmiyordu. Artık telefonun bellek durumu 10 saniyede bir sorulur: azalmaya başlayınca ekranda olmayan resim ve animasyonlar bırakılır (oynayan hediye durmaz), sistem "az" derse süslemeler kısa süre durur. Ses ve sohbet etkilenmez.
 - 3–4 GB bellekli telefonlarda uygulamanın bellek sınırı %38'den %30'a indi. Kapanma kaydında uygulama 905 MB'taydı; 4 GB telefonda eski sınır yaklaşık 1400 MB'tı.
-- Saatlik yayıncı ödülü artık 1 saat sürer (set, özel kartlar, rozet ve kademe eşyası); sonraki saatin sonucuyla yer değiştirir. Eskiden 24 saatti. Destekçi ödülleri değişmedi. Süre panelden ayarlanır (Etkinlikler → Şampiyon ödülleri). Süre bitince çerçeve ve rozet odadakilerde de kendiliğinden kalkar.
-- Ana sayfada çerçeveli kartın oda adı aşağı kayıyordu; artık yan yana kartlarda adlar aynı satırda.
 - Yavaş telefonda kayıtlı oturum 5 saniyede okunamayınca uygulama giriş ekranını açıyordu; oturum duruyordu ama kullanıcı çıkış yapılmış sanıyordu. Artık okuma en çok 30 saniye daha beklenir.
 - Bellekte tutulan açılmış Lottie sayısı en çok 8 (paketin varsayılanı 1000'di). Hediye videolarının ilk kare resimleri de bellek azalınca bırakılır.
 
