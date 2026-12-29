@@ -13,6 +13,7 @@ import 'package:tr_live/services/session.dart';
 import 'package:tr_live/widgets/common.dart' show UserAvatar;
 import 'package:tr_live/widgets/member_card.dart';
 import 'package:tr_live/widgets/room_rocket.dart';
+import 'package:tr_live/widgets/scoreboard_ui.dart' show ScoreboardPill;
 import 'package:tr_live/widgets/ornaments.dart' show SquareProfile;
 import 'support/fake_livekit.dart';
 import 'support/secure_root.dart';
@@ -281,6 +282,64 @@ void main() {
         }
       });
     }
+  });
+
+  testWidgets('1 numaralı koltuk: sesli odada boşken dokunan oturur; kilitliyken, görüntülüde ve PK açıkken oturulmaz', (t) async {
+    Future<List<String>> tapFirst(FakeRoomApi api) async {
+      await inRoom(t, api, const Size(360, 780), () async {
+        final free = api.type == 'video' ? find.byIcon(Icons.videocam_off_outlined) : find.byIcon(api.roomPk != null ? Icons.star_border : api.locked.isEmpty ? Icons.add : Icons.lock);
+        await t.tapAt(t.getCenter(free.first));
+        await run(t, 600);
+      });
+      return [for (final (path, body) in api.sent) if (path.endsWith('/mic/take')) '${body['seatIndex']}'];
+    }
+
+    expect(await tapFirst(FakeRoomApi()), ['0'], reason: 'sesli oda');
+    expect(await tapFirst(FakeRoomApi(locked: const [0])), isEmpty, reason: 'kilitli');
+    expect(await tapFirst(FakeRoomApi(type: 'video')), isEmpty, reason: 'görüntülü ızgara');
+    expect(await tapFirst(FakeRoomApi(roomPk: const {'id': 'p1', 'status': 'preparing', 'mode': 'neutral', 'seatCount': 9, 'redSplit': 4, 'ownerId': 'o1'})), isEmpty, reason: 'PK modu');
+    expect(await tapFirst(FakeRoomApi(role: 'owner')), ['0'], reason: 'oda sahibi tek dokunuşla döner');
+  });
+
+  Map<String, dynamic> board({DateTime? server, Duration left = const Duration(minutes: 5)}) {
+    final now = server ?? DateTime.now().toUtc();
+    return {
+      'session': {
+        'id': 's1', 'status': 'active', 'startedAt': now.toIso8601String(), 'endsAt': now.add(left).toIso8601String(), 'serverTime': now.toIso8601String(),
+        'resetOnSeatLeave': true, 'resetOnRoomLeave': false, 'results': [],
+      },
+      'scoreboard': [
+        {'userId': 'u1', 'coins': '1500', 'seatIndex': 0},
+        {'userId': 'k1', 'coins': '700', 'seatIndex': 1},
+      ],
+    };
+  }
+
+  for (final (label, type, layout) in [('sesli oda', 'audio', 'grid'), ('görüntülü ızgara', 'video', 'grid'), ('canlı yayın', 'video', 'live')]) {
+    testWidgets('sayı tahtası $label: çubuk ve puanlar görünür, yönetici durdurur', (t) async {
+      final api = FakeRoomApi(type: type, layout: layout, seat: 0, role: 'owner', others: 2, scoreboard: board());
+      await inRoom(t, api, const Size(360, 780), () async {
+        final pill = find.byType(ScoreboardPill);
+        expect(pill, findsOneWidget);
+        expect(_contains(t.getRect(pill)).matches(Offset.zero & const Size(360, 780), {}), isTrue);
+        expect(find.textContaining('1.50K'), findsOneWidget, reason: 'oda sahibinin puanı');
+        expect(find.textContaining('700'), findsOneWidget, reason: 'konuğun puanı');
+        await t.tap(find.descendant(of: pill, matching: find.byIcon(Icons.close)));
+        await run(t, 500);
+        await t.tap(find.text('Onayla'));
+        await run(t, 500);
+        expect(api.sent.map((x) => x.$1), contains('POST /api/rooms/r1/scoreboard/stop'));
+      });
+    });
+  }
+
+  testWidgets('sayı tahtası: telefonun saati yanlış olsa da kalan süre doğru', (t) async {
+    // Sunucu saati telefonunkinden 2 saat ileride: eski sürüm 2:05:00 gösterirdi.
+    final api = FakeRoomApi(seat: 1, others: 0, scoreboard: board(server: DateTime.now().toUtc().add(const Duration(hours: 2))));
+    await inRoom(t, api, const Size(360, 780), () async {
+      expect(find.textContaining(RegExp(r'0[45]:\d\d$')), findsOneWidget);
+      expect(find.descendant(of: find.byType(ScoreboardPill), matching: find.byIcon(Icons.close)), findsNothing, reason: 'yönetici değil');
+    });
   });
 }
 

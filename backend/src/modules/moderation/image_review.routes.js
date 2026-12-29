@@ -7,7 +7,7 @@ import { detachUploads } from '../media/media_refs.service.js';
 import { auditStaff } from '../users/staff_audit.service.js';
 import { STRIKE_LIMIT, scannerStatus } from '../media/image_moderation.service.js';
 
-// Yönetim → Fotoğraf İnceleme: müstehcenlik denetiminin emin olamadığı görseller (onayla / kaldır) ve reddedilen denemeler.
+// Yönetim → Fotoğraf İnceleme: çıplaklık şüphesi olan ya da taranamayan görseller (onayla / kaldır) ve reddedilen denemeler.
 export const router = Router();
 router.use(requireAuth, requireStaff);
 
@@ -19,7 +19,7 @@ router.get('/', async (req, res) => {
   if (verdict !== 'all' && !VERDICTS.includes(verdict)) throw fail('Durum geçersiz.');
   const limit = req.query.limit ? positiveInt(req.query.limit, 'Limit', 300) : 100;
   const r = await query(
-    `SELECT m.id, m.purpose, m.verdict, m.url, m.scores, m.reason, m.created_at, m.reviewed_at,
+    `SELECT m.id, m.purpose, m.verdict, m.url, m.scores, m.reason, m.scan_error, m.created_at, m.reviewed_at,
             u.id AS u_id, u.username AS u_username, u.display_name AS u_name, u.avatar_url AS u_avatar,
             (SELECT COUNT(*)::int FROM image_moderation x WHERE x.user_id = m.user_id AND x.verdict = 'rejected'
               AND x.created_at > NOW() - INTERVAL '24 hours') AS strikes24h
@@ -41,7 +41,7 @@ router.get('/', async (req, res) => {
     counts: c,
     scanner: scannerStatus(),
     items: r.rows.map((x) => ({
-      id: String(x.id), purpose: x.purpose, verdict: x.verdict, url: x.url, scores: x.scores, reason: x.reason,
+      id: String(x.id), purpose: x.purpose, verdict: x.verdict, url: x.url, scores: x.scores, reason: x.reason, scanError: x.scan_error,
       createdAt: x.created_at, reviewedAt: x.reviewed_at, strikes24h: x.strikes24h, user: person(x),
     })),
   });

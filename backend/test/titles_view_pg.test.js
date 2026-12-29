@@ -2,7 +2,7 @@
 //  U1 geçen haftanın 1.leri: Kral / Kraliçe / Yıldız; 2. sıra, çift ve başka haftalar unvan vermez; Kral + Yıldız olan "king" görünür
 //  U2 GET /api/events Kral / Kraliçe çiftini GÖNDERMEZ: çerçeve yalnız kazananın oda kartı ödülüdür, ana sayfanın üstünde gösterilmez
 //  U3 GET /api/rooms: unvan tek başına karta çerçeve KOYMAZ (kart = sahibin taktığı oda kartı, bkz. frame_types_pg)
-//  U4 süren saatin sırası: ilk 10; gizli kullanıcının sırası gönderilmez ama yeri korunur
+//  U4 süren saatin sırası (yalnız görüntülü odadaki hediyeler, yalnız görüntülü odaya bildirilir): ilk 10; gizli kullanıcının sırası gönderilmez ama yeri korunur
 //  U5 odaya yalnız değişince bildirilir; listeden düşünce / saat değişince null gider; yeni saatte aynı sıra yeniden bildirilir
 //  U6 hiçbiri Coin, Elmas ya da ödül yazmaz
 import { test, describe, before, after } from 'node:test';
@@ -17,8 +17,9 @@ describe('Unvan ve canlı sıra (PostgreSQL)', { skip: skipPg, timeout: 120000 }
   const win = (kind, rank, who, partner = null, start = week) => app.q(
     `INSERT INTO weekly_event_results(week_start, kind, rank, user_id, partner_id, score, rewards) VALUES($1,$2,$3,$4,$5,100,'[]')`,
     [start, kind, rank, U[who], partner ? U[partner] : null]);
-  const gift = (to, amount, at) => app.q(
-    `INSERT INTO gift_transactions(sender_id, receiver_id, quantity, coin_amount, created_at) VALUES($1,$2,1,$3,$4)`, [U.payer, U[to], amount, at]);
+  const V = {}; // aynı kişilerin görüntülü odaları
+  const gift = (to, amount, at, room = V[to]) => app.q(
+    `INSERT INTO gift_transactions(sender_id, receiver_id, quantity, coin_amount, created_at, room_id) VALUES($1,$2,1,$3,$4,$5)`, [U.payer, U[to], amount, at, room]);
 
   before(async () => {
     app = await startPgApp('unvan');
@@ -34,6 +35,9 @@ describe('Unvan ve canlı sıra (PostgreSQL)', { skip: skipPg, timeout: 120000 }
       R[k] = (await app.one(
         `INSERT INTO rooms(name, room_type, seat_count, owner_id, tags, theme, room_number) VALUES($1,'audio',8,$2,'{}','default',$3) RETURNING id`,
         [`tv ${k}`, U[k], 810000001 + i])).id;
+      V[k] = (await app.one(
+        `INSERT INTO rooms(name, room_type, seat_count, owner_id, tags, theme, room_number) VALUES($1,'video',8,$2,'{}','default',$3) RETURNING id`,
+        [`tv v ${k}`, U[k], 811000001 + i])).id;
     }
     const { weekBounds } = await import('../src/modules/events/weekly_events.service.js');
     week = (await weekBounds(-1)).start;
@@ -82,17 +86,19 @@ describe('Unvan ve canlı sıra (PostgreSQL)', { skip: skipPg, timeout: 120000 }
     const now = new Date('2020-04-02T10:20:00.000Z');
     const m = (n) => new Date('2020-04-02T10:00:00.000Z').getTime() + n * 60e3;
     await gift('king', 900, new Date(m(1))); await gift('ghosty', 800, new Date(m(2))); await gift('star', 700, new Date(m(3)));
+    await gift('second', 5000, new Date(m(4)), R.second); // sesli odadaki hediye yayıncıyı sıraya sokmaz
     const money = async () => (await app.q(`SELECT SUM(coins)::text AS c, SUM(diamonds)::text AS d FROM users WHERE id = ANY($1::uuid[])`, [ids])).rows[0];
     const before = await money();
     hr.clearLiveHostRanks();
     const ranks = await hr.liveHostRanks(now);
     assert.equal(ranks.get(U.king), 1);
     assert.equal(ranks.get(U.ghosty), undefined, 'gizli kullanıcının sırası verilmez');
+    assert.equal(ranks.get(U.second), undefined, 'sesli oda sayılmaz');
     assert.equal(ranks.get(U.star), 3, 'gizli kullanıcı 2. sıradaki yerini korur');
 
     sent.length = 0;
     await hr.announceHostRanks(now);
-    const mine = () => sent.filter((e) => e.type === 'room_host_rank').map((e) => [Object.keys(R).find((k) => R[k] === e.roomId), e.type, e.rank]);
+    const mine = () => sent.filter((e) => e.type === 'room_host_rank').map((e) => [Object.keys(V).find((k) => V[k] === e.roomId) ?? 'sesli', e.type, e.rank]);
     assert.deepEqual(mine().sort(), [['king', 'room_host_rank', 1], ['star', 'room_host_rank', 3]]);
     assert.equal(sent[0].endsAt, '2020-04-02T11:00:00.000Z');
     sent.length = 0;
@@ -113,7 +119,7 @@ describe('Unvan ve canlı sıra (PostgreSQL)', { skip: skipPg, timeout: 120000 }
       hr.clearLiveHostRanks();
       await hr.announceHostRanks(new Date(new Date(at).getTime() + 30e3));
       assert.deepEqual(mine(), [['king', 'room_host_rank', 1]], at);
-      assert.equal(sent.find((e) => e.roomId === R.king).endsAt, end);
+      assert.equal(sent.find((e) => e.roomId === V.king).endsAt, end);
     }
 
     // Uç: sırası olmayan yayıncıda null; unvan görünür, gizli yayıncınınki görünmez; geçersiz kimlikte 400.

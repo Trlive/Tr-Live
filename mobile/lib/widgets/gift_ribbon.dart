@@ -5,6 +5,7 @@ import '../services/api.dart';
 import '../services/effect_prefs.dart';
 import '../services/fx_load.dart';
 import '../services/fx_place.dart';
+import '../services/gift_series.dart';
 import '../services/error_log.dart';
 import '../services/room_dock.dart';
 import '../services/session.dart';
@@ -15,6 +16,8 @@ import 'common.dart';
 import 'fig.dart';
 import 'ornaments.dart';
 import 'room_rocket.dart';
+import 'style_collections.dart';
+import 'style_cosmetics.dart';
 import 'global_gift_strip.dart';
 import 'wip_items.dart';
 
@@ -43,17 +46,15 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
   Timer? _entranceTimer;
   Timer? _labelTimer;
   // Tam ekran hediye animasyonu (şeffaf mp4 = Tencent VAP, lottie, webp/gif). Sırayla, tek tek oynar.
-  // 10'lu atılan hediyenin animasyonu 10 kez arka arkaya oynar: her tekrar bir önceki bitince hemen başlar
-  // (iç içe girmesin diye aynı anda tek animasyon).
-  final List<Map<String, dynamic>> _anims = []; // sırada bekleyen tekrarlar
+  // Bir gönderim TEK kez oynar: adedi (10'lu, 99'lu) ve alıcı sayısı görseli çoğaltmaz. Art arda dokunarak atılan seri de
+  // (combo) tek görseldir; adet şeritteki sayaçta görünür ([GiftSeries]).
+  final List<Map<String, dynamic>> _anims = []; // sırada bekleyenler
   final List<Map<String, dynamic>> _active = []; // şu an ekranda oynayanlar
   final Map<int, Timer> _animTimers = {};
   int _animSeq = 0;
+  final GiftSeries _series = GiftSeries();
   Timer? _pumpTimer;
-  DateTime _lastStart = DateTime(2000);
   static const _maxLayers = 1;
-  static const _repeatGap = Duration.zero;
-  static const _maxRepeats = 10;
 
   @override
   void initState() {
@@ -147,13 +148,11 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     } else if (type == 'room_gift' && widget.roomId != null && e['roomId'] == widget.roomId) {
       // Önce ikon koltuğa uçar (oda ekranı), sonra tam ekran animasyon başlar.
       final g = mapOf(e['gift']);
-      // Adet kadar tekrar (10'lu → 10 kez, en fazla 10).
-      final times = ((e['quantity'] as num?)?.toInt() ?? 1).clamp(1, _maxRepeats);
       // Mikte oynayan hediyeler (yumurta, domates) tam ekran oynamaz; oda ekranı alıcının dairesinde oynatır.
       if (EffectPrefs.giftAnim && g?['playMode'] != 'seat') {
         final fusion = GiftFusionInfo.fromEvent(e, Api.absoluteUrl);
         Future.delayed(const Duration(milliseconds: 1300), () {
-          if (mounted) _enqueueAnim(g, times: times, fusion: fusion);
+          if (mounted) _enqueueAnim(e, fusion: fusion);
         });
       }
       if (EffectPrefs.giftRibbon && !_mergeCombo(e)) _enqueue(e);
@@ -167,7 +166,8 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     }
   }
 
-  void _enqueueAnim(Map<String, dynamic>? gift, {int times = 1, GiftFusionInfo? fusion}) {
+  void _enqueueAnim(Map<String, dynamic> e, {GiftFusionInfo? fusion}) {
+    final gift = mapOf(e['gift']);
     // Oda küçültülmüşken ya da bellek sıkışıkken tam ekran hediye animasyonları birikmesin.
     if (widget.roomId != null && RoomDock.minimized.value) return;
     if (!FxLoad.canDecorate) return;
@@ -180,32 +180,29 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
       if (mounted && Session.isStaff) toast(context, tx('"{v1}" hediyesinde animasyon dosyası yok (Yönetim → Katalog).', {'v1': gift['name']}), error: true);
       return;
     }
-    // Sıra çok uzamasın (art arda yüzlerce hediye): en fazla 30 tekrar bekler (düşük bellekli telefonda 12).
-    final cap = FxLoad.tier == 0 ? 12 : 30;
-    for (var i = 0; i < times && _anims.length < cap; i++) {
-      // Hediyenin simgesi yedek olarak taşınıyor: animasyon açılamazsa ekran boş
-      // kalmasın, kullanıcı en azından ne gönderildiğini görsün.
-      _anims.add({
-        'url': url,
-        'format': (gift['animationFormat'] ?? '').toString(),
-        'icon': (gift['iconUrl'] ?? '').toString(),
-        'sound': true,
-        'fusion': fusion,
-      });
-    }
+    final key = GiftSeries.keyOf(e);
+    if (_series.isRepeat(e) || _anims.any((x) => x['key'] == key)) return;
+    // Sıra çok uzamasın (art arda yüzlerce hediye): en fazla 30 hediye bekler (düşük bellekli telefonda 12).
+    if (_anims.length >= (FxLoad.tier == 0 ? 12 : 30)) return;
+    // Hediyenin simgesi yedek olarak taşınıyor: animasyon açılamazsa ekran boş
+    // kalmasın, kullanıcı en azından ne gönderildiğini görsün.
+    _anims.add({
+      'key': key,
+      'url': url,
+      'format': (gift['animationFormat'] ?? '').toString(),
+      'icon': (gift['iconUrl'] ?? '').toString(),
+      'sound': true,
+      'fusion': fusion,
+    });
+    _series.shown(e);
     _pump();
   }
 
-  /// Sıradaki tekrarı başlatır: oynayan yoksa (önceki bittiyse) hemen.
+  /// Sıradaki hediyeyi başlatır: oynayan yoksa (önceki bittiyse) hemen.
   void _pump() {
     _pumpTimer?.cancel();
     if (!mounted || _anims.isEmpty) return;
     if (_active.length >= _maxLayers) return; // oynayan bitince _animDone yeniden çağırır
-    final wait = _repeatGap - DateTime.now().difference(_lastStart);
-    if (wait > Duration.zero) {
-      _pumpTimer = Timer(wait, _pump);
-      return;
-    }
     // MP4 hediye video çözücü ister: çözücüler (giriş aracı vb.) doluysa sıra bekler, boşalınca oynar.
     final head = _anims.first;
     final isMp4 = AnimAsset.extOf(head['url'] as String) == 'mp4' || head['format'] == 'mp4';
@@ -214,12 +211,10 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
       return;
     }
     final a = {..._anims.removeAt(0), 'seq': ++_animSeq};
-    _lastStart = DateTime.now();
     setState(() => _active.add(a));
     final seq = a['seq'] as int;
     // Dosya bu sürede inip başlamazsa sıra ilerler; başlayınca süre baştan sayılır ([_animShown]).
     _animTimers[seq] = Timer(const Duration(seconds: 20), () => _animDone(seq));
-    if (_anims.isNotEmpty && _active.length < _maxLayers) _pumpTimer = Timer(_repeatGap, _pump);
   }
 
   /// Güvenlik süresi: oynatıcı bitiş bildirmese de katman ekranda kalmasın. İlk kareden sayılır; eskiden indirme süresi
@@ -263,20 +258,12 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     );
   }
 
-  /// Aynı gönderen → aynı alıcılar, aynı hediye (combo serisi).
-  String _comboKey(Map<String, dynamic> e) {
-    final receivers = e['receivers'] is List ? (e['receivers'] as List) : const [];
-    final ids = [for (final r in receivers) if (r is Map && r['user'] is Map) '${(r['user'] as Map)['id']}']..sort();
-    return '${mapOf(e['sender'])?['id']}|${mapOf(e['gift'])?['id']}|${ids.join(',')}';
-  }
-
   /// Combo: ekranda (ya da sırada) aynı serinin şeridi varsa yeni şerit açılmaz; sayaç güncellenir, süre uzar.
   bool _mergeCombo(Map<String, dynamic> e) {
-    final combo = (e['combo'] as num?)?.toInt() ?? 1;
-    if (combo < 2) return false;
-    final key = _comboKey(e);
+    if (GiftSeries.comboOf(e) < 2) return false;
+    final key = GiftSeries.keyOf(e);
     final cur = _current;
-    if (cur != null && cur['type'] == 'room_gift' && _comboKey(cur) == key) {
+    if (cur != null && cur['type'] == 'room_gift' && GiftSeries.keyOf(cur) == key) {
       _timer?.cancel();
       // Şerit beklemeye baştan döner (kalan ~4,4 sn); sıradaki şerit boşluk kalmadan gelsin.
       _timer = Timer(const Duration(milliseconds: 4600), _next);
@@ -288,7 +275,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     }
     for (var i = 0; i < _queue.length; i++) {
       final q = _queue[i];
-      if (q['type'] == 'room_gift' && _comboKey(q) == key) {
+      if (q['type'] == 'room_gift' && GiftSeries.keyOf(q) == key) {
         _queue[i] = e;
         return true;
       }
@@ -395,7 +382,8 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     final seq = ++_entranceSeq;
     // Dosyadan oynayan efekt: süre ilk karede başlar ([_entranceShown]); inmezse bu sürede kapanır. Eskiden süre olay
     // geldiği anda başlıyordu: indirme süresi efektten kesiliyor, uzun efekt yarıda kalıyordu.
-    final file = Api.absoluteUrl(effect['animationUrl'] as String?) != null && !_drivenPicture(effect);
+    // Kodla çizilen giriş (style:entry_* / style:ride_*) dosya beklemez.
+    final file = Api.absoluteUrl(effect['animationUrl'] as String?) != null && !_drivenPicture(effect) && !isStyleUrl(effect['animationUrl'] as String?);
     // Animasyon hemen gelmezse kimin girdiği yine de yazılır; ad animasyonun içinde yazıyorsa sonradan kalkar.
     setState(() => _entrance = {'user': e['user'], 'effect': effect, 'seq': seq, 'label': !file});
     if (file) {
@@ -738,6 +726,8 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
           // WIP aracı: kodla çizilir (dosya gerekmez).
           if (wipVehicle && wipLevel != null && url == null)
             WipVehicleDrive(key: ValueKey('wipveh-$seq'), level: wipLevel, durationMs: ms)
+          else if (isStyleUrl(url))
+            Positioned.fill(child: StyleEntrance(key: ValueKey('ent-$seq'), url: url!, durationMs: ms))
           else if (url != null && _drivenPicture(effect))
             _VehicleDrive(key: ValueKey('veh-$seq'), url: url, durationMs: ms)
           else if (url != null)

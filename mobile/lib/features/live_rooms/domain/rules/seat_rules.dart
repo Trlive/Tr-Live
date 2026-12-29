@@ -28,18 +28,23 @@ Set<int> takenSeats(List<Map<String, dynamic>> members) {
   return out;
 }
 
-/// Misafirlere açık boş koltuk sayısı.
+/// Misafirlere açık ilk koltuk (index). Sunucudaki guestSeatStart ile aynı kural:
+/// sesli odada 1 numaralı koltuk (index 0) boşken herkese açıktır → 0. Görüntülü odada orası yayıncının,
+/// oda içi PK açıkken oda sahibinin (hakem) yeridir → 1.
+int guestSeatStart({required bool video, bool pkOpen = false}) => video || pkOpen ? 1 : 0;
+
+/// Misafirlere açık boş koltuk sayısı. [first]: misafire açık ilk koltuk ([guestSeatStart]).
 ///
-/// 0 numaralı koltuk sahibinindir ve sayıma **girmez** — bu yüzden döngü 1'den başlar.
 /// Kilitli koltuklar da boş sayılmaz: yönetici onları bilerek kapatmıştır.
 int freeGuestSeats({
   required List<Map<String, dynamic>> members,
   required int seatCount,
   required Set<int> lockedSeats,
+  int first = 1,
 }) {
   final taken = takenSeats(members);
   var n = 0;
-  for (var i = 1; i < seatCount; i++) {
+  for (var i = first; i < seatCount; i++) {
     if (!taken.contains(i) && !lockedSeats.contains(i)) n++;
   }
   return n;
@@ -50,8 +55,9 @@ bool noFreeSeat({
   required List<Map<String, dynamic>> members,
   required int seatCount,
   required Set<int> lockedSeats,
+  int first = 1,
 }) =>
-    freeGuestSeats(members: members, seatCount: seatCount, lockedSeats: lockedSeats) == 0;
+    freeGuestSeats(members: members, seatCount: seatCount, lockedSeats: lockedSeats, first: first) == 0;
 
 /// Kullanıcının oturduğu koltuk; koltukta değilse null.
 int? seatIndexOf(List<Map<String, dynamic>> members, String userId) {

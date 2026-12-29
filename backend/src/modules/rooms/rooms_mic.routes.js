@@ -2,6 +2,7 @@
 import { Router } from 'express';
 import { setPublishPermission } from '../../infrastructure/livekit/livekit.js';
 import { assertBroadcast } from '../publisher/publisher_guard.service.js';
+import { firstGuestSeat } from './micqueue.service.js';
 import { liveBanText, liveBanned, publishPolicy } from './publish_policy.rules.js';
 import { MIC_EMOJI_COUNT, SEAT_MANAGERS, activeRoom, broadcastQueue, consumeMicInvite, fail, hasMicInvite, hub, isGhost, loadPublicRow, memberOf, noteTask, notifyNext, openMicSession, query, queueOf, releaseSeat, removeFromQueue, requireAuth, roomUser, tx, userLimit, uuid } from './rooms.shared.js';
 
@@ -31,18 +32,23 @@ router.post('/:roomId/mic/take', requireAuth, userLimit('mic', 60, 60e3), async 
       `SELECT seat_index FROM room_members WHERE room_id = $1 AND seat_index IS NOT NULL AND user_id <> $2`, [roomId, userId],
     )).rows;
     const taken = new Set(others.map((x) => x.seat_index));
+    // Sesli odada 1 numaralı koltuk (index 0) boşken herkese açıktır; görüntülü odada ve PK açıkken oda sahibinindir.
+    const isOwner = member.role === 'owner';
+    const guestFirst = isOwner ? 0 : await firstGuestSeat(roomId, room.room_type, (t, p) => c.query(t, p));
     let target = req.body?.seatIndex;
     if (target === undefined || target === null) {
       if (mine.seat_index !== null) return { seatIndex: mine.seat_index, wasSeated: true };
-      const first = member.role === 'owner' ? 0 : 1;
       target = undefined;
       const lockedNow = SEAT_MANAGERS.includes(member.role) ? [] : (room.locked_seats ?? []);
-      for (let i = first; i < room.seat_count; i += 1) if (!taken.has(i) && !lockedNow.includes(i)) { target = i; break; }
+      // Sahip önce kendi yerine (1 numara) oturur; diğerlerine 1 numara en son, başka boş koltuk kalmayınca verilir.
+      const order = Array.from({ length: room.seat_count }, (_, i) => i).filter((i) => i >= guestFirst);
+      if (!isOwner && order[0] === 0) order.push(order.shift());
+      target = order.find((i) => !taken.has(i) && !lockedNow.includes(i));
       if (target === undefined) throw fail('Boş mikrofon yok.', 409);
     } else {
       target = Number(target);
       if (!Number.isInteger(target) || target < 0 || target >= room.seat_count) throw fail('Geçersiz koltuk.');
-      if (target === 0 && member.role !== 'owner') throw fail('Bu koltuk oda sahibine ayrılmıştır.', 403);
+      if (target < guestFirst) throw fail('Bu koltuk oda sahibine ayrılmıştır.', 403);
       if (taken.has(target)) throw fail('Koltuk dolu.', 409);
       // Susturulan kişi başka koltuğa geçerek susturmadan kurtulamaz (yetkililer hariç).
       const mutedNow = room.muted_seats ?? [];

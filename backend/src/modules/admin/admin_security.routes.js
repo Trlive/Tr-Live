@@ -142,7 +142,7 @@ router.put('/hourly-ranking', requireSuperAdmin, async (req, res) => {
   else await update();
   await query(
     `INSERT INTO financial_audit_logs(admin_id, action, reference_type, reference_id, metadata) VALUES($1,'hourly_ranking_config','hourly_ranking','config',$2)`,
-    [req.user.id, JSON.stringify({ enabled, minTotal, champion, tiers: tiers.map((t) => ({ from: t.from, to: t.to, badgeHours: t.badgeHours, items: t.items.length })) })],
+    [req.user.id, JSON.stringify({ enabled, minTotal, champion, tiers: tiers.map((t) => ({ from: t.from, to: t.to, items: t.items.length })) })],
   );
   res.json({ ok: true, config: await getHourlyConfig() });
 });

@@ -2,14 +2,32 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { loadPublicRows } from '../users/users.service.js';
 import { roomUser } from '../../shared/utils/views.js';
+import { createKeyedThrottle } from '../../shared/utils/keyed_throttle.js';
 
 export async function scoreboardOf(roomId, run = query) {
   const r = await run(
     `SELECT t.user_id, t.total_coins, t.total_count, rm.seat_index
      FROM room_gift_totals t LEFT JOIN room_members rm ON rm.room_id = t.room_id AND rm.user_id = t.user_id
-     WHERE t.room_id = $1 ORDER BY t.total_coins DESC LIMIT 50`, [roomId],
+     WHERE t.room_id = $1 ORDER BY (rm.seat_index IS NULL), t.total_coins DESC LIMIT 50`, [roomId],
   );
   return r.rows.map((x) => ({ userId: x.user_id, coins: String(x.total_coins), count: String(x.total_count), seatIndex: x.seat_index }));
+}
+
+const lastState = createKeyedThrottle();
+
+/** Puanları odaya duyurur: oda başına en çok ~saniyede bir, son değer mutlaka gider. */
+export function pushScoreboard(roomId) {
+  lastState(roomId, 900, () => scoreboardOf(roomId).then((scoreboard) => hub.broadcastRoom(roomId, { type: 'room_scoreboard', roomId, scoreboard })));
+}
+
+/**
+ * Biri koltuktan indi / odadan çıktı: sıfırlama kuralı varsa veritabanı tetikleyicisi puanını sildi; ekranlardaki eski
+ * puan da silinsin (yoksa kişi yeniden oturunca eski puanıyla görünür, yeni hediyede puanı "düşer").
+ */
+export function scoresMayReset(roomId) {
+  activeSession(roomId)
+    .then((s) => { if (s && (s.reset_on_seat_leave || s.reset_on_room_leave)) pushScoreboard(roomId); })
+    .catch((e) => console.error('Sayı tahtası duyurusu:', e.message));
 }
 
 // ---------------- Sayı tahtası oturumları (v2.123, Yoho gibi) ----------------
@@ -23,6 +41,7 @@ export const sessionView = (s, starter = null) => s && {
   resetOnSeatLeave: s.reset_on_seat_leave, resetOnRoomLeave: s.reset_on_room_leave,
   endedAt: s.ended_at ?? null, results: s.results ?? [],
   startedBy: starter,
+  serverTime: new Date(), // kalan süre telefonun saatiyle değil sunucununkiyle hesaplanır
 };
 
 export async function activeSession(roomId, run = query) {
@@ -60,6 +79,7 @@ export async function startSession(roomId, userId, { minutes, resetOnSeatLeave, 
       [roomId, userId, minutes, resetOnSeatLeave, resetOnRoomLeave],
     )).rows[0];
   });
+  if (s.ends_at) armSessionEnd(roomId, s.ends_at);
   const starter = (await loadPublicRows([userId]))[0];
   const view = sessionView(s, starter ? roomUser(starter) : null);
   hub.broadcastRoom(roomId, { type: 'room_scoreboard', roomId, scoreboard: [], reset: true });
@@ -67,8 +87,8 @@ export async function startSession(roomId, userId, { minutes, resetOnSeatLeave, 
   return view;
 }
 
-/** Oturumu bitirir; sıralamayı kaydeder ve duyurur. by: durduran (süre dolduysa null). */
-export async function endSession(roomId, by = null, { expiredOnly = false } = {}) {
+/** Oturumu bitirir; sıralamayı kaydeder ve duyurur. by: durduran (süre dolduysa null). silent: oda kapanıyor, duyurulmaz. */
+export async function endSession(roomId, by = null, { expiredOnly = false, silent = false } = {}) {
   const ended = await tx(async (c) => {
     const cur = (await c.query(
       `SELECT * FROM room_scoreboard_sessions WHERE room_id = $1 AND status = 'active' ${expiredOnly ? 'AND ends_at IS NOT NULL AND ends_at <= NOW()' : ''} FOR UPDATE`,
@@ -81,7 +101,7 @@ export async function endSession(roomId, by = null, { expiredOnly = false } = {}
       [cur.id, by, JSON.stringify(results)],
     )).rows[0];
   });
-  if (!ended) return null;
+  if (!ended || silent) return null;
   let byUser = null;
   if (by) {
     const u = (await loadPublicRows([by]))[0];
@@ -92,14 +112,26 @@ export async function endSession(roomId, by = null, { expiredOnly = false } = {}
   return view;
 }
 
+/** Geçmiş odaya değil kalıcı odaya (sahip + oda türü) bağlıdır: oda kapatılıp açılınca kaybolmaz. */
 export async function sessionHistory(roomId, limit = 20) {
   const rows = (await query(
-    `SELECT * FROM room_scoreboard_sessions WHERE room_id = $1 AND status = 'ended' ORDER BY started_at DESC LIMIT $2`, [roomId, limit],
+    `SELECT s.* FROM rooms me JOIN rooms r ON r.owner_id = me.owner_id AND r.room_type = me.room_type
+       JOIN room_scoreboard_sessions s ON s.room_id = r.id AND s.status = 'ended'
+      WHERE me.id = $1 ORDER BY s.started_at DESC LIMIT $2`, [roomId, limit],
   )).rows;
   return rows.map((s) => sessionView(s));
 }
 
-/** Süresi dolan oturumları kapatır (30 sn'de bir). */
+/** Süreli sayım tam süresinde biter. Sunucu yeniden başlarsa zamanlayıcı kaybolur: o zaman aşağıdaki 15 sn'lik denetim kapatır. */
+export function armSessionEnd(roomId, endsAt) {
+  const wait = new Date(endsAt).getTime() - Date.now() + 200;
+  if (!(wait > 0) || wait > 2 * 3600e3) return;
+  setTimeout(() => {
+    endSession(roomId, null, { expiredOnly: true }).catch((e) => console.error('Sayı tahtası kapatma:', e.message));
+  }, wait).unref();
+}
+
+/** Süresi dolmuş ama kapanmamış oturumları kapatır (15 sn'de bir). */
 export function startScoreboardTicker() {
   let busy = false;
   const t = setInterval(async () => {

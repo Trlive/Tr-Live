@@ -42,7 +42,7 @@ extension _RoomBars on _RoomScreenState {
     final seatFx = <SeatFx>[];
     final anim = Api.absoluteUrl(gift?['animationUrl'] as String?);
     final animFormat = (gift?['animationFormat'] ?? '').toString();
-    final onSeat = gift?['playMode'] == 'seat' && EffectPrefs.giftAnim;
+    final onSeat = gift?['playMode'] == 'seat' && EffectPrefs.giftAnim && !_seatSeries.isRepeat(e); // seri atış tek görseldir
     // Kalabalıkta ikonlar sadeleşir (parıltısız, daha az kopya).
     final lite = _flights.length >= 4 || receivers.length > 4;
     for (final r in receivers.take(math.min(20, room))) {
@@ -52,16 +52,18 @@ extension _RoomBars on _RoomScreenState {
       final to = seat?.$1 ?? (rid == null ? null : centerOfBox(_viewersKey));
       final qty = _asInt(r is Map ? r['quantity'] : null) ?? _asInt(e['quantity']) ?? 1;
       if (to != null) fresh.add(GiftFlightData(++_flightSeq, icon, from, to, qty < 1 ? 1 : qty, lite));
-      // Yalnızca mikteki alıcının dairesinde oynar (seyirci rozetinde oynamaz).
-      if (onSeat && anim != null && seat != null && _seatFx.length + seatFx.length < FxLoad.maxSeatFx) {
+      // Yalnızca mikteki alıcının dairesinde oynar (seyirci rozetinde oynamaz). Toplu atışta da ekranda TEK oynatma: mikteki
+      // ilk alıcıda; ikon herkese uçar.
+      if (onSeat && seatFx.isEmpty && anim != null && seat != null && _seatFx.length + seatFx.length < FxLoad.maxSeatFx) {
         final (at, size, round) = seat;
-        seatFx.add(SeatFx(++_flightSeq, anim, animFormat, at, size, sound: seatFx.isEmpty, round: round));
+        seatFx.add(SeatFx(++_flightSeq, anim, animFormat, at, size, sound: true, round: round));
       }
     }
     if (fresh.isEmpty) return;
     _flights.addAll(fresh);
     _fxChanged();
     if (seatFx.isNotEmpty) {
+      _seatSeries.shown(e);
       // İkon koltuğa varınca hediye o dairenin içinde oynar.
       Future.delayed(const Duration(milliseconds: 1300), () {
         if (!mounted || !EffectPrefs.giftAnim || !FxLoad.canDecorate) return;
@@ -118,7 +120,7 @@ extension _RoomBars on _RoomScreenState {
 
   // ---------- Sayı tahtası (Yoho) ----------
   void _onScoreboardSession(Map<String, dynamic> e) {
-    final sess = mapOf(e['session']);
+    final sess = stampScoreboardSession(mapOf(e['session']));
     if (sess == null || !mounted) return;
     _sbKnown = true;
     if (e['action'] == 'start') {
@@ -684,13 +686,8 @@ extension _RoomBars on _RoomScreenState {
       );
       final mail = ValueListenableBuilder<int>(
         valueListenable: Inbox.unread,
-        builder: (_, n, __) => Badge(
-          isLabelVisible: n > 0,
-          label: Text('$n'),
-          offset: const Offset(-2, 2),
-          // Yoho: alttan açılan "Sohbet" penceresi; oda arkada çalışmaya devam eder.
-          child: circle(Icons.mail_outline, tx('Mesajlar'), () => showInboxSheet(context)),
-        ),
+        // Yoho: alttan açılan "Sohbet" penceresi; oda arkada çalışmaya devam eder.
+        builder: (_, n, __) => CountedButton(count: n, child: circle(Icons.mail_outline, tx('Mesajlar'), () => showInboxSheet(context))),
       );
       // Oda sesi (yalnızca bu cihazda): konuşanlar, müzik ve hediye sesleri. Oyunlar araçlar menüsünde.
       final sound = circle(_roomMuted ? Icons.volume_off : Icons.volume_up, _roomMuted ? tx('Oda sesini aç') : tx('Oda sesini kapat'), _toggleRoomSound,
@@ -713,10 +710,8 @@ extension _RoomBars on _RoomScreenState {
       // Canlı (tekli) görüntülü yayın alt barı (Figma): sohbet · PK · mikrofon · ∞ konuk · hediye · menü.
       if (_isLive) {
         final pkFree = _pk == null || !['pending', 'active'].contains(_pk!['status']);
-        final guestBtn = Badge(
-          isLabelVisible: _canSeatManage && _queue.isNotEmpty,
-          label: Text('${_queue.length}'),
-          offset: const Offset(-2, 2),
+        final guestBtn = CountedButton(
+          count: _canSeatManage ? _queue.length : 0,
           child: circle(
             Icons.all_inclusive,
             _canSeatManage ? tx('Konuk istekleri') : (_onSeat ? tx('Konukluktan ayrıl') : (_inQueue ? tx('Konuk isteğin gönderildi') : tx('Konuk ol'))),

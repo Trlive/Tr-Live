@@ -15,6 +15,7 @@ import '../services/music_service.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/banner_carousel.dart';
 import '../widgets/crown_icon.dart';
+import '../widgets/nav_icons.dart';
 import '../widgets/room_card.dart';
 import '../services/api.dart';
 import '../widgets/drag_bubble.dart';
@@ -289,16 +290,16 @@ class _HomeScreenState extends State<HomeScreen> {
     if (i == 2) _videoKey.currentState?.refresh();
   }
 
-  /// Alt satır (Yoho: yalnızca simge): Sesli | Akış | Görüntülü | Mesajlar | Profil. Seçili simge dolu ve renkli.
+  /// Alt satır (yalnızca simge): Sesli | Akış | Görüntülü (taç) | Mesajlar | Profil. Seçili simge altınla dolar, taç açılır.
   /// Uygulamanın **yerleşik** sekme düzeni. SDUI kapalıyken, sunucuya ulaşılamadığında ve
   /// sunucudan gelen düzen geçersizse bu kullanılır. Bu kademe koddadır ve her zaman çalışır:
   /// sunucu tamamen erişilemez olsa bile uygulama açılır ve gezilebilir.
-  static get _builtInTabs => [
-    (target: 'voice', icon: Icons.mic_none, active: Icons.mic, label: tx('Sesli')),
-    (target: 'feed', icon: Icons.dynamic_feed_outlined, active: Icons.dynamic_feed, label: tx('Akış')),
-    (target: 'video', icon: Icons.videocam_outlined, active: Icons.videocam, label: tx('Görüntülü')),
-    (target: 'messages', icon: Icons.chat_bubble_outline, active: Icons.chat_bubble, label: 'Mesajlar'),
-    (target: 'profile', icon: Icons.person_outline, active: Icons.person, label: tx('Profil')),
+  static List<({String target, IconData icon, IconData active, String label, bool own})> get _builtInTabs => [
+    (target: 'voice', icon: Icons.mic_none, active: Icons.mic, label: tx('Sesli'), own: true),
+    (target: 'feed', icon: Icons.dynamic_feed_outlined, active: Icons.dynamic_feed, label: tx('Akış'), own: true),
+    (target: 'video', icon: Icons.videocam_outlined, active: Icons.videocam, label: tx('Görüntülü'), own: true),
+    (target: 'messages', icon: Icons.chat_bubble_outline, active: Icons.chat_bubble, label: 'Mesajlar', own: true),
+    (target: 'profile', icon: Icons.person_outline, active: Icons.person, label: tx('Profil'), own: true),
   ];
 
   /// Sekmenin IndexedStack'teki sabit sırası. SDUI sekmeleri yeniden sıralasa da içerik
@@ -317,10 +318,11 @@ class _HomeScreenState extends State<HomeScreen> {
   /// SDUI düzeninde görünür sekme kalmazsa **yerleşiğe düşülür**: gezilemeyen bir uygulama,
   /// sunucudan gelebilecek en zararlı durumdur. Sunucu bunu kaydettirmiyor, şema da eliyor;
   /// burası üçüncü ve son savunma.
-  List<({String target, IconData icon, IconData active, String label})> _visibleTabs() {
+  /// `own`: uygulamanın kendi çizimi ([NavIcon]); sunucu simge adı verdiyse o simge kullanılır.
+  List<({String target, IconData icon, IconData active, String label, bool own})> _visibleTabs() {
     final layout = SduiEngine.layout('home');
     if (layout == null || layout.tabs.isEmpty) return _builtInTabs;
-    final out = <({String target, IconData icon, IconData active, String label})>[];
+    final out = <({String target, IconData icon, IconData active, String label, bool own})>[];
     for (final t in layout.tabs) {
       if (t.hidden) continue;
       final base = _builtInTabs.firstWhere((b) => b.target == t.target, orElse: () => _builtInTabs.first);
@@ -330,15 +332,36 @@ class _HomeScreenState extends State<HomeScreen> {
         icon: t.icon == null ? base.icon : SduiActionResolver.icon(t.icon, fallback: base.icon),
         active: t.icon == null ? base.active : SduiActionResolver.icon(t.icon, fallback: base.active),
         label: t.label.isEmpty ? base.label : t.label,
+        own: t.icon == null,
       ));
     }
     return out.isEmpty ? _builtInTabs : out;
   }
 
   Widget _tabRow() {
-    Widget item(int i, IconData icon, IconData activeIcon, String label, {Widget? badge}) {
-      final sel = _index == i;
-      final color = sel ? Pal.cyan : Pal.textDim;
+    final tabs = _visibleTabs();
+    Widget forTab(({String target, IconData icon, IconData active, String label, bool own}) t) {
+      final slot = _slotOf(t.target);
+      final sel = _index == slot;
+      final label = tx(t.label);
+      final art = t.own
+          ? NavIcon(
+              switch (t.target) { 'feed' => NavGlyph.feed, 'video' => NavGlyph.crown, 'messages' => NavGlyph.messages, 'profile' => NavGlyph.profile, _ => NavGlyph.voice },
+              selected: sel,
+            )
+          : Icon(sel ? t.active : t.icon, color: sel ? Pal.cyan : Pal.textDim, size: 28);
+      // Mesajlar sekmesinde okunmamış sayısı, profil sekmesinde bekleyen iş noktası.
+      final child = switch (t.target) {
+        'messages' => ValueListenableBuilder<int>(
+            valueListenable: Inbox.unread,
+            builder: (_, n, _) => Badge(label: Text(n > 99 ? '99+' : '$n'), isLabelVisible: n > 0, child: art),
+          ),
+        'profile' => ValueListenableBuilder<Map<String, int>>(
+            valueListenable: Inbox.badges,
+            builder: (_, b, _) => Badge(smallSize: 9, isLabelVisible: (b['total'] ?? 0) > 0, child: art),
+          ),
+        _ => art,
+      };
       return Expanded(
         child: Semantics(
           button: true,
@@ -346,37 +369,10 @@ class _HomeScreenState extends State<HomeScreen> {
           label: label,
           child: Tooltip(
             message: label,
-            child: InkWell(
-              onTap: () => _select(i),
-              child: SizedBox(height: 56, child: Center(child: badge ?? Icon(sel ? activeIcon : icon, color: color, size: 28))),
-            ),
+            child: InkWell(onTap: () => _select(slot), child: SizedBox(height: 56, child: Center(child: child))),
           ),
         ),
       );
-    }
-
-    final tabs = _visibleTabs();
-    Widget forTab(({String target, IconData icon, IconData active, String label}) t) {
-      final slot = _slotOf(t.target);
-      final label = tx(t.label);
-      // Rozetli iki sekme (mesajlar, profil) kendi rozet bileşenlerini korur.
-      if (t.target == 'messages') {
-        return item(slot, t.icon, t.active, label,
-            badge: ValueListenableBuilder<int>(
-              valueListenable: Inbox.unread,
-              builder: (_, n, __) => Badge(label: Text('$n'), isLabelVisible: n > 0,
-                  child: Icon(_index == slot ? t.active : t.icon, color: _index == slot ? Pal.cyan : Pal.textDim, size: 28)),
-            ));
-      }
-      if (t.target == 'profile') {
-        return item(slot, t.icon, t.active, label,
-            badge: ValueListenableBuilder<Map<String, int>>(
-              valueListenable: Inbox.badges,
-              builder: (_, b, __) => Badge(smallSize: 9, isLabelVisible: (b['total'] ?? 0) > 0,
-                  child: Icon(_index == slot ? t.active : t.icon, color: _index == slot ? Pal.cyan : Pal.textDim, size: 28)),
-            ));
-      }
-      return item(slot, t.icon, t.active, label);
     }
 
     return Container(
@@ -624,7 +620,7 @@ class RoomsTabState extends State<RoomsTab> {
 
   /// Ülke sekmeleri: Global · kendi ülken · en çok odası olan ülkeler · (seçiliyse) Diğer'den seçilen · Diğer.
   List<(String, String, String)> get _chips {
-    final out = <(String, String, String)>[('global', '🌐', tx('Global'))];
+    final out = <(String, String, String)>[('global', '', tx('Global'))];
     final seen = <String>{};
     void add(String? c) {
       if (c == null || !seen.add(c)) return;
@@ -639,13 +635,13 @@ class RoomsTabState extends State<RoomsTab> {
     return out;
   }
 
-  Widget _chip(String label, bool on, VoidCallback onTap) => Padding(
+  Widget _chip(Widget icon, String label, bool on, VoidCallback onTap) => Padding(
         padding: const EdgeInsets.only(right: 8),
         child: GestureDetector(
           onTap: onTap,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            padding: const EdgeInsets.fromLTRB(7, 0, 12, 0),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(17),
@@ -653,7 +649,11 @@ class RoomsTabState extends State<RoomsTab> {
               color: on ? null : Pal.surface,
               border: Border.all(color: on ? Pal.cyan : Pal.outline),
             ),
-            child: Text(label, style: TextStyle(fontSize: 13, fontWeight: on ? FontWeight.w900 : FontWeight.w600, color: on ? Pal.onBright : Pal.text)),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              icon,
+              const SizedBox(width: 6),
+              Text(label, style: TextStyle(fontSize: 13, fontWeight: on ? FontWeight.w900 : FontWeight.w600, color: on ? Pal.onBright : Pal.text)),
+            ]),
           ),
         ),
       );
@@ -664,8 +664,8 @@ class RoomsTabState extends State<RoomsTab> {
           scrollDirection: Axis.horizontal,
           padding: EdgeInsets.symmetric(horizontal: m),
           children: [
-            for (final (id, flag, label) in _chips) _chip('$flag $label', id == _region, () => _pickRegion(id)),
-            _chip('🗺️ ${tx('Diğer')}', false, _pickOtherCountry),
+            for (final (id, flag, label) in _chips) _chip(id == 'global' ? const RegionIcon.global(size: 21) : RoundFlag(flag, size: 21), label, id == _region, () => _pickRegion(id)),
+            _chip(const RegionIcon.other(size: 21), tx('Diğer'), false, _pickOtherCountry),
           ],
         ),
       );

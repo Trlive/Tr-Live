@@ -13,14 +13,14 @@ Map<String, dynamic> _data({required bool rewards, int secondsLeft = 90}) {
     'serverTime': now.toIso8601String(),
     'rewardsEnabled': rewards,
     'tiers': [
-      {'from': 1, 'to': 1, 'badgeHours': 24, 'items': []},
-      {'from': 2, 'to': 3, 'badgeHours': 12, 'items': []},
+      {'from': 1, 'to': 1, 'badgeHours': 0, 'items': [{'name': 'Şampiyon seti', 'hours': 1}]},
+      {'from': 2, 'to': 3, 'badgeHours': 0, 'items': [{'name': 'Altın Çerçeve', 'hours': 6}]},
     ],
   };
 }
 
 void main() {
-  test('rozet stili ve etiketi: ilk 3 ayrı renk, 4–10 ortak', () {
+  test('sıra stili ve etiketi: ilk 3 ayrı renk, 4–10 ortak', () {
     expect(hourlyBadgeStyle(1).colors, isNot(hourlyBadgeStyle(2).colors));
     expect(hourlyBadgeStyle(4).colors, hourlyBadgeStyle(10).colors);
     expect(hourlyBadgeLabel(1, 'receivers'), 'Saatin 1. Yayıncı');
@@ -32,16 +32,9 @@ void main() {
     expect(hourLabel(null), '');
     expect(hourLabel('bozuk'), '');
     expect(hourLabel(DateTime(2026, 12, 19, 14).toUtc().toIso8601String()), '19.12 14:00–15:00');
-    expect(tierRewardText({'badgeHours': 24, 'items': []}), '24 sa rozet');
+    expect(tierRewardText({'badgeHours': 24, 'items': []}), 'Sıralamada yer', reason: 'rozet ödülü kalktı; eski sunucu gönderse de yazılmaz');
     expect(tierRewardText({'badgeHours': 0, 'items': [{'name': 'Altın Çerçeve', 'hours': 6}]}), 'Altın Çerçeve · 6 sa');
     expect(tierRewardText({'badgeHours': 0, 'items': []}), 'Sıralamada yer');
-  });
-
-  testWidgets('rozet: sunucu null/geçersiz verirse hiç görünmez', (tester) async {
-    await tester.pumpWidget(_wrap(const Column(children: [HourlyBadgeChip(badge: null), HourlyBadgeChip(badge: {'rank': 0})])));
-    expect(find.byType(Text), findsNothing);
-    await tester.pumpWidget(_wrap(const HourlyBadgeChip(badge: {'rank': 1, 'kind': 'senders'})));
-    expect(find.text('Saatin 1. Destekçi'), findsOneWidget);
   });
 
   testWidgets('geri sayım: telefon saati kayıksa sunucu saatiyle düzeltilir', (tester) async {
@@ -74,14 +67,14 @@ void main() {
     expect(find.text('Kalan süre'), findsOneWidget);
     expect(find.text('Geçen saat'), findsOneWidget);
     expect(find.text('Ödüllerim'), findsNothing);
-    expect(find.textContaining('sa rozet'), findsNothing);
+    expect(find.textContaining('Şampiyon seti'), findsNothing);
   });
 
   testWidgets('ödül panelden açılınca Ödüllerim ve kademeler görünür', (tester) async {
     await tester.pumpWidget(_wrap(HourlyHeader(data: _data(rewards: true), accent: Colors.amber, onHourEnd: () {})));
     expect(find.text('Ödüllerim'), findsOneWidget);
-    expect(find.text('1. 24 sa rozet'), findsOneWidget);
-    expect(find.text('2–3. 12 sa rozet'), findsOneWidget);
+    expect(find.text('1. Şampiyon seti · 1 sa'), findsOneWidget);
+    expect(find.text('2–3. Altın Çerçeve · 6 sa'), findsOneWidget);
   });
 
   testWidgets('dar telefonda (320 dp) ödül açıkken başlık taşmaz', (tester) async {

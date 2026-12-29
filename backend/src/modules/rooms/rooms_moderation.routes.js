@@ -2,6 +2,8 @@
 import { Router } from 'express';
 import { setPublishPermission } from '../../infrastructure/livekit/livekit.js';
 import { publishPolicy } from './publish_policy.rules.js';
+import { guestSeatStart } from './mic_queue.rules.js';
+import { firstGuestSeat } from './micqueue.service.js';
 import { KICK_BAN_HOURS, SEAT_MANAGERS, activeBan, activeRoom, assertNotImmune, assertStaffShield, banFromRoom, canManage, fail, grantMicInvite, hub, isQueued, loadPublicRows, logModeration, memberOf, moderationContext, moderationRows, oneOf, publicUser, query, releaseSeat, removeFromRoom, requireAuth, roomUser, syncProfile, unbanFromRoom, userLimit, uuid } from './rooms.shared.js';
 
 export const router = Router();
@@ -122,7 +124,7 @@ router.post('/:roomId/seats/:index/lock', requireAuth, userLimit('moderate', 60,
   const roomId = uuid(req.params.roomId, 'Oda');
   const room = await activeRoom(roomId);
   const idx = Number(req.params.index);
-  if (!Number.isInteger(idx) || idx < 1 || idx >= room.seat_count) throw fail('Bu koltuk kilitlenemez.');
+  if (!Number.isInteger(idx) || idx < guestSeatStart(room.room_type) || idx >= room.seat_count) throw fail('Bu koltuk kilitlenemez.');
   const me = await memberOf(roomId, req.user.id);
   if (!me || !SEAT_MANAGERS.includes(me.role)) throw fail('Koltukları yalnızca oda sahibi ve moderatörler kilitleyebilir.', 403);
   const locked = req.body?.locked !== false;
@@ -160,7 +162,8 @@ router.post('/:roomId/seats/:index/mute', requireAuth, userLimit('moderate', 60,
     if (!canManage(me.role, occupant.role, 'moderate')) throw fail('Bu kişiyi susturma yetkiniz yok.', 403);
     if (muted) await assertNotImmune(me, occupant.user_id, req.user);
   }
-  if (idx === 0 && me.role !== 'owner') throw fail('Oda sahibinin koltuğunu yalnızca oda sahibi susturabilir.', 403);
+  // Boş 1 numara da sahibin yeridir; orada başka biri oturuyorsa yöneticiler onu susturabilir.
+  if (idx === 0 && me.role !== 'owner' && (!occupant || room.room_type === 'video')) throw fail('Oda sahibinin koltuğunu yalnızca oda sahibi susturabilir.', 403);
   const r = await query(
     muted
       ? `UPDATE rooms SET muted_seats = (SELECT ARRAY(SELECT DISTINCT x FROM unnest(muted_seats || $2::int) x ORDER BY x)) WHERE id = $1 RETURNING muted_seats`
@@ -189,7 +192,7 @@ router.post('/:roomId/members/:userId/mic-invite', requireAuth, userLimit('mic_i
   let seatIndex = req.body?.seatIndex ?? null;
   if (seatIndex !== null) {
     seatIndex = Number(seatIndex);
-    if (!Number.isInteger(seatIndex) || seatIndex < 1 || seatIndex >= room.seat_count) throw fail('Geçersiz koltuk.');
+    if (!Number.isInteger(seatIndex) || seatIndex < await firstGuestSeat(roomId, room.room_type) || seatIndex >= room.seat_count) throw fail('Geçersiz koltuk.');
   }
   grantMicInvite(roomId, targetId);
   // requested: kişi kendisi istek göndermişti (konuk isteği kabul edildi) → uygulama sormadan oturtur.

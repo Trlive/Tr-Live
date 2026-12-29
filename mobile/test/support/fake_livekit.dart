@@ -283,7 +283,7 @@ class FakePhone {
 
 /// Taklit uygulama sunucusu: tek oda ('r1'), kullanıcı 'u1'.
 class FakeRoomApi {
-  FakeRoomApi({this.type = 'audio', this.layout = 'grid', this.seat, this.role = 'user', this.others = 0, this.rocket = false});
+  FakeRoomApi({this.type = 'audio', this.layout = 'grid', this.seat, this.role = 'user', this.others = 0, this.rocket = false, this.scoreboard, this.roomPk, this.locked = const []});
   final String type, layout, role;
   int? seat;
 
@@ -292,6 +292,10 @@ class FakeRoomApi {
 
   /// Köşede roket görünsün mü.
   final bool rocket;
+
+  /// Sayı tahtası yanıtı (GET /scoreboard) ve oda içi PK; yoksa boş yanıt.
+  final Map<String, dynamic>? scoreboard, roomPk;
+  final List<int> locked;
 
   /// Uygulamanın gönderdiği istekler (okuma dışında): yol ve gövde.
   final List<(String, Map<String, dynamic>)> sent = [];
@@ -308,6 +312,12 @@ class FakeRoomApi {
         sent.add(('${r.method} $p', body is Map<String, dynamic> ? body : {}));
       }
       if (p.endsWith('/livekit-token')) return j({'url': 'ws://ses.example', 'token': 'x'});
+      if (r.method == 'POST' && p.endsWith('/mic/take')) {
+        seat = (sent.last.$2['seatIndex'] as num?)?.toInt() ?? 1;
+        return j({'ok': true, 'seatIndex': seat});
+      }
+      if (scoreboard != null && p.endsWith('/scoreboard')) return j(scoreboard!);
+      if (roomPk != null && p.endsWith('/room-pk')) return j({'pk': roomPk});
       if (rocket && p.endsWith('/rocket')) {
         return j({
           'rocket': {'enabled': true, 'level': 2, 'fuel': '1250000', 'target': '4000000', 'myFuel': '0', 'levels': [], 'top': []},
@@ -315,7 +325,7 @@ class FakeRoomApi {
       }
       if (p.endsWith('/join')) {
         return j({
-          'room': {'id': 'r1', 'name': 'Oda', 'type': type, 'roomType': type, 'seatCount': layout == 'live' ? 4 : 8, 'ownerId': role == 'owner' ? 'u1' : 'o1', if (type == 'video') 'layout': layout},
+          'room': {'id': 'r1', 'name': 'Oda', 'type': type, 'roomType': type, 'seatCount': layout == 'live' ? 4 : 8, 'ownerId': role == 'owner' ? 'u1' : 'o1', 'lockedSeats': locked, if (type == 'video') 'layout': layout},
           'me': {'role': role, 'seatIndex': seat, 'microphone': seat != null},
         });
       }
@@ -339,7 +349,7 @@ class FakeRoomApi {
           'profile': {
             'id': p.split('/').last, 'displayName': 'Konuk 1', 'publicId': '51234567', 'gender': 'female', 'age': 24, 'city': 'Izmir', 'country': 'Turkiye',
             'bio': 'Her aksam canli muzik ve sohbet, herkes davetlidir.', 'followers': 12840, 'following': 96, 'friends': 41, 'isFollowing': false,
-            'hostBadge': 'altin', 'hourlyBadge': {'rank': 1, 'kind': 'senders'}, 'family': {'name': 'Anadolu Kartallari'},
+            'hostBadge': 'altin', 'family': {'name': 'Anadolu Kartallari'},
           },
         });
       }

@@ -6,7 +6,6 @@ import 'app_theme.dart';
 import 'common.dart';
 import 'cosmetics.dart';
 import 'cp_widgets.dart';
-import 'hourly_rank.dart';
 import 'id_badge.dart';
 import 'level_badge.dart';
 import 'net_image.dart';
@@ -181,7 +180,6 @@ class MemberCard extends StatelessWidget {
 
   Widget _badges() {
     final wip = user?['wipBadge'] ?? user?['wipLevel'];
-    final hourly = mapOf(_v('hourlyBadge'));
     final family = mapOf(profile?['family']);
     // Koruyucu ayrıcalığı: en yüksek puanlı koruyucu kartta görünür.
     final guardian = mapOf(mapOf(profile?['guardian'])?['user']);
@@ -195,7 +193,6 @@ class MemberCard extends StatelessWidget {
       if (seat != null) pill(tx('{v1}. koltuk', {'v1': seat! + 1}), Colors.white24, height: _badge),
       if (family != null) pill('${family['name']}', Pal.red, height: _badge),
       if (_v('hostBadge') != null) HostBadgeChip(badge: _v('hostBadge').toString(), height: _badge),
-      if (hourly != null) HourlyBadgeChip(badge: hourly, height: _badge),
       if (guardian != null)
         Container(
           height: _badge,

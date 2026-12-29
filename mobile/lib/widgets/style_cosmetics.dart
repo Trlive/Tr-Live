@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import '../services/fx_load.dart';
 import '../l10n/l10n.dart';
 import 'ornaments.dart';
+import 'style_collections.dart';
 
 // Kodla çizilen kozmetikler: sunucuda image_url = 'style:<anahtar>' (migration 160). Görsel dosyası yoktur: APK'ya resim
 // eklenmez, indirme yapılmaz; her çizim ekran ölçüsüne göre keskin kalır. Animasyonlar "hareketi azalt" açıkken durur.
@@ -11,7 +12,8 @@ import 'ornaments.dart';
 //  wave_blue / wave_pink           mikrofon dalgası (konuşurken, ses seviyesine göre büyüyen halkalar + ses çubukları)
 //  card_aurora / card_royal         oda içi açılır profil kartı arka planı
 //  room_*                           oda kartı: ana sayfadaki kartın çerçevesi (neon, gold; ödül: king, queen, star, hourly)
-//  live_*                           yayın çerçevesi: görüntülü odadaki kare (gold, blue, pink, violet). İkisi de ornaments.dart'ta
+//  live_*                           yayın çerçevesi: görüntülü odadaki kare (gold, blue, pink, violet; haftalık ödül: king, queen, star). İkisi de ornaments.dart'ta
+//  *_sapphire / *_crescent         mağazanın iki koleksiyonu, her dalda (style_collections.dart, migration 174)
 //  frame_champ_* / bubble_champ_* / badge_champ_*   saatlik şampiyon seti (mavi / pembe)
 
 bool isStyleUrl(String? url) => url != null && url.startsWith('style:');
@@ -34,6 +36,8 @@ const kStyleGold = StylePalette(Color(0xFFF2B92A), Color(0xFFFFF3B0), Color(0xFF
 const kStyleNeon = StylePalette(Color(0xFFB14DFF), Color(0xFFFF5FD2), Color(0xFF3DD9FF));
 
 StylePalette stylePaletteOf(String? key) {
+  final set = StyleSet.of(key);
+  if (set != null) return set.pal;
   final k = key ?? '';
   if (k.endsWith('pink') || k == 'card_aurora') return kStylePink;
   if (k == 'room_gold' || k == 'card_royal') return kStyleGold;
@@ -120,11 +124,12 @@ class _StyleMicWaveState extends StyleLoopState<StyleMicWave> {
   @override
   Widget build(BuildContext context) {
     final pal = stylePaletteOf(styleKeyOf(widget.url));
+    final set = StyleSet.of(styleKeyOf(widget.url));
     return IgnorePointer(
       child: RepaintBoundary(
         child: AnimatedBuilder(
           animation: loop,
-          builder: (_, _) => CustomPaint(painter: _WavePainter(pal, loop.value, _level()), size: Size.infinite),
+          builder: (_, _) => CustomPaint(painter: set != null ? SetWavePainter(set, loop.value, _level()) : _WavePainter(pal, loop.value, _level()), size: Size.infinite),
         ),
       ),
     );
@@ -207,6 +212,8 @@ class _StyleFrameState extends StyleLoopState<StyleFrame> {
 
   @override
   Widget build(BuildContext context) {
+    final set = StyleSet.of(styleKeyOf(widget.url));
+    if (set != null) return SetFrame(set: set, avatarRadius: widget.avatarRadius);
     final pal = stylePaletteOf(styleKeyOf(widget.url));
     return IgnorePointer(
       child: RepaintBoundary(
@@ -294,6 +301,8 @@ class StyleBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final set = StyleSet.of(styleKeyOf(url));
+    if (set != null) return SetBubble(set: set, constraints: constraints, child: child);
     final pal = stylePaletteOf(styleKeyOf(url));
     return Stack(clipBehavior: Clip.none, children: [
       Container(
@@ -340,6 +349,8 @@ class _StyleCardBackdropState extends StyleLoopState<StyleCardBackdrop> {
   @override
   Widget build(BuildContext context) {
     final key = styleKeyOf(widget.url) ?? '';
+    final set = StyleSet.of(key);
+    if (set != null) return IgnorePointer(child: RepaintBoundary(child: SetCard(set: set, loop: loop)));
     return IgnorePointer(
       child: RepaintBoundary(
         child: AnimatedBuilder(
@@ -455,6 +466,8 @@ Gradient styleRoomSheetGradient(String url) => LinearGradient(
         'room_gold' => const [Color(0xFF4A3410), Color(0xFF1C140A), Color(0xFF0B0906)],
         'room_king' => const [Color(0xFF5A1620), Color(0xFF240A10), Color(0xFF0E0608)],
         'room_queen' => const [Color(0xFF6A1C4C), Color(0xFF2A0C22), Color(0xFF10060D)],
+        'room_sapphire' => const [Color(0xFF143A8C), Color(0xFF0A1B4A), Color(0xFF050A1E)],
+        'room_crescent' => const [Color(0xFF7E0F1E), Color(0xFF34070F), Color(0xFF120306)],
         'room_hourly' => const [Color(0xFF123C78), Color(0xFF0A1C3C), Color(0xFF060D1A)],
         _ => const [Color(0xFF3B1366), Color(0xFF1A0B33), Color(0xFF0B1A33)],
       },
@@ -492,6 +505,8 @@ class StylePreview extends StatelessWidget {
         child = FrameSample.room(RoomOrnament.of(url));
       } else if (key.startsWith('live_')) {
         child = FrameSample.live(LiveFrame.ofItem(url));
+      } else if (isStyleEntrance(url)) {
+        child = StyleEntranceThumb(url: url);
       } else {
         child = const SizedBox.shrink();
       }

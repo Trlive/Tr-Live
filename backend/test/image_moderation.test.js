@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { verdictFor, worstFrame, classifyFrames } from '../src/modules/media/image_moderation.service.js';
+import { verdictFor, worstFrame, classifyFrames, scannerSelfTest } from '../src/modules/media/image_moderation.service.js';
 import { decodeFrames, gifFrameCount, isAnimatedPng, webpFrames, spread, SIZE, SAMPLES } from '../src/modules/media/moderation_frames.js';
 import { assertImagePixels } from '../src/modules/media/images.service.js';
 import { light } from '../src/modules/media/media_tools.service.js';
@@ -18,8 +18,8 @@ test('karar eşikleri: açık müstehcen reddedilir, şüpheli incelemeye düşe
   assert.equal(verdictFor([f({ porn: 0.5, hentai: 0.4 })]), 'reject', 'iki sınıfın toplamı yüksekse reddedilir');
   assert.equal(verdictFor([f({ porn: 0.4 })]), 'review');
   assert.equal(verdictFor([f({ hentai: 0.5 })]), 'review');
-  assert.equal(verdictFor([f({ sexy: 0.9 })]), 'review', 'iç çamaşırı / mayo: insan karar verir');
-  assert.equal(verdictFor([f({ sexy: 0.6 })]), 'ok');
+  assert.equal(verdictFor([f({ sexy: 0.97 })]), 'ok', 'açık giyim tek başına incelemeye düşmez');
+  assert.equal(verdictFor([f({ sexy: 0.6, porn: 0.36 })]), 'review', 'çıplaklık şüphesi varsa düşer');
   // Hareketli görsel: tek kötü kare yeter.
   assert.equal(verdictFor([f({ neutral: 1 }), f({ neutral: 1 }), f({ porn: 0.95 })]), 'reject');
   assert.deepEqual(worstFrame([f({ neutral: 1 }), f({ porn: 0.4 })]).porn, 0.4);
@@ -84,7 +84,7 @@ test('hareketli WebP çözülür: parça kareler doğru yere bindirilir', { skip
   const { frames, n } = await decodeFrames(webp);
   assert.equal(n, SAMPLES);
   // Aynı karelerin ffmpeg'in doğrudan ürettiği hâliyle karşılaştır.
-  const ref = ff(...src, '-vf', `select='${spread(20).map((i) => `eq(n\\,${i})`).join('+')}',scale=${SIZE}:${SIZE}:flags=bilinear`, '-vsync', '0', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1');
+  const ref = ff(...src, '-vf', `select='${spread(20).map((i) => `eq(n\\,${i})`).join('+')}',scale=${SIZE}:${SIZE}:flags=bilinear`, '-fps_mode', 'passthrough', '-f', 'rawvideo', '-pix_fmt', 'rgb24', 'pipe:1');
   assert.equal(ref.length, frames.length);
   let diff = 0;
   for (let i = 0; i < ref.length; i++) diff += Math.abs(ref[i] - frames[i]);
@@ -154,4 +154,9 @@ test('GIF: başlığında küçük alan yazıp büyük kare taşıyan dosya alı
   assert.throws(() => assertImagePixels(lying), /geçersiz/);
   await assert.rejects(decodeFrames(lying));
   assert.equal(gifFrameCount(gif.subarray(0, 12)), 0, 'yarım dosya');
+});
+
+test('tarayıcı öz denetimi: gerçek ffmpeg + gerçek model çalışır', { skip: !hasFfmpeg && 'ffmpeg yok', timeout: 60000 }, async () => {
+  const s = await scannerSelfTest();
+  assert.deepEqual([s.ok, s.reason, s.detail], [true, null, null]);
 });

@@ -113,7 +113,6 @@ void main() {
             'following': 96,
             'friends': 41,
             'hostBadge': 'altin',
-            'hourlyBadge': {'rank': 1, 'kind': 'senders'},
             'family': {'name': 'Anadolu Kartalları'},
           },
         });

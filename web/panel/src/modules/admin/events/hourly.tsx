@@ -8,11 +8,11 @@ import { Card, Empty, ErrorBox, Loading, inputCls, tableCls, tableWrap, tdCls, t
 import { ActionMsg, Field, btnGhost, btnSmall, isFullAdmin, selectCls, useAction } from "@/shared/components/kit";
 
 type TierItem = { category: string; itemKey: string; name: string; hours: number };
-type Tier = { from: number; to: number; badgeHours: number; items: TierItem[] };
+type Tier = { from: number; to: number; items: TierItem[] };
 type Champion = { pinMinutes: number; hostHours: number; rewardHours: number; supporterRanks: number; coinAmount: number; coinMinTotal: number };
 type Config = { enabled: boolean; minTotal: number | string; tiers: Tier[]; champion?: Champion };
 type Grantable = { key: string; name: string; wip: boolean };
-type Entry = { rank: number; total: string; badgeUntil: string | null; user: { id: string; displayName?: string; publicId?: string } | null };
+type Entry = { rank: number; total: string; user: { id: string; displayName?: string; publicId?: string } | null };
 
 /**
  * Saatlik sıralama. Varsayılan: YALNIZ GÖRÜNTÜ (liste + geri sayım + geçen saatin sonucu).
@@ -43,7 +43,7 @@ export default function HourlyRankAdmin() {
   const saveTiers = () =>
     put("Ödül kademeleri kaydedildi.", {
       minTotal: minTotal.replace(/\D/g, "") || "1",
-      tiers: tiers.map((t) => ({ from: t.from, to: t.to, badgeHours: t.badgeHours, items: t.items.map((i) => ({ category: i.category, itemKey: i.itemKey, hours: i.hours })) })),
+      tiers: tiers.map((t) => ({ from: t.from, to: t.to, items: t.items.map((i) => ({ category: i.category, itemKey: i.itemKey, hours: i.hours })) })),
     });
   // Kademeler 1. sıradan boşluksuz gider: bir kademenin "bitiş"i değişince sonrakilerin başlangıcı kayar.
   const setTo = (i: number, to: number) =>
@@ -61,7 +61,7 @@ export default function HourlyRankAdmin() {
     <div className="space-y-4">
       <Card
         title="Saatlik sıralama"
-        subtitle="Uygulamadaki Sıralama ekranında 'Saatlik' sekmesi: o saatin en çok hediye alan yayıncıları ve gönderen destekçileri, geri sayım ve geçen saatin sonucu. Ödül açıkken her saat sonunda otomatik dağıtılır; kapalıyken yalnız görüntüdür."
+        subtitle="Uygulamadaki Sıralama ekranında 'Saatlik' sekmesi: o saatin görüntülü odalarda en çok hediye alan yayıncıları ve bütün odalarda en çok gönderen destekçileri, geri sayım ve geçen saatin sonucu. Ödül açıkken her saat sonunda otomatik dağıtılır; kapalıyken yalnız görüntüdür."
         action={
           <label className="flex items-center gap-2 text-sm text-gray-300">
             <input
@@ -77,7 +77,7 @@ export default function HourlyRankAdmin() {
       >
         <p className="mb-3 text-sm text-gray-400">
           {data.config.enabled
-            ? "Ödül AÇIK: her saat bitince ilk 10'a giren kullanıcılara aşağıdaki rozet ve eşyalar otomatik verilir (aynı saat iki kez ödüllendirilmez)."
+            ? "Ödül AÇIK: her saat bitince ilk 10'a giren kullanıcılara aşağıdaki eşyalar otomatik verilir (aynı saat iki kez ödüllendirilmez)."
             : "Ödül KAPALI: sıralama yalnız görüntülenir. Sonuçlar yine kaydedilir, kimseye bir şey verilmez."}{" "}
         </p>
         <div className="mb-4 max-w-xs">
@@ -100,7 +100,7 @@ export default function HourlyRankAdmin() {
         </div>
         <div className="mt-3 flex flex-wrap gap-2">
           {last && last.to < 10 && (
-            <button className={btnGhost} disabled={!admin} onClick={() => setTiers((ts) => [...ts, { from: last.to + 1, to: 10, badgeHours: 6, items: [] }])}>
+            <button className={btnGhost} disabled={!admin} onClick={() => setTiers((ts) => [...ts, { from: last.to + 1, to: 10, items: [] }])}>
               Kademe ekle ({last.to + 1}–10)
             </button>
           )}
@@ -118,14 +118,14 @@ export default function HourlyRankAdmin() {
 
 const CHAMPION_FIELDS: { key: keyof Champion; label: string }[] = [
   { key: "pinMinutes", label: "1. yayıncının odası listede üstte (dakika)" },
-  { key: "hostHours", label: "Yayıncı ödülünün süresi (saat): set, kartlar, rozet, kademe eşyası" },
+  { key: "hostHours", label: "Yayıncı ödülünün süresi (saat): set, kartlar, kademe eşyası" },
   { key: "rewardHours", label: "Destekçi seti süresi (saat)" },
   { key: "supporterRanks", label: "Set verilen destekçi sayısı (ilk N)" },
   { key: "coinAmount", label: "Coin ödülü (1. yayıncı ve 1. destekçi) — yalnız owner" },
   { key: "coinMinTotal", label: "Coin için en düşük saatlik puan — yalnız owner" },
 ];
 
-/** 1. yayıncı: cinsiyete göre pembe/mavi çerçeve + sohbet balonu + rozet, özel profil ve oda kartı. İlk N destekçi: çerçeve + balon + rozet. */
+/** 1. yayıncı: cinsiyete göre pembe/mavi profil ve yayın çerçevesi + sohbet balonu, özel profil ve oda kartı. İlk N destekçi: çerçeveler + balon. */
 function ChampionCard({ value, disabled, onSave }: { value?: Champion; disabled: boolean; onSave: (c: Champion) => void }) {
   const [form, setForm] = useState<Record<keyof Champion, string>>({ pinMinutes: "", hostHours: "", rewardHours: "", supporterRanks: "", coinAmount: "", coinMinTotal: "" });
   useEffect(() => {
@@ -135,7 +135,7 @@ function ChampionCard({ value, disabled, onSave }: { value?: Champion; disabled:
   return (
     <Card
       title="Şampiyon ödülleri"
-      subtitle="Saat bitince 1. yayıncıya cinsiyetine göre pembe/mavi çerçeve, sohbet balonu ve rozet ile özel profil kartı ve oda kartı; ilk destekçilere çerçeve, balon ve rozet verilir. Eşya yuvası boşsa otomatik takılır. Ödül kapalıyken hiçbiri verilmez."
+      subtitle="Saat bitince 1. yayıncıya cinsiyetine göre pembe/mavi profil çerçevesi, yayın çerçevesi ve sohbet balonu ile özel profil kartı ve oda kartı; ilk destekçilere çerçeveler ve balon verilir. Eşya yuvası boşsa otomatik takılır. Ödül kapalıyken hiçbiri verilmez."
     >
       <div className="grid gap-3 sm:grid-cols-2">
         {CHAMPION_FIELDS.map((f) => (
@@ -177,9 +177,6 @@ function TierEditor({ tier, kinds, disabled, onTo, onChange, onRemove }: { tier:
               </option>
             ))}
           </select>
-        </Field>
-        <Field label="Rozet süresi (saat, 0 = rozet yok; yayıncıda en çok yayıncı ödülü süresi)">
-          <input className={inputCls} inputMode="numeric" value={tier.badgeHours} disabled={disabled} onChange={(e) => onChange({ badgeHours: Math.min(168, Number(e.target.value.replace(/\D/g, "")) || 0) })} />
         </Field>
         {onRemove && (
           <button className={btnGhost} disabled={disabled} onClick={onRemove} title="Kademeyi sil">
@@ -261,7 +258,6 @@ function Results({ hours }: { hours: string[] }) {
                 <th className={thCls}>Sıra</th>
                 <th className={thCls}>Kullanıcı</th>
                 <th className={thCls}>Puan</th>
-                <th className={thCls}>Rozet bitişi</th>
               </tr>
             </thead>
             <tbody>
@@ -270,7 +266,6 @@ function Results({ hours }: { hours: string[] }) {
                   <td className={tdCls}>{e.rank}</td>
                   <td className={tdCls}>{e.user ? `${e.user.displayName ?? ""} ${e.user.publicId ? `(${e.user.publicId})` : ""}` : "—"}</td>
                   <td className={tdCls}>{fmtNumber(e.total)}</td>
-                  <td className={tdCls}>{e.badgeUntil ? fmtDate(e.badgeUntil) : "—"}</td>
                 </tr>
               ))}
             </tbody>

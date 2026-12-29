@@ -1,6 +1,6 @@
 import { query } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
-import { pickNext, hasFreeSeat } from './mic_queue.rules.js';
+import { guestSeatStart, pickNext, hasFreeSeat } from './mic_queue.rules.js';
 
 // Yetkilinin (veya sıranın) verdiği mikrofon daveti: istek modunda mikrofona çıkma izni. 3 dakika geçerli.
 const invites = new Map();
@@ -15,6 +15,13 @@ export function hasMicInvite(roomId, userId) {
 }
 export function consumeMicInvite(roomId, userId) {
   invites.delete(inviteKey(roomId, userId));
+}
+
+/** Konuklara açık ilk koltuk: sesli odada 0; görüntülü odada ve oda içi PK açıkken 1 (0 oda sahibinindir). */
+export async function firstGuestSeat(roomId, roomType, run = query) {
+  if (roomType === 'video') return 1;
+  const pk = await run(`SELECT 1 FROM room_pk WHERE room_id = $1 AND status IN ('preparing','active') LIMIT 1`, [roomId]);
+  return guestSeatStart(roomType, pk.rowCount > 0);
 }
 
 export async function isQueued(roomId, userId) {
@@ -38,12 +45,12 @@ export async function removeFromQueue(roomId, userId) {
 
 // Koltuk boşalınca sıradaki uygun kişiyi mikrofona davet eder (otomatik oturtmaz; kişi kabul eder).
 export async function notifyNext(roomId) {
-  const room = (await query(`SELECT seat_count, locked_seats, mic_request, layout FROM rooms WHERE id = $1 AND is_active = TRUE`, [roomId])).rows[0];
+  const room = (await query(`SELECT seat_count, locked_seats, mic_request, layout, room_type FROM rooms WHERE id = $1 AND is_active = TRUE`, [roomId])).rows[0];
   if (!room) return null;
   // İstek modunda ve canlı (tekli) yayında konuk isteklerini yetkili onaylar; otomatik davet yok.
   if (room.mic_request || room.layout === 'live') return null;
   const taken = (await query(`SELECT seat_index FROM room_members WHERE room_id = $1 AND seat_index IS NOT NULL`, [roomId])).rows.map((x) => x.seat_index);
-  if (!hasFreeSeat(room.seat_count, room.locked_seats, taken)) return null;
+  if (!hasFreeSeat(room.seat_count, room.locked_seats, taken, await firstGuestSeat(roomId, room.room_type))) return null;
   const queue = (await query(`SELECT user_id FROM room_mic_queue WHERE room_id = $1 ORDER BY created_at, user_id`, [roomId])).rows;
   if (!queue.length) return null;
   const elig = new Set((await query(

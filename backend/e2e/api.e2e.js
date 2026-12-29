@@ -264,7 +264,7 @@ test('oda: oluşturma, etiket, katılma, mikrofon, üyeler', { skip, timeout: 60
   ok(take);
   assert.equal(take.body.seatIndex, 1);
   status(await api('POST', `/api/rooms/${roomId}/mic/take`, { token: U.c.token, body: { seatIndex: 1 } }), 409, 'dolu koltuk');
-  status(await api('POST', `/api/rooms/${roomId}/mic/take`, { token: U.c.token, body: { seatIndex: 0 } }), 403, '0. koltuk sahibine ait');
+  status(await api('POST', `/api/rooms/${roomId}/mic/take`, { token: U.c.token, body: { seatIndex: 0 } }), 409, '1 numarada oda sahibi oturuyor');
   const m = await api('GET', `/api/rooms/${roomId}/members`, { token: U.a.token });
   ok(m);
   const byId = Object.fromEntries(m.body.members.map((x) => [x.userId, x]));
@@ -1302,7 +1302,7 @@ test('roller: yardımcı admin (dar yetki, süreli ban) ve oda moderatörü', { 
   status(await api('POST', `/api/rooms/${room.id}/seats/3/lock`, { token: u1.token, body: { locked: true } }), 403, 'normal üye kilitleyemez');
   ok(await api('POST', `/api/rooms/${room.id}/seats/3/lock`, { token: mod.token, body: { locked: true } }));
   status(await api('POST', `/api/rooms/${room.id}/mic/take`, { token: u1.token, body: { seatIndex: 3 } }), 403, 'kilitli koltuk');
-  status(await api('POST', `/api/rooms/${room.id}/seats/0/lock`, { token: mod.token, body: { locked: true } }), 400, 'sahip koltuğu kilitlenmez');
+  status(await api('POST', `/api/rooms/${room.id}/seats/0/lock`, { token: mod.token, body: { locked: true } }), 403, 'oda sahibi otururken 1 numara kilitlenmez');
   ok(await api('POST', `/api/rooms/${room.id}/seats/3/lock`, { token: mod.token, body: { locked: false } }));
   // davet, indirme, susturma, atma
   status(await api('POST', `/api/rooms/${room.id}/members/${u1.id}/mic-invite`, { token: u2.token, body: {} }), 403, 'üye davet edemez');

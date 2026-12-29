@@ -7,7 +7,7 @@ import { loadPublicRows } from '../users/users.service.js';
 import { publicUser } from '../../shared/utils/views.js';
 import { cpLevelFor } from '../users/levels.rules.js';
 import { weeklyTitles } from '../events/weekly_titles.service.js';
-import { HOURLY_KINDS, HOURLY_ITEM_KINDS, KIND_TITLES, getHourlyConfig, hourlyRanking, hourResults, hourStart, liveHostRanks, myHourlyRewards, recentHours, tierForKind } from './hourly_rank.service.js';
+import { HOURLY_KINDS, KIND_TITLES, getHourlyConfig, hourlyRanking, hourlyTotalOf, hourResults, hourStart, liveHostRanks, myHourlyRewards, recentHours, rewardSummary } from './hourly_rank.service.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -39,20 +39,15 @@ router.get('/hourly', async (req, res) => {
   let me;
   if (mineIn) me = { rank: mineIn.rank, total: mineIn.total };
   else {
-    const col = kind === 'senders' ? 'sender_id' : 'receiver_id';
-    const t = (await query(
-      `SELECT COALESCE(SUM(COALESCE(diamond_amount, coin_amount)), 0) AS total FROM gift_transactions
-        WHERE ${col} = $1 AND sender_id <> receiver_id AND created_at >= $2 AND created_at < $3`,
-      [req.user.id, start, end],
-    )).rows[0].total;
-    me = { rank: null, total: String(t) };
+    me = { rank: null, total: await hourlyTotalOf(kind, req.user.id, start, end) };
   }
   const cfg = await getHourlyConfig();
   res.json({
     kind, title: KIND_TITLES[kind], hourStart: start.toISOString(), endsAt: end.toISOString(), serverTime: new Date().toISOString(),
     entries, me,
     rewardsEnabled: cfg.enabled,
-    tiers: cfg.tiers.map((x) => tierForKind(kind, x, cfg.champion)).map((t) => ({ from: t.from, to: t.to, badgeHours: t.badgeHours, items: (t.items ?? []).map((it) => ({ kindLabel: HOURLY_ITEM_KINDS[it.category], name: it.name, imageUrl: it.assetUrl, hours: it.hours })) })),
+    // badgeHours: yüklü eski uygulamalar bu alanı okur; rozet ödülü kalktığı için hep 0.
+    tiers: rewardSummary(kind, cfg).map((t) => ({ ...t, badgeHours: 0 })),
   });
 });
 

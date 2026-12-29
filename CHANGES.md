@@ -1,3 +1,37 @@
+## 2.198.0 — Taçlı alt bar, iki koleksiyon, haftalık yayın çerçevesi, fotoğraf incelemesi (28.12.2026)
+
+Mevcut fiyatlar, bakiyeler, Elmas, ajans ve maaş kuralları değişmedi. Veritabanı: 173 ve 174 (geri alma: `tools/sql/geri_al_174_store_collections.sql`, sonra `tools/sql/geri_al_173_image_rescan.sql`).
+
+**Uygulama**
+- Oda içi Mesajlar simgesi: okunmamış mesaj varken düğmenin dokunma alanı küçülüp kayıyordu, sayının üstü de dokunmayı yutuyordu. Artık düğmenin tamamı dokunulur; üst üste dokunuşta ikinci pencere açılmaz, son konuşmalar beklemeden görünür. Konuk düğmesi de aynı şekilde düzeldi.
+- Alt bar simgeleri yenilendi. Ortada kamera yerine taç var: seçilince açılır ve hafif eğilir, başka sekmede kapalı durur.
+- "Global" ve "Diğer" simgeleri ile ülke bayrakları yenilendi.
+- Sesli odada 1 numaralı koltuk boşken herkes oturabilir (eskiden yalnız oda sahibi oturabiliyordu). Başka boş koltuk varken kendiliğinden verilmez; oda yetkilisi isterse kilitler. Görüntülü odada ve PK modu açıkken 1 numara oda sahibinin kalır.
+- Sayı tahtası: koltuktan inen ya da çıkan kişinin sıfırlanan puanı herkesin ekranında da sıfırlanır; süre dolunca sayım hemen biter (eskiden 15 saniyeye kadar uzuyordu); kalan süre telefonun saatine bağlı değil; oda kapanınca sonuç kaybolmaz ve geçmiş, oda yeniden açılınca da durur; canlı yayında sayım çubuğu ve yayıncının puanı görünür. Oda ayarlarındaki işe yaramayan "Koltuk hediye sayacı" anahtarı kalktı.
+- Çoklu, toplu ve seri atılan hediyede animasyon ekranda bir kez oynar (100 ya da 1000 adet de olsa); adet sayaçta görünür. Koltuğa uçan simgeler değişmedi.
+
+**Mağaza:** "Safir Taç" ve "Kızıl Hilal" koleksiyonları; 8 dalın her birine ikişer eşya (çerçeve, balon, giriş efekti, profil kartı, mikrofon dalgası, araç, oda kartı, yayın çerçevesi). 30 günlük, satışta; iki koleksiyonda fiyatlar aynıdır ve panelden değiştirilir. 2.198.0'dan eski uygulamalar bu çizimleri tanımadığı için eşyalar onlara gösterilmez ve satılmaz.
+
+| Dal | Coin |
+|---|---|
+| Sohbet balonu | 20.000 |
+| Mikrofon dalgası | 30.000 |
+| Profil çerçevesi | 40.000 |
+| Profil kartı | 50.000 |
+| Oda kartı | 60.000 |
+| Yayın çerçevesi | 70.000 |
+| Giriş efekti | 85.000 |
+| Araç | 100.000 |
+
+**Ödüller**
+- Saatlik yayıncı sıralaması yalnız görüntülü odadaki hediyeleri sayar; "Saatlik 1" yalnız görüntülü odada görünür. Destekçi sıralaması değişmedi.
+- Haftalık Kral, Kraliçe ve Yıldızda ödül yalnız 1.yedir: 7 günlük Yayın Çerçevesi. 2. ve 3.nün ödülü ile 1.nin üyelik ve oda kartı ödülü kalktı. Haftanın çifti değişmedi.
+- Profildeki saatlik rozet ve şampiyon rozeti kalktı.
+
+**Fotoğraf incelemesi:** sunucudaki görüntü aracı güncellenince tarama hiç çalışmıyor, her fotoğraf "Taranamadı" diye incelemeye düşüyordu. Düzeldi; çıplaklık bulunmayan fotoğraf kendiliğinden onaylanır, bekleyen "Taranamadı" kayıtları da kurulumdan sonra yeniden taranır. Canlı yayın filtresi de aynı nedenle çalışmıyordu. Otomatik tarama yalnız çıplaklığı tanır; ırkçı ve siyasi içerik kullanıcı şikâyetiyle incelenir.
+
+Gerçek telefonda denenmedi.
+
 ## 2.197.1 — Yayıncı güvenliği sertleştirmesi (28.12.2026)
 
 Fiyatlar, Coin, Elmas, ajans ve maaş kuralları değişmedi. Veritabanı: 172 (yalnız ekler; geri alma: `tools/sql/geri_al_172_publisher_hardening.sql`).

@@ -55,7 +55,7 @@ export async function storeScreened(buf, { kind, mime, ext, ownerId, purpose, me
     [kind, mime, ext, buf.length, buf, JSON.stringify(m), ownerId ?? null],
   );
   const url = `/media/${r.rows[0].id}.${ext}`;
-  if (scan.mod === 'pending') await recordPending(null, { userId: ownerId, purpose, mediaId: r.rows[0].id, url, scores: scan.scores, reason: scan.reason });
+  if (scan.mod === 'pending') await recordPending(null, { userId: ownerId, purpose, mediaId: r.rows[0].id, url, scores: scan.scores, reason: scan.reason, error: scan.error });
   return url;
 }
 

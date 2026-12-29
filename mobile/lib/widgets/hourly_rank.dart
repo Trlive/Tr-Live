@@ -5,9 +5,8 @@ import '../l10n/l10n.dart';
 import '../services/api.dart';
 import 'app_theme.dart';
 import 'common.dart';
-import 'fig.dart';
 
-/// Saatlik sıralama bileşenleri: rozet, geri sayım, ödül şeridi, geçen saat sonuçları ve ödül geçmişi.
+/// Saatlik sıralama bileşenleri: geri sayım, ödül şeridi, geçen saat sonuçları ve ödül geçmişi.
 /// Veriler sunucudan gelir; ödül kozmetiktir (Coin/Elmas yok).
 
 /// Saat sınırları sunucuda UTC; burada telefonun yerel saatiyle gösterilir.
@@ -36,36 +35,6 @@ String hourlyBadgeLabel(int rank, String? kind) {
   final who = kind == 'senders' ? tx('Destekçi') : tx('Yayıncı');
   if (rank <= 3) return tx('Saatin {r}. {w}', {'r': '$rank', 'w': who});
   return tx('Saatlik İlk 10 {w}', {'w': who});
-}
-
-/// Profil / üye listesi rozeti. [badge]: sunucudaki `hourlyBadge` ({rank, kind, until}); süresi bitince sunucu null döner.
-class HourlyBadgeChip extends StatelessWidget {
-  final Map<String, dynamic>? badge;
-  final double height;
-  const HourlyBadgeChip({super.key, required this.badge, this.height = 18});
-
-  @override
-  Widget build(BuildContext context) {
-    final rank = (badge?['rank'] as num?)?.toInt();
-    if (rank == null || rank < 1) return const SizedBox.shrink();
-    final s = hourlyBadgeStyle(rank);
-    final h = height;
-    return Container(
-      height: h,
-      padding: EdgeInsets.only(left: h * 0.08, right: h * 0.46),
-      decoration: BoxDecoration(
-        gradient: LinearGradient(colors: s.colors, begin: Alignment.topCenter, end: Alignment.bottomCenter),
-        borderRadius: BorderRadius.circular(h / 2),
-        border: Border.all(color: rank <= 3 ? const Color(0xFFFFF3C4) : const Color(0xFFE3CCFF), width: 0.9),
-        boxShadow: [BoxShadow(color: s.colors[1].withValues(alpha: 0.45), blurRadius: 5)],
-      ),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        SizedBox.square(dimension: h * 0.94, child: OverflowBox(maxWidth: h * 1.24, maxHeight: h * 1.24, child: Fig('rozet_saat', width: h * 1.2, height: h * 1.2))),
-        SizedBox(width: h * 0.2),
-        Text(hourlyBadgeLabel(rank, badge?['kind']?.toString()), style: TextStyle(fontSize: h * 0.54, height: 1.0, fontWeight: FontWeight.w900, color: s.text)),
-      ]),
-    );
-  }
 }
 
 /// Saatin bitişine kalan süre (dakika:saniye). Kendi zamanlayıcısıyla yalnız kendini yeniler (liste her saniye çizilmez).
@@ -146,10 +115,8 @@ String _tierRange(Map<String, dynamic> t) {
 
 String tierRewardText(Map<String, dynamic> t) {
   final parts = <String>[];
-  final h = (t['badgeHours'] as num?)?.toInt() ?? 0;
-  if (h > 0) parts.add(tx('{h} sa rozet', {'h': '$h'}));
   for (final it in listOf(t['items'])) {
-    parts.add(tx('{v1} · {v2} sa', {'v1': it['name'] ?? it['kindLabel'] ?? '', 'v2': it['hours']}));
+    parts.add(tx('{v1} · {v2} sa', {'v1': tx('${it['name'] ?? it['kindLabel'] ?? ''}'), 'v2': it['hours']}));
   }
   return parts.isEmpty ? tx('Sıralamada yer') : parts.join(' + ');
 }
@@ -357,7 +324,7 @@ Future<void> showMyHourlyRewards(BuildContext context, {required Color accent}) 
               return Center(
                 child: Padding(
                   padding: const EdgeInsets.all(24),
-                  child: Text(tx('Henüz saatlik sıralamaya girmedin. Bir saatte ilk 10\'a gir, rozetini kazan.'), textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)),
+                  child: Text(tx('Henüz saatlik sıralamaya girmedin. Bir saatte ilk 10\'a gir, burada görün.'), textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)),
                 ),
               );
             }
@@ -380,12 +347,6 @@ Future<void> showMyHourlyRewards(BuildContext context, {required Color accent}) 
                           Text('+${fmtNumber(r['coins'])} Coin', style: const TextStyle(color: Pal.gold, fontWeight: FontWeight.w800, fontSize: 12)),
                       ]),
                     ),
-                    if (r['badgeActive'] == true)
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                        decoration: BoxDecoration(color: Pal.green.withValues(alpha: 0.2), borderRadius: BorderRadius.circular(10)),
-                        child: Text(tx('Rozet aktif'), style: const TextStyle(color: Pal.green, fontWeight: FontWeight.w700, fontSize: 11)),
-                      ),
                   ]),
                 ),
             ]);

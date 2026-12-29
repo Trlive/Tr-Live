@@ -775,7 +775,9 @@ class _EventRulesPageState extends State<_EventRulesPage> {
                 ])
               : Column(children: [
                   if (couple) Padding(padding: EdgeInsets.only(bottom: 10 * k), child: Text(tx('Ödüller çiftin iki kişisine de verilir.'), style: TextStyle(color: Colors.white70, fontSize: 12 * k))),
-                  for (var r = 1; r <= 3; r++) ...[
+                  // Ödülü olmayan sıra hiç yazılmaz (haftalık Kral / Kraliçe / Yıldızda yalnız 1. ödül alır).
+                  for (var r = 1; r <= 3; r++)
+                    if (r == 1 || listOf(rewards['$r']).isNotEmpty) ...[
                     _ribbon(tx('Top{v1} {v2} Ödülleri', {'v1': r, 'v2': title}), k),
                     SizedBox(height: 12 * k),
                     if (listOf(rewards['$r']).isEmpty)

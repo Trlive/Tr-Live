@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mergeGiftEvents, createGiftCoalescer, createKeyedThrottle, BURST_WINDOW_MS, BUSY_WINDOW_MS, BUSY_EVENTS_PER_SEC } from '../src/modules/gifts/gift_burst.rules.js';
+import { mergeGiftEvents, createGiftCoalescer, BURST_WINDOW_MS, BUSY_WINDOW_MS, BUSY_EVENTS_PER_SEC } from '../src/modules/gifts/gift_burst.rules.js';
+import { createKeyedThrottle } from '../src/shared/utils/keyed_throttle.js';
 
 // Sahte saat ve zamanlayıcı: süre elle ilerletilir.
 function clock() {
