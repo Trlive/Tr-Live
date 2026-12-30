@@ -1,3 +1,8 @@
+## Sunucu — Dış yedek Oracle Linux'ta da gider (30.12.2026)
+
+- Dış yedeği gönderen araç (rclone) yalnız Ubuntu komutuyla kuruluyordu; Oracle Linux 9 kullanan sunucuya hiç kurulmuyor ve dış kopya her seferinde düşüyordu. Artık resmî sürüm, özeti doğrulanarak ilk dış kopyada kurulur.
+- Paneldeki "Son yedek" satırı dış kopyanın gönderildiğini ya da neden gitmediğini yazar. Backblaze'de bölge yazılmazsa adresten alınır.
+
 ## Sunucu — Taraftar hediyeleri (30.12.2026)
 
 Uygulama sürümü değişmedi; sunucu güncellenince hediyeler kendiliğinden kurulur. Veritabanı geçişi yok. Var olan hediyeler, fiyatlar ve bakiyeler değişmedi.

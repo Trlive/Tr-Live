@@ -69,8 +69,9 @@ Yedek yalnızca sunucuda durursa sunucu kaybolunca (disk arızası, hesap kapanm
   yalnızca o kovaya yazma ve silme yetkisi olan bir anahtar üretin. Panelde (`/panel` → **Ayarlar → Uzak yedek**) **tek alanı** doldurup Kaydet'e basın, boşlukla ayırarak:
   `uç-nokta kova anahtar-kimliği gizli-anahtar [bölge]`
   Örnek: `https://s3.us-west-004.backblazeb2.com kovam 004abc... K004xyz... us-west-004`
-  Kaydet'e basınca sunucu gerekli aracı (rclone) kendisi kurar. Uzak kopya ertesi gece yerel yedekle birlikte alınır ve orada 30 gün saklanır.
-- **Başarısız olursa:** yerel yedek yine alınır; uzak kopya yüklenemediyse gece yedek işi "failed" görünür ve günlükte "HATA: uzak kopya yüklenemedi" yazar (bilgileri kontrol edin).
+  Backblaze'de bölge yazılmazsa adresten alınır. Gerekli aracı (rclone) ilk uzak kopyada sunucu kendisi kurar (Ubuntu ve Oracle Linux). Uzak kopya her gece
+  ve **Yedek → Şimdi yedek al**'a basınca alınır, orada 30 gün saklanır. "Son yedek" satırında **dış kopya gönderildi** yazmalı.
+- **Başarısız olursa:** yerel yedek yine alınır; uzak kopya gitmediyse paneldeki "Son yedek" satırında **DIŞ KOPYA gitmedi** ve nedeni yazar.
 - **Geri yükleme (yeni, boş bir veritabanına):** yedek dosyasını sunucuya alıp
   `gunzip -c trlive-2026-11-30.sql.gz | docker exec -i trlive-postgres-1 psql -U trlive trlive`
   Çalışan bir veritabanının üzerine yüklemeden önce mutlaka güncel bir yedek alın.

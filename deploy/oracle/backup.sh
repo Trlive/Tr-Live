@@ -18,6 +18,24 @@ env_get() {   # $1 = anahtar, $2 = extra.env yolu → değer (tırnaksız; yoksa
   line=${line#\"}; line=${line%\"}
   printf '%s' "$line"
 }
+# rclone her Linux'ta aynı yolla kurulur: resmî sürümün tek dosyası, özeti (sha256) burada sabit. Dağıtımın paketi kullanılmaz: Oracle
+# Linux 9'un kendi depolarında rclone yok, eski kurulum komutu da yalnız Ubuntu'da (apt) çalışıyordu.
+RCLONE_VER=v1.72.0
+RCLONE_BIN=/usr/local/bin/rclone
+rclone_kur() {
+  local a sum d ok=1
+  case "$(uname -m)" in
+    aarch64|arm64) a=arm64; sum=c1669ef42d4ad65e3bb3f2cf0b2acf76cf0cbffefe463349a4f2244d8dbed701 ;;
+    x86_64) a=amd64; sum=f3757aa829828c0f3359301bea25eef4d4fd62de735c47546ee6866c5b5545e2 ;;
+    *) return 1 ;;
+  esac
+  d=$(mktemp -d)
+  if curl -fsSL --retry 3 --connect-timeout 20 --max-time 300 -o "$d/r.zip" "https://github.com/rclone/rclone/releases/download/$RCLONE_VER/rclone-$RCLONE_VER-linux-$a.zip" \
+     && echo "$sum  $d/r.zip" | sha256sum -c --status \
+     && python3 -I -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); open(sys.argv[2], "wb").write(z.read(next(n for n in z.namelist() if n.endswith("/rclone"))))' "$d/r.zip" "$d/rclone" \
+     && install -m 755 "$d/rclone" "$RCLONE_BIN"; then ok=0; fi
+  rm -rf "$d"; return $ok
+}
 # </backup-helpers>
 
 mkdir -p "$ROOT/backups" "$ROOT/state"
@@ -27,7 +45,8 @@ rotate() {   # $1 = uzantı
   find "$ROOT/backups" -maxdepth 1 -name "trlive-*-pre-*.$1" -printf '%T@ %p\n' | sort -rn | tail -n +8 | cut -d' ' -f2- | xargs -r rm -f
 }
 status() { printf '%s %s\n' "$(date '+%F %T')" "$*" > "$ROOT/state/backup.status" 2>/dev/null || true; }
-trap 'rc=$?; rm -f "$ROOT/state/backup-request"; [ $rc -ne 0 ] && status "HATA (kod $rc) — ayrıntı: journalctl -u trlive-backup"' EXIT
+trap 'rc=$?; rm -f "$ROOT/state/backup-request"; [ $rc -ne 0 ] && status "${WHY:-HATA (kod $rc) — ayrıntı: journalctl -u trlive-backup}"' EXIT
+WHY=""   # uzak kopya gitmezse panelde görünecek neden
 
 # Paket 1: şifreli yedek (TRLB2: AES-256-GCM + RSA-4096 OAEP-SHA256; biçim: panel/backup_crypto.mjs).
 # Açık anahtar (env/backup_pub.pem) sunucu panelinde işletme sahibinin TARAYICISINDA üretilir; özel anahtar yalnızca onda.
@@ -148,22 +167,30 @@ REMOTE_CFG=$(env_get BACKUP_REMOTE "$ENVF")
 if [ -z "$REMOTE_CFG" ]; then exit 0; fi   # uzak hedef ayarlanmamış
 EP=""; BK=""; KID=""; SEC=""; REG=""
 read -r EP BK KID SEC REG <<< "$REMOTE_CFG" || true
+# Backblaze imzada bölgenin adresle aynı olmasını ister; yazılmadıysa adresten alınır (s3.<bölge>.backblazeb2.com).
+if [ -z "$REG" ] && [[ "$EP" =~ ^https://s3\.([a-z0-9-]+)\.backblazeb2\.com/?$ ]]; then REG=${BASH_REMATCH[1]}; fi
+remote_fail() { WHY="UYARI: sunucudaki yedek tamam ama DIŞ KOPYA gitmedi: $1"; log "$WHY"; exit 3; }
 DAYS=30                                    # uzakta bu kadar gün saklanır
 if [ -z "$EP" ] || [ -z "$BK" ] || [ -z "$KID" ] || [ -z "$SEC" ]; then
-  log "UYARI: uzak yedek ayarı eksik (uç-nokta, kova, anahtar kimliği ve gizli anahtar gerekir); uzak kopya atlandı."; exit 3
+  remote_fail "uzak yedek ayarı eksik (uç-nokta, kova, anahtar kimliği ve gizli anahtar gerekir)."
 fi
 if ! command -v rclone >/dev/null 2>&1; then
-  log "UYARI: rclone kurulu değil; uzak kopya atlandı (panelde Kaydet'e basınca kurulum kurar)."; exit 3
+  log "Uzak yedek için rclone $RCLONE_VER kuruluyor"
+  rclone_kur || remote_fail "gönderme aracı (rclone) kurulamadı. Şimdi yedek al'a yeniden basın."
 fi
 # Kimlik bilgileri komut satırına değil ortam değişkenlerine yazılır (süreç listesinde görünmesin).
 export RCLONE_CONFIG_OFFSITE_TYPE=s3 RCLONE_CONFIG_OFFSITE_PROVIDER=Other
 export RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID="$KID" RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY="$SEC"
 export RCLONE_CONFIG_OFFSITE_ENDPOINT="$EP" RCLONE_CONFIG_OFFSITE_REGION="$REG"
 REMOTE="offsite:$BK/trlive"
-if ! rclone copyto "$F" "$REMOTE/trlive-$STAMP$SUFFIX" --s3-no-check-bucket; then
-  log "HATA: uzak kopya yüklenemedi (yerel yedek duruyor)."; exit 3
+# Hatanın son satırı panelde de görünür (anahtarlar çıkarılarak): sunucuya giriş olmadan neden anlaşılabilsin.
+if ! ERR=$(rclone copyto "$F" "$REMOTE/trlive-$STAMP$SUFFIX" --s3-no-check-bucket 2>&1 >/dev/null); then
+  ERR=${ERR//"$SEC"/***}; ERR=${ERR//"$KID"/***}
+  printf '%s\n' "$ERR"
+  remote_fail "uzak kopya yüklenemedi. $(printf '%s' "$ERR" | tail -n 1 | cut -c1-300)"
 fi
 log "Uzak kopya tamam: $REMOTE/trlive-$STAMP$SUFFIX"
+status "$(cut -d' ' -f3- "$ROOT/state/backup.status") · dış kopya gönderildi"
 if [ "$ENC_REQUIRED" = 1 ] && [ -s "$ROOT/backups/trlive-finkeys.enc" ]; then
   rclone copyto "$ROOT/backups/trlive-finkeys.enc" "$REMOTE/keys/trlive-finkeys.enc" --s3-no-check-bucket \
     || log "UYARI: finans anahtar yedeği uzağa yüklenemedi."
@@ -176,5 +203,5 @@ fi
 KEEP=()
 [ "$ENC_REQUIRED" = 1 ] && [ "$DRILL_OK" = 0 ] && KEEP=(--exclude 'trlive-*.sql.gz')
 if ! rclone delete "$REMOTE" --min-age "${DAYS}d" "${KEEP[@]}" --s3-no-check-bucket; then
-  log "UYARI: $DAYS günden eski uzak yedekler temizlenemedi."; exit 3
+  WHY="UYARI: yedek ve dış kopya tamam; $DAYS günden eski uzak yedekler temizlenemedi."; log "$WHY"; exit 3
 fi
