@@ -32,7 +32,7 @@ const LANES = 4;     // bir giriş, bağlantı havuzunda en çok bu kadar işi a
  * İşleri en çok [LANES] koldan yürütür. Üyeler ve mesajlar olmadan oda açılamaz: onlardaki hata isteği düşürür (uygulama eski uçlara
  * döner). Diğer parçalardan biri alınamazsa yalnız o parça null olur, oda yine açılır.
  */
-export async function collect(parts, required, onError) {
+export async function collectParts(parts, required, onError) {
   const out = {}; const list = Object.entries(parts); let next = 0;
   const lane = async () => {
     while (next < list.length) {
@@ -54,7 +54,7 @@ router.get('/:roomId/entry', requireAuth, userLimit('room_entry', 60, 60e3), asy
   const member = await memberOf(roomId, me);
   if (!member) throw fail('Önce odaya girin.', 403);
   const video = room.room_type === 'video';
-  res.json(await collect({
+  res.json(await collectParts({
     members: () => membersView(roomId, req.user, member.role),
     messages: () => recentMessages(roomId, member.joined_at, me, MESSAGES),
     config: () => appConfigFor(req),

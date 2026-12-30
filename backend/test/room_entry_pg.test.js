@@ -6,7 +6,7 @@ import { startPgApp, skipPg } from './pg_app.js';
 test('GET /api/rooms/:id/entry', { skip: skipPg, timeout: 180e3 }, async (t) => {
   const A = await startPgApp('entry', { unlockFinance: true });
   t.after(() => A.stop());
-  const { collect } = await import('../src/modules/room_entry/room_entry.routes.js');
+  const { collectParts } = await import('../src/modules/room_entry/room_entry.routes.js');
   const { snapshot } = await import('../src/infrastructure/observability/metrics.js');
   const mk = async (role) => { const id = await A.mkUser(role); return { id, token: await A.tokenFor(id) }; };
   const get = (u, path) => A.call('GET', path, { token: u?.token });
@@ -101,10 +101,10 @@ test('GET /api/rooms/:id/entry', { skip: skipPg, timeout: 180e3 }, async (t) => 
   });
 
   await t.test('bir parça alınamazsa yalnız o null olur; üyeler ya da mesajlar alınamazsa istek düşer', async () => {
-    const lost = []; const r = await collect({ members: async () => 1, messages: async () => 2, music: async () => { throw new Error('x'); }, pk: async () => 3 }, ['members', 'messages'], (n) => lost.push(n));
+    const lost = []; const r = await collectParts({ members: async () => 1, messages: async () => 2, music: async () => { throw new Error('x'); }, pk: async () => 3 }, ['members', 'messages'], (n) => lost.push(n));
     assert.deepEqual(r, { members: 1, messages: 2, music: null, pk: 3 }); assert.deepEqual(lost, ['music']);
-    await assert.rejects(collect({ members: async () => { throw new Error('üye'); }, pk: async () => 3 }, ['members'], () => {}), /üye/);
+    await assert.rejects(collectParts({ members: async () => { throw new Error('üye'); }, pk: async () => 3 }, ['members'], () => {}), /üye/);
     let now = 0; let top = 0; const job = async () => { now += 1; top = Math.max(top, now); await new Promise((r2) => { setTimeout(r2, 5); }); now -= 1; };
-    await collect(Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`p${i}`, job])), [], () => {}); assert.equal(top, 4);
+    await collectParts(Object.fromEntries(Array.from({ length: 14 }, (_, i) => [`p${i}`, job])), [], () => {}); assert.equal(top, 4);
   });
 });
