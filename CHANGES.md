@@ -1,3 +1,9 @@
+## Sunucu — Taraftar hediyeleri (30.12.2026)
+
+Uygulama sürümü değişmedi; sunucu güncellenince hediyeler kendiliğinden kurulur. Veritabanı geçişi yok. Var olan hediyeler, fiyatlar ve bakiyeler değişmedi.
+
+- Dört yeni saydam ve sessiz hediye, Popüler sekmesinde 20.000 Coin: Aslan Kükremesi, Kanarya Uçuşu, Kara Kartal, Çift Başlı Kartal. Çizimler TR Live'a özgüdür; kulüp adı, arması ve marşı kullanılmadı. Fiyat ve ad panelden değiştirilir; panelden silinen hediye geri gelmez.
+
 ## 2.198.0 — Taçlı alt bar, iki koleksiyon, haftalık yayın çerçevesi, fotoğraf incelemesi (28.12.2026)
 
 Mevcut fiyatlar, bakiyeler, Elmas, ajans ve maaş kuralları değişmedi. Veritabanı: 173 ve 174 (geri alma: `tools/sql/geri_al_174_store_collections.sql`, sonra `tools/sql/geri_al_173_image_rescan.sql`).
