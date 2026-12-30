@@ -3,6 +3,7 @@
 Uygulama sürümü değişmedi; sunucu güncellenince hediyeler kendiliğinden kurulur. Veritabanı geçişi yok. Var olan hediyeler, fiyatlar ve bakiyeler değişmedi.
 
 - Dört yeni saydam ve sessiz hediye, Popüler sekmesinde 20.000 Coin: Aslan Kükremesi, Kanarya Uçuşu, Kara Kartal, Çift Başlı Kartal. Çizimler TR Live'a özgüdür; kulüp adı, arması ve marşı kullanılmadı. Fiyat ve ad panelden değiştirilir; panelden silinen hediye geri gelmez.
+- Hediye videoları ve simgeleri GitHub deposundan kaldırıldı; sunucunun veritabanında ve yedeğinde durur. Kurulu hediyeler değişmez. Yeni hediye bundan sonra panelden yüklenir.
 
 ## 2.198.0 — Taçlı alt bar, iki koleksiyon, haftalık yayın çerçevesi, fotoğraf incelemesi (28.12.2026)
 

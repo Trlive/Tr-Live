@@ -48,7 +48,9 @@ Yeni dosya yeni adresle kaydedilir; telefonlar onu indirir. Eskisi yedekte kalı
 İşlenemeyen dosya panelde adıyla **Onarılamadı** görünür; **Dosyayı değiştir** hediyenin adını, fiyatını, sırasını ve satın almış
 kişilerin eşyasını korur. "Sınır dışı" tutulan ve elle geri alınan dosyanın görüntüsüne dokunulmaz.
 
-**Hazır paket:** `hediyeler/hazir/packN/` içindeki `g_ad.mp4` + `g_ad_icon.png` dosyalarını sunucu açılışta kendisi kurar
+**Hediye dosyaları depoya konmaz** (`.gitignore`): sunucunun veritabanında durur, yedeği de oradadır. Yenisi yönetim panelinden yüklenir.
+
+**Hazır paket (yalnız sunucudaki klasör ya da panelden zip):** `hediyeler/hazir/packN/` içindeki `g_ad.mp4` + `g_ad_icon.png` dosyalarını sunucu açılışta kendisi kurar
 (`backend/src/modules/assets/asset_packs.service.js`; canlıda klasör salt okunur bağlanır). Yalnız kayıtlı sürümü N'den küçük olan
 hediye güncellenir: ad, fiyat, sıra, sahipler aynı kalır, eski video yedeğe geçer, elle yüklenmiş simge korunur, silinmiş hediye geri
 gelmez. Aynı paket ikinci açılışta bir şey yapmaz; panelden geri alınan hediye geri alınmış kalır. Panelden `TR-Live-paket-N.zip`

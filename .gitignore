@@ -16,3 +16,6 @@ backend/node_modules/
 mobile/android/local.properties
 __pycache__/
 *.pyc
+
+# Hediye videoları ve simgeleri depoya konmaz (kopyalanmasın): yönetim panelinden yüklenir, sunucunun veritabanında durur.
+/hediyeler/
