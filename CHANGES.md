@@ -3,6 +3,7 @@
 Veritabanı geçişi yok; fiyatlar ve bakiyeler değişmedi.
 
 - Akışta takip edilen kişinin bütün gönderilerinde "Takip ediliyor" yazar. Eskiden yalnız dokunulan gönderi güncelleniyor, aynı kişinin öbür gönderilerinde "Takip et" kalıyordu. Profilden takip etmek ya da bırakmak da akışa hemen yansır.
+- Oda içindeki kişi kartından yapılan takip de akışa yansır.
 
 ## Sunucu — Taraftar hediyeleri (30.12.2026)
 

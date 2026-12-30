@@ -47,4 +47,25 @@ void main() {
     await t.pumpAndSettle();
     expect(find.text('Takip et'), findsNWidgets(3));
   });
+
+  testWidgets('sunucu takibi reddederse düğme "Takip et" olarak kalır', (t) async {
+    SharedPreferences.setMockInitialValues({});
+    final old = Api.client;
+    addTearDown(() => Api.client = old);
+    Api.client = MockClient((req) async => http.Response(
+        jsonEncode(req.method == 'GET' ? {'posts': [post('1', 'a'), post('2', 'a')], 'hasMore': false} : {'error': true, 'message': 'Bu kullanıcıyı takip edemezsiniz.'}),
+        req.method == 'GET' ? 200 : 403,
+        headers: {'content-type': 'application/json; charset=utf-8'}));
+    t.view.physicalSize = const Size(400, 2000);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    await t.pumpWidget(const MaterialApp(home: Scaffold(body: FeedList())));
+    await t.pumpAndSettle();
+    await t.tap(find.text('Takip et').first);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(find.text('Takip et'), findsNWidgets(2));
+    expect(find.text('Takip ediliyor'), findsNothing);
+    await t.pump(const Duration(seconds: 10)); // hata bildirimi kapansın
+    await t.pumpAndSettle();
+  });
 }
