@@ -547,7 +547,11 @@ function todos({ env, owner, disk, domain }) {
   add(0, encrypted && !!readText(`${STATE}/backup_drill_ok`).trim(), 'Geri yükleme provası', 'Yedeğin gerçekten açıldığı henüz denenmedi. Önce şifreleme, sonra yedek, sonra prova.', `${s}yedek`);
   add(0, !!env.BACKUP_REMOTE, 'Sunucu dışında yedek', 'Yedekler yalnızca bu sunucuda. Sunucu kaybolursa hepsi gider.', `${s}ayarlar#uzakyedek`);
   if (disk >= 0.8) add(0, false, 'Disk doluyor', 'Disk dolarsa yedek ve güncelleme yapılamaz.', `${s}araclar`);
-  if (/HATA|KRİTİK/.test(lastLine) || readText(`${STATE}/bad-commit`).trim()) add(0, false, 'Son güncelleme kurulamadı', 'Eski sürüm çalışıyor olabilir. Güncelleme kaydının ekran görüntüsünü gönderin.', `${s}genel#guncelle`);
+  // Test kapısı (update.sh → ci_gate): "commit kod neden". Kod 10 = testler sürüyor; 2 saati geçerse o da sorundur.
+  const [, code, ...why] = readText(`${STATE}/ci-bekliyor`).trim().split(' ');
+  const gate = !!code && (code !== '10' || Date.now() - fs.statSync(`${STATE}/ci-bekliyor`).mtimeMs > 2 * 3600e3);
+  if (gate) add(0, false, 'Yeni sürüm kurulmadı', `GitHub testleri onay vermedi: ${why.join(' ')}. Çalışan sürüm sürüyor; testler geçince kendiliğinden kurulur.`, `${s}genel#guncelle`);
+  if (!gate && (/HATA|KRİTİK/.test(lastLine) || readText(`${STATE}/bad-commit`).trim())) add(0, false, 'Son güncelleme kurulamadı', 'Eski sürüm çalışıyor olabilir. Güncelleme kaydının ekran görüntüsünü gönderin.', `${s}genel#guncelle`);
   for (const [k, label] of KEYS) { const why = checkValue(k, env[k]); if (why) add(0, false, `Yanlış değer: ${label}`, `${why}. Ayarlar'da düzeltip kaydedin.`, `${s}ayarlar#${GROUPS.find((g) => g.keys.some((x) => x[0] === k)).id}`); }
   add(0, dbRolesOn(), 'Veritabanı yetki ayrımı', 'Uygulama veritabanına tam yetkiyle bağlanıyor.', `${s}araclar#roller`);
   add(1, !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET), 'Google ile giriş', 'İki alanı da doldurun.', `${s}ayarlar#giris`);
