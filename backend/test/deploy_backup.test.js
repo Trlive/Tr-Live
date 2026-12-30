@@ -27,7 +27,7 @@ esac
   fs.writeFileSync(path.join(bin, 'rclone'), `#!/bin/sh
 echo "ARGS: $*" >> "$RCLONE_LOG"
 echo "ENV: $RCLONE_CONFIG_OFFSITE_TYPE|$RCLONE_CONFIG_OFFSITE_ENDPOINT|$RCLONE_CONFIG_OFFSITE_ACCESS_KEY_ID|$RCLONE_CONFIG_OFFSITE_SECRET_ACCESS_KEY|$RCLONE_CONFIG_OFFSITE_REGION" >> "$RCLONE_LOG"
-case "$1" in copyto) [ "$FAKE_RCLONE_FAIL" = copy ] && exit 1 ;; delete) [ "$FAKE_RCLONE_FAIL" = delete ] && exit 1 ;; esac
+case "$1" in copyto) [ "$FAKE_RCLONE_FAIL" = copy ] && echo "ERROR : 403 Forbidden: anahtar AKIA123 gizli/+=anahtar" >&2 && exit 1 ;; delete) [ "$FAKE_RCLONE_FAIL" = delete ] && exit 1 ;; esac
 exit 0
 `, { mode: 0o755 });
   if (extraEnv !== null) fs.writeFileSync(path.join(root, 'env/extra.env'), extraEnv);
@@ -36,11 +36,12 @@ exit 0
     fs.writeFileSync(f, 'eski'); const t = new Date(Date.UTC(2026, 9, 10 + i)); fs.utimesSync(f, t, t);
   }
   const log = path.join(root, 'rclone.log');
-  const run = (env = {}) => {
-    const r = spawnSync('bash', [SCRIPT], { encoding: 'utf8', env: { PATH: `${bin}:${process.env.PATH}`, TRLIVE_ROOT: root, BACKUP_STAMP: '2026-11-30', RCLONE_LOG: log, ...env } });
+  const status = () => fs.readFileSync(path.join(root, 'state/backup.status'), 'utf8').trim();
+  const run = (env = {}, script = SCRIPT) => {
+    const r = spawnSync('bash', [script], { encoding: 'utf8', env: { PATH: `${bin}:${process.env.PATH}`, TRLIVE_ROOT: root, BACKUP_STAMP: '2026-11-30', RCLONE_LOG: log, ...env } });
     return { code: r.status, out: r.stdout + r.stderr };
   };
-  return { root, log, run, free, files: () => fs.readdirSync(path.join(root, 'backups')).sort(), rclone: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '') };
+  return { root, bin, log, run, status, free, files: () => fs.readdirSync(path.join(root, 'backups')).sort(), rclone: () => (fs.existsSync(log) ? fs.readFileSync(log, 'utf8') : '') };
 }
 const S3 = "BACKUP_REMOTE='https://s3.example.com kova1 AKIA123 gizli/+=anahtar eu-1'\n";
 
@@ -113,6 +114,7 @@ test('uzak yedek alanı tamamsa rclone ile uzak kopya ve 30 günden eski temizli
   assert.match(log, /ENV: s3\|https:\/\/s3\.example\.com\|AKIA123\|gizli\/\+=anahtar\|eu-1/); // bilgiler ortam değişkeninden
   assert.ok(!/ARGS:.*gizli/.test(log)); // komut satırında yok
   assert.match(r.out, /Uzak kopya tamam/);
+  assert.match(t.status(), /· dış kopya gönderildi$/); // panelde "Son yedek" satırı
 });
 
 test('bölge boş bırakılabilir (4 parça yeter)', () => {
@@ -127,8 +129,49 @@ test('uzak kopya yüklenemezse çıkış kodu 3; yerel yedek yine duruyor', () =
   const r = t.run({ FAKE_RCLONE_FAIL: 'copy' });
   assert.equal(r.code, 3);
   assert.match(r.out, /uzak kopya yüklenemedi/);
+  assert.match(t.status(), /sunucudaki yedek tamam ama DIŞ KOPYA gitmedi: .*403 Forbidden/); // neden panelde görünür
+  assert.ok(!/AKIA123|gizli/.test(r.out + t.status())); // anahtarlar görünmez
   assert.ok(t.files().includes('trlive-2026-11-30.sql.gz'));
   assert.ok(!/ARGS: delete/.test(t.rclone())); // yükleme olmadan eski yedekler silinmez
+});
+
+test('Backblaze adresinde bölge yazılmadıysa adresten alınır; başka adreste boş kalır', () => {
+  const t = setup({ extraEnv: "BACKUP_REMOTE='https://s3.us-east-005.backblazeb2.com Kova 005a K005b'\n" });
+  assert.equal(t.run().code, 0);
+  assert.match(t.rclone(), /ENV: .*\|us-east-005$/m);
+});
+
+// rclone sunucuda yoksa betik kurar. Oracle Linux'ta apt yoktur: kurulum hiçbir paket yöneticisine dayanmamalı.
+function noRclone(goodSum) {
+  const t = setup({ extraEnv: S3 });
+  const fake = fs.readFileSync(path.join(t.bin, 'rclone'));
+  fs.rmSync(path.join(t.bin, 'rclone'));
+  fs.mkdirSync(path.join(t.root, 'z/rclone-x'), { recursive: true }); fs.writeFileSync(path.join(t.root, 'z/rclone-x/rclone'), fake);
+  const zip = path.join(t.root, 'r.zip');
+  assert.equal(spawnSync('python3', ['-c', 'import sys,zipfile; zipfile.ZipFile(sys.argv[1],"w").write(sys.argv[2],"rclone-x/rclone")', zip, path.join(t.root, 'z/rclone-x/rclone')]).status, 0);
+  fs.writeFileSync(path.join(t.bin, 'curl'), `#!/bin/bash\nwhile [ $# -gt 0 ]; do [ "$1" = -o ] && cp ${zip} "$2"; shift; done\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(t.bin, 'apt-get'), '#!/bin/sh\nexit 127\n', { mode: 0o755 });
+  const sum = spawnSync('sha256sum', [zip], { encoding: 'utf8' }).stdout.slice(0, 64);
+  const copy = path.join(t.root, 'backup.sh');
+  let body = src.replace('RCLONE_BIN=/usr/local/bin/rclone', `RCLONE_BIN=${t.bin}/rclone`);
+  if (goodSum) body = body.replace(/sum=[0-9a-f]{64}/g, `sum=${sum}`);
+  fs.writeFileSync(copy, body);
+  fs.copyFileSync(path.join(path.dirname(SCRIPT), 'disk.sh'), path.join(t.root, 'disk.sh'));
+  return { t, copy };
+}
+test('rclone yoksa paket yöneticisi olmadan kurulur ve uzak kopya gider', () => {
+  const { t, copy } = noRclone(true);
+  const r = t.run({}, copy);
+  assert.equal(r.code, 0, r.out);
+  assert.match(t.rclone(), /ARGS: copyto/);
+});
+test('indirilen rclone dosyasının özeti tutmazsa kurulmaz; yerel yedek durur, neden panelde yazar', () => {
+  const { t, copy } = noRclone(false);
+  const r = t.run({}, copy);
+  assert.equal(r.code, 3, r.out);
+  assert.ok(!fs.existsSync(path.join(t.bin, 'rclone')));
+  assert.match(t.status(), /DIŞ KOPYA gitmedi: gönderme aracı \(rclone\) kurulamadı/);
+  assert.ok(t.files().includes('trlive-2026-11-30.sql.gz'));
 });
 
 test('eksik S3 ayarı uyarı verir (çıkış 3), rclone çağrılmaz; yerel yedek alınır', () => {

@@ -391,13 +391,6 @@ EOF
   log "Ayrı yükleme sitesi: https://$PAY_DOMAIN"
 fi
 
-# ---------- Uzak yedek (isteğe bağlı) ----------
-# Panelde "Uzak yedek" girildiyse gece yedeğinin uzak kopyası için rclone gerekir (backup.sh). Girilmediyse hiçbir şey yapılmaz.
-if grep -qE "^BACKUP_REMOTE=.+" "$ENVD/extra.env" 2>/dev/null && ! command -v rclone >/dev/null 2>&1; then
-  log "Uzak yedek için rclone kuruluyor"
-  apt-get install -y rclone >/dev/null 2>&1 || log "UYARI: rclone kurulamadı; uzak yedek çalışmayacak (gece yedeği günlüğünde görünür)."
-fi
-
 # ---------- TURN (varsayılan AÇIK; kapatmak için extra.env'e TURN_ENABLED=0) ----------
 # Bazı Wi-Fi ve operatör ağları ses/görüntünün kullandığı UDP kapısını (7882) keser. TURN, medyayı 3478/udp'den geçirir.
 # TLS'li yol (5349/tcp) yazılır ama telefonlar ona ulaşamaz: LiveKit adresi hep 443 olarak verir, orada Caddy vardır (KURULUM.md 6).
