@@ -24,15 +24,19 @@ extension _RoomChat on _RoomScreenState {
     try {
       final r = await Api.get('/api/rooms/${widget.roomId}/messages');
       // Bu yükleme sürerken sohbet temizlendiyse dönen liste eskidir: temizlenen mesajları geri getirmesin.
-      if (!mounted || epoch != _chatEpoch) return;
-      _chatChanged(() {
-        final ids = <String>{};
-        final server = listOf(r['messages']).where((m) => ids.add('${m['id']}') && !_beforeClear(m['createdAt'])).toList();
-        _messages
-          ..replaceRange(0, _messages.length, mergeChatHistory(_messages, server));
-      });
-      if (initial) _scrollChatToEnd(force: true);
+      if (mounted) _applyMessages(listOf(r['messages']), epoch, initial: initial);
     } catch (_) {/* sohbet yüklenemese de oda çalışır */}
+  }
+
+  void _applyMessages(List<Map<String, dynamic>> list, int epoch, {bool initial = false}) {
+    if (epoch != _chatEpoch) return;
+    _chatChanged(() {
+      final ids = <String>{};
+      final server = list.where((m) => ids.add('${m['id']}') && !_beforeClear(m['createdAt'])).toList();
+      _messages
+        ..replaceRange(0, _messages.length, mergeChatHistory(_messages, server));
+    });
+    if (initial) _scrollChatToEnd(force: true);
   }
 
   /// Sohbetin sonuna kaydırır. Kullanıcı yukarı kaydırıp eski mesajları okuyorsa ([force] yoksa) yerinden oynatmaz.

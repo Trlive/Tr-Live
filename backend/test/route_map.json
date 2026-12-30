@@ -54,6 +54,7 @@
     "/api/publisher -> publisherRouter",
     "/api/room-themes -> roomThemesRouter",
     "/api/rooms -> chatRouter",
+    "/api/rooms -> roomEntryRouter",
     "/api/rooms -> roomsRouter",
     "/api/screenshots -> screenshotsRouter",
     "/api/store -> storeRouter",
@@ -122,6 +123,7 @@
     "GET /:kind  ×2",
     "GET /:roomId",
     "GET /:roomId/contributions",
+    "GET /:roomId/entry",
     "GET /:roomId/managers",
     "GET /:roomId/members",
     "GET /:roomId/messages",
@@ -762,7 +764,7 @@
     "USE /:id/panel",
     "USE /v1  ×2"
   ],
-  "total": 758,
+  "total": 759,
   "files": {
     "modules/admin/admin.routes.js": 1,
     "modules/admin/admin_activity.routes.js": 4,
@@ -815,6 +817,7 @@
     "modules/payments/payments_admin.routes.js": 12,
     "modules/payments/play.routes.js": 2,
     "modules/relations/cp.routes.js": 8,
+    "modules/room_entry/room_entry.routes.js": 1,
     "modules/rooms/livekit_webhook.routes.js": 1,
     "modules/rooms/mic_skins.routes.js": 3,
     "modules/rooms/pk.routes.js": 10,

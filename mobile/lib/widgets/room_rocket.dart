@@ -212,7 +212,10 @@ class RocketBar extends StatelessWidget {
 /// Soket olayları oda ekranından [onEvent] ile verilir (`room_rocket`, `room_rocket_boom`).
 class RoomRocketDock extends StatefulWidget {
   final String roomId;
-  const RoomRocketDock({super.key, required this.roomId});
+
+  /// Odaya girişte gelen roket durumu; yoksa kısa süre sonra ayrıca istenir.
+  final Map<String, dynamic>? initial;
+  const RoomRocketDock({super.key, required this.roomId, this.initial});
 
   @override
   State<RoomRocketDock> createState() => RoomRocketDockState();
@@ -232,6 +235,13 @@ class RoomRocketDockState extends State<RoomRocketDock> {
   @override
   void initState() {
     super.initState();
+    final initial = widget.initial;
+    if (initial != null) {
+      scheduleMicrotask(() {
+        if (mounted) _apply(initial);
+      });
+      return;
+    }
     // Odaya giriş anında üye listesi, sohbet ve ses bağlantısıyla yarışmasın: roket durumu giriş oturunca alınır.
     Future<void>.delayed(const Duration(milliseconds: 1800), () {
       if (mounted) refresh();

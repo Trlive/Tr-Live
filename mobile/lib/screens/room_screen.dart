@@ -1,4 +1,5 @@
 import 'dart:async';
+import '../features/live_rooms/domain/room_entry.dart';
 import '../features/live_rooms/domain/rules/seat_rules.dart';
 import '../features/live_rooms/domain/rules/room_format.dart';
 import '../features/live_rooms/presentation/widgets/gift_flight.dart';
@@ -489,12 +490,17 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
       _room = mapOf(r['room']);
       _me = mapOf(r['me']) ?? {};
       SocketService.instance.subscribeRoom(widget.roomId);
-      // Ses bağlantısı (en yavaş adım: token + WebRTC el sıkışması) üye listesini BEKLEMEDEN başlar; sohbet geçmişi de
-      // aynı anda gelir. Koltuktaysam yayın, üye listesi gelince (_loadMembers → _syncPublish) açılır.
+      // Ses bağlantısı (en yavaş adım: token + WebRTC el sıkışması) üye listesini BEKLEMEDEN başlar. Koltuktaysam yayın, üye
+      // listesi gelince (_applyMembers → _syncPublish) açılır. Kalan bilgiler (üyeler, sohbet, puanlar, müzik...) tek istekte gelir.
       _connectLivekit();
-      _loadMessages(initial: true);
-      await _loadMembers();
+      final entry = await _loadEntry();
+      if (entry == null) {
+        _loadMessages(initial: true);
+        await _loadMembers();
+      }
       if (!mounted) return;
+      _entryRocket = mapOf(entry?.part('rocket')?['rocket']);
+      _entryGame = entry?.part('game');
       setState(() => _loading = false);
       // Kendi giriş şeridim (WIP seviyeme göre) de odaya girerken görünür.
       final meRow = _members.where((m) => m['userId']?.toString() == Session.id);
@@ -512,8 +518,9 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
           if (mounted) SocketService.instance.emitLocal({'type': 'local_entrance', 'roomId': widget.roomId, 'user': myEntrance?['user'], 'entranceEffect': myEffect});
         });
       }
-      _loadExtras();
-      MusicService.instance.bind(widget.roomId);
+      _loadExtras(entry);
+      if (entry != null && entry.membersStale) _loadMembers().catchError((_) {});
+      MusicService.instance.bind(widget.roomId, initial: mapOf(entry?.part('music')?['state']));
       RoomPlaylist.instance.bind(widget.roomId);
       _startHeartbeat();
       if (_noticeSeen.contains(widget.roomId)) {
@@ -540,6 +547,29 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
   }
 
+  /// Odaya giriş bilgilerini tek istekte alır, üyeleri ve sohbeti ekrana koyar. null: sunucu bu isteği bilmiyor ya da yanıtlayamadı
+  /// → bilgiler eskisi gibi ayrı ayrı istenir. Bağlantı yoksa / yanıt gelmediyse hata fırlatır: ayrı istekler de gelmezdi.
+  Future<RoomEntry?> _loadEntry() async {
+    final events = _entryEvents = <String>{};
+    final subscribedBefore = SocketService.instance.isSubscribedTo(widget.roomId);
+    final epoch = _chatEpoch;
+    try {
+      final entry = RoomEntry.of(await Api.get('/api/rooms/${widget.roomId}/entry'), events);
+      if (entry == null || !mounted) return entry;
+      _applyMessages(entry.messages, epoch, initial: true);
+      _applyMembers(entry.members, subscribedBefore);
+      return entry;
+    } on ApiException catch (e) {
+      if (e.statusCode == null || e.statusCode == 408) rethrow;
+      return null;
+    } finally {
+      _entryEvents = null;
+    }
+  }
+
+  Set<String>? _entryEvents; // giriş isteği sürerken gelen olaylar
+  Map<String, dynamic>? _entryRocket, _entryGame; // köşedeki roketin ve oyun balonunun ilk durumu
+
   /// Oda içi PK durumunu yeniden okur (süre bitti ama sonuç bildirimi kaçtıysa çubuk takılı kalmasın).
   Future<void> _reloadRoomPk() async {
     try {
@@ -550,31 +580,32 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
 
   /// Oda sahibinin süren saatteki sırası ve haftalık unvanı (başlıktaki etiket). Alınamazsa etiket görünmez, oda etkilenmez.
   HostStanding? _standing;
-  Future<void> _loadStanding() async {
+  Future<void> _loadStanding([Map<String, dynamic>? ready]) async {
     final ownerId = _room?['ownerId']?.toString();
     if (ownerId == null) return;
     try {
-      final r = await Api.get('/api/leaderboards/hourly/host/$ownerId');
+      final r = ready ?? await Api.get('/api/leaderboards/hourly/host/$ownerId');
       // Saatlik yayıncı sıralaması yalnız görüntülü odadadır; sesli odada yalnız haftalık unvan görünür.
       if (mounted) setState(() => _standing = HostStanding.of(_isVideo ? r : {...r, 'rank': null}));
     } catch (_) {/* eski sunucu ya da bağlantı */}
   }
 
-  Future<void> _loadExtras() async {
-    unawaited(_loadStanding());
-    // 7 bağımsız istek AYNI ANDA (eskiden sırayla: odaya girişten sonra 1–2 sn ek bekleme). Biri hata verirse
+  /// [entry]: odaya girişte tek istekle gelen bilgiler; orada olmayan (ya da bayatlayan) parça ayrıca istenir.
+  Future<void> _loadExtras([RoomEntry? entry]) async {
+    unawaited(_loadStanding(entry?.part('standing')));
+    // Bağımsız istekler AYNI ANDA (eskiden sırayla: odaya girişten sonra 1–2 sn ek bekleme). Biri hata verirse
     // diğerleri etkilenmez.
-    Future<Map<String, dynamic>?> get(String path) => Api.get(path).then<Map<String, dynamic>?>((r) => r).catchError((_) => null);
+    Future<Map<String, dynamic>?> get(String part, String path) async => entry?.part(part) ?? await Api.get(path).then<Map<String, dynamic>?>((r) => r).catchError((_) => null);
     final ownerId = _room?['ownerId']?.toString();
     final res = await Future.wait<Map<String, dynamic>?>([
-      get('/api/rooms/${widget.roomId}/scoreboard'),
-      get('/api/rooms/${widget.roomId}/pk'),
-      _isVideo ? Future.value(null) : get('/api/rooms/${widget.roomId}/room-pk'),
-      get('/api/rooms/${widget.roomId}/lucky-bags'),
-      get('/api/rooms/${widget.roomId}/mic/queue'),
-      ownerId != null && ownerId != Session.id ? get('/api/rooms/hosts/$ownerId/favorite') : Future.value(null),
-      get('/api/app/config'),
-      get('/api/activities/access'),
+      get('scoreboard', '/api/rooms/${widget.roomId}/scoreboard'),
+      get('pk', '/api/rooms/${widget.roomId}/pk'),
+      _isVideo ? Future.value(null) : get('roomPk', '/api/rooms/${widget.roomId}/room-pk'),
+      get('luckyBags', '/api/rooms/${widget.roomId}/lucky-bags'),
+      get('micQueue', '/api/rooms/${widget.roomId}/mic/queue'),
+      ownerId != null && ownerId != Session.id ? get('favorite', '/api/rooms/hosts/$ownerId/favorite') : Future.value(null),
+      get('config', '/api/app/config'),
+      get('activities', '/api/activities/access'),
     ]);
     if (!mounted) return;
     final s = res[0], pk = res[1], roomPk = res[2], lb = res[3], q = res[4], f = res[5], c = res[6], act = res[7];
@@ -684,7 +715,10 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   Future<void> _loadMembers() async {
     final subscribedBefore = SocketService.instance.isSubscribedTo(widget.roomId);
     final r = await Api.get('/api/rooms/${widget.roomId}/members');
-    if (!mounted) return;
+    if (mounted) _applyMembers(r, subscribedBefore);
+  }
+
+  void _applyMembers(Map<String, dynamic> r, bool subscribedBefore) {
     // Anlık görüntü abonelik onayından ÖNCE alındıysa, onaydaki numarayla karşılaştırılacak (aradaki olaylar kaçmış olabilir).
     final snap = (r['seq'] as num?)?.toInt();
     _snapSeq = !subscribedBefore && snap != null ? snap : null;
@@ -1098,7 +1132,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                             curve: Curves.easeOut,
                             right: 8 + (panel && _isLive && _hasGuests ? _pipW(w) + 6 : 0),
                             bottom: rocketBottom,
-                            child: Offstage(offstage: _inputOpen, child: RoomRocketDock(key: _rocketKey, roomId: widget.roomId)),
+                            child: Offstage(offstage: _inputOpen, child: RoomRocketDock(key: _rocketKey, roomId: widget.roomId, initial: _entryRocket)),
                           ),
                         ]);
                       },
@@ -1176,7 +1210,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                     ),
                   ),
                 // Oda oyunları (Ludo, TEK): açık oyun varken sağda balon; dokununca üstte oyun penceresi. En üstte durur.
-                Positioned.fill(child: RoomTekDock(key: _tekDockKey, roomId: widget.roomId, seatStrip: _gameSeatStrip)),
+                Positioned.fill(child: RoomTekDock(key: _tekDockKey, roomId: widget.roomId, initial: _entryGame, seatStrip: _gameSeatStrip)),
                 ]);
                 }))),
       ),

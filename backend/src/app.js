@@ -18,6 +18,7 @@ import { router as meRouter } from './modules/users/me.routes.js';
 import { router as usersRouter } from './modules/users/users.routes.js';
 import { router as inventoryRouter } from './modules/users/inventory.routes.js';
 import { router as roomsRouter } from './modules/rooms/rooms.routes.js';
+import { router as roomEntryRouter } from './modules/room_entry/room_entry.routes.js';
 import { router as familiesRouter } from './modules/families/families.routes.js';
 import { router as wipRouter } from './modules/users/wip.routes.js';
 import { GATED_MODULES, moduleGate } from './middleware/hybrid/module_gate.js';
@@ -273,6 +274,7 @@ app.use('/api/users', usersRouter);
 app.use('/api/inventory', inventoryRouter);
 app.use('/api/rooms', roomsRouter);
 app.use('/api/rooms', chatRouter);
+app.use('/api/rooms', roomEntryRouter); // odaya giriş bilgileri tek istekte
 app.use('/api/messages', messagesRouter);
 app.use('/api/friends', friendsRouter);
 app.use('/api/cp', cpRouter);

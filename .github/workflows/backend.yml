@@ -137,6 +137,10 @@ jobs:
       - run: node --test --test-force-exit test/idempotency_commit_pg.test.js test/room_seat_scoreboard_pg.test.js test/payouts_pg.test.js test/mic_session_pg.test.js test/staff_guard_pg.test.js test/owner_only_pg.test.js test/account_security_pg.test.js test/social_lists_pg.test.js test/privacy_media_pg.test.js test/load_pg.test.js test/lock_order_pg.test.js test/media_care_pg.test.js test/gift_pack_pg.test.js test/titles_view_pg.test.js test/app_check_pg.test.js test/frame_types_pg.test.js test/publisher_guard_pg.test.js test/publisher_hardening_pg.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
+      # Odaya giriş bilgileri tek yanıtta, eski uçlarla aynı ve aynı yetkiyle (kendi geçici veritabanında).
+      - run: node --test --test-force-exit test/room_entry_pg.test.js
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
       # Migration 134-137 provası (veri dolu e2e veritabanında): geri al → uygula → geri al → yeniden uygula; para ve
       # kimlik tabloları bayt bayt aynı kalmalı, geri alma birebir dönmeli (tools/migration_rehearsal.mjs).
       - run: node tools/migration_rehearsal.mjs

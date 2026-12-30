@@ -162,7 +162,8 @@ class MusicService {
     return pos > dur ? dur : pos;
   }
 
-  Future<void> bind(String roomId) async {
+  /// [initial]: odaya girişte gelen müzik durumu; yoksa sunucudan ayrıca istenir.
+  Future<void> bind(String roomId, {Map<String, dynamic>? initial}) async {
     _roomId = roomId;
     if (!_callHooked) {
       _callHooked = true;
@@ -170,7 +171,7 @@ class MusicService {
       EffectPrefs.roomMuted.addListener(() => _player?.setVolume(_vol).catchError((_) {}));
       RoomAudio.systemSilent.addListener(() => _player?.setVolume(_vol).catchError((_) {}));
     }
-    await refresh();
+    await (initial == null ? refresh() : apply(initial));
     _resync?.cancel();
     // Sapmayı düzeltmek için dakikada bir sunucu durumuyla yeniden eşitle — yalnızca müzik çalarken (durum değişiklikleri
     // zaten soketten anında gelir; müzik yokken boşuna sorulmaz).
