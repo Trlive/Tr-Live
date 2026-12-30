@@ -119,7 +119,7 @@ describe('Hazır hediye paketi (PostgreSQL)', { skip, timeout: 120000 }, () => {
     const added = await list();
     assert.equal(added.length, 4);
     for (const g of added) {
-      assert.deepEqual([g.name, g.price, g.category, g.is_active, g.has_alpha, g.play_mode], [want[g.key], 20000, 'vip', true, true, 'full']);
+      assert.deepEqual([g.name, g.price, g.category, g.is_active, g.has_alpha, g.play_mode], [want[g.key], 20000, 'popular', true, true, 'full']);
       const f = await file(g.animation_url);
       assert.ok(f.data.equals(await fs.readFile(new URL(`${g.key}.mp4`, src))), 'dosya bayt bayt aynı');
       const info = await withTemp(f.data, 'mp4', (p) => probeFull(p));

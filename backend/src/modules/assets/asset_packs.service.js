@@ -142,10 +142,10 @@ const GIFTS = [
   ['g_fireworks', 'Havai Fişekli Şato', 1999, 'popular'],
   ['g_dj', 'DJ', 999, 'popular'],
   // Taraftar hediyeleri: çizimleri TR Live'a özgü, sessiz; kulüp adı ve arması yok.
-  ['g_fanlion', 'Aslan Kükremesi', 20000, 'vip'],
-  ['g_fancanary', 'Kanarya Uçuşu', 20000, 'vip'],
-  ['g_faneagle', 'Kara Kartal', 20000, 'vip'],
-  ['g_fantwinhead', 'Çift Başlı Kartal', 20000, 'vip'],
+  ['g_fanlion', 'Aslan Kükremesi', 20000, 'popular'],
+  ['g_fancanary', 'Kanarya Uçuşu', 20000, 'popular'],
+  ['g_faneagle', 'Kara Kartal', 20000, 'popular'],
+  ['g_fantwinhead', 'Çift Başlı Kartal', 20000, 'popular'],
 ];
 
 const FRAME_META = new Map(FRAMES.map(([key, name, scale]) => [key, { name, scale }]));
