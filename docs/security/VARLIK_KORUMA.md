@@ -175,7 +175,8 @@ Diğer test sonuçları (2.195.0, 27.12.2026, yerel):
 0. **Depo herkese açık (EN BÜYÜK, sahip adımı).** Depo gizli yapılana kadar kaynak kod, tasarım dosyaları, APK'nın
    görsel şifre anahtarı (aşağıdaki #1'i anlamsız kılar) ve silinmiş yüklemelerin PR sayfalarındaki kopyaları
    herkesçe görülebilir. Bölüm 7'deki tek anahtarla kapanır. Bu yapılmadan diğer katmanların bir kısmı kâğıt üzerinde
-   kalır: hazır hediye videoları (`hediyeler/hazir/pack30`) depodan doğrudan indirilir, şifreleme yöntemi kaynaktan okunur.
+   kalır: şifreleme yöntemi kaynaktan okunur. Hazır hediye videoları güncel depodan kaldırıldı (30.12.2026), ama eski
+   kayıtlarda durur; depo gizli olana kadar oradan indirilebilir.
 1. **APK görsel anahtarı uygulamanın içinde.** Tersine mühendislik yapan kararlı biri anahtarı bulup arayüz
    görsellerini çözebilir. Bu katman yalnız zip ile açan ve dosya yöneticisiyle bakan kişiyi durdurur. (Depo gizli
    olunca anahtarın kaynaktan doğrudan okunması da biter; #0'a bağlı.)
