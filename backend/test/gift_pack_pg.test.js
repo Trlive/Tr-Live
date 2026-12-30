@@ -3,6 +3,7 @@
 //  P2 elle seçilmiş simge korunur; yöneticinin sildiği hediye geri gelmez; daha yeni sürüm ezilmez; bozuk dosya diğerlerini durdurmaz
 //  P3 ikinci açılış hiçbir şeyi değiştirmez; bakım paket videosuna dokunmaz
 //  P4 "Geri al" eski dosyaya döner ve sonraki açılış bunu bozmaz
+//  P5 depodaki taraftar hediyeleri: yeni hediye olarak 20.000 Coin'e, sessiz ve bakım gerektirmeden kurulur
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -10,7 +11,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { skipPg, startPgApp, rnd } from './pg_app.js';
 import { brightnessMask, encode } from './helpers/gift_video.js';
-import { ffmpegAvailable } from '../src/modules/media/media_tools.service.js';
+import { ffmpegAvailable, probeFull, withTemp } from '../src/modules/media/media_tools.service.js';
 import { ensureVapc, vapcJson, writeVapc } from '../src/modules/media/media.service.js';
 import { careVap, CARE_VERSION, prepareVideo } from '../src/modules/media/media_vap.service.js';
 
@@ -106,5 +107,28 @@ describe('Hazır hediye paketi (PostgreSQL)', { skip, timeout: 120000 }, () => {
     assert.equal(fileId((await gift('g_rose')).animation_url), id.g_rose.video);
     assert.equal(await packs.seedAssetPacks(), 0);
     assert.equal(fileId((await gift('g_rose')).animation_url), id.g_rose.video);
+  });
+
+  test('P5 taraftar hediyeleri yeni hediye olarak kurulur', async () => {
+    const src = new URL('../../hediyeler/hazir/pack30/', import.meta.url);
+    const want = { g_fanlion: 'Aslan Kükremesi', g_fancanary: 'Kanarya Uçuşu', g_faneagle: 'Kara Kartal', g_fantwinhead: 'Çift Başlı Kartal' };
+    for (const k of Object.keys(want)) for (const x of ['.mp4', '_icon.png']) await fs.copyFile(new URL(k + x, src), path.join(dir, 'pack30', k + x));
+    assert.equal(await packs.seedAssetPacks(), 4);
+    const list = async () => rows(`SELECT a.key, g.name, g.coin_price::int AS price, g.category, g.is_active, g.has_alpha, g.play_mode, g.animation_url, g.icon_url
+      FROM asset_items a JOIN gifts g ON g.id = a.ref_id WHERE a.key = ANY($1) ORDER BY a.key`, [Object.keys(want)]);
+    const added = await list();
+    assert.equal(added.length, 4);
+    for (const g of added) {
+      assert.deepEqual([g.name, g.price, g.category, g.is_active, g.has_alpha, g.play_mode], [want[g.key], 20000, 'vip', true, true, 'full']);
+      const f = await file(g.animation_url);
+      assert.ok(f.data.equals(await fs.readFile(new URL(`${g.key}.mp4`, src))), 'dosya bayt bayt aynı');
+      const info = await withTemp(f.data, 'mp4', (p) => probeFull(p));
+      assert.ok(!info.audio, 'ses yok'); assert.ok(info.w <= 1920 && info.duration > 5 && info.duration < 6);
+      assert.equal((await careVap(f.data)).action, 'none', 'sunucu yeniden sıkıştırmaz');
+      assert.ok((await file(g.icon_url)).data.length > 1000);
+    }
+    await app.q(`UPDATE gifts SET coin_price = 25000 WHERE id = (SELECT ref_id FROM asset_items WHERE key = 'g_fanlion')`);
+    assert.equal(await packs.seedAssetPacks(), 0, 'ikinci açılış yeniden eklemez');
+    assert.equal((await list()).find((g) => g.key === 'g_fanlion').price, 25000, 'panelden değişen fiyat korunur');
   });
 });
