@@ -142,6 +142,10 @@ class _HomeScreenState extends State<HomeScreen> {
     unawaited(PushService.syncToken());
     _cpSub = SocketService.instance.events.listen((e) {
       if (!mounted) return;
+      if (e['type'] == 'notify' && e['kind'] == 'room_cover') {
+        unawaited(Session.refresh().catchError((_) {})); // yayın açma sayfasında "GIF seç" hemen çıksın
+        return;
+      }
       if (e['type'] == 'agency_invite') {
         final a = (mapOf(e['agency'])?['name'] ?? tx('Bir ajans')).toString();
         toast(context, tx('{a} seni yayıncı olarak davet etti (Mesajlar → Ajans Mesajı)', {'a': a}));

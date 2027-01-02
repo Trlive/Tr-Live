@@ -12,7 +12,7 @@ import { router as scoreboardRouter } from './rooms_scoreboard.routes.js';
 import { router as mediaRouter } from './rooms_media.routes.js';
 import { hourlyTopHosts } from './hourly_pin.service.js';
 import { roomList } from './room_list.js';
-import { ROOM_COVER_ANIM, coverNow, coverSql, setAnimatedCover } from './room_cover.service.js';
+import { ROOM_COVER_ANIM, coverNow, coverSql, requireRoomGif, roomGifRight, setAnimatedCover } from './room_cover.service.js';
 import { storeScreened } from '../media/images.service.js';
 import { isAnimatedImage, mimeFor } from '../media/media.service.js';
 import { membersView, isFavoriteHost } from './room_members.service.js';
@@ -234,6 +234,8 @@ router.get('/:roomId/managers', requireAuth, async (req, res) => {
       ...(owner ? [{ role: 'owner', user: roomUser(owner, req.user.id) }] : []),
       ...r.rows.map((m) => ({ role: m.role, user: roomUser(m, req.user.id) })),
     ],
+    // Oda bilgisi penceresindeki "GIF kapak ekle": yalnız hakkı olan oda sahibine gider.
+    roomGif: room.owner_id === req.user.id ? await roomGifRight(req.user.id) : null,
   });
 });
 
@@ -585,8 +587,6 @@ router.patch('/:roomId', requireAuth, userLimit('room_settings', 20, 60e3), asyn
 });
 
 // Oda kapak fotoğrafı (oda sahibi / yardımcı sahip).
-
-// Oda kapak fotoğrafı (oda sahibi / yardımcı sahip).
 router.put('/:roomId/cover', requireAuth, userLimit('room_cover', 10, 10 * 60e3), async (req, _res, next) => {
   // Yetki, gövde belleğe alınmadan önce denetlenir.
   const me = await memberOf(uuid(req.params.roomId, 'Oda'), req.user.id);
@@ -600,24 +600,24 @@ router.put('/:roomId/cover', requireAuth, userLimit('room_cover', 10, 10 * 60e3)
   const buf = req.body;
   const animated = Buffer.isBuffer(buf) && buf.length ? isAnimatedImage(buf) : null;
   if (animated) {
-    // Hareketli oda profili: hak oda sahibinin VIP üyeliğindedir. Sabit fotoğraf yerinde kalır; üyelik bitince o görünür.
-    await requireFeature(before.owner_id, 'animatedRoomCover', 'Hareketli oda profili');
+    // Hareketli oda profili: yalnız hakkı olan oda sahibi kendi GIF'ini koyar. Sabit fotoğraf yerinde kalır; hak bitince o görünür.
+    if (me.role !== 'owner') throw fail('Hareketli kapağı yalnız oda sahibi koyabilir.', 403);
+    await requireRoomGif(req.user.id);
     if (buf.length > 5 * 1024 * 1024) throw fail('Hareketli fotoğraf 5 MB’tan küçük olmalı.');
     const url = await storeScreened(buf, { kind: animated, mime: mimeFor(animated), ext: animated, ownerId: req.user.id, purpose: ROOM_COVER_ANIM });
-    await setAnimatedCover(before, url, me.role === 'owner');
+    await setAnimatedCover(before, url);
   } else {
     if (Buffer.isBuffer(buf) && buf.length > 3 * 1024 * 1024) throw fail('Görsel 3 MB’tan küçük olmalı.');
     const url = await saveUpload(req, 'room_cover');
     await query(`UPDATE rooms SET cover_url = $2 WHERE id = $1`, [roomId, url]);
     await query(`UPDATE room_profiles SET cover_url = $3, updated_at = NOW() WHERE owner_id = $1 AND room_type = $2`, [before.owner_id, before.room_type, url]);
-    await setAnimatedCover(before, null, me.role === 'owner');
+    await setAnimatedCover(before, null);
     await removeUpload(before.cover_url);
     before.cover_url = url;
   }
   roomList.clear();
   const event = await settingsEvent(before);
   hub.broadcastRoom(roomId, event);
-  // url: odada görünen kapak. Sahibin ödülü takılıyken yardımcı sahibin yüklediği fotoğraf ödül bitince görünür.
   res.json({ url: event.coverUrl, animated: Boolean(animated) });
 });
 

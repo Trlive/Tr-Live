@@ -21,6 +21,8 @@ extension _RoomAdmin on _RoomScreenState {
     final res = await guard(context, () => Api.get('/api/rooms/${widget.roomId}/managers'));
     if (!mounted) return;
     final managers = listOf(res?['managers']);
+    // GIF kapak hakkı az önce verilmiş / bitmiş olabilir: pencere her açılışta sunucunun yanıtına bakar.
+    if (_myRole == 'owner' && res != null && '${res['roomGif']}' != '${Session.me.value?['roomGif']}') Session.me.value = {...?Session.me.value, 'roomGif': res['roomGif']};
     final owner = _members.where((m) => m['role'] == 'owner');
     // Oda sahibi şu an odada değilse bilgisi yönetici listesinden alınır (oda kartı arka planı için).
     final ownerUser = owner.isNotEmpty ? mapOf(owner.first['user']) : mapOf(managers.where((x) => x['role'] == 'owner').firstOrNull?['user']);
@@ -32,7 +34,19 @@ extension _RoomAdmin on _RoomScreenState {
       canEdit: canEdit,
       onEdit: () => _roomEdit(managers),
       onSettings: _roomSettings,
+      onGif: _myRole == 'owner' && canRoomGif ? _addGifCover : null,
     );
+  }
+
+  /// Oda bilgisi → "GIF kapak ekle": seçilen GIF olduğu gibi kapağa konur (ana sayfa kartı ve oda başlığı).
+  Future<void> _addGifCover() async {
+    final gif = await pickAnimated(context);
+    if (gif == null || !mounted) return;
+    toast(context, tx('GIF yükleniyor…'));
+    final r = await guard(context, () => Api.putBytes('/api/rooms/${widget.roomId}/cover', gif.bytes, gif.mime));
+    if (r == null || !mounted) return;
+    _set(() => _room = {...?_room, 'coverUrl': r['url']});
+    toast(context, tx('GIF kapağın eklendi.'));
   }
 
   Future<void> _roomEdit(List<Map<String, dynamic>> managers) async {

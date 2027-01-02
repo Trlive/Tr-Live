@@ -50,10 +50,16 @@ void main() {
   const hidden = {'id': 'u2', 'displayName': 'Gizli Kullanıcı', 'isHidden': true, 'hiddenId': '7K2M9'};
 
   /// [host]: ekrana oda sahibinin gözünden bakılır (araçlar penceresi, müzik kutusu). [guests]: koltukta oturan kişi sayısı.
-  void api({required String type, String layout = 'grid', required Map<String, dynamic> standing, bool family = true, int seats = 8, bool host = false, int guests = 5, bool secret = false}) {
+  void api({required String type, String layout = 'grid', required Map<String, dynamic> standing, bool family = true, int seats = 8, bool host = false, int guests = 5, bool secret = false, bool gifRight = false}) {
     Api.client = MockClient((r) async {
       http.Response j(Object o) => http.Response.bytes(utf8.encode(jsonEncode(o)), 200, headers: {'content-type': 'application/json; charset=utf-8'});
       final p = r.url.path;
+      if (p.endsWith('/managers')) {
+        return j({
+          'managers': [for (final (i, u) in people.take(3).indexed) {'role': i == 0 ? 'owner' : 'cohost', 'user': u}],
+          'roomGif': gifRight ? {'until': DateTime.now().add(const Duration(days: 7)).toIso8601String()} : null,
+        });
+      }
       if (p.endsWith('/livekit-token')) return j({'url': 'ws://ses.example', 'token': 'x'});
       if (p.contains('/hourly/host/')) return j({'endsAt': DateTime.now().add(const Duration(minutes: 25)).toIso8601String(), ...standing});
       if (p.endsWith('/rocket')) {
@@ -274,6 +280,20 @@ void main() {
     await fx('yer_sesli_kucuk', type: 'audio', gift: 'kucuk');
     await fx('yer_canli_kucuk', type: 'video', layout: 'live', gift: 'kucuk');
     await fx('yer_sesli_yazi', type: 'audio', lines: true);
+  });
+
+  testWidgets('oda bilgisi: GIF kapak', (t) async {
+    if (!shotsOn) return;
+    for (final (name, right) in [('oda_bilgi_gif', true), ('oda_bilgi_sade', false)]) {
+      api(type: 'audio', standing: {'rank': 2, 'title': 'king'}, host: true, gifRight: right);
+      await roomShot(t, name, host: true, then: () async {
+        await t.tap(find.text('Kral Sofrası').first);
+        for (var i = 0; i < 14; i++) {
+          await t.pump(const Duration(milliseconds: 50));
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1)));
+        }
+      });
+    }
   });
 
   testWidgets('açılır profil penceresi', (t) async {

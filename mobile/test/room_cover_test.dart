@@ -1,4 +1,4 @@
-// Hareketli oda profili (2.200.0): WIP 10–11 oda fotoğrafına GIF koyar; ödül Görünüm sayfasında kendi sekmesindedir.
+// Hareketli oda profili (2.200.0): hakkı olan (WIP 10–11 ya da ödül) oda kapağına kendi GIF'ini koyar; seçenek başkasına hiç görünmez.
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -9,13 +9,11 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:tr_live/screens/room_screen.dart';
-import 'package:tr_live/screens/store_screens.dart';
 import 'package:tr_live/services/api.dart';
 import 'package:tr_live/services/room_audio.dart';
 import 'package:tr_live/services/session.dart';
 import 'package:tr_live/services/socket_service.dart';
 import 'package:tr_live/widgets/net_image.dart';
-import 'package:tr_live/widgets/room_card.dart';
 import 'package:tr_live/widgets/room_sheets.dart';
 import 'support/fake_livekit.dart';
 import 'support/secure_root.dart';
@@ -37,7 +35,7 @@ void main() {
   tearDown(() => Session.me.value = null);
   final gif = Uint8List.fromList([...ascii.encode('GIF89a'), 1, 0, 1, 0, 0, 0, 0, 0x3b]);
 
-  Map<String, dynamic> me(bool animated) => {'id': 'u1', 'displayName': 'Ben', 'wip': {'level': animated ? 10 : 9, 'features': {'animatedRoomCover': animated}}};
+  Map<String, dynamic> me(bool gif) => {'id': 'u1', 'displayName': 'Ben', 'roomGif': gif ? {'until': null} : null};
 
   /// Oda bilgilerini düzenleme sayfasını açar, fotoğrafa dokunur, [file] hareketli fotoğraf olarak seçilir; sunucuya gidenleri döner.
   Future<List<http.Request>> pick(WidgetTester t, {required bool isOwner, required Uint8List file, String name = 'a.gif'}) async {
@@ -55,8 +53,8 @@ void main() {
     for (var i = 0; i < 8; i++) {
       await t.pump(const Duration(milliseconds: 80));
     }
-    if (find.text('Hareketli fotoğraf seç').evaluate().isNotEmpty) {
-      await t.tap(find.text('Hareketli fotoğraf seç'));
+    if (find.text('GIF seç').evaluate().isNotEmpty) {
+      await t.tap(find.text('GIF seç'));
       for (var i = 0; i < 40; i++) { // dosya gerçek diskten okunur
         await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 5)));
         await t.pump(const Duration(milliseconds: 20));
@@ -70,7 +68,7 @@ void main() {
     await t.pump(const Duration(seconds: 6));
   }
 
-  testWidgets('WIP 10 oda sahibi GIF seçer: dosya olduğu gibi gider, yeni fotoğraf ekranda görünür', (t) async {
+  testWidgets('hakkı olan oda sahibi GIF seçer: dosya olduğu gibi gider, yeni fotoğraf ekranda görünür', (t) async {
     Session.me.value = me(true);
     final sent = await pick(t, isOwner: true, file: gif);
     expect(sent, hasLength(1));
@@ -82,10 +80,10 @@ void main() {
   });
 
   testWidgets('hakkı olmayana ve yardımcı sahibe hareketli seçeneği çıkmaz', (t) async {
-    for (final (owner, animated) in [(true, false), (false, true)]) {
-      Session.me.value = me(animated);
+    for (final (owner, right) in [(true, false), (false, true)]) {
+      Session.me.value = me(right);
       expect(await pick(t, isOwner: owner, file: gif), isEmpty);
-      expect(find.text('Hareketli fotoğraf seç'), findsNothing);
+      expect(find.text('GIF seç'), findsNothing);
       await close(t);
     }
   });
@@ -100,48 +98,74 @@ void main() {
     await close(t);
   });
 
-  testWidgets('Görünüm: ödül kendi sekmesinde, oda kartında nasıl durduğu görünür; mağazaya yönlendirmez', (t) async {
-    t.view.physicalSize = const Size(2600, 2400);
-    t.view.devicePixelRatio = 2.6;
-    addTearDown(t.view.reset);
-    Session.me.value = me(false);
-    var items = <Map<String, dynamic>>[
-      {'id': 'k', 'itemType': 'room_cover', 'itemName': 'Altın Oda', 'assetUrl': '/media/odul.gif', 'equipped': true, 'itemKey': 'k', 'expiresAt': null},
-    ];
-    final old = Api.client;
-    addTearDown(() => Api.client = old);
-    Api.client = MockClient((r) async => http.Response(jsonEncode({'items': items}), 200, headers: {'content-type': 'application/json; charset=utf-8'}));
-    Future<void> open() async {
-      await t.pumpWidget(MaterialApp(key: UniqueKey(), home: const AppearanceScreen()));
-      for (var i = 0; i < 6; i++) {
-        await t.pump(const Duration(milliseconds: 60));
+  /// Odayı açar, oda adına dokunur (oda bilgisi penceresi) ve [body] çalışır.
+  Future<void> withSheet(WidgetTester t, {required String role, Map<String, dynamic>? right, required Future<void> Function(FakeRoomApi api, Future<void> Function(int ms) run) body}) async {
+    final onError = FlutterError.onError;
+    FlutterError.onError = (d) => '${d.exception}'.contains('overflowed') ? null : onError?.call(d); // deneme yazı tipi geniş
+    try {
+      t.view.physicalSize = const Size(1080, 2340);
+      t.view.devicePixelRatio = 3;
+      addTearDown(t.view.reset);
+      SharedPreferences.setMockInitialValues({'asked_notification': true});
+      Session.me.value = {'id': 'u1', 'displayName': 'Ben', 'coins': '100', 'silver': '0'};
+      FakePhone().install();
+      final api = FakeRoomApi(others: 1, role: role, roomGif: right)..install();
+      RoomAudio.debugReset();
+      newLiveKitRoom = FakeSfu().room;
+      Future<void> run(int ms) async {
+        for (var i = 0; i < ms ~/ 50; i++) {
+          await t.pump(const Duration(milliseconds: 50));
+          await t.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 1)));
+        }
       }
-      await t.dragUntilVisible(find.text('Hareketli Oda Profili'), find.byType(ListView).first, const Offset(-120, 0));
-      await t.ensureVisible(find.text('Hareketli Oda Profili').first);
-      await t.pump();
-      await t.tap(find.text('Hareketli Oda Profili').first);
-      for (var i = 0; i < 6; i++) {
-        await t.pump(const Duration(milliseconds: 60));
-      }
-    }
 
-    await open();
-    expect(find.text('Altın Oda'), findsWidgets);
-    expect(find.text('Kaldır'), findsOneWidget);
-    await t.tap(find.text('Önizleme'));
-    for (var i = 0; i < 6; i++) {
-      await t.pump(const Duration(milliseconds: 60));
+      await t.pumpWidget(MaterialApp(builder: secureAssetsBuilder, home: const RoomScreen(roomId: 'r1')));
+      await run(3500);
+      await t.tap(find.text('Oda').first);
+      await run(700);
+      expect(find.text('Oda Duyurusu'), findsOneWidget);
+      await body(api, run);
+      await t.pumpWidget(const SizedBox());
+      await run(15000);
+    } finally {
+      FlutterError.onError = onError;
     }
-    expect(t.widget<RoomCard>(find.byType(RoomCard).first).room['coverUrl'], endsWith('/media/odul.gif'));
-    items = [];
-    await open();
-    expect(find.textContaining('Ödül olarak verilir'), findsOneWidget);
-    expect(find.byType(RoomCard), findsNothing);
-    expect(find.text('Mağazaya git'), findsNothing);
-    await close(t);
+  }
+
+  testWidgets('oda bilgisi: ödül alan oda sahibi "GIF kapak ekle"ye basar, GIF’i kapakta görünür', (t) async {
+    final f = File('${dir.path}/kendi.gif')..writeAsBytesSync(gif);
+    FilePicker.platform = _Files(f.path);
+    await withSheet(t, role: 'owner', right: {'until': '2027-01-09T12:00:00Z'}, body: (api, run) async {
+      expect(find.textContaining('09.01.2027'), findsOneWidget);
+      await t.tap(find.text('GIF kapak ekle'));
+      await run(1500);
+      expect(api.sent.map((e) => e.$1), contains('PUT /api/rooms/r1/cover'));
+      expect(find.text('Oda Duyurusu'), findsNothing);
+      expect(t.widgetList<NetImg>(find.byType(NetImg)).any((w) => w.url.endsWith('/media/benim.gif')), isTrue);
+    });
   });
 
-  testWidgets('ödül verilince ya da bitince açık odanın fotoğrafı kendiliğinden değişir', (t) async {
+  testWidgets('oda bilgisi: süresiz hakta tarih yazmaz', (t) async {
+    await withSheet(t, role: 'owner', right: {'until': null}, body: (api, run) async {
+      expect(find.text('GIF kapak ekle'), findsOneWidget);
+      expect(find.textContaining('tarihine kadar'), findsNothing);
+    });
+  });
+
+  for (final (role, who) in const [('owner', 'hakkı olmayan oda sahibi'), ('cohost', 'yardımcı sahip'), ('user', 'odadaki kullanıcı')]) {
+    testWidgets('oda bilgisi: $who GIF seçeneğini görmez', (t) async {
+      await withSheet(t, role: role, body: (api, run) async {
+        expect(find.text('GIF kapak ekle'), findsNothing);
+        if (role == 'user') return;
+        await t.tap(find.text('Düzenle'));
+        await run(700);
+        expect(find.text('Bilgileri Düzenle'), findsOneWidget);
+        expect(find.textContaining('GIF'), findsNothing);
+      });
+    });
+  }
+
+  testWidgets('GIF konunca ya da hak bitince açık odanın fotoğrafı kendiliğinden değişir', (t) async {
     final onError = FlutterError.onError;
     FlutterError.onError = (d) => '${d.exception}'.contains('overflowed') ? null : onError?.call(d); // deneme yazı tipi geniş
     try {

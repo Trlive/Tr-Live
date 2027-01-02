@@ -871,5 +871,9 @@
 "Fotoğraf göndermek için önce arkadaş olmalısınız.": "Debéis ser amigos para enviar una foto.",
 "Arkadaş olmadan mesaj": "Mensaje sin ser amigos",
 "Hareketli oda profili": "Perfil de sala animado",
-"Oda profili için gif ya da webp dosyası yükleyin (video olmaz).": "Sube un archivo gif o webp para el perfil de la sala (no vídeo)."
+"Hareketli kapağı yalnız oda sahibi koyabilir.": "Solo el dueño de la sala puede poner una portada animada.",
+"Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.": "No se sube ningún archivo para el perfil de sala animado: da un plazo al usuario y él pone su propio GIF.",
+"Bu öğe silinemez; vermek istemiyorsanız kapatın.": "Este artículo no se puede eliminar; desactívalo si no quieres darlo.",
+"Hareketli oda profili kazandın 🎁": "Ganaste un perfil de sala animado 🎁",
+"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Ahora puedes poner tu propio GIF como portada: en tu sala, toca el nombre arriba a la izquierda y luego “Añadir portada GIF”."
 }

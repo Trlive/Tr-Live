@@ -8,7 +8,7 @@ import { Card, inputCls } from "@/shared/components/ui";
 import type { Detail } from "./user-detail";
 import { ActionMsg, Field, btnDanger, btnDangerOutline, btnGhost, btnOk, mayAct, selectCls, useAction, useMoneyPost } from "@/shared/components/kit";
 import { confirmTyped } from "@/modules/admin/shared/confirm-typed";
-import { ITEM_TYPES } from "@/modules/admin/item-types";
+import { ITEM_TYPES, ITEM_WHERE, NO_FILE } from "@/modules/admin/item-types";
 
 type Run = (label: string, fn: () => Promise<void | false | string>) => Promise<void>;
 
@@ -477,8 +477,10 @@ function GrantCard({ data, onChanged }: { data: Detail; onChanged: () => void })
   const u = data.user;
   const [cat, setCat] = useState("frame");
   const items = useApi<{ items: { key: string; name: string; wip?: boolean }[] }>(`/api/admin/grantables?category=${cat}`);
-  const [key, setKey] = useState("");
+  const [picked, setKey] = useState("");
   const [days, setDays] = useState("30");
+  const fixed = NO_FILE.includes(cat); // tek bir hazır hak: ayrıca öğe seçtirilmez
+  const key = fixed ? (items.data?.items[0]?.key ?? "") : picked;
   return (
     <ActionCard title="Öğe ver (çerçeve, araç, balon, madalya...)" icon={<Gift size={16} />}>
       {(run, busy) => (
@@ -507,14 +509,15 @@ function GrantCard({ data, onChanged }: { data: Detail; onChanged: () => void })
               <option value="">Süresiz</option>
             </select>
           </div>
-          <select value={key} onChange={(e) => setKey(e.target.value)} className={`${selectCls} w-full`} aria-label="Öğe" disabled={items.loading}>
+          {fixed && <p className="text-xs text-gray-400">{key || items.loading ? ITEM_WHERE[cat] : "Bu öğe kapalı: Mağaza ve hediye → Katalog → Mağaza ürünleri sayfasından açın."}</p>}
+          {!fixed && <select value={key} onChange={(e) => setKey(e.target.value)} className={`${selectCls} w-full`} aria-label="Öğe" disabled={items.loading}>
             <option value="">{items.loading ? "Yükleniyor..." : items.data?.items.length ? "Öğe seçin" : "Bu kategoride öğe yok"}</option>
             {items.data?.items.map((i) => (
               <option key={i.key} value={i.key}>
                 {i.name}
               </option>
             ))}
-          </select>
+          </select>}
           {items.error && <p className="text-xs text-red-300">{items.error}</p>}
           <button
             type="button"

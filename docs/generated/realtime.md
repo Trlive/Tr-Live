@@ -58,6 +58,7 @@ Bağlantı: `wss://SUNUCU/ws?token=JWT`. Mesajlar JSON, her mesajda `type` alan�
 | `room_chat_cleared` | odaya | modules/messaging/chat.routes.js |
 | `room_chat_muted` | kişiye | modules/messaging/chat.routes.js |
 | `room_closed` | odaya | modules/rooms/rooms.service.js |
+| `room_cover` | odaya | modules/users/users.service.js |
 | `room_host_rank` | odaya | modules/analytics/hourly_rank.service.js |
 | `room_kicked` | kişiye | modules/admin/admin_panel.routes.js |
 | `room_member_joined` | odaya | modules/rooms/ghost.service.js, modules/rooms/rooms.routes.js, modules/rooms/rooms_mic.routes.js |
@@ -77,7 +78,6 @@ Bağlantı: `wss://SUNUCU/ws?token=JWT`. Mesajlar JSON, her mesajda `type` alan�
 | `room_seat_changed` | odaya | modules/rooms/rooms.routes.js, modules/rooms/rooms.shared.js, modules/rooms/rooms_mic.routes.js |
 | `room_seats_locked` | odaya | modules/rooms/rooms_moderation.routes.js |
 | `room_seats_muted` | odaya | modules/rooms/rooms_moderation.routes.js |
-| `room_settings` | odaya | modules/rooms/rooms.routes.js |
 | `room_subscribed` | bağlantıya | infrastructure/websocket/realtime.js |
 | `scoreboard_session` | odaya | modules/rooms/scoreboard.service.js |
 | `support_message` | kişiye | modules/admin/admin_support.routes.js |

@@ -4,6 +4,7 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { publicUser } from '../../shared/utils/views.js';
 import { loadPublicRows, wearPrize, announceUserChange } from '../users/users.service.js';
+import { notifyRoomGif } from '../rooms/room_cover.service.js';
 import { wipLabel } from '../system/wip.service.js';
 import { pushToAll, pushToUsers } from '../notifications/fcm.service.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
@@ -326,7 +327,7 @@ export async function settleWeek(start, end) {
               console.error('[etkinlik] ödül verilemedi:', cfg.kind, rank, error.message);
             }
           }
-          out.push({ userId: uid, kind: cfg.kind, rank, title, granted });
+          out.push({ userId: uid, kind: cfg.kind, rank, title, granted, roomGif: rewards.some((r) => r.category === 'room_cover') });
         }
       }
     }
@@ -336,6 +337,7 @@ export async function settleWeek(start, end) {
   for (const w of winners) {
     hub.sendToUser(w.userId, { type: 'event_reward', kind: w.kind, rank: w.rank, title: w.title, rewarded: w.granted > 0 });
     announceUserChange(w.userId);
+    if (w.roomGif) await notifyRoomGif(w.userId).catch((e) => console.error('[etkinlik] oda profili:', e.message));
   }
   if (winners.length) {
     // Telefona: herkese tek "sonuçlar açıklandı", kazanana ayrıca kendi sonucu (uygulama öndeyse soketteki kısa bildirim yeter).

@@ -16,10 +16,11 @@ Veritabanı: 176, 177, 178 (yalnız ekler; geri alma: `tools/sql/geri_al_176_*`,
 
 **Arkadaş olmayana mesaj:** arkadaşlık kabul edilmeden mesaj başına 1.000 Coin, kişi başına en çok 3 mesaj; ücret göndermeden önce ekranda yazar ve onaylanır. Hak geri gelmez; karşı taraf da arkadaş değilse yanıtı ücretlidir. Arkadaşlara ücretsizdir.
 
-**Hareketli oda profili**
-- WIP 10 ve 11 oda sahibi, oda fotoğrafına GIF ya da hareketli WebP koyabilir (en fazla 5 MB).
-- Panelden süreli ödül olarak verilir (Mağaza → "Hareketli oda profili"; kullanıcı sayfası ve etkinlik ödülleri). Satılmaz.
-- Üyelik ya da ödül bitince odanın kendi sabit fotoğrafı kendiliğinden geri gelir.
+**Hareketli oda profili (GIF kapak)**
+- Hakkı olan oda sahibi, oda adına dokununca açılan pencerede "GIF kapak ekle" düğmesini görür ve kapağa kendi GIF'ini (ya da hareketli WebP, en fazla 5 MB) koyar. Aynı seçenek Bilgileri Düzenle ve yayın açma sayfasındaki kapak fotoğrafında da çıkar.
+- Hak WIP 10'da, SWIP'te ve panelden süreli ödül alandadır (kullanıcı sayfası, haftalık etkinlik, saatlik ödüller). Hakkı olmayan ve yardımcı sahip dahil başka kimse seçeneği görmez; sunucu da kabul etmez.
+- Panelde resim yüklenmez, yalnız süre seçilir. Satılmaz. Ödül alana bildirim gider.
+- Hak bitince odanın sabit fotoğrafı kendiliğinden geri gelir; hak yenilenirse önceki GIF yeniden görünür.
 
 Gerçek telefonda denenmedi.
 

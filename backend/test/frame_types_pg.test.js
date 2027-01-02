@@ -259,6 +259,7 @@ describe('Çerçeve türleri (PostgreSQL)', { skip: skipPg, timeout: 120000 }, (
     const sale = await app.one(`UPDATE store_items SET for_sale = TRUE, price_coins = 10 WHERE image_url = 'style:frame_sapphire' RETURNING ref_id`);
     await app.q(`INSERT INTO inventory_items(user_id, item_type, item_key, item_name, metadata) VALUES($1,'frame',$2,'Safir','{}')`, [U.viewer, sale.ref_id]);
     const sql = (f) => fs.readFileSync(new URL(`../../tools/sql/${f}.sql`, import.meta.url), 'utf8');
+    await app.q(sql('geri_al_178_animated_room_cover')); // geri alma en yeniden eskiye gider
     await app.q(sql('geri_al_176_weekly_room_cards'));
     assert.equal((await app.one(`SELECT duration_days AS d FROM store_items WHERE image_url = 'style:room_king'`)).d, 7);
     await app.q(sql('geri_al_174_store_collections'));

@@ -3,10 +3,11 @@
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { isWinnerOnly, winnerOnlyError } from '../../shared/utils/winner_cards.js';
 import { Router } from 'express';
-import { COLORED_IDS, GIFT_TABS, GRANT_ONLY, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, equipIfNone, express, fail, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packStatus, positiveInt, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel, wearPrize } from './admin.shared.js';
+import { COLORED_IDS, GIFT_TABS, GRANT_ONLY, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, equipIfNone, express, fail, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packStatus, positiveInt, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { topDownloaders } from '../media/media_access.service.js';
 import { giftFormat } from '../media/media.service.js';
+import { notifyRoomGif } from '../rooms/room_cover.service.js';
 import { getConfig } from '../system/app_config.service.js';
 import { currentRate } from '../finance/fx.service.js';
 import { storePriceCents, usdCentsOf } from '../../shared/rules/store_pricing.rules.js';
@@ -161,14 +162,14 @@ router.post('/users/:userId/grant', async (req, res) => {
      VALUES($1,$2,$3,$4, CASE WHEN $5::int IS NULL THEN NULL ELSE NOW() + ($5::int * INTERVAL '1 day') END, $6) RETURNING id`,
     [userId, category, key, name, days, JSON.stringify({ assetUrl: asset, grantedBy: req.user.id })],
   );
-  // Hareketli oda profili ödüldür: önceki takılı olsa da verilir verilmez görünür. Diğerleri kişinin seçimini değiştirmez.
-  await (category === 'room_cover' ? wearPrize : equipIfNone)(query, userId, category, r.rows[0].id);
+  await equipIfNone(query, userId, category, r.rows[0].id);
   await query(
     `INSERT INTO financial_audit_logs(admin_id, user_id, action, reference_type, reference_id, metadata) VALUES($1,$2,'admin_inventory_grant','inventory',$3,$4)`,
     [req.user.id, userId, r.rows[0].id, JSON.stringify({ category, key, days })],
   );
   res.status(201).json({ id: r.rows[0].id, name });
   announceUserChange(userId);
+  if (category === 'room_cover') void notifyRoomGif(userId).catch((e) => console.error('[oda profili] bildirim:', e.message));
 });
 
 // Test örnekleri: her görünüm türünden birer örnek ürün (mağazada satılmaz) oluşturur ve yöneticinin kendisine
@@ -434,9 +435,10 @@ router.get('/store/items', requireSuperAdmin, async (_req, res) => {
 
 router.post('/store/items', requireSuperAdmin, async (req, res) => {
   const category = oneOf(req.body?.category, STORE_CATS, 'Kategori');
+  // Hareketli oda profili tek bir hazır haktır (migration 178); GIF'i kullanıcı kendisi koyar.
+  if (category === 'room_cover') throw fail('Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.');
   const name = text(req.body?.name, 'Ad', { min: 2, max: 100, required: true });
   const imageUrl = assetUrl(req.body?.imageUrl, 'Görsel adresi') ?? (() => { throw fail('Görsel adresi gerekli.'); })();
-  if (category === 'room_cover' && !/^\/media\/[0-9a-f-]{36}\.(gif|webp)$/.test(imageUrl)) throw fail('Oda profili için gif ya da webp dosyası yükleyin (video olmaz).');
   const price = bigAmount(req.body?.priceCoins ?? 0, 'Fiyat');
   const days = req.body?.durationDays === undefined ? 14 : positiveInt(req.body.durationDays, 'Süre (gün)', 3650);
   // Çerçeve ve giriş efekti: mevcut kataloğa da eklenir (profilde/odada aynı kodla gösterilir).
@@ -460,7 +462,11 @@ router.post('/store/items/:id/active', requireSuperAdmin, async (req, res) => {
 
 router.delete('/gifts/:id', requireSuperAdmin, async (req, res) => removeOrHide(res, 'gifts', uuid(req.params.id, 'Kimlik'), 'Geçmişte gönderildiği için silinmedi, gizlendi.'));
 
-router.delete('/store/items/:id', requireSuperAdmin, async (req, res) => removeOrHide(res, 'store_items', uuid(req.params.id, 'Kimlik'), 'Geçmişte alındığı için silinmedi, gizlendi.'));
+router.delete('/store/items/:id', requireSuperAdmin, async (req, res) => {
+  const id = uuid(req.params.id, 'Kimlik');
+  if ((await query(`SELECT 1 FROM store_items WHERE id = $1 AND category = 'room_cover'`, [id])).rowCount) throw fail('Bu öğe silinemez; vermek istemiyorsanız kapatın.', 409);
+  return removeOrHide(res, 'store_items', id, 'Geçmişte alındığı için silinmedi, gizlendi.');
+});
 
 router.delete('/frames/:id', requireSuperAdmin, async (req, res) => removeOrHide(res, 'frames', uuid(req.params.id, 'Kimlik'), 'Kullanıcılarda olduğu için silinmedi, gizlendi.'));
 

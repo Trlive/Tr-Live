@@ -2,6 +2,7 @@ import { query } from '../../infrastructure/database/database.js';
 import { HIDDEN_NAME, selfUser } from '../../shared/utils/views.js';
 import { BASE_FEATURES } from '../system/wip.service.js';
 import { presenceView } from '../rooms/presence.service.js';
+import { roomGifRight } from '../rooms/room_cover.service.js';
 import { loadPublicRow } from './users.service.js';
 import { cpLevelFor } from './levels.rules.js';
 import { publicUser } from '../../shared/utils/views.js';
@@ -195,6 +196,7 @@ export async function loadProfile(viewerId, targetId) {
       agencyOwned: ownedAgency.rows[0] ? { id: ownedAgency.rows[0].id, name: ownedAgency.rows[0].name, status: ownedAgency.rows[0].status } : null,
       agencyAssistant: assistant.rows[0]?.name ? { agencyId: assistant.rows[0].agency_id, agencyName: assistant.rows[0].name } : null,
       assistantInvites: assistant.rows[0]?.invites ?? 0,
+      roomGif: await roomGifRight(targetId), // oda kapağına kendi GIF'ini koyabilir
       specialIdUntil: u.special_id_until ?? null, hostBadgeUntil: u.host_badge_until ?? null,
       wip: profile.wip, equipped: items, family: profile.family, broadcaster: profile.broadcaster, cp,
     });

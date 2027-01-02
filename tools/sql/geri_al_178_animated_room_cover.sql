@@ -1,7 +1,8 @@
--- Migration 178'i geri alır. Odalar sabit kapak fotoğrafına döner; verilmiş ödüller çantadan kalkar.
+-- Migration 178'i geri alır. Odalar sabit kapak fotoğrafına döner; verilmiş haklar çantadan kalkar.
 -- Önce eski sunucu sürümü kurulur (yeni sürüm room_cover_now işlevini kullanır).
 BEGIN;
 DROP FUNCTION IF EXISTS room_cover_now(UUID, TEXT, TEXT);
+DROP FUNCTION IF EXISTS room_gif_right(UUID);
 ALTER TABLE room_profiles DROP COLUMN IF EXISTS cover_anim_url;
 UPDATE wip_tiers SET features = features - 'animatedRoomCover';
 UPDATE inventory_items SET is_active = FALSE WHERE item_type = 'room_cover';

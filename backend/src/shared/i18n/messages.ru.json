@@ -871,5 +871,9 @@
 "Fotoğraf göndermek için önce arkadaş olmalısınız.": "Чтобы отправить фото, нужно быть друзьями.",
 "Arkadaş olmadan mesaj": "Сообщение не другу",
 "Hareketli oda profili": "Анимированный профиль комнаты",
-"Oda profili için gif ya da webp dosyası yükleyin (video olmaz).": "Загрузите файл gif или webp для профиля комнаты (не видео)."
+"Hareketli kapağı yalnız oda sahibi koyabilir.": "Анимированную обложку может поставить только владелец комнаты.",
+"Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.": "Для анимированного профиля комнаты файл не загружается: выдайте пользователю срок, GIF он поставит сам.",
+"Bu öğe silinemez; vermek istemiyorsanız kapatın.": "Этот предмет нельзя удалить; отключите его, если не хотите выдавать.",
+"Hareketli oda profili kazandın 🎁": "Вы получили анимированный профиль комнаты 🎁",
+"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Теперь вы можете поставить свой GIF на обложку: в своей комнате нажмите на название слева вверху, затем «Добавить GIF-обложку»."
 }

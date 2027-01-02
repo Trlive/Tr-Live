@@ -46,13 +46,10 @@ void main() {
     item(11, 'room_card', 'Haftalık Kraliçe Oda Kartı', 'style:room_queen', prize: true),
     item(12, 'room_card', 'Haftalık Yıldız Oda Kartı', 'style:room_star', prize: true),
     item(13, 'room_card', 'Saatlik Yıldız Oda Kartı', 'style:room_hourly', prize: true, days: 1),
-    item(14, 'room_cover', 'Altın Aslan', _photo('kral'), on: true, prize: true, days: 7),
   ];
 
   Future<void> tab(WidgetTester tester, String label) async {
     await tester.dragUntilVisible(find.text(tx(label)), find.byType(ListView).first, const Offset(-60, 0));
-    await tester.ensureVisible(find.text(tx(label)));
-    await tester.pump(const Duration(milliseconds: 400));
     await tester.tap(find.text(tx(label)));
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -89,8 +86,7 @@ void main() {
     await shot(tester, 'gorunum_profil', const AppearanceScreen(), size: size);
     await shot(tester, 'gorunum_yayin', const AppearanceScreen(key: ValueKey(2)), size: size, before: () => tab(tester, 'Yayın Çerçevesi'));
     await shot(tester, 'gorunum_oda', const AppearanceScreen(key: ValueKey(3)), size: size, before: () => tab(tester, 'Oda Kartı'));
-    await shot(tester, 'gorunum_kapak', const AppearanceScreen(key: ValueKey(4)), size: size, before: () => tab(tester, 'Hareketli Oda Profili'));
-    for (final (i, (name, label)) in [('onizleme_yayin', 'Yayın Çerçevesi'), ('onizleme_oda', 'Oda Kartı'), ('onizleme_kapak', 'Hareketli Oda Profili')].indexed) {
+    for (final (i, (name, label)) in [('onizleme_yayin', 'Yayın Çerçevesi'), ('onizleme_oda', 'Oda Kartı')].indexed) {
       await shot(tester, name, AppearanceScreen(key: ValueKey(10 + i)), size: size, settle: 40, before: () async {
         await tab(tester, label);
         await tester.tap(find.text(tx('Önizleme')).first);

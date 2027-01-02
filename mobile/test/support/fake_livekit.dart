@@ -283,7 +283,7 @@ class FakePhone {
 
 /// Taklit uygulama sunucusu: tek oda ('r1'), kullanıcı 'u1'.
 class FakeRoomApi {
-  FakeRoomApi({this.type = 'audio', this.layout = 'grid', this.seat, this.role = 'user', this.others = 0, this.rocket = false, this.scoreboard, this.roomPk, this.locked = const [], this.entry = 200, this.entryDelay = Duration.zero, this.entryBroken = const {}});
+  FakeRoomApi({this.type = 'audio', this.layout = 'grid', this.seat, this.role = 'user', this.others = 0, this.rocket = false, this.scoreboard, this.roomPk, this.locked = const [], this.roomGif, this.entry = 200, this.entryDelay = Duration.zero, this.entryBroken = const {}});
   final String type, layout, role;
   int? seat;
 
@@ -296,6 +296,9 @@ class FakeRoomApi {
   /// Sayı tahtası yanıtı (GET /scoreboard) ve oda içi PK; yoksa boş yanıt.
   final Map<String, dynamic>? scoreboard, roomPk;
   final List<int> locked;
+
+  /// Sunucunun oda bilgisi penceresine verdiği GIF kapak hakkı ({until}); hakkı yoksa null.
+  final Map<String, dynamic>? roomGif;
 
   /// Tek istekli giriş ucunun (GET /entry) durum kodu (404: eski sunucu), yanıt süresi ve sunucunun alamadığı (null) parçalar.
   final int entry;
@@ -349,6 +352,8 @@ class FakeRoomApi {
         sent.add(('${r.method} $p', body is Map<String, dynamic> ? body : {}));
       }
       if (p.endsWith('/livekit-token')) return j({'url': 'ws://ses.example', 'token': 'x'});
+      if (p.endsWith('/managers')) return j({'managers': <Object>[], 'roomGif': roomGif});
+      if (r.method == 'PUT' && p.endsWith('/cover')) return j({'url': '/media/benim.gif', 'animated': true});
       if (r.method == 'POST' && p.endsWith('/mic/take')) {
         seat = (sent.last.$2['seatIndex'] as num?)?.toInt() ?? 1;
         return j({'ok': true, 'seatIndex': seat});

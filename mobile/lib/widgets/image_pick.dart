@@ -5,7 +5,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
-import '../services/api.dart';
 import '../services/session.dart';
 import 'app_theme.dart';
 import 'common.dart';
@@ -89,10 +88,12 @@ Future<PickedImage?> pickAnimated(BuildContext context) async {
   return PickedImage(bytes, mime!);
 }
 
-/// Oda fotoğrafı. Hareketli oda profili hakkı olan (WIP 10 ve 11) oda sahibine "Fotoğraf / Hareketli fotoğraf" sorulur.
+/// Oda kapağına kendi GIF'ini koyma hakkı (WIP 10, SWIP ya da ödül). Hakkı olmayana seçenek hiç gösterilmez; sunucu da denetler.
+bool get canRoomGif => Session.me.value?['roomGif'] != null;
+
+/// Oda fotoğrafı. Hakkı olan oda sahibine "Fotoğraf seç / GIF seç" sorulur.
 Future<PickedImage?> pickRoomCover(BuildContext context, {required bool isOwner}) async {
-  final animated = isOwner && mapOf(mapOf(Session.me.value?['wip'])?['features'])?['animatedRoomCover'] == true;
-  if (!animated) return pickImage(context, crop: CropSpec.roomCover);
+  if (!isOwner || !canRoomGif) return pickImage(context, crop: CropSpec.roomCover);
   final gif = await showModalBottomSheet<bool>(
     context: context,
     backgroundColor: Pal.surface,
@@ -101,7 +102,7 @@ Future<PickedImage?> pickRoomCover(BuildContext context, {required bool isOwner}
         ListTile(leading: const Icon(Icons.photo_outlined, color: Pal.cyan), title: Text(tx('Fotoğraf seç')), onTap: () => Navigator.pop(c, false)),
         ListTile(
           leading: const Icon(Icons.gif_box_outlined, color: Pal.cyan),
-          title: Text(tx('Hareketli fotoğraf seç')),
+          title: Text(tx('GIF seç')),
           subtitle: Text(tx('GIF ya da hareketli WebP, en fazla 5 MB'), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
           onTap: () => Navigator.pop(c, true),
         ),

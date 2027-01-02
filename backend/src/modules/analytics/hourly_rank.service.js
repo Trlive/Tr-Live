@@ -5,6 +5,7 @@ import { shortCache } from '../../shared/utils/load_guard.js';
 import { publicUser } from '../../shared/utils/views.js';
 import { isWinnerOnly, winnerOnlyError } from '../../shared/utils/winner_cards.js';
 import { loadPublicRows, wearPrize, announceUserChange } from '../users/users.service.js';
+import { notifyRoomGif } from '../rooms/room_cover.service.js';
 
 // Saatlik sıralama: yayıncı (hediye ALAN) ve destekçi (hediye GÖNDEREN).
 //
@@ -261,7 +262,7 @@ export async function settleHour(hour, { notify = true } = {}) {
             console.error('[saatlik] eşya verilemedi:', kind, rank, error.message);
           }
         }
-        if (granted || coins) out.push({ userId: row.user_id, kind, rank, granted, coins });
+        if (granted || coins) out.push({ userId: row.user_id, kind, rank, granted, coins, roomGif: items.some((it) => it.category === 'room_cover') });
       }
     }
     return out;
@@ -271,6 +272,7 @@ export async function settleHour(hour, { notify = true } = {}) {
     for (const w of winners) {
       hub.sendToUser(w.userId, { type: 'hourly_rank_reward', kind: w.kind, rank: w.rank, hour: start.toISOString(), title: KIND_TITLES[w.kind], badgeHours: 0, items: w.granted, coins: w.coins });
       announceUserChange(w.userId);
+      if (w.roomGif) await notifyRoomGif(w.userId).catch((e) => console.error('[saatlik] oda profili:', e.message));
     }
   }
   return winners;
