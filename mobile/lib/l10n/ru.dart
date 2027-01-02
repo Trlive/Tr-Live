@@ -1478,4 +1478,12 @@ const kRu = <String, String>{
   'Mesaj hakkın bitti. Devam etmek için arkadaşlık isteğinin kabul edilmesi gerekiyor.': 'Сообщения закончились. Чтобы продолжить, нужно, чтобы вашу заявку в друзья приняли.',
   'Arkadaş değilsiniz: mesaj başına {cost} Coin · kalan {left}/{max}': 'Вы не друзья: {cost} монет за сообщение · осталось {left}/{max}',
   'Mesaj yaz · {cost} Coin': 'Написать сообщение · {cost} монет',
+  'Hareketli Oda Profili': 'Анимированный профиль комнаты',
+  'Hareketli oda profili': 'Анимированный профиль комнаты',
+  'Fotoğraf seç': 'Выбрать фото',
+  'Hareketli fotoğraf seç': 'Выбрать анимированное фото',
+  'GIF ya da hareketli WebP, en fazla 5 MB': 'GIF или анимированный WebP, до 5 МБ',
+  'WIP 10 ve 11: hareketli fotoğraf (GIF) koyabilir.': 'WIP 10 и 11 могут поставить анимированное фото (GIF).',
+  'Odanın kapak fotoğrafı olarak görünür. Süre bitince kendi fotoğrafın geri gelir.': 'Показывается как обложка комнаты. По окончании срока вернётся ваше фото.',
+  'Hareketli oda profilin yok. Ödül olarak verilir; WIP 10 ve 11 kendi hareketli fotoğrafını oda bilgilerinden koyar.': 'У вас нет анимированного профиля комнаты. Его дают как награду; WIP 10 и 11 могут поставить своё анимированное фото в информации о комнате.',
 };

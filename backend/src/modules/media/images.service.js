@@ -123,6 +123,14 @@ export async function removeAnimatedAvatar(url, userId) {
   } catch (_) { /* yoksay */ }
 }
 
+/** Kullanıcının yüklediği hareketli görseli siler; yalnız o amaçla yüklenmiş dosya silinir. */
+export async function removeAnimatedUpload(url, purpose) {
+  const m = /^\/media\/([0-9a-f-]{36})\./.exec(typeof url === 'string' ? url : '');
+  if (!m) return;
+  await query(`DELETE FROM media_files WHERE id = $1 AND kind IN ('gif','webp') AND meta->>'purpose' = $2`, [m[1], purpose]);
+  forgetMedia(m[1]);
+}
+
 // ---- /media/:id sunumu için küçük bellek önbelleği ----
 // Profil fotoğrafları her ekranda tekrar istenir; her seferinde veritabanından okumamak için son kullanılanlar
 // bellekte tutulur. Büyük dosyalar (hediye animasyonları) önbelleğe alınmaz.

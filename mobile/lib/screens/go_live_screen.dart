@@ -202,7 +202,7 @@ class _GoLiveScreenState extends State<GoLiveScreen> {
 
   // ---------- Eylemler ----------
   Future<void> _pickCover() async {
-    final img = await pickImage(context, crop: CropSpec.roomCover);
+    final img = await pickRoomCover(context, isOwner: true);
     if (img == null || !mounted) return;
     setState(() {
       if (_voice) {

@@ -472,7 +472,7 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
   }
 
   Future<void> _pickCover() async {
-    final img = await pickImage(context, crop: CropSpec.roomCover);
+    final img = await pickRoomCover(context, isOwner: widget.isOwner);
     if (img == null || !mounted) return;
     setState(() => _busy = true);
     final r = await guard(context, () => Api.putBytes('/api/rooms/${widget.roomId}/cover', img.bytes, img.mime));
@@ -525,7 +525,9 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
             ]),
           ),
         ),
-        const SizedBox(height: 22),
+        const SizedBox(height: 16),
+        Text(tx('WIP 10 ve 11: hareketli fotoğraf (GIF) koyabilir.'), style: const TextStyle(color: Colors.white54, fontSize: 12)),
+        const SizedBox(height: 18),
         Text(tx('Oda başlığını düzenle'), style: h),
         const SizedBox(height: 6),
         TextField(controller: _name, maxLength: 60, decoration: const InputDecoration(border: OutlineInputBorder())),

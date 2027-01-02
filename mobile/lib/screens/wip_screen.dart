@@ -26,6 +26,7 @@ const List<(String, IconData, String)> _perks = [
   ('hideOnline', Icons.schedule_outlined, 'Çevrimiçi saati gizle'),
   ('invisibleVisit', Icons.visibility_off_outlined, 'Görüntüleme geçmişini gizle'),
   ('animatedAvatar', Icons.gif_box_outlined, 'Hareketli profil fotoğrafı'),
+  ('animatedRoomCover', Icons.burst_mode_outlined, 'Hareketli oda profili'),
   ('hiddenUser', Icons.person_off_outlined, 'Gizli kullanıcı'),
   ('ghostMode', Icons.blur_on, 'Hayalet mod'),
 ];

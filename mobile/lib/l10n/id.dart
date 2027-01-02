@@ -1478,4 +1478,12 @@ const kId = <String, String>{
   'Mesaj hakkın bitti. Devam etmek için arkadaşlık isteğinin kabul edilmesi gerekiyor.': 'Jatah pesanmu habis. Untuk lanjut, permintaan pertemananmu harus diterima.',
   'Arkadaş değilsiniz: mesaj başına {cost} Coin · kalan {left}/{max}': 'Belum berteman: {cost} Koin per pesan · sisa {left}/{max}',
   'Mesaj yaz · {cost} Coin': 'Tulis pesan · {cost} Koin',
+  'Hareketli Oda Profili': 'Profil Ruangan Bergerak',
+  'Hareketli oda profili': 'Profil ruangan bergerak',
+  'Fotoğraf seç': 'Pilih foto',
+  'Hareketli fotoğraf seç': 'Pilih foto bergerak',
+  'GIF ya da hareketli WebP, en fazla 5 MB': 'GIF atau WebP bergerak, maks. 5 MB',
+  'WIP 10 ve 11: hareketli fotoğraf (GIF) koyabilir.': 'WIP 10 dan 11 bisa memakai foto bergerak (GIF).',
+  'Odanın kapak fotoğrafı olarak görünür. Süre bitince kendi fotoğrafın geri gelir.': 'Tampil sebagai foto sampul ruanganmu. Setelah habis, fotomu sendiri kembali.',
+  'Hareketli oda profilin yok. Ödül olarak verilir; WIP 10 ve 11 kendi hareketli fotoğrafını oda bilgilerinden koyar.': 'Kamu belum punya profil ruangan bergerak. Diberikan sebagai hadiah; WIP 10 dan 11 bisa memasang foto bergerak sendiri di info ruangan.',
 };

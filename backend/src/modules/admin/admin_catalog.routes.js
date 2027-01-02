@@ -3,7 +3,7 @@
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { isWinnerOnly, winnerOnlyError } from '../../shared/utils/winner_cards.js';
 import { Router } from 'express';
-import { COLORED_IDS, GIFT_TABS, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, equipIfNone, express, fail, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packStatus, positiveInt, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel } from './admin.shared.js';
+import { COLORED_IDS, GIFT_TABS, GRANT_ONLY, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, equipIfNone, express, fail, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packStatus, positiveInt, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel, wearPrize } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { topDownloaders } from '../media/media_access.service.js';
 import { giftFormat } from '../media/media.service.js';
@@ -161,7 +161,8 @@ router.post('/users/:userId/grant', async (req, res) => {
      VALUES($1,$2,$3,$4, CASE WHEN $5::int IS NULL THEN NULL ELSE NOW() + ($5::int * INTERVAL '1 day') END, $6) RETURNING id`,
     [userId, category, key, name, days, JSON.stringify({ assetUrl: asset, grantedBy: req.user.id })],
   );
-  await equipIfNone(query, userId, category, r.rows[0].id);
+  // Hareketli oda profili ödüldür: önceki takılı olsa da verilir verilmez görünür. Diğerleri kişinin seçimini değiştirmez.
+  await (category === 'room_cover' ? wearPrize : equipIfNone)(query, userId, category, r.rows[0].id);
   await query(
     `INSERT INTO financial_audit_logs(admin_id, user_id, action, reference_type, reference_id, metadata) VALUES($1,$2,'admin_inventory_grant','inventory',$3,$4)`,
     [req.user.id, userId, r.rows[0].id, JSON.stringify({ category, key, days })],
@@ -435,6 +436,7 @@ router.post('/store/items', requireSuperAdmin, async (req, res) => {
   const category = oneOf(req.body?.category, STORE_CATS, 'Kategori');
   const name = text(req.body?.name, 'Ad', { min: 2, max: 100, required: true });
   const imageUrl = assetUrl(req.body?.imageUrl, 'Görsel adresi') ?? (() => { throw fail('Görsel adresi gerekli.'); })();
+  if (category === 'room_cover' && !/^\/media\/[0-9a-f-]{36}\.(gif|webp)$/.test(imageUrl)) throw fail('Oda profili için gif ya da webp dosyası yükleyin (video olmaz).');
   const price = bigAmount(req.body?.priceCoins ?? 0, 'Fiyat');
   const days = req.body?.durationDays === undefined ? 14 : positiveInt(req.body.durationDays, 'Süre (gün)', 3650);
   // Çerçeve ve giriş efekti: mevcut kataloğa da eklenir (profilde/odada aynı kodla gösterilir).
@@ -443,7 +445,7 @@ router.post('/store/items', requireSuperAdmin, async (req, res) => {
   if (category === 'entrance_effect') refId = (await query(`INSERT INTO entrance_effects(name, animation_url, duration_ms) VALUES($1,$2,4000) RETURNING id`, [name, imageUrl])).rows[0].id;
   const r = await query(
     `INSERT INTO store_items(category, name, image_url, ref_id, price_coins, duration_days, for_sale) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-    [category, name, imageUrl, refId, price.toString(), days, req.body?.forSale !== false && category !== 'badge'],
+    [category, name, imageUrl, refId, price.toString(), days, req.body?.forSale !== false && !GRANT_ONLY.has(category)],
   );
   res.status(201).json({ id: r.rows[0].id });
 });
@@ -525,7 +527,7 @@ router.post('/store/items/:id/edit', requireSuperAdmin, async (req, res) => {
     const u = await c.query(
       `UPDATE store_items SET name = COALESCE($2, name), price_coins = COALESCE($3::bigint, price_coins),
          duration_days = COALESCE($4::int, duration_days),
-         for_sale = COALESCE($5::boolean, for_sale) AND category <> 'badge' AND COALESCE($3::bigint, price_coins) > 0
+         for_sale = COALESCE($5::boolean, for_sale) AND category NOT IN ('badge', 'room_cover') AND COALESCE($3::bigint, price_coins) > 0
        WHERE id = $1 RETURNING category, ref_id`,
       [id, name, price, days, forSale],
     );

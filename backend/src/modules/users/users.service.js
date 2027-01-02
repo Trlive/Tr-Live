@@ -4,6 +4,7 @@ import { USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, publicUser, roomUser } from '..
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { isGhost } from '../rooms/presence.service.js';
 import { wipVehicleGift } from '../system/wip.service.js';
+import { coverSql } from '../rooms/room_cover.service.js';
 
 export async function loadPublicRow(id, run = query) {
   const r = await run(`SELECT ${USER_PUBLIC_COLUMNS} FROM users u ${USER_PUBLIC_JOINS} WHERE u.id = $1`, [id]);
@@ -77,7 +78,8 @@ export async function announceUserChange(userId) {
     const rooms = (await query(`SELECT room_id, microphone FROM room_members WHERE user_id = $1`, [userId])).rows;
     // Sahibi olduğu açık odalar da duyulur: oda kimliği sahibin kimliğidir (Yoho), sahip odada olmasa da başlık yenilenir.
     const owned = (await query(
-      `SELECT id FROM rooms WHERE owner_id = $1 AND is_active = TRUE AND id NOT IN (SELECT room_id FROM room_members WHERE user_id = $1)`,
+      `SELECT r.id, r.id IN (SELECT room_id FROM room_members WHERE user_id = $1) AS inside, ${coverSql('r')} AS cover
+       FROM rooms r WHERE r.owner_id = $1 AND r.is_active = TRUE`,
       [userId],
     )).rows;
     if (!rooms.length && !owned.length) return;
@@ -91,7 +93,9 @@ export async function announceUserChange(userId) {
       else hub.sendToUser(userId, payload);
     }
     // Sahip odada değil: yalnızca sahip bilgisi (kimlik, ad, fotoğraf) güncellenir; hayalet de olsa sahip zaten odada görünür.
-    for (const r of owned) hub.broadcastRoom(r.id, { type: 'room_member_updated', roomId: r.id, user, owner: true });
+    for (const r of owned) if (!r.inside) hub.broadcastRoom(r.id, { type: 'room_member_updated', roomId: r.id, user, owner: true });
+    // Odasının kapağı eşyaya ve üyeliğe bağlıdır (hareketli oda profili): ödül verilince / kaldırılınca odada hemen değişir.
+    for (const r of owned) hub.broadcastRoom(r.id, { type: 'room_cover', roomId: r.id, coverUrl: r.cover });
   } catch (error) {
     console.error('[görünüm] odalara bildirilemedi:', error.message);
   }
@@ -109,10 +113,10 @@ export async function equipIfNone(run, userId, itemType, itemId) {
 }
 
 // Ödül olarak verilince hemen görünen türler (kazananın kartı o hafta / o gün görünsün).
-const PRIZE_ON_TOP = new Set(['room_card', 'live_frame']);
+const PRIZE_ON_TOP = new Set(['room_card', 'live_frame', 'room_cover']);
 
 /**
- * Etkinlik / sıralama ödülü: oda kartı ve yayın çerçevesi kişinin kendi seçtiğinin üstüne takılır, kendi seçimi silinmez. Süre
+ * Etkinlik / sıralama ödülü: oda kartı, yayın çerçevesi ve hareketli oda profili kişinin kendi seçtiğinin üstüne takılır, kendi seçimi silinmez. Süre
  * bitince ya da kişi ödülü kaldırınca eski seçimi kendiliğinden geri gelir (görünen: takılıların en yenisi). Kişi başka bir kart
  * seçerse o an o kart geçerli olur. Aynı anda birden çok ödül kazanan kişide ilk verilen görünür. Diğer türler: equipIfNone.
  */

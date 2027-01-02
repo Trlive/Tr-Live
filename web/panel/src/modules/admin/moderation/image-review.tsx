@@ -37,6 +37,7 @@ const PURPOSE: Record<string, string> = {
   avatar_animated: "Hareketli profil",
   cover: "Kapak",
   room_cover: "Oda kapağı",
+  room_cover_animated: "Hareketli oda profili",
   room_background: "Oda arka planı",
   post: "Anlar",
   family_logo: "Aile logosu",

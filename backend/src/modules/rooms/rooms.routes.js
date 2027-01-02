@@ -5,13 +5,16 @@
 //
 // Alt dosyalar: rooms_mic.routes.js, rooms_moderation.routes.js, rooms_scoreboard.routes.js, rooms_media.routes.js
 import { Router } from 'express';
-import { ACTIVE_ROOM_BY_HOST, CUSTOM_KEY, IMAGE_TYPES, LIVE_SEATS, ROOM_HOT_COINS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeRoom, assertRoomVisible, banMessage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, express, fail, featuresFor, hashPassword, hitLimit, hub, isGhost, leaveOtherRooms, leaveRoom, leaveStaleRooms, loadPublicRow, loadPublicRows, localImage, memberOf, newRoomNumber, noteTask, noteViolation, notifyFriendsRoomOpen, openFromProfile, optionalAuth, ownUploadUrl, ownerFamily, ownerPublic, profileJson, profileOf, publicUser, query, recentlyKicked, refreshGhost, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomDiamonds, roomJson, roomUser, saveUpload, scoresMayReset, setCanPublish, skinUntil, syncProfile, text, tx, uniqueCode, userLimit, uuid } from './rooms.shared.js';
+import { ACTIVE_ROOM_BY_HOST, CUSTOM_KEY, IMAGE_TYPES, LIVE_SEATS, ROOM_HOT_COINS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeRoom, assertRoomVisible, banMessage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, express, fail, featuresFor, hashPassword, hitLimit, hub, isGhost, leaveOtherRooms, leaveRoom, leaveStaleRooms, loadPublicRow, loadPublicRows, localImage, memberOf, newRoomNumber, noteTask, noteViolation, notifyFriendsRoomOpen, openFromProfile, optionalAuth, ownUploadUrl, ownerFamily, ownerPublic, profileJson, profileOf, publicUser, query, recentlyKicked, refreshGhost, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomDiamonds, roomJson, roomUser, saveUpload, scoresMayReset, setCanPublish, settingsEvent, skinUntil, syncProfile, text, tx, uniqueCode, userLimit, uuid } from './rooms.shared.js';
 import { router as micRouter } from './rooms_mic.routes.js';
 import { router as moderationRouter } from './rooms_moderation.routes.js';
 import { router as scoreboardRouter } from './rooms_scoreboard.routes.js';
 import { router as mediaRouter } from './rooms_media.routes.js';
 import { hourlyTopHosts } from './hourly_pin.service.js';
 import { roomList } from './room_list.js';
+import { ROOM_COVER_ANIM, coverNow, coverSql, setAnimatedCover } from './room_cover.service.js';
+import { storeScreened } from '../media/images.service.js';
+import { isAnimatedImage, mimeFor } from '../media/media.service.js';
 import { membersView, isFavoriteHost } from './room_members.service.js';
 import { liveBanText, liveBanned } from './publish_policy.rules.js';
 import { assertBroadcast } from '../publisher/publisher_guard.service.js';
@@ -54,7 +57,7 @@ router.get('/', optionalAuth, async (req, res) => {
   const personal = Boolean(like) || region === 'friends' || region === 'near';
   const viewer = req.user?.id ?? null;
   const load = (who, everyHidden) => query(
-    `SELECT r.id AS room_id, r.is_hidden AS room_hidden, r.room_number, r.cover_url, r.announcement, r.theme_image_url,
+    `SELECT r.id AS room_id, r.is_hidden AS room_hidden, r.room_number, ${coverSql('r')} AS cover_url, r.announcement, r.theme_image_url,
        (SELECT COUNT(*)::int FROM lucky_bags lb WHERE lb.room_id = r.id AND lb.status = 'open' AND lb.expires_at > NOW()) AS bag_count, r.name AS room_name, r.room_type, r.layout AS room_layout, r.seat_count, r.owner_id, r.created_at AS room_created_at, r.tags,
        (r.password_hash IS NOT NULL) AS locked, r.theme, ${USER_PUBLIC_COLUMNS},
        -- Hayalet (SWIP) dinleyiciler sayılmaz; mikrofona çıkınca görünür olurlar.
@@ -141,12 +144,12 @@ router.get('/', optionalAuth, async (req, res) => {
 
 // Kayıtlı odalarım ve şu an açık olanlar.
 router.get('/mine', requireAuth, async (req, res) => {
-  const profiles = (await query(`SELECT * FROM room_profiles WHERE owner_id = $1`, [req.user.id])).rows;
+  const profiles = (await query(`SELECT p.*, ${coverSql('p')} AS cover_now FROM room_profiles p WHERE owner_id = $1`, [req.user.id])).rows;
   const active = (await query(`SELECT id, room_type FROM rooms WHERE owner_id = $1 AND is_active = TRUE`, [req.user.id])).rows;
   const out = {};
   for (const type of ['audio', 'video']) {
     const p = profiles.find((x) => x.room_type === type);
-    out[type] = p ? { ...profileJson(p), activeRoomId: active.find((x) => x.room_type === type)?.id ?? null } : null;
+    out[type] = p ? { ...profileJson(p, p.cover_now), activeRoomId: active.find((x) => x.room_type === type)?.id ?? null } : null;
   }
   res.json({ rooms: out });
 });
@@ -204,7 +207,7 @@ router.post('/', requireAuth, userLimit('room_create', 20, 3600e3), async (req, 
   // Tek oda kuralı: kendi odasını açan kişi bulunduğu diğer odalardan çıkar (açık odasına dönüyorsa o oda hariç).
   await leaveOtherRooms(userId, already?.id ?? null);
   const { room, created } = await openFromProfile(userId, profile, b.hidden === true);
-  res.status(created ? 201 : 200).json({ room: roomJson(room, { showCode: true }), created });
+  res.status(created ? 201 : 200).json({ room: roomJson(room, { showCode: true, cover: await coverNow(room) }), created });
   // Yeni açılan (gizli olmayan) odada arkadaşlara bildirim. Gizli kullanıcı / hayalet modda gönderilmez.
   if (created && !room.is_hidden && !req.user.is_hidden && !(await isGhost(userId).catch(() => true))) {
     notifyFriendsRoomOpen(req.user, room);
@@ -288,7 +291,7 @@ router.get('/hosts/:userId/favorite', requireAuth, async (req, res) => {
 router.get('/:roomId', requireAuth, async (req, res) => {
   const roomId = uuid(req.params.roomId, 'Oda');
   const r = (await query(
-    `SELECT r.id AS room_id, r.room_number, r.cover_url, r.announcement, r.name AS room_name, r.room_type, r.seat_count, r.owner_id, r.created_at AS room_created_at, r.tags, r.chat_enabled,
+    `SELECT r.id AS room_id, r.room_number, ${coverSql('r')} AS cover_url, r.announcement, r.name AS room_name, r.room_type, r.seat_count, r.owner_id, r.created_at AS room_created_at, r.tags, r.chat_enabled,
        r.is_hidden AS room_hidden, r.join_code, r.theme, r.theme_image_url, r.scoreboard_enabled, r.locked_seats, r.muted_seats, r.mic_request, r.mic_skin, r.mic_skin_text,
        (r.password_hash IS NOT NULL) AS locked, ${USER_PUBLIC_COLUMNS}
      FROM rooms r JOIN users u ON u.id = r.owner_id ${USER_PUBLIC_JOINS} WHERE r.id = $1 AND r.is_active = TRUE`,
@@ -428,14 +431,14 @@ router.post('/:roomId/join', requireAuth, userLimit('room_join', 40, 60e3), asyn
       [userId],
     );
   }
-  // Birbirinden bağımsız 4 okuma aynı anda (odaya giriş yanıtı daha çabuk döner).
-  const [me, totalDiamonds, family, owner] = await Promise.all([
-    memberOf(roomId, userId), roomDiamonds(room), ownerFamily(room.owner_id), ownerPublic(room.owner_id, userId),
+  // Birbirinden bağımsız 5 okuma aynı anda (odaya giriş yanıtı daha çabuk döner).
+  const [me, totalDiamonds, family, owner, cover] = await Promise.all([
+    memberOf(roomId, userId), roomDiamonds(room), ownerFamily(room.owner_id), ownerPublic(room.owner_id, userId), coverNow(room),
   ]);
   noteTask(userId, 'join_room');
   res.json({
     room: {
-      ...roomJson(room, { showCode: ['owner', 'cohost'].includes(me.role) }), totalDiamonds,
+      ...roomJson(room, { showCode: ['owner', 'cohost'].includes(me.role), cover }), totalDiamonds,
       ownerFamily: family,
       // Oda kimliği = sahibin güncel kimliği (Yoho): sahip odada olmasa da başlıkta onun ID'si görünsün.
       owner,
@@ -576,13 +579,9 @@ router.patch('/:roomId', requireAuth, userLimit('room_settings', 20, 60e3), asyn
       if (await isGhost(g.user_id)) hub.broadcastRoom(roomId, { type: 'room_member_left', roomId, userId: g.user_id, ghost: true });
     }
   }
-  hub.broadcastRoom(roomId, {
-    type: 'room_settings', roomId, name: r.name, tags: r.tags, locked: Boolean(r.password_hash), chatEnabled: r.chat_enabled,
-    theme: r.theme, themeImageUrl: localImage(r.theme_image_url), scoreboardEnabled: r.scoreboard_enabled, hidden: r.is_hidden,
-    seatCount: r.seat_count, lockedSeats: r.locked_seats ?? [], announcement: r.announcement ?? '', coverUrl: r.cover_url ?? null, micRequest: r.mic_request === true,
-    micSkin: r.mic_skin ?? null, micSkinText: r.mic_skin_text ?? null,
-  });
-  res.json({ room: roomJson(r, { showCode: true }) });
+  const event = await settingsEvent(r);
+  hub.broadcastRoom(roomId, event);
+  res.json({ room: roomJson(r, { showCode: true, cover: event.coverUrl }) });
 });
 
 // Oda kapak fotoğrafı (oda sahibi / yardımcı sahip).
@@ -593,19 +592,33 @@ router.put('/:roomId/cover', requireAuth, userLimit('room_cover', 10, 10 * 60e3)
   const me = await memberOf(uuid(req.params.roomId, 'Oda'), req.user.id);
   if (!me || !['owner', 'cohost'].includes(me.role)) throw fail('Kapak fotoğrafını yalnızca oda sahibi ve yardımcı sahip değiştirebilir.', 403);
   next();
-}, express.raw({ type: Object.keys(IMAGE_TYPES), limit: '3mb' }), async (req, res) => {
+}, express.raw({ type: [...Object.keys(IMAGE_TYPES), 'image/gif'], limit: '6mb' }), async (req, res) => {
   const roomId = uuid(req.params.roomId, 'Oda');
   const before = await activeRoom(roomId);
   const me = await memberOf(roomId, req.user.id);
   if (!me || !['owner', 'cohost'].includes(me.role)) throw fail('Kapak fotoğrafını yalnızca oda sahibi ve yardımcı sahip değiştirebilir.', 403);
-  const url = await saveUpload(req, 'room_cover');
-  await query(`UPDATE rooms SET cover_url = $2 WHERE id = $1`, [roomId, url]);
-  await query(`UPDATE room_profiles SET cover_url = $3, updated_at = NOW() WHERE owner_id = $1 AND room_type = $2`, [before.owner_id, before.room_type, url]);
-  await removeUpload(before.cover_url);
-  hub.broadcastRoom(roomId, { type: 'room_settings', roomId, name: before.name, tags: before.tags, locked: Boolean(before.password_hash), chatEnabled: before.chat_enabled,
-    theme: before.theme, themeImageUrl: localImage(before.theme_image_url), scoreboardEnabled: before.scoreboard_enabled, hidden: before.is_hidden,
-    seatCount: before.seat_count, lockedSeats: before.locked_seats ?? [], announcement: before.announcement ?? '', coverUrl: url, micRequest: before.mic_request === true });
-  res.json({ url });
+  const buf = req.body;
+  const animated = Buffer.isBuffer(buf) && buf.length ? isAnimatedImage(buf) : null;
+  if (animated) {
+    // Hareketli oda profili: hak oda sahibinin VIP üyeliğindedir. Sabit fotoğraf yerinde kalır; üyelik bitince o görünür.
+    await requireFeature(before.owner_id, 'animatedRoomCover', 'Hareketli oda profili');
+    if (buf.length > 5 * 1024 * 1024) throw fail('Hareketli fotoğraf 5 MB’tan küçük olmalı.');
+    const url = await storeScreened(buf, { kind: animated, mime: mimeFor(animated), ext: animated, ownerId: req.user.id, purpose: ROOM_COVER_ANIM });
+    await setAnimatedCover(before, url, me.role === 'owner');
+  } else {
+    if (Buffer.isBuffer(buf) && buf.length > 3 * 1024 * 1024) throw fail('Görsel 3 MB’tan küçük olmalı.');
+    const url = await saveUpload(req, 'room_cover');
+    await query(`UPDATE rooms SET cover_url = $2 WHERE id = $1`, [roomId, url]);
+    await query(`UPDATE room_profiles SET cover_url = $3, updated_at = NOW() WHERE owner_id = $1 AND room_type = $2`, [before.owner_id, before.room_type, url]);
+    await setAnimatedCover(before, null, me.role === 'owner');
+    await removeUpload(before.cover_url);
+    before.cover_url = url;
+  }
+  roomList.clear();
+  const event = await settingsEvent(before);
+  hub.broadcastRoom(roomId, event);
+  // url: odada görünen kapak. Sahibin ödülü takılıyken yardımcı sahibin yüklediği fotoğraf ödül bitince görünür.
+  res.json({ url: event.coverUrl, animated: Boolean(animated) });
 });
 
 // Özel arka plan görseli (WIP hakkı): yüklenir, müstehcenlik denetiminden geçer ve adresi döner. Oda ayarı kaydedilince

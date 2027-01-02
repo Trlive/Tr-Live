@@ -1,8 +1,13 @@
+import 'dart:io';
 import 'dart:typed_data';
 import '../l10n/l10n.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart' show PlatformException;
 import 'package:image_picker/image_picker.dart';
+import '../services/api.dart';
+import '../services/session.dart';
+import 'app_theme.dart';
 import 'common.dart';
 import 'image_crop.dart';
 
@@ -20,6 +25,7 @@ String? sniffImageMime(Uint8List b) {
   if (b.length > 12 && b[0] == 0x89 && b[1] == 0x50 && b[2] == 0x4E && b[3] == 0x47) return 'image/png';
   if (b.length > 3 && b[0] == 0xFF && b[1] == 0xD8) return 'image/jpeg';
   if (b.length > 12 && b[0] == 0x52 && b[1] == 0x49 && b[8] == 0x57 && b[9] == 0x45) return 'image/webp';
+  if (b.length > 6 && b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x38) return 'image/gif';
   return null;
 }
 
@@ -45,7 +51,7 @@ Future<PickedImage?> pickImage(BuildContext context, {double maxWidth = 1280, Cr
   var bytes = await picked.readAsBytes();
   var mime = sniffImageMime(bytes);
   if (!context.mounted) return null;
-  if (mime == null) {
+  if (mime == null || mime == 'image/gif') {
     toast(context, tx('Yalnızca png, jpeg veya webp yüklenebilir.'), error: true);
     return null;
   }
@@ -60,4 +66,48 @@ Future<PickedImage?> pickImage(BuildContext context, {double maxWidth = 1280, Cr
     return null;
   }
   return PickedImage(bytes, mime);
+}
+
+/// Hareketli fotoğraf (gif / animasyonlu webp) seçer. Dosya olduğu gibi gider: kırpılır ya da yeniden sıkıştırılırsa hareket kaybolur.
+Future<PickedImage?> pickAnimated(BuildContext context) async {
+  final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['gif', 'webp']);
+  final path = r?.files.first.path;
+  if (path == null) return null;
+  final file = File(path);
+  final tooBig = await file.length() > 5 * 1024 * 1024; // büyük dosya belleğe hiç alınmaz
+  final bytes = tooBig ? Uint8List(0) : await file.readAsBytes();
+  if (!context.mounted) return null;
+  if (tooBig) {
+    toast(context, tx('Hareketli fotoğraf 5 MB’tan küçük olmalı.'), error: true);
+    return null;
+  }
+  final mime = sniffImageMime(bytes);
+  if (mime != 'image/gif' && mime != 'image/webp') {
+    toast(context, tx('Hareketli fotoğraf için gif veya animasyonlu webp seçin.'), error: true);
+    return null;
+  }
+  return PickedImage(bytes, mime!);
+}
+
+/// Oda fotoğrafı. Hareketli oda profili hakkı olan (WIP 10 ve 11) oda sahibine "Fotoğraf / Hareketli fotoğraf" sorulur.
+Future<PickedImage?> pickRoomCover(BuildContext context, {required bool isOwner}) async {
+  final animated = isOwner && mapOf(mapOf(Session.me.value?['wip'])?['features'])?['animatedRoomCover'] == true;
+  if (!animated) return pickImage(context, crop: CropSpec.roomCover);
+  final gif = await showModalBottomSheet<bool>(
+    context: context,
+    backgroundColor: Pal.surface,
+    builder: (c) => SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        ListTile(leading: const Icon(Icons.photo_outlined, color: Pal.cyan), title: Text(tx('Fotoğraf seç')), onTap: () => Navigator.pop(c, false)),
+        ListTile(
+          leading: const Icon(Icons.gif_box_outlined, color: Pal.cyan),
+          title: Text(tx('Hareketli fotoğraf seç')),
+          subtitle: Text(tx('GIF ya da hareketli WebP, en fazla 5 MB'), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
+          onTap: () => Navigator.pop(c, true),
+        ),
+      ]),
+    ),
+  );
+  if (gif == null || !context.mounted) return null;
+  return gif ? pickAnimated(context) : pickImage(context, crop: CropSpec.roomCover);
 }

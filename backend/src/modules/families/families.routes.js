@@ -18,6 +18,7 @@ import { hub } from '../../infrastructure/websocket/realtime.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import { cleanMultiline } from '../../middleware/security/text_safety.js';
 import { screenText } from '../moderation/moderation.service.js';
+import { coverSql } from '../rooms/room_cover.service.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -115,7 +116,7 @@ router.get('/:familyId', async (req, res) => {
     ),
     // Aile odaları: üyelerin açık (gizli olmayan) odaları, en kalabalık önce.
     query(
-      `SELECT r.id, r.name, r.cover_url, r.tags, r.room_type, r.owner_id, u.avatar_url AS owner_avatar,
+      `SELECT r.id, r.name, ${coverSql('r')} AS cover_url, r.tags, r.room_type, r.owner_id, u.avatar_url AS owner_avatar,
               (SELECT COUNT(*)::int FROM room_members rm WHERE rm.room_id = r.id) AS online
        FROM rooms r JOIN family_members fm ON fm.user_id = r.owner_id AND fm.family_id = $1 JOIN users u ON u.id = r.owner_id
        WHERE r.is_active = TRUE AND r.is_hidden = FALSE AND u.account_status = 'active'

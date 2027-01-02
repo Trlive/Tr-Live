@@ -7,7 +7,7 @@ import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, inputCls } from "@/shared/components/ui";
 import { ActionMsg, Tabs, btnSmall, selectCls, useAction } from "@/shared/components/kit";
 import { GiftIcon } from "@/modules/admin/users/user-history";
-import { ITEM_TYPES, ITEM_TYPE_TEXT } from "@/modules/admin/item-types";
+import { GRANT_ONLY, ITEM_TYPES, ITEM_TYPE_TEXT } from "@/modules/admin/item-types";
 
 type GiftItem = { id: string; name: string; coinPrice: string; iconUrl: string | null; category: string; playMode: string; isActive: boolean };
 type Frame = { id: string; name: string; imageUrl: string | null; isActive: boolean };
@@ -267,7 +267,7 @@ function StoreRow({ s, onChanged }: { s: StoreItem; onChanged: () => void }) {
             <input value={price} onChange={(e) => setPrice(e.target.value.replace(/\D/g, ""))} inputMode="numeric" className={inputCls} aria-label="Fiyat (Coin)" placeholder="Fiyat" />
             <input value={days} onChange={(e) => setDays(e.target.value.replace(/\D/g, ""))} inputMode="numeric" className={inputCls} aria-label="Süre (gün)" placeholder="Gün" />
           </div>
-          {s.category !== "badge" && (
+          {!GRANT_ONLY.includes(s.category) && (
             <label className="flex items-center gap-2 text-sm text-gray-300">
               <input type="checkbox" checked={forSale} onChange={(e) => setForSale(e.target.checked)} className="accent-[#d7b56d]" />
               Mağazada satışta
@@ -282,7 +282,7 @@ function StoreRow({ s, onChanged }: { s: StoreItem; onChanged: () => void }) {
                 if (!days || days === "0") throw new Error("Süre en az 1 gün olmalı.");
                 await api(`/api/admin/store/items/${s.id}/edit`, {
                   method: "POST",
-                  body: { name: name.trim(), priceCoins: price || "0", durationDays: Number(days), ...(s.category !== "badge" ? { forSale } : {}) },
+                  body: { name: name.trim(), priceCoins: price || "0", durationDays: Number(days), ...(GRANT_ONLY.includes(s.category) ? {} : { forSale }) },
                 });
                 setEdit(false);
                 onChanged();

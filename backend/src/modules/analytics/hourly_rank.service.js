@@ -36,7 +36,7 @@ const VIDEO_ONLY = { receivers: ` JOIN rooms gr ON gr.id = gt.room_id AND gr.roo
 // Yönetimin ödül olarak seçebileceği eşya türleri (hepsi süreli kozmetik).
 export const HOURLY_ITEM_KINDS = {
   frame: 'Profil çerçevesi', live_frame: 'Yayın çerçevesi', entrance_effect: 'Giriş efekti', vehicle: 'Araç', chat_bubble: 'Sohbet balonu',
-  mic_wave: 'Mikrofon dalgası', mini_card: 'Profil kartı', room_card: 'Oda kartı',
+  mic_wave: 'Mikrofon dalgası', mini_card: 'Profil kartı', room_card: 'Oda kartı', room_cover: 'Hareketli oda profili',
 };
 export const DEFAULT_TIERS = [
   { from: 1, to: 1, items: [] },

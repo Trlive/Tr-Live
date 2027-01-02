@@ -30,6 +30,7 @@ const _where = {
   'frame': 'Profil fotoğrafının çevresinde görünür.',
   'live_frame': 'Görüntülü odada ve konuk penceresinde görüntünün çevresinde görünür.',
   'room_card': 'Ana sayfada odanın kartında görünür.',
+  'room_cover': 'Odanın kapak fotoğrafı olarak görünür. Süre bitince kendi fotoğrafın geri gelir.',
 };
 
 Widget _whereLine(String category) {
@@ -68,6 +69,14 @@ Widget? _inPlace(String category, {String? url, int? wip}) {
               'owner': {'avatarUrl': me?['avatarUrl'], 'roomCardUrl': url},
             },
           ),
+        ),
+      );
+    case 'room_cover':
+      return IgnorePointer(
+        child: SizedBox(
+          width: 206,
+          height: 250,
+          child: RoomCard(onTap: () {}, room: {'name': (me?['displayName'] ?? '').toString(), 'roomType': 'audio', 'memberCount': 24, 'coverUrl': url, 'owner': {'avatarUrl': me?['avatarUrl']}}),
         ),
       );
     case 'live_frame':
@@ -114,6 +123,7 @@ Widget _itemImage(String? url, String category) {
   if (u == null) return const Icon(Icons.image_not_supported_outlined, color: Colors.white38, size: 40);
   if (category == 'room_card') return FrameSample.room(RoomOrnament.of(u));
   if (category == 'live_frame') return FrameSample.live(LiveFrame.ofItem(u));
+  if (category == 'room_cover') return ClipRRect(borderRadius: BorderRadius.circular(10), child: AspectRatio(aspectRatio: 1, child: NetImg(u, fit: BoxFit.cover)));
   return AnimAsset(url: u, repeat: true, cache: false);
 }
 
@@ -382,11 +392,12 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final order = ['frame', 'live_frame', 'room_card', 'vehicle', 'chat_bubble', 'entrance_effect', 'badge', 'colored_id', 'mic_wave', 'mini_card'];
-    // Rozet ve renkli ID mağazada satılmaz (yalnızca WIP / yönetim); Görünüm'de ayrı sekme.
+    final order = ['frame', 'live_frame', 'room_card', 'vehicle', 'chat_bubble', 'entrance_effect', 'badge', 'colored_id', 'mic_wave', 'mini_card', 'room_cover'];
+    // Rozet, renkli ID ve hareketli oda profili mağazada satılmaz (yalnızca WIP / yönetim); Görünüm'de ayrı sekme.
     const extra = [
       ['badge', 'Rozet', 'Rozet'],
       ['colored_id', 'Renkli ID', 'Renkli ID'],
+      ['room_cover', 'Hareketli Oda Profili', 'Hareketli Oda Profili'],
     ];
     final myId = (Session.me.value?['publicId'] ?? '12345678').toString();
     final cats = [for (final k in order) [..._cats, ...extra].firstWhere((c) => c[0] == k)];
@@ -409,8 +420,14 @@ class _AppearanceScreenState extends State<AppearanceScreen> {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Column(mainAxisSize: MainAxisSize.min, children: [
-                      Text(_cat == 'colored_id' ? tx('Renkli ID\'n yok. Renkli ID yönetim tarafından verilir.') : tx('Bu kategoride ürünün yok.'), textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)),
-                      if (_cat != 'colored_id' && _cat != 'badge') ...[
+                      Text(
+                          switch (_cat) {
+                            'colored_id' => tx('Renkli ID\'n yok. Renkli ID yönetim tarafından verilir.'),
+                            'room_cover' => tx('Hareketli oda profilin yok. Ödül olarak verilir; WIP 10 ve 11 kendi hareketli fotoğrafını oda bilgilerinden koyar.'),
+                            _ => tx('Bu kategoride ürünün yok.'),
+                          },
+                          textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)),
+                      if (!extra.any((c) => c[0] == _cat)) ...[
                         const SizedBox(height: 10),
                         FilledButton.icon(onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StoreScreen())), icon: const Icon(Icons.storefront), label: Text(tx('Mağazaya git'))),
                       ],

@@ -1478,4 +1478,12 @@ const kEs = <String, String>{
   'Mesaj hakkın bitti. Devam etmek için arkadaşlık isteğinin kabul edilmesi gerekiyor.': 'No te quedan mensajes. Para continuar, debe aceptar tu solicitud de amistad.',
   'Arkadaş değilsiniz: mesaj başına {cost} Coin · kalan {left}/{max}': 'No sois amigos: {cost} Monedas por mensaje · quedan {left}/{max}',
   'Mesaj yaz · {cost} Coin': 'Escribe un mensaje · {cost} Monedas',
+  'Hareketli Oda Profili': 'Perfil de sala animado',
+  'Hareketli oda profili': 'Perfil de sala animado',
+  'Fotoğraf seç': 'Elegir foto',
+  'Hareketli fotoğraf seç': 'Elegir foto animada',
+  'GIF ya da hareketli WebP, en fazla 5 MB': 'GIF o WebP animado, máximo 5 MB',
+  'WIP 10 ve 11: hareketli fotoğraf (GIF) koyabilir.': 'WIP 10 y 11 pueden poner una foto animada (GIF).',
+  'Odanın kapak fotoğrafı olarak görünür. Süre bitince kendi fotoğrafın geri gelir.': 'Se muestra como foto de portada de tu sala. Cuando caduca, vuelve tu propia foto.',
+  'Hareketli oda profilin yok. Ödül olarak verilir; WIP 10 ve 11 kendi hareketli fotoğrafını oda bilgilerinden koyar.': 'No tienes un perfil de sala animado. Se da como premio; WIP 10 y 11 pueden poner su propia foto animada en la información de la sala.',
 };

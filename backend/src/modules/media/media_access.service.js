@@ -30,7 +30,7 @@ export const DISTINCT_LIMIT = 1200;
 export const PRESIGN_TTL_S = 600;
 
 // Kullanıcı içeriği: koruma yok (her ekranda, web sayfalarında ve paylaşımlarda görünmesi gerekir).
-const USER_PURPOSES = new Set(['avatar_animated', 'custom_theme', 'custom_theme_thumb', 'room_theme', 'room_theme_thumb']);
+const USER_PURPOSES = new Set(['avatar_animated', 'room_cover_animated', 'custom_theme', 'custom_theme_thumb', 'room_theme', 'room_theme_thumb']);
 
 /** Satır korumalı mı? kind='upload' kullanıcı yüklemesidir; amaç (purpose) kullanıcı içeriği ise açıktır. */
 export function isProtectedRow(row) {

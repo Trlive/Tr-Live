@@ -28,7 +28,7 @@ const REFS_SQL = `
   UNION ALL SELECT 'frames', 'image_url', id, name, image_url, 'small', FALSE FROM frames WHERE image_url LIKE '/media/%'
   UNION ALL SELECT 'entrance_effects', 'animation_url', id, name, animation_url, 'gift', FALSE FROM entrance_effects WHERE animation_url LIKE '/media/%'
   UNION ALL SELECT 'store_items', 'image_url', id, name, image_url,
-         CASE WHEN category IN ('entrance_effect', 'vehicle') THEN 'gift' ELSE 'small' END, FALSE FROM store_items WHERE image_url LIKE '/media/%'`;
+         CASE WHEN category IN ('entrance_effect', 'vehicle', 'room_cover') THEN 'gift' ELSE 'small' END, FALSE FROM store_items WHERE image_url LIKE '/media/%'`;
 // Adresleri değiştirilen sütunlar (sabit liste; kullanıcı girdisi SQL'e karışmaz).
 const COLS = [['gifts', 'animation_url'], ['gifts', 'icon_url'], ['frames', 'image_url'], ['entrance_effects', 'animation_url'], ['store_items', 'image_url']];
 const URL_RE = /^\/media\/([0-9a-f-]{36})(?:\.s\d{3})?\.([a-z0-9]{2,5})$/i;

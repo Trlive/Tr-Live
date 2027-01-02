@@ -1534,4 +1534,12 @@ const kAr = <String, String>{
   'Mesaj hakkın bitti. Devam etmek için arkadaşlık isteğinin kabul edilmesi gerekiyor.': 'انتهت رسائلك. للمتابعة يجب قبول طلب صداقتك.',
   'Arkadaş değilsiniz: mesaj başına {cost} Coin · kalan {left}/{max}': 'لستما صديقين: {cost} عملة لكل رسالة · المتبقي {left}/{max}',
   'Mesaj yaz · {cost} Coin': 'اكتب رسالة · {cost} عملة',
+  'Hareketli Oda Profili': 'ملف الغرفة المتحرك',
+  'Hareketli oda profili': 'ملف الغرفة المتحرك',
+  'Fotoğraf seç': 'اختر صورة',
+  'Hareketli fotoğraf seç': 'اختر صورة متحركة',
+  'GIF ya da hareketli WebP, en fazla 5 MB': 'GIF أو WebP متحرك، بحد أقصى 5 ميغابايت',
+  'WIP 10 ve 11: hareketli fotoğraf (GIF) koyabilir.': 'يمكن لـ WIP 10 و11 استخدام صورة متحركة (GIF).',
+  'Odanın kapak fotoğrafı olarak görünür. Süre bitince kendi fotoğrafın geri gelir.': 'يظهر كصورة غلاف لغرفتك. عند انتهاء المدة تعود صورتك.',
+  'Hareketli oda profilin yok. Ödül olarak verilir; WIP 10 ve 11 kendi hareketli fotoğrafını oda bilgilerinden koyar.': 'ليس لديك ملف غرفة متحرك. يُمنح كجائزة؛ ويمكن لـ WIP 10 و11 وضع صورتهم المتحركة من معلومات الغرفة.',
 };

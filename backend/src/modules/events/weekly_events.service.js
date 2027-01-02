@@ -147,7 +147,7 @@ export async function decorate(rows, viewerId) {
 // ---------------------------------------------------------------- ödüller
 const ITEM_KIND = {
   frame: 'Profil çerçevesi', live_frame: 'Yayın çerçevesi', badge: 'Rozet', chat_bubble: 'Sohbet balonu', entrance_effect: 'Giriş efekti',
-  mini_card: 'Profil kartı', mic_wave: 'Mikrofon dalgası', vehicle: 'Araç', room_card: 'Oda kartı',
+  mini_card: 'Profil kartı', mic_wave: 'Mikrofon dalgası', vehicle: 'Araç', room_card: 'Oda kartı', room_cover: 'Hareketli oda profili',
 };
 const WIP_ITEM_KIND = { frame: 'çerçevesi', live_frame: 'yayın çerçevesi', chat_bubble: 'sohbet balonu', badge: 'rozeti', entrance_effect: 'giriş efekti', vehicle: 'aracı' };
 export const REWARD_ITEM_CATEGORIES = Object.keys(ITEM_KIND);

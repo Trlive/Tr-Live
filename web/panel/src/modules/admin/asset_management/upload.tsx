@@ -7,7 +7,7 @@ import { useApi } from "@/core/api/use-api";
 import { Card, Notice, PageHeader, inputCls } from "@/shared/components/ui";
 import { ActionMsg, Field, Tabs, btnGhost, selectCls, useAction } from "@/shared/components/kit";
 import { FxPreview, type FxMode } from "./fx-preview";
-import { ITEM_TYPES, ITEM_WHERE } from "@/modules/admin/item-types";
+import { GRANT_ONLY, ITEM_TYPES, ITEM_WHERE } from "@/modules/admin/item-types";
 
 export type Media = { url: string; kind: string; format: string; size: number; note: string | null; iconUrl: string | null };
 const ANIM_ACCEPT = ".mp4,.webm,.mov,.svga,.json,.apng,.webp,.gif,.png,.jpg,.jpeg";
@@ -199,7 +199,7 @@ function SimpleForm({ kind }: { kind: "frame" | "effect" }) {
   );
 }
 
-const STORE: [string, string][] = ITEM_TYPES.map(([v, l]) => [v, v === "badge" ? "Rozet (satılmaz, verilir)" : l]);
+const STORE: [string, string][] = ITEM_TYPES.map(([v, l]) => [v, GRANT_ONLY.includes(v) ? `${l} (satılmaz, verilir)` : l]);
 
 function StoreForm() {
   const [cat, setCat] = useState("frame");
@@ -235,8 +235,9 @@ function StoreForm() {
         <MediaInput
           key={cat}
           label="Dosya"
+          accept={cat === "room_cover" ? ".gif,.webp" : undefined}
           purpose={cat === "frame" || cat === "mic_wave" || cat === "badge" ? "frame" : "gift"}
-          preview={cat === "entrance_effect" || cat === "vehicle" ? "entrance" : "seat"}
+          preview={cat === "room_cover" ? undefined : cat === "entrance_effect" || cat === "vehicle" ? "entrance" : "seat"}
           value={file}
           onChange={setFile}
         />

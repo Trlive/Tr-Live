@@ -393,6 +393,10 @@ extension _RoomEvents on _RoomScreenState {
               if (e.containsKey('micSkinText')) 'micSkinText': e['micSkinText'],
             });
         break;
+      case 'room_cover':
+        // Hareketli oda profili takıldı / kaldırıldı ya da süresi değişti.
+        _set(() => _room = {...?_room, 'coverUrl': e['coverUrl']});
+        break;
       case 'room_music_state':
         final ms = mapOf(e['state']);
         if (ms != null) MusicService.instance.apply(ms);

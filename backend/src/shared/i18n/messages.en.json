@@ -1165,5 +1165,7 @@
 "Arkadaş olmadan en çok 3 mesaj gönderebilirsiniz. Devam etmek için arkadaşlık isteğinizin kabul edilmesi gerekiyor.": "You can send at most 3 messages without being friends. To continue, your friend request must be accepted.",
 "Mesaj için 1.000 Coin gerekiyor.": "A message costs 1,000 Coins.",
 "Fotoğraf göndermek için önce arkadaş olmalısınız.": "You must be friends to send a photo.",
-"Arkadaş olmadan mesaj": "Message to a non-friend"
+"Arkadaş olmadan mesaj": "Message to a non-friend",
+"Hareketli oda profili": "Animated room profile",
+"Oda profili için gif ya da webp dosyası yükleyin (video olmaz).": "Upload a gif or webp file for the room profile (no video)."
 }
