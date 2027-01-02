@@ -60,11 +60,13 @@ yüklemek de aynı işi yapar.
 
 | Ekran | Kural |
 |---|---|
-| Sesli oda | Tasarlandığı gibi, ortada. İki yana uzanan sahne ekranı doldurur (kenarda düz kesik görünmez) |
+| Oda (sesli ve görüntülü) | Üst bar ile alt bar arasında; barların üstüne çıkmaz. İki yana uzanan sahne bu alanı doldurur (kenarda düz kesik görünmez) |
+| Küçük hediye (çizimi bu alanın en çok %55'i) | Sohbet bölümünde, tamamı görünecek boyda. Çok koltuklu odada en az %38'lik yer ayrılır |
 | Görüntülü yayın | Üstten ekranın %36'sı (yayıncının yüzü) açık kalır. Hediye gerektiği kadar aşağı iner; uzun nesne en çok %80'e küçülür |
 | PK | Açık kalan yer iki görüntünün tamamıdır (en çok ekranın %45'i) |
 | Bütün ekrana yayılan sahne (kapı, konfeti) | Kaydırılmaz |
 | Giriş efekti | Basık dosya sohbetin üstünde tam genişlikte şerit; öteki hediye gibi yerleşir |
+| Uçan yazı ve şanslı çanta şeridi | Sohbet bölümünde, ekranın ortasının az altında; çanta şeridi yazının hemen altında |
 | Koltuk hediyesi | Sesli odada avatar dairesinde. Görüntü penceresinde kesilmeden; tek yayıncıda göğüs hizasında |
 
 Aynı kural panelde ("Göster") de çalışır. İkisi `mobile/test/fixtures/fx_place_cases.json` içindeki ortak örneklerle sınanır.

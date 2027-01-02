@@ -16,10 +16,15 @@ import 'package:tr_live/services/session.dart';
 import 'package:tr_live/services/socket_service.dart';
 import 'package:tr_live/widgets/room_rocket.dart' show RoomRocketDock;
 import 'package:tr_live/widgets/net_image.dart' show ImageDiskCache;
+import 'package:tr_live/widgets/svga_lite.dart' show SvgaMovie;
+import '../support/fake_fx.dart';
 import '../support/fake_livekit.dart';
 import 'shot.dart';
 
 const _photos = String.fromEnvironment('PHOTOS');
+
+/// Örnek hediyeler (buyuk.svga, kucuk.svga); verilmezse hediye resimleri çekilmez.
+const _gifts = String.fromEnvironment('GIFTS');
 
 String _photo(String name) {
   final url = Api.absoluteUrl('/uploads/ornek_$name.webp')!;
@@ -232,6 +237,43 @@ void main() {
       await t.tap(find.byTooltip('Oda araçları'));
       await wait(t, 600);
     });
+  });
+
+  testWidgets('hediyenin, uçan yazının ve şanslı çantanın yeri', (t) async {
+    if (!shotsOn || _gifts.isEmpty) return;
+    Future<void> fx(String name, {required String type, String layout = 'grid', String? gift, bool lines = false}) async {
+      api(type: type, layout: layout, seats: type == 'video' ? 4 : 8, standing: {'rank': null}, family: false, guests: type == 'video' ? 1 : 5);
+      final files = FakeFx(t);
+      await roomShot(t, name, then: () async {
+        final at = DateTime.now().toIso8601String();
+        if (gift != null) {
+          final url = Api.absoluteUrl('/media/$gift.svga')!;
+          files.file(url, File('$_gifts/$gift.svga').readAsBytesSync());
+          SocketService.instance.emitLocal({
+            'type': 'room_gift',
+            'roomId': 'r1',
+            'quantity': 1,
+            'combo': 1,
+            'gift': {'id': gift, 'name': gift == 'buyuk' ? 'Aslan' : 'Kartal', 'animationUrl': url, 'animationFormat': 'svga'},
+            'sender': people[4],
+            'receivers': [
+              {'user': people[0], 'quantity': 1},
+            ],
+          });
+        }
+        if (lines) {
+          SocketService.instance.emitLocal({'type': 'room_message', 'roomId': 'r1', 'id': 'f1', 'user': people[1], 'text': 'Yayın harika, herkese iyi akşamlar!', 'createdAt': at, 'fly': true});
+          SocketService.instance.emitLocal({'type': 'lucky_bag_claimed', 'roomId': 'r1', 'bagId': 'b1', 'user': people[2], 'amount': '250', 'claimed': 1});
+        }
+        await wait(t, lines ? 1700 : 2600);
+      });
+      SvgaMovie.purgeIdle(); // oynayan hediye kısa süre bellekte bekletilir
+    }
+
+    await fx('yer_sesli_buyuk', type: 'audio', gift: 'buyuk');
+    await fx('yer_sesli_kucuk', type: 'audio', gift: 'kucuk');
+    await fx('yer_canli_kucuk', type: 'video', layout: 'live', gift: 'kucuk');
+    await fx('yer_sesli_yazi', type: 'audio', lines: true);
   });
 
   testWidgets('açılır profil penceresi', (t) async {
