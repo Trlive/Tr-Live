@@ -40,6 +40,13 @@ Gerçek telefonda denenmedi.
 - Dış yedeği gönderen araç (rclone) yalnız Ubuntu komutuyla kuruluyordu; Oracle Linux 9 kullanan sunucuya hiç kurulmuyor ve dış kopya her seferinde düşüyordu. Artık resmî sürüm, özeti doğrulanarak ilk dış kopyada kurulur.
 - Paneldeki "Son yedek" satırı dış kopyanın gönderildiğini ya da neden gitmediğini yazar. Backblaze'de bölge yazılmazsa adresten alınır.
 
+## 2.198.1 — Akışta takip durumu (30.12.2026)
+
+Veritabanı geçişi yok; fiyatlar ve bakiyeler değişmedi.
+
+- Akışta takip edilen kişinin bütün gönderilerinde "Takip ediliyor" yazar. Eskiden yalnız dokunulan gönderi güncelleniyor, aynı kişinin öbür gönderilerinde "Takip et" kalıyordu. Profilden takip etmek ya da bırakmak da akışa hemen yansır.
+- Oda içindeki kişi kartından yapılan takip de akışa yansır.
+
 ## Sunucu — Taraftar hediyeleri (30.12.2026)
 
 Uygulama sürümü değişmedi; sunucu güncellenince hediyeler kendiliğinden kurulur. Veritabanı geçişi yok. Var olan hediyeler, fiyatlar ve bakiyeler değişmedi.

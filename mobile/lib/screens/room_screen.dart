@@ -75,6 +75,7 @@ import '../widgets/room_theme.dart';
 import '../widgets/seat_picker.dart';
 import '../widgets/chat_merge.dart';
 import '../widgets/lucky_win_fx.dart';
+import '../services/follow_state.dart';
 import '../services/fx_load.dart';
 import '../services/fx_place.dart';
 import '../widgets/video_grid.dart';

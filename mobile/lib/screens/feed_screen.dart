@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/screen_guard.dart';
 import '../services/api.dart';
+import '../services/follow_state.dart';
 import '../services/session.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
@@ -97,7 +98,18 @@ class _FeedListState extends State<FeedList> {
   @override
   void initState() {
     super.initState();
+    followChange.addListener(_onFollowChange);
     _load(reset: true);
+  }
+
+  void _onFollowChange() {
+    final c = followChange.value;
+    if (!mounted || c == null) return;
+    setState(() {
+      for (final post in _posts) {
+        if (mapOf(post['user'])?['id'] == c.userId) post['following'] = c.following;
+      }
+    });
   }
 
   // Profil sayfasındaki liste ([FeedList.shrink]) kendi kaymaz; bütün satırları (sondaki "yükleniyor" dahil) hemen
@@ -123,6 +135,7 @@ class _FeedListState extends State<FeedList> {
 
   @override
   void dispose() {
+    followChange.removeListener(_onFollowChange);
     _outer?.removeListener(_nearEnd);
     super.dispose();
   }
@@ -253,6 +266,7 @@ class _PostCardState extends State<PostCard> {
     if (r != true) return;
     post['following'] = true;
     _redraw();
+    if (id is String) followChange.value = (userId: id, following: true);
   }
 
   Future<void> _delete() async {
@@ -337,21 +351,22 @@ class _PostCardState extends State<PostCard> {
                     ]),
                   ),
                 ),
-                if (!mine && !_following && u?['isHidden'] != true)
+                if (!mine && u?['isHidden'] != true)
                   Padding(
                     padding: const EdgeInsets.only(left: 6, right: 4),
                     child: Material(
-                      color: const Color(0x2622C55E),
+                      color: _following ? Pal.surface : const Color(0x2622C55E),
                       borderRadius: BorderRadius.circular(18),
                       child: InkWell(
                         borderRadius: BorderRadius.circular(18),
-                        onTap: _follow,
+                        // Takibi bırakmak profilden yapılır: akışta yanlışlıkla dokunmayla bırakılmasın.
+                        onTap: _following ? null : _follow,
                         child: Padding(
                           padding: EdgeInsets.symmetric(horizontal: 12, vertical: 7),
                           child: Row(mainAxisSize: MainAxisSize.min, children: [
-                            Icon(Icons.add, size: 16, color: Color(0xFF22C55E)),
+                            Icon(_following ? Icons.check : Icons.add, size: 16, color: _following ? Pal.textDim : const Color(0xFF22C55E)),
                             SizedBox(width: 2),
-                            Text(tx('Takip et'), style: TextStyle(color: Color(0xFF22C55E), fontWeight: FontWeight.w700, fontSize: 13.5)),
+                            Text(_following ? tx('Takip ediliyor') : tx('Takip et'), style: TextStyle(color: _following ? Pal.textDim : const Color(0xFF22C55E), fontWeight: FontWeight.w700, fontSize: 13.5)),
                           ]),
                         ),
                       ),

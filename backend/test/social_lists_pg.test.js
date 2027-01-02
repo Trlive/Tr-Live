@@ -4,6 +4,7 @@
 //  L3 şifreli oda: şifresiz istek "room_password" koduyla döner ve deneme sayılmaz; yanlış şifre 5 denemede kilitlenir
 //  L4 şans kesesi: gönderen ve açan yeni bakiyeyi hem yanıtta hem anlık bildirimde alır; bitmeyen kese iadesi de bildirilir
 //  L5 özel mesaj: yanıtı kaybolup aynı anahtarla yeniden gönderilen mesaj bir kez yazılır, karşıya bir kez bildirilir
+//  L6 takip: tekrar istek ikinci kayıt açmaz, yalnız o iki kişinin ilişkisi değişir, akıştaki bütün gönderileri doğru işaretlenir
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { skipPg, startPgApp } from './pg_app.js';
@@ -124,5 +125,30 @@ describe('Sosyal listeler ve şifreli oda (PostgreSQL + HTTP)', { skip: skipPg, 
     assert.notEqual((await send({ text: 'selam' }, 'mesaj-anahtari-0002')).body.message.id, first.body.message.id);
     assert.equal((await send({ text: 'selam' })).status, 201);
     assert.equal(await rows(), 3);
+  });
+
+  test('L6 takip et / bırak başka ilişkilere dokunmaz', async () => {
+    const [me, a, b, other] = [await app.mkUser(), await app.mkUser(), await app.mkUser(), await app.mkUser()];
+    const token = await app.tokenFor(me);
+    await app.q(`INSERT INTO follows(follower_id, followed_id) VALUES($1,$2),($3,$2),($3,$1),($2,$1)`, [me, b, other]);
+    await app.q(`INSERT INTO posts(user_id, body) VALUES($1,'a1'),($1,'a2'),($2,'b1'),($3,'o1')`, [a, b, other]);
+    const pairs = async () => (await app.q(
+      `SELECT follower_id || '>' || followed_id p FROM follows WHERE follower_id = ANY($1::uuid[]) ORDER BY 1`, [[me, a, b, other]])).rows.map((x) => x.p);
+    const feed = async (scope = 'all') => Object.fromEntries((await app.call('GET', `/api/posts?scope=${scope}`, { token })).body.posts.map((x) => [x.text, x.following]));
+    const start = await pairs();
+    assert.equal(start.length, 4);
+    assert.deepEqual(await feed(), { a1: false, a2: false, b1: true, o1: false });
+
+    for (let i = 0; i < 2; i++) assert.equal((await app.call('POST', `/api/users/${a}/follow`, { token })).status, 200);
+    assert.deepEqual(await pairs(), [...start, `${me}>${a}`].sort(), 'tek yeni kayıt; eskiler aynı');
+    assert.deepEqual(await feed(), { a1: true, a2: true, b1: true, o1: false }, 'kişinin bütün gönderileri takipte görünür');
+    assert.deepEqual(Object.keys(await feed('following')).sort(), ['a1', 'a2', 'b1']);
+    assert.equal((await app.call('GET', `/api/users/${a}`, { token })).body.profile.isFollowing, true);
+
+    assert.equal((await app.call('DELETE', `/api/users/${a}/follow`, { token })).status, 200);
+    assert.deepEqual(await pairs(), start, 'bırakınca yalnız o kayıt gider');
+    await app.q(`INSERT INTO user_blocks(blocker_id, blocked_id) VALUES($1,$2)`, [a, me]);
+    assert.equal((await app.call('POST', `/api/users/${a}/follow`, { token })).status, 403, 'engelleyen kişi takip edilemez');
+    assert.deepEqual(await pairs(), start);
   });
 });

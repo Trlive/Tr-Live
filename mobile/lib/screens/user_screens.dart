@@ -3,6 +3,7 @@ import '../l10n/l10n.dart';
 import '../services/screen_guard.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
+import '../services/follow_state.dart';
 import '../widgets/anim_asset.dart';
 import '../services/session.dart';
 import '../widgets/app_theme.dart';
@@ -78,6 +79,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
       return true;
     });
     _followBusy = false;
+    if (r == true) followChange.value = (userId: widget.userId, following: !following);
     if (r != true && mounted) {
       setState(() {
         p['isFollowing'] = following;
