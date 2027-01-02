@@ -7,13 +7,14 @@ import { userLimit } from '../../middleware/security/firewall.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { cleanLine } from '../../middleware/security/text_safety.js';
 import { screenText } from '../moderation/moderation.service.js';
+import { recentMessages } from './room_messages.service.js';
 import { canManage } from '../rooms/permissions.js';
 import { featuresFor } from '../system/wip.service.js';
 import { noteTask } from '../events/daily.service.js';
 import { loadPublicRow } from '../users/users.service.js';
 import { roomStaffShield } from '../../shared/rules/staff.rules.js';
 import { logModeration } from '../rooms/room_bans.service.js';
-import { publicUser, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, roomUser } from '../../shared/utils/views.js';
+import { roomUser } from '../../shared/utils/views.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -87,22 +88,7 @@ router.get('/:roomId/messages', async (req, res) => {
   const roomId = uuid(req.params.roomId, 'Oda');
   const { member } = await roomAndMember(roomId, req.user.id);
   const limit = req.query.limit ? positiveInt(req.query.limit, 'Limit', 100) : 50;
-  // Yalnızca odaya girdiği andan sonraki mesajlar: girmeden önce konuşulanlar yeni gelene gösterilmez (herkes için aynı).
-  const r = await query(
-    `SELECT m.id AS message_id, m.body, m.created_at AS message_at, m.sender_hidden, m.sender_alias, ${USER_PUBLIC_COLUMNS}
-     FROM room_messages m JOIN users u ON u.id = m.user_id ${USER_PUBLIC_JOINS}
-     WHERE m.room_id = $1 AND m.deleted = FALSE AND m.created_at >= $3
-       AND m.created_at > COALESCE((SELECT chat_cleared_at FROM rooms WHERE id = $1), '-infinity'::timestamptz)
-     ORDER BY m.created_at DESC LIMIT $2`,
-    [roomId, limit, member.joined_at],
-  );
-  res.json({
-    // Gönderirken gizliyse o anki gizli kimliğiyle; şu an gizliyse de maskeli (eski mesajlardan kim olduğu çıkarılamasın).
-    messages: r.rows.reverse().map((x) => ({
-      id: x.message_id, roomId, text: x.body, createdAt: x.message_at,
-      user: roomUser(x.sender_hidden ? { ...x, is_hidden: true, hidden_alias: x.sender_alias } : x, req.user.id),
-    })),
-  });
+  res.json({ messages: await recentMessages(roomId, member.joined_at, req.user.id, limit) });
 });
 
 // Sohbeti temizle: yalnızca oda sahibi, yardımcı sahip ve moderatör.

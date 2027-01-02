@@ -47,6 +47,17 @@ Veritabanı geçişi yok; fiyatlar ve bakiyeler değişmedi.
 - Akışta takip edilen kişinin bütün gönderilerinde "Takip ediliyor" yazar. Eskiden yalnız dokunulan gönderi güncelleniyor, aynı kişinin öbür gönderilerinde "Takip et" kalıyordu. Profilden takip etmek ya da bırakmak da akışa hemen yansır.
 - Oda içindeki kişi kartından yapılan takip de akışa yansır.
 
+## Dayanıklılık ve hız — mimari denetimin ilk beş düzeltmesi (30.12.2026)
+
+Veritabanı geçişi yok. Finans, Coin bakiyeleri, fiyatlar ve tasarım değişmedi. Eski uygulamalar aynen çalışır.
+
+- **Testleri geçmeyen sürüm kurulmaz.** Sunucu yeni sürümü kurmadan önce, tam o sürümün (commit) GitHub testlerinin hepsinin başarılı olduğunu doğrular. Test düştüyse, eksikse, bitmediyse ya da GitHub'a ulaşılamıyorsa kurulum durur ve çalışan sürüm çalışmaya devam eder; nedeni sunucu panelinde yazar. Testler bitene dek beklendiği için ana dala eklenen değişiklik sunucuya eskisinden geç gelir. Depo gizliyse GitHub anahtarında "Actions: Read" izni de gerekir (`deploy/oracle/KURULUM.md`).
+- **Odaya giriş tek istekte.** Yeni uç `GET /api/rooms/:roomId/entry`; kişiler, son 50 mesaj, puanlar, PK, çantalar, sıra, müzik, roket ve oyun bilgisini birlikte verir. Yalnız odadaki kişi okuyabilir. Eski uçlar durur; yeni uygulama, sunucu bu isteği bilmiyorsa eski yola döner.
+- **Dosya deposu (R2) istekleri süresiz beklemez:** yükleme ve indirme 30, denetleme ve silme 15 saniyede kesilir. Depodan okuma ve denetleme isteklerinin hiç gönderilmeden düşmesine yol açan hata da giderildi.
+- **PK saati:** karşılaşma sayısı ne olursa olsun her turda tek sorgu. Giden mesajlar aynı.
+- **LiveKit yönetim hataları artık görünür:** kişi çıkarma, oda kapatma ve mikrofon izni hataları kayda ve yönetim panelindeki ölçümlere yazılır; geçici hatada deneme sayısı sınırlıdır.
+- **Yedek provası** (`tools/yedek_geri_yukleme_provasi.sh`): yedek uzak depodan indirilip ayrı bir PostgreSQL sunucusuna geri yüklenerek de denenebilir.
+
 ## Sunucu — Taraftar hediyeleri (30.12.2026)
 
 Uygulama sürümü değişmedi; sunucu güncellenince hediyeler kendiliğinden kurulur. Veritabanı geçişi yok. Var olan hediyeler, fiyatlar ve bakiyeler değişmedi.

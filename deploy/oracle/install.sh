@@ -40,14 +40,14 @@ if [ "$MODE" = install ]; then
     done
     log "Paketler kuruluyor (Ubuntu)"
     apt-get update -qq
-    apt-get install -y -qq git curl ca-certificates psmisc >/dev/null
+    apt-get install -y -qq git curl ca-certificates psmisc python3 >/dev/null
     if ! command -v docker >/dev/null; then
       log "Docker kuruluyor"
       curl -fsSL --retry 5 https://get.docker.com | sh >/dev/null
     fi
   elif command -v dnf >/dev/null; then
     log "Paketler kuruluyor (Oracle Linux)"
-    dnf -y -q install git curl ca-certificates psmisc dnf-plugins-core >/dev/null
+    dnf -y -q install git curl ca-certificates psmisc python3 dnf-plugins-core >/dev/null
     if ! command -v docker >/dev/null; then
       log "Docker kuruluyor"
       dnf config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo >/dev/null
@@ -76,10 +76,30 @@ case "$(git -C "$SRC" remote get-url origin 2>/dev/null || true)" in
 esac
 if [ "$MODE" = install ] || [ ! -d "$SRC/.git" ]; then
   if [ -d "$SRC/.git" ]; then
-    git -C "$SRC" fetch -q --depth 1 origin "$BRANCH" && git -C "$SRC" reset -q --hard "origin/$BRANCH"
+    git -C "$SRC" fetch -q --depth 1 origin "$BRANCH"
   else
     log "Kod indiriliyor: $REPO"
     git clone -q --depth 1 -b "$BRANCH" "$REPO" "$SRC"
+  fi
+  # Test kapısı (update.sh ile aynı): yalnız GitHub testlerinin hepsini geçen commit kurulur. Testler sürüyorsa en çok 30 dk beklenir.
+  NEW=$(git -C "$SRC" rev-parse "origin/$BRANCH"); RUNNING=$(cat "$STATE/applied" 2>/dev/null || true); GATE=$(mktemp)
+  git -C "$SRC" show "$NEW:deploy/oracle/ci_kapisi.py" > "$GATE" 2>/dev/null || true
+  rc=0
+  if [ "$NEW" != "$RUNNING" ]; then
+    for _ in $(seq 1 30); do
+      rc=0; WHY=$(CI_TOKEN=$(tr -d ' \r\n' 2>/dev/null < "$STATE/git-token" || true) python3 "$GATE" "$NEW" "$(printf '%s' "$REPO" | sed -E 's#^https://([^@/]*@)?github\.com/##; s#\.git$##')" "$BRANCH" 2>&1) || rc=$?
+      [ "$rc" = 10 ] || break
+      log "GitHub testleri bekleniyor: $WHY"; sleep "${TRLIVE_CI_SLEEP:-60}"
+    done
+    [ "$rc" != 0 ] || [ "$WHY" = 'bütün testler başarılı' ] || { rc=13; WHY="bu sürümde test kapısı yok ya da bozuk"; }
+  fi
+  rm -f "$GATE"
+  if [ "$rc" = 0 ]; then
+    git -C "$SRC" reset -q --hard "$NEW"; echo "$NEW" > "$STATE/ci-ok"
+  elif [ -n "$RUNNING" ] && git -C "$SRC" cat-file -e "$RUNNING^{commit}" 2>/dev/null; then
+    log "UYARI: yeni sürüm kurulmadı ($WHY); çalışan sürümle devam ediliyor."; git -C "$SRC" reset -q --hard "$RUNNING"
+  else
+    log "HATA: bu sürüm GitHub testlerinden geçmedi ($WHY); kurulum yapılmadı."; exit 1
   fi
 fi
 

@@ -65,6 +65,14 @@ async function bagJson(b, viewerId, c = { query }) {
   };
 }
 
+/** Odadaki açık çantalar, bakan kişinin payıyla. Yetki denetimi çağırandadır. */
+export async function openBags(roomId, viewerId) {
+  const r = await query(`SELECT * FROM lucky_bags WHERE room_id = $1 AND status = 'open' AND expires_at > NOW() ORDER BY created_at`, [roomId]);
+  const bags = [];
+  for (const b of r.rows) bags.push(await bagJson(b, viewerId));
+  return bags;
+}
+
 router.get('/lucky-bags/config', (req, res) => {
   res.json({
     tiers: Object.entries(BAG_TIERS).map(([id, t]) => ({ id, kind: t.kind, totalCoins: t.total, slots: t.slots, countdown: t.countdown, window: t.window })),
@@ -76,10 +84,7 @@ router.get('/rooms/:roomId/lucky-bags', async (req, res) => {
   const roomId = uuid(req.params.roomId, 'Oda');
   const m = await query(`SELECT 1 FROM room_members WHERE room_id = $1 AND user_id = $2`, [roomId, req.user.id]);
   if (!m.rowCount) throw fail('Önce odaya girin.', 403);
-  const r = await query(`SELECT * FROM lucky_bags WHERE room_id = $1 AND status = 'open' AND expires_at > NOW() ORDER BY created_at`, [roomId]);
-  const bags = [];
-  for (const b of r.rows) bags.push(await bagJson(b, req.user.id));
-  res.json({ bags });
+  res.json({ bags: await openBags(roomId, req.user.id) });
 });
 
 router.post('/rooms/:roomId/lucky-bags', idempotent('lucky_bag_send'), userLimit('lucky_send', 6, 10 * 60e3), async (req, res) => {

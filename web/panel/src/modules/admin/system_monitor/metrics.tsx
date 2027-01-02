@@ -9,11 +9,13 @@ type Route = {
   avgMs: number; p50: number; p95: number; p99: number; maxMs: number;
 };
 type SlowSql = { sql: string; ms: number; count: number; at: string };
+type Call = { count: number; retries: number; failures: number; lastError: string | null; lastAt: string | null };
 type Metrics = {
   since: string;
   window: { minutes: number; count: number; errors: number; rate: number };
   queries: { count: number; totalMs: number; errors: number; avgMs: number };
   slowQueries: SlowSql[];
+  calls?: Record<string, Call>;
   routes: Route[];
   routeCount: number;
   truncated: boolean;
@@ -23,6 +25,12 @@ type Alert = {
   id: string; key: string; severity: string; title: string; detail: Record<string, unknown>;
   startedAt: string; lastSeenAt: string; hitCount: number;
   resolvedAt: string | null; ackedAt: string | null; ackedBy: string | null;
+};
+
+const CALLS: Record<string, string> = {
+  "livekit.updateParticipant": "Mikrofon / kamera izni",
+  "livekit.removeParticipant": "Kişiyi ses odasından çıkarma",
+  "livekit.deleteRoom": "Ses odasını kapatma",
 };
 
 const SORTS = [
@@ -214,6 +222,23 @@ export default function AdminMetrics() {
           </table>
         </div>
       </Card>
+
+      {Object.keys(d.calls ?? {}).length > 0 && (
+        <Card>
+          <h2 className="mb-3 text-base font-semibold">Ses sunucusu işlemleri</h2>
+          <ul className="space-y-1 text-sm">
+            {Object.entries(d.calls ?? {}).map(([k, c]) => (
+              <li key={k} className="flex flex-wrap justify-between gap-2 border-t border-white/5 py-1">
+                <span>{CALLS[k] ?? k}</span>
+                <span className={c.failures ? "text-red-300" : "text-white/50"}>
+                  {c.count} çağrı · {c.retries} yeniden deneme · {c.failures} başarısız
+                  {c.lastAt ? ` (${c.lastError}, ${when(c.lastAt)})` : ""}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
 
       <Card>
         <h2 className="mb-3 text-base font-semibold">En yavaş SQL</h2>

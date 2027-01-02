@@ -50,11 +50,13 @@ echo "$*" >> ${d}/docker.log
   // Testi çalıştıran makinenin kendi diskine ve sistem kayıtlarına dokunulmasın.
   for (const f of ['findmnt', 'journalctl', 'dnf']) fs.writeFileSync(path.join(bin, f), '#!/bin/bash\nexit 0\n', { mode: 0o755 });
   const free = (gb) => fs.writeFileSync(path.join(d, 'bos-kb'), String(Math.round(gb * 1048576))); free(50);
+  fs.writeFileSync(path.join(d, 'kapi.py'), "print('bütün testler başarılı')\n");
   fs.writeFileSync(st('update'), ''); fs.chmodSync(st('update'), 0o666);   // systemctl hiç çağrılmasın
   const run = ({ backup = 'true', args = [], env = {} } = {}) => {
     fs.writeFileSync(path.join(d, 'yedek.sh'), `${backup}\n`);
     const r = spawnSync('bash', [SCRIPT, ...args], { encoding: 'utf8', env: {
       PATH: `${bin}:${process.env.PATH}`, HOME: d, TRLIVE_ROOT: root, TRLIVE_RESERVE_SIZE: '4K', TRLIVE_BACKUP_SH: path.join(d, 'yedek.sh'),
+      TRLIVE_CI_GATE: path.join(d, 'kapi.py'),   // test kapısının kendisi: deploy_ci_gate.test.js
       TRLIVE_HEALTH_CMD: '! grep -q BOZUK "$ROOT/calisan"', TRLIVE_HEALTH_SLEEP: '0', ...env,
     } });
     return { code: r.status, log: fs.readFileSync(st('update.log'), 'utf8') };

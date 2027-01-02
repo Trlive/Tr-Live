@@ -37,6 +37,7 @@ bash "$SRC/deploy/oracle/disk.sh" >/dev/null 2>&1 || true
 chmod 622 "$STATE/git-token" 2>/dev/null || true
 export GIT_TERMINAL_PROMPT=0
 GH_TOKEN_VALUE="$(tr -d ' \r\n' 2>/dev/null < "$STATE/git-token" || true)"
+CI_TOKEN=$GH_TOKEN_VALUE
 if [ -n "$GH_TOKEN_VALUE" ]; then
   export GIT_CONFIG_COUNT=1
   export GIT_CONFIG_KEY_0="http.https://github.com/.extraheader"
@@ -44,6 +45,23 @@ if [ -n "$GH_TOKEN_VALUE" ]; then
   export GIT_CONFIG_VALUE_0
 fi
 unset GH_TOKEN_VALUE
+# Test kapısı: bir sürüm ancak TAM O commit'in GitHub testlerinin hepsi başarılıysa kurulur (ci_kapisi.py). Sonuç alınamazsa da kurulmaz;
+# çalışan sürüm sürer ve 5 dakikada bir yeniden bakılır. Geçen commit "ci-ok"a, bekleme nedeni "ci-bekliyor"a yazılır (panel gösterir).
+ci_gate() {   # $1 = commit
+  local why rc=0 repo
+  [ "$1" = "$(cat "$STATE/ci-ok" 2>/dev/null)" ] && return 0
+  repo=$(git -C "$SRC" remote get-url origin 2>/dev/null | sed -E 's#^https://([^@/]*@)?github\.com/##; s#\.git$##')
+  why=$(CI_TOKEN=$CI_TOKEN python3 "${TRLIVE_CI_GATE:-$SRC/deploy/oracle/ci_kapisi.py}" "$1" "${TRLIVE_CI_REPO:-$repo}" "$BRANCH" 2>/dev/null) || rc=$?
+  [ "$rc" != 0 ] || [ "$why" = 'bütün testler başarılı' ] || rc=13   # boş / yarım kalmış kapı dosyası 0 ile çıkabilir: izin sayılmaz
+  if [ "$rc" = 0 ]; then echo "$1" > "$STATE/ci-ok"; rm -f "$STATE/ci-bekliyor"; note "testler geçti: sürüm $(echo "$1" | cut -c1-7)"; return 0; fi
+  why="$1 $rc ${why:-test sonucu denetlenemedi (python3 çalışmadı, kod $rc)}"
+  # Aynı neden 5 dakikada bir yazılmasın.
+  if [ "$why" != "$(cat "$STATE/ci-bekliyor" 2>/dev/null)" ]; then
+    echo "$why" > "$STATE/ci-bekliyor"; chmod 644 "$STATE/ci-bekliyor" 2>/dev/null || true
+    note "$([ "$rc" = 10 ] && echo bekleniyor || echo HATA): GitHub'daki sürüm ($(echo "$1" | cut -c1-7)) KURULMADI — $(echo "$why" | cut -d' ' -f3-). Çalışan sürüm sürüyor."
+  fi
+  return 1
+}
 # İndirme diski dolduramaz: tek dosya olarak iner (unpackLimit=1) ve boyutu sınırlıdır. Kod klasörü ve git'in geçici kopyası da yer
 # tuttuğundan sınır, 3 GB ayrıldıktan sonra kalan boş alanın üçte biridir (en az 100 MB: küçük düzeltme hep inebilsin).
 tip() { git -C "$SRC" ls-remote origin "refs/heads/$BRANCH" 2>/dev/null | cut -f1; }
@@ -79,14 +97,14 @@ elif rm -f "$STATE/too-big"; fetch_main \
     if [ -n "$BADC" ] && [ "$ORIGIN" = "$BADC" ]; then
       # Bu sürüm önceki denemede açıldıktan sonra sağlık kontrolünü geçememişti: tekrar kurup çökertme. Yeni bir yükleme bekle.
       note "GitHub'daki sürüm ($(echo "$ORIGIN" | cut -c1-7)) önceki denemede SAĞLIKSIZ çıkmıştı; atlanıyor. Önceki çalışan sürümde devam ediliyor (düzeltilmiş yeni bir yükleme gelince denenecek)."
-    else
+    elif ci_gate "$ORIGIN"; then
       # Yeni sürüme geçmeden ÖNCE, o an çalışan (sağlıklı) commit'i bir referansla işaretle: sağlık kontrolü başarısız olursa
       # buraya dönülür. Referans olduğu için gc bu commit'i silmez.
       # HEAD değil "applied": yarım kalan bir denemeden sonra HEAD hiç çalışmamış bir sürümü gösterebilir.
       GOOD="$(cat "$STATE/applied" 2>/dev/null || true)"
       git -C "$SRC" cat-file -e "${GOOD:-yok}^{commit}" 2>/dev/null || GOOD=HEAD
       git -C "$SRC" branch -f trlive-last-good "$GOOD" 2>/dev/null || true
-      git -C "$SRC" reset -q --hard "origin/$BRANCH" && changed=true
+      git -C "$SRC" reset -q --hard "$ORIGIN" && changed=true   # dal değil, testleri geçen commit'in kendisi
       rm -f "$STATE/bad-commit" "$STATE/bad-commit.gecici"
       # Eski sürümlerin dosyaları diskte birikmesin (disk dolarsa kurulum yapılamaz). trlive-last-good referansı korunur.
       git_tidy
@@ -99,6 +117,12 @@ unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
 
 HEADNOW="$(git -C "$SRC" rev-parse HEAD 2>/dev/null || echo yok)"
 APPLIED="$(cat "$STATE/applied" 2>/dev/null || true)"
+# Klasördeki sürüm ne çalışan, ne "son çalışan", ne de testleri geçmiş bir commit'se (yarım kalmış ya da elle yapılmış geçiş) kurulmaz.
+blocked=false
+if [ "$HEADNOW" != "$APPLIED" ] && [ "$HEADNOW" != "$(git -C "$SRC" rev-parse -q --verify trlive-last-good 2>/dev/null)" ] && ! ci_gate "$HEADNOW"; then
+  if git -C "$SRC" cat-file -e "${APPLIED:-yok}^{commit}" 2>/dev/null && git -C "$SRC" reset -q --hard "$APPLIED"; then HEADNOW=$APPLIED; changed=false; else blocked=true; fi
+fi
+unset CI_TOKEN
 # Son uygulama başarısız olduysa (ya da hiç kaydı yoksa) 20 dakikada bir yeniden denenir; eskiden yeni bir yükleme
 # gelene kadar sunucu eski sürümde kalıyordu.
 retry=false
@@ -119,7 +143,7 @@ wait_health() {
 }
 apply_once() { TRLIVE_FROM_PANEL=$1 bash "$SRC/deploy/oracle/install.sh" --apply; }
 
-if [ "$changed" = true ] || [ "$retry" = true ] || [ "${1:-}" = --from-panel ]; then
+if [ "$blocked" = false ] && { [ "$changed" = true ] || [ "$retry" = true ] || [ "${1:-}" = --from-panel ]; }; then
   note "uygulanıyor (yeni sürüm: $changed, yeniden deneme: $retry)"
   touch "$STATE/apply-attempt"
   FROM_PANEL=0; [ "${1:-}" = --from-panel ] && FROM_PANEL=1

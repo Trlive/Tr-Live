@@ -46,13 +46,20 @@ export const publicUrl = (cfg, key) => `${cfg.publicBase}/${key}`;
 
 export const sha256hex = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
+/// Yanıt vermeyen depo isteği süresiz beklemesin (denetim M-09): süre dolunca bağlantı kapatılır ve istek hatayla biter. Süre, yanıtın
+/// gövdesini de kapsar (yarıda takılan indirme). Dosya taşıyan istek 30 sn, yalnız soru soran / silen istek 15 sn.
+export const TIMEOUT_MS = { PUT: 30_000, GET: 30_000, HEAD: 15_000, DELETE: 15_000 };
+const timedOut = (method, ms) => (e) => { throw e?.name === 'TimeoutError' ? new Error(`R2 ${method} zaman aşımı (${ms / 1000} sn)`) : e; };
+
 async function send(cfg, method, key, body, extraHeaders = {}) {
   const path = `/${cfg.bucket}/${key}`;
   const headers = signRequest({
     method, host: cfg.host, path, body: body ?? '',
     accessKey: cfg.accessKey, secretKey: cfg.secretKey, headers: extraHeaders,
   });
-  const res = await fetch(`https://${cfg.host}${path}`, { method, headers, body: body ?? undefined });
+  // GET / HEAD isteğinde boş dize de gövde sayılır ve fetch isteği hiç göndermeden reddeder: depodan okuma ve denetleme hep düşüyordu.
+  const ms = cfg.timeoutMs ?? TIMEOUT_MS[method];
+  const res = await fetch(`https://${cfg.host}${path}`, { method, headers, body: body || undefined, signal: AbortSignal.timeout(ms) }).catch(timedOut(method, ms));
   if (!res.ok && res.status !== 404) {
     const text = await res.text().catch(() => '');
     throw new Error(`R2 ${method} ${res.status}: ${text.slice(0, 200)}`);
@@ -80,7 +87,7 @@ export async function headObject(cfg, key) {
 export async function getObject(cfg, key) {
   const res = await send(cfg, 'GET', key, '');
   if (res.status === 404) return null;
-  return Buffer.from(await res.arrayBuffer());
+  return Buffer.from(await res.arrayBuffer().catch(timedOut('GET', cfg.timeoutMs ?? TIMEOUT_MS.GET)));
 }
 
 export async function deleteObject(cfg, key) {

@@ -48,7 +48,7 @@ export default function AdminServer() {
               <ActionMsg msg={msg} />
             </div>
           </Card>
-          <Card title="GitHub erişim anahtarı" subtitle="Yalnızca depo gizliyse gerekir. Anahtar sunucuya yazılır, geri okunamaz. Boş kaydederseniz silinir.">
+          <Card title="GitHub erişim anahtarı" subtitle="Yalnızca depo gizliyse gerekir. İzinler: Contents (Read) ve Actions (Read); ikincisi yoksa test sonucu okunamaz ve yeni sürüm kurulmaz. Anahtar sunucuya yazılır, geri okunamaz. Boş kaydederseniz silinir.">
             <div className="flex flex-col gap-2 sm:flex-row">
               <input className={`${inputCls} flex-1`} type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} placeholder="github_pat_…" />
               <button

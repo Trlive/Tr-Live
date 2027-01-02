@@ -104,6 +104,18 @@ export async function scorePk(c, roomId, receiverId, senderId, coinAmount, suppo
   return b.id;
 }
 
+/**
+ * Süren karşılaşmaların süre ve puanını iki odaya yayınlar. Karşılaşma sayısından bağımsız TEK sorgu (denetim M-11): eskiden her
+ * karşılaşma için 2 saniyede bir pkView çağrılıyor (oda adları, kullanıcılar, destekçiler) ve yalnız bu dört alan kullanılıyordu.
+ */
+export async function tickPk() {
+  const live = await query(`SELECT id, room_a, room_b, score_a, score_b, ends_at FROM pk_battles WHERE status = 'active'`);
+  for (const b of live.rows) {
+    const msg = { type: 'pk_tick', pkId: b.id, remainingSeconds: remainingSeconds(b.ends_at), scoreA: String(b.score_a), scoreB: String(b.score_b) };
+    hub.broadcastRoom(b.room_a, msg); hub.broadcastRoom(b.room_b, msg);
+  }
+}
+
 export function startPkTicker() {
   const timer = setInterval(nonOverlapping(async () => {
     try {
@@ -116,14 +128,7 @@ export function startPkTicker() {
       );
       for (const b of stale.rows) await broadcastPk(b.id);
       // Canlı karşılaşmalarda süre göstergesini senkron tutmak için hafif bir yayın.
-      const live = await query(`SELECT id FROM pk_battles WHERE status = 'active'`);
-      for (const b of live.rows) {
-        const v = await pkView(b.id);
-        if (v) {
-          const msg = { type: 'pk_tick', pkId: v.id, remainingSeconds: v.remainingSeconds, scoreA: v.a.score, scoreB: v.b.score };
-          hub.broadcastRoom(v.a.roomId, msg); hub.broadcastRoom(v.b.roomId, msg);
-        }
-      }
+      await tickPk();
     } catch (error) {
       console.error('PK zamanlayıcı hatası:', error.message);
     }

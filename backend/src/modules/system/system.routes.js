@@ -21,8 +21,8 @@ export { SERVER_VERSION };
 
 export const router = Router();
 
-// Uygulama açılışında okunur: zorunlu/isteğe bağlı güncelleme bilgisi. Giriş gerektirmez.
-router.get('/app/config', optionalAuth, async (req, res) => {
+// Uygulama açılışında ve odaya girişte okunur: zorunlu/isteğe bağlı güncelleme bilgisi. Giriş gerektirmez.
+export async function appConfigFor(req) {
   const c = await getConfig();
   // Özellik bayrakları kullanıcıya göre değerlendirilir (kademeli açma). optionalAuth: giriş yapmamış
   // kullanıcı da yapılandırmayı okuyabilir, yalnızca kademeli bayraklar onda kapalı görünür.
@@ -31,7 +31,7 @@ router.get('/app/config', optionalAuth, async (req, res) => {
     appVersion: String(req.get('x-app-version') || req.query.v || ''),
     platform: /ios/i.test(String(req.get('user-agent') || '')) ? 'ios' : 'android',
   });
-  res.json({
+  return {
     minAppVersion: c.minAppVersion, latestAppVersion: c.latestAppVersion, updateUrl: c.updateUrl || null, updateMessage: c.updateMessage,
     roomNotice: c.roomNotice || '', flyTextCoins: c.flyTextCoins, roomActivitiesEnabled: c.roomActivitiesEnabled !== false, cardGameEnabled: c.cardGameEnabled !== false, serverVersion: SERVER_VERSION,
     termsVersion: TERMS_VERSION, legalSite: LEGAL_SITE,
@@ -57,8 +57,9 @@ router.get('/app/config', optionalAuth, async (req, res) => {
     // Hibrit katmanın geri alma düğmeleri. Uygulama bilmediği bir anahtarı yok sayar, bu yüzden
     // yeni bayrak eklemek eski APK'ları bozmaz.
     flags,
-  });
-});
+  };
+}
+router.get('/app/config', optionalAuth, async (req, res) => { res.json(await appConfigFor(req)); });
 
 // Telefon bildirimleri (yönetimden herkese): uygulama açılınca / öne gelince buradan kaçırdıklarını sorar.
 // Herkese açık duyuru olduğu için giriş gerektirmez. [after]: telefonda gösterilen son bildirimin numarası.

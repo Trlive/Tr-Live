@@ -1,8 +1,11 @@
 # Oracle Cloud'a taşıma (telefonla, komut yazmadan)
 
 Kurulan: PostgreSQL, uygulama sunucusu, LiveKit (ses/görüntü, dakika sınırı yok), HTTPS (Caddy), yönetim paneli,
-günlük yedek ve otomatik güncelleme (GitHub'a zip yükleyince sunucu 5 dakika içinde kendini günceller).
-GitHub deposu herkese açık (public) kalmalı; sunucu kodu oradan indirir.
+günlük yedek ve otomatik güncelleme. Sunucu ana dala bakar ve yeni sürümü **yalnız o sürümün GitHub testlerinin hepsi geçince** kurar
+(yükledikten sonra genelde 10–20 dakika). Test düşerse, sürerse, eksikse ya da GitHub'dan öğrenilemezse çalışan sürüm sürer; nedeni
+sunucu panelinde (Yapılacaklar ve Güncelleme kaydı) yazar. Testler düzelince kurulum kendiliğinden olur.
+Depo gizliyse yönetim panelindeki GitHub erişim anahtarının iki okuma izni olmalı: **Contents: Read** (kodu indirmek) ve
+**Actions: Read** (test sonucunu okumak). İkincisi yoksa hiçbir yeni sürüm kurulmaz.
 
 ## 1. Sunucuyu aç
 1. cloud.oracle.com → hesap aç (kart doğrulaması ister; Always Free ücretsizdir). Bölge: Frankfurt (ya da yakın bir Avrupa bölgesi).

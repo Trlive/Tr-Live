@@ -1,6 +1,7 @@
 // rooms — scoreboard. Ortak yardımcılar: rooms.shared.js
 import { Router } from 'express';
-import { SCOREBOARD_DURATIONS, activeRoom, activeSession, endSession, fail, hub, loadPublicRows, memberOf, query, requireAuth, roomUser, scoreboardManager, scoreboardOf, sessionHistory, sessionView, startSession, userLimit, uuid } from './rooms.shared.js';
+import { SCOREBOARD_DURATIONS, activeRoom, endSession, fail, hub, memberOf, query, requireAuth, scoreboardManager, sessionHistory, startSession, userLimit, uuid } from './rooms.shared.js';
+import { scoreboardView } from './scoreboard.service.js';
 
 export const router = Router();
 
@@ -9,13 +10,7 @@ router.get('/:roomId/scoreboard', requireAuth, async (req, res) => {
   const roomId = uuid(req.params.roomId, 'Oda');
   await activeRoom(roomId);
   if (!(await memberOf(roomId, req.user.id))) throw fail('Önce odaya girin.', 403);
-  const s = await activeSession(roomId);
-  let starter = null;
-  if (s?.started_by) {
-    const u = (await loadPublicRows([s.started_by]))[0];
-    starter = u ? roomUser(u) : null;
-  }
-  res.json({ scoreboard: await scoreboardOf(roomId), session: s ? sessionView(s, starter) : null });
+  res.json(await scoreboardView(roomId));
 });
 
 // Sayı tahtası oturumu (Yoho): başlat / durdur / geçmiş. Oda sahibi, yardımcı sahip ve moderatör yönetir.

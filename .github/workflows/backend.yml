@@ -123,6 +123,10 @@ jobs:
       - run: node --test --test-force-exit test/finance_lock_pg.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
+      # PK saati tek sorguyla, eskisiyle aynı mesajları yollar (kendi geçici veritabanında).
+      - run: node --test --test-force-exit test/pk_tick_pg.test.js
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
       # Para güvenliği (denetim 2026-12), her dosya kendi geçici veritabanında: kayıttan sonraki hata ikinci kez ödetmez
       # (idempotency), tutarı yatırılmayan hakediş "ödendi" olmaz (toplu ödeme), odada olmayanın maaş saati saymaz (mic),
       # işletme sahibi / personel cezalandırılamaz (staff_guard). Ayrıca gizlilik, engel ve görsel adresi kuralları (privacy_media) ve yoğunluk (load: hediye yağmuru havuzu doldurmaz),
@@ -132,6 +136,10 @@ jobs:
       # değiştirilmiş uygulamanın oturumu kapanır, gerçek kullanıcı ve hesap etkilenmez (app_check); yayıncı güvenliğinin atlatma yolları (publisher_hardening),
       # web üzerinden yükleme: uygulamaya gelen kod, oturum, bayi stoku (web_pay); ajansını kendisi kurma, davet, sözleşmeler ve geçiş 175'in geri alınması (agency_self_service).
       - run: node --test --test-force-exit test/idempotency_commit_pg.test.js test/room_seat_scoreboard_pg.test.js test/payouts_pg.test.js test/mic_session_pg.test.js test/staff_guard_pg.test.js test/owner_only_pg.test.js test/account_security_pg.test.js test/social_lists_pg.test.js test/privacy_media_pg.test.js test/load_pg.test.js test/lock_order_pg.test.js test/media_care_pg.test.js test/gift_pack_pg.test.js test/titles_view_pg.test.js test/app_check_pg.test.js test/frame_types_pg.test.js test/publisher_guard_pg.test.js test/publisher_hardening_pg.test.js test/web_pay_pg.test.js test/agency_self_service_pg.test.js
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
+      # Odaya giriş bilgileri tek yanıtta, eski uçlarla aynı ve aynı yetkiyle (kendi geçici veritabanında).
+      - run: node --test --test-force-exit test/room_entry_pg.test.js
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/postgres?sslmode=disable
       # Migration 134-137 provası (veri dolu e2e veritabanında): geri al → uygula → geri al → yeniden uygula; para ve

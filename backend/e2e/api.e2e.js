@@ -23,7 +23,8 @@ const PORT = Number(process.env.E2E_PORT || 3199);
 const BASE = `http://127.0.0.1:${PORT}`;
 const skip = !DB ? 'TEST_DATABASE_URL tanımlı değil' : false;
 
-const tag = Date.now().toString(36);
+// Yalnız ünsüzler: harf ve rakam karışık etiket ara sıra (yaklaşık 140 koşuda bir) küfür süzgecine takılıp bütün testleri düşürüyordu.
+const tag = Math.floor(Date.now() / 1000).toString(18).replace(/./g, (c) => 'bcdfghjklmnprstvwz'[Number.parseInt(c, 18)]);
 const env = {
   ...process.env, NODE_ENV: 'test', PORT: String(PORT), DATABASE_URL: DB, DATABASE_SSL: 'false',
   JWT_SECRET: 'e2e-secret-e2e-secret-e2e-secret-1234567890', FIREWALL_ENABLED: 'false', GLOBAL_GIFT_MIN_COINS: '100',

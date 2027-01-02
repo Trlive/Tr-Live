@@ -41,6 +41,7 @@ function machine(t) {
   // Kod deposu: güvenlik duvarı ve sahip eşitlemesi sahte.
   for (const f of ['firewall.sh', 'finance_owners.sh']) fs.writeFileSync(path.join(d, 'depo/deploy/oracle', f), 'exit 0\n');
   fs.copyFileSync(path.join(DIR, 'disk.sh'), path.join(d, 'depo/deploy/oracle/disk.sh'));
+  fs.writeFileSync(path.join(d, 'depo/deploy/oracle/ci_kapisi.py'), "print('bütün testler başarılı')\n");   // kapının kendisi: deploy_ci_gate.test.js
   const git = (cwd, ...a) => {
     const r = spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'init.defaultBranch=main', ...a], { cwd, encoding: 'utf8' });
     assert.equal(r.status, 0, `git ${a.join(' ')}: ${r.stderr}`);

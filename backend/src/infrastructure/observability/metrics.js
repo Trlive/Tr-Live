@@ -21,6 +21,7 @@ const WINDOW_MIN = 15;      // hata oranı penceresi (dakika)
 const routes = new Map();   // "GET /api/..." -> { count, c4, c5, totalMs, maxMs, samples:[], at }
 const minutes = new Map();  // dakika damgası -> { count, errors }
 const slow = [];            // { sql, ms, at }
+const calls = new Map();     // dış servis işlemi ("livekit.removeParticipant") -> { count, retries, failures, lastError, lastAt }
 let queries = { count: 0, totalMs: 0, errors: 0 };
 let startedAt = Date.now();
 
@@ -74,6 +75,14 @@ export function recordQuery({ ms, sql, failed = false }) {
   if (slow.length > SLOW_SQL) slow.length = SLOW_SQL;
 }
 
+/** Dış servis çağrısının sonucu (LiveKit oda yönetimi). attempts: yapılan deneme sayısı; error: başarısızsa kısa neden. */
+export function recordCall(name, { attempts = 1, error = null } = {}) {
+  let b = calls.get(name);
+  if (!b) { b = { count: 0, retries: 0, failures: 0, lastError: null, lastAt: null }; calls.set(name, b); }
+  b.count += 1; b.retries += attempts - 1;
+  if (error) { b.failures += 1; b.lastError = String(error).slice(0, 120); b.lastAt = new Date().toISOString(); }
+}
+
 function pct(sorted, p) {
   if (!sorted.length) return 0;
   const i = Math.min(sorted.length - 1, Math.floor((p / 100) * sorted.length));
@@ -113,6 +122,7 @@ export function snapshot({ limit = 40, sortBy = 'p95' } = {}) {
     window: errorWindow(),
     queries: { ...queries, avgMs: queries.count ? Math.round(queries.totalMs / queries.count) : 0 },
     slowQueries: slow.map((x) => ({ ...x, ms: Math.round(x.ms), at: new Date(x.at).toISOString() })),
+    calls: Object.fromEntries(calls),
     routes: list.slice(0, limit),
     routeCount: routes.size,
     truncated: routes.size >= MAX_ROUTES,
@@ -121,7 +131,7 @@ export function snapshot({ limit = 40, sortBy = 'p95' } = {}) {
 
 /** Testler için. */
 export function resetMetrics() {
-  routes.clear(); minutes.clear(); slow.length = 0;
+  routes.clear(); minutes.clear(); calls.clear(); slow.length = 0;
   queries = { count: 0, totalMs: 0, errors: 0 };
   startedAt = Date.now();
 }

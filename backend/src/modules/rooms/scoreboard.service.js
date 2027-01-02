@@ -13,6 +13,13 @@ export async function scoreboardOf(roomId, run = query) {
   return r.rows.map((x) => ({ userId: x.user_id, coins: String(x.total_coins), count: String(x.total_count), seatIndex: x.seat_index }));
 }
 
+/** Sayı tahtası ve süren oturum (varsa başlatanla birlikte). */
+export async function scoreboardView(roomId) {
+  const s = await activeSession(roomId);
+  const u = s?.started_by ? (await loadPublicRows([s.started_by]))[0] : null;
+  return { scoreboard: await scoreboardOf(roomId), session: s ? sessionView(s, u ? roomUser(u) : null) : null };
+}
+
 const lastState = createKeyedThrottle();
 
 /** Puanları odaya duyurur: oda başına en çok ~saniyede bir, son değer mutlaka gider. */
