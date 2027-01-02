@@ -5,22 +5,25 @@ import { api, appMessage, fmtMoney, fmtNumber, inApp } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { t } from "@/shared/utils/i18n";
 import { Badge, Empty, ErrorBox, Loading, Notice } from "@/shared/components/ui";
-import { MemberRow, Section, Tile, btn, btnGreen, btnRed, dateText, durationText, periodText } from "@/modules/agency/shell/common";
+import { Section, Tile, btn, btnRed, dateText, durationText, periodText } from "@/modules/agency/shell/common";
 import { kindText, transferStatus } from "@/modules/agency/family/agency-team";
 import { useConfirm } from "@/shared/components/confirm";
 import { DisputeForm, MyDisputes } from "@/modules/agency/family/disputes";
+import { HostContract, HostInvites } from "@/modules/agency/broadcasters/host-join";
 
-type Side = { seconds: number; validDays: number; diamonds: string; level: number | null; cents: string; shortfall?: boolean };
+type Side = { seconds: number; validDays: number; diamonds: string; level: number | null; cents: string; shortfall?: boolean; balanceShort?: boolean };
+type Next = { level: number; remaining: string; salaryCents: string } | null;
+type Level = { level: number; days: number | null; hours: number | null; gameHours: number | null };
 type Progress = {
   periodKey: string; startsAt: string; endsAt: string; daysLeft: number;
   seconds: number; todaySeconds: number; validDays: number; gameSeconds: number; diamonds: string; balance: string;
   method: number | null; salary1Cents: string; salary2Cents: string;
   tier: number | null; estimatedCents: string; atRisk?: boolean; split: boolean;
-  audio: Side; video: Side | null;
-  next: { level: number; remaining: string; salaryCents: string } | null;
-  blockedBy?: string[]; hoursMet: boolean; eventsMet?: boolean; eventCount?: number; requireOfficialEvents?: boolean; minEventCount?: number;
+  audio: Side; video: (Side & { blocked: number | null; blockedBy: string[]; next: Next }) | null;
+  next: Next;
+  blocked?: { level: number } | null; blockedBy?: string[]; hoursMet: boolean; eventsMet?: boolean; eventCount?: number; requireOfficialEvents?: boolean; minEventCount?: number;
   payPref: number;
-  requirements: { validDayMinutes: number; requireGameHours: boolean; allowBalanceMethod: boolean };
+  requirements: { validDayMinutes: number; requireGameHours: boolean; methodChoice: boolean };
   currency: string;
 };
 type Transfer = { id: string; kind: string; status: string; createdAt: string; autoAt?: string | null; note?: string | null; from: { name: string | null } | null; to: { name: string | null } | null; canEscalate?: boolean };
@@ -36,11 +39,12 @@ type Me = {
     pendingTransfer: Transfer | null;
     rejectedTransfer: Transfer | null;
     progress?: Progress;
+    config?: { payLevels: Level[]; videoPayLevels?: Level[] };
     withdrawEligible: boolean;
     unpaidSalaryCents: string;
+    salaryStatus?: { reasons: { code: string; text: string }[] };
   } | null;
 };
-type Invite = { id: string; direction: string; createdAt: string; agency: { id: string; name: string; logoUrl?: string | null }; transfer: boolean };
 
 const kycText: Record<string, [string, "gold" | "green" | "red" | "gray"]> = {
   none: ["Doğrulanmadı", "gray"],
@@ -68,42 +72,73 @@ function useRun(after: () => void) {
   return { busy, msg, run };
 }
 
+/**
+ * Sıradaki hedef. Sesli ve görüntülü maaş ayrı hesaplanır: yayıncının bu dönem yayın yaptığı taraf(lar) gösterilir.
+ * Elması bir seviyeye yetip gün ya da saat şartı eksikse önce o seviyenin kalan şartları yazılır.
+ */
+function Targets({ p, levels, videoLevels }: { p: Progress; levels: Level[]; videoLevels: Level[] }) {
+  const used = (s: Side | null) => Boolean(s && (s.seconds > 0 || Number(s.diamonds) > 0));
+  const video = p.split && used(p.video);
+  const sides = [
+    ...(!video || used(p.audio) ? [{ name: t("Sesli oda"), side: p.audio, table: levels, blocked: p.blocked?.level ?? null, by: p.blockedBy ?? [], next: p.next }] : []),
+    ...(video && p.video ? [{ name: t("Görüntülü yayın"), side: p.video, table: videoLevels, blocked: p.video.blocked, by: p.video.blockedBy, next: p.video.next }] : []),
+  ];
+  return (
+    <div className="space-y-4">
+      {sides.map((x) => {
+        const need = x.table.find((l) => l.level === x.blocked);
+        return (
+          <div key={x.name}>
+            {p.split && <p className="mb-1 text-xs font-semibold text-gray-500">{x.name}</p>}
+            {need && (
+              <div className="mb-2 rounded-xl border border-[#4b3c22] bg-[#1a150b] p-3">
+                <p className="text-sm text-gray-200">{t("Seviye {n} için elmasın tamam. Eksik kalan:", { n: need.level })}</p>
+                <p className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-sm font-semibold text-[#f2b92a]">
+                  {x.by.includes("days") && <span>{t("Gün: {a} / {b}", { a: x.side.validDays, b: need.days })}</span>}
+                  {x.by.includes("hours") && <span>{t("Saat: {a} / {b}", { a: Math.floor(x.side.seconds / 3600), b: need.hours })}</span>}
+                  {x.by.includes("game") && <span>{t("Oyun saati: {a} / {b}", { a: Math.floor(p.gameSeconds / 3600), b: need.gameHours })}</span>}
+                </p>
+              </div>
+            )}
+            {x.side?.balanceShort && (
+              <p className="mb-2 rounded-xl border border-red-500/30 bg-red-500/5 p-3 text-sm text-red-200">{t("Bozdurduğun elmaslar maaşa sayılmaz. Seviyenin elması kadar elmas bakiyende durmalı.")}</p>
+            )}
+            {x.next ? (
+              <>
+                <p className="text-sm text-gray-300">{t("Seviye {l} için {n} elmas daha gerekiyor (maaş {s}).", { l: x.next.level, n: fmtNumber(x.next.remaining), s: fmtMoney(x.next.salaryCents, p.currency) })}</p>
+                {/* Günlük tempo: dönem sonuna kadar kalan günlere bölünmüş hedef (Bigo / Yoho günlük görev gibi). */}
+                {p.daysLeft > 0 && (
+                  <p className="mt-1 text-sm font-semibold text-[#f2b92a]">
+                    {t("Günde ortalama {n} elmas ile dönem sonunda bu seviyeye ulaşırsın.", { n: fmtNumber(((BigInt(x.next.remaining) + BigInt(p.daysLeft) - BigInt(1)) / BigInt(p.daysLeft)).toString()) })}
+                  </p>
+                )}
+              </>
+            ) : (
+              <p className="text-sm text-gray-300">{t("En üst seviyedesin.")}</p>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 /** Yayıncı Merkezi: bu dönem yayın süresi, elmas, seviye, tahmini maaş; davetler, ödeme yöntemi, kimlik, ajans işlemleri. */
 export function HostHome() {
   const me = useApi<Me>("/api/broadcaster/me");
-  const inv = useApi<{ requests: Invite[] }>("/api/broadcaster/requests");
-  const reload = () => {
-    me.reload();
-    inv.reload();
-  };
+  const reload = me.reload;
   const { busy, msg, run } = useRun(reload);
   if (me.loading && !me.data) return <Loading label={t("Yükleniyor...")} />;
   if (me.error) return <ErrorBox message={me.error} onRetry={me.reload} />;
   const b = me.data?.broadcaster ?? null;
   const p = b?.progress;
   const cur = p?.currency ?? "USD";
-  const invites = (inv.data?.requests ?? []).filter((r) => r.direction === "invite");
+  const needsContract = b?.salaryStatus?.reasons.some((x) => x.code === "contract_missing") ?? false;
   return (
     <div className="space-y-4">
       {msg && <Notice tone={msg.tone}>{msg.text}</Notice>}
-      {invites.map((r) => (
-        <Section key={r.id} title={t("Ajans daveti")} sub={r.transfer ? t("Kabul edersen mevcut ajansından bu ajansa geçiş isteği oluşur.") : t("Kabul edersen bu ajansın yayıncısı olursun.")}>
-          <MemberRow m={{ id: r.agency.id, displayName: r.agency.name, avatarUrl: r.agency.logoUrl }} sub={dateText(r.createdAt)} />
-          <div className="mt-3 flex gap-2">
-            <button type="button" className={btnGreen} disabled={busy} onClick={() => run(() => api(`/api/agency-requests/${r.id}/respond`, { method: "POST", body: { accept: true } }), t("Davet kabul edildi."))}>
-              {t("Kabul et")}
-            </button>
-            <button type="button" className={btnRed} disabled={busy} onClick={() => run(() => api(`/api/agency-requests/${r.id}/respond`, { method: "POST", body: { accept: false } }), t("Davet reddedildi."))}>
-              {t("Reddet")}
-            </button>
-          </div>
-        </Section>
-      ))}
-      {(!b || b.status !== "approved") && invites.length === 0 && (
-        <Section title={t("Yayıncı Merkezi")}>
-          <p className="text-sm text-gray-300">{t("Henüz onaylı bir yayıncı değilsin. Bir ajanstan davet gelince burada görünür; davetler Mesajlar'a da düşer.")}</p>
-        </Section>
-      )}
+      <HostInvites member={b?.status === "approved"} onDone={reload} />
+      {needsContract && <HostContract onDone={reload} />}
       {b && b.status === "approved" && (
         <>
           <div className="rounded-2xl border border-[#4b3c22] bg-gradient-to-br from-[#2a2010] to-[#111] p-4">
@@ -113,7 +148,7 @@ export function HostHome() {
           </div>
           {b.announcement && (
             <Section title={t("Ajans duyurusu")} sub={dateText(b.announcement.at)}>
-              <p className="whitespace-pre-wrap text-sm text-gray-300">{b.announcement.text}</p>
+              <p dir="auto" className="whitespace-pre-wrap text-sm text-gray-300">{b.announcement.text}</p>
             </Section>
           )}
           {p && (
@@ -144,19 +179,7 @@ export function HostHome() {
                 </Section>
               )}
               <Section title={t("Hedef")}>
-                {p.next ? (
-                  <>
-                    <p className="text-sm text-gray-300">{t("Seviye {l} için {n} elmas daha gerekiyor (maaş {s}).", { l: p.next.level, n: fmtNumber(p.next.remaining), s: fmtMoney(p.next.salaryCents, cur) })}</p>
-                    {/* Günlük tempo: dönem sonuna kadar kalan günlere bölünmüş hedef (Bigo / Yoho günlük görev gibi). */}
-                    {p.daysLeft > 0 && (
-                      <p className="mt-1 text-sm font-semibold text-[#f2b92a]">
-                        {t("Günde ortalama {n} elmas ile dönem sonunda bu seviyeye ulaşırsın.", { n: fmtNumber(((BigInt(p.next.remaining) + BigInt(p.daysLeft) - BigInt(1)) / BigInt(p.daysLeft)).toString()) })}
-                      </p>
-                    )}
-                  </>
-                ) : (
-                  <p className="text-sm text-gray-300">{t("En üst seviyedesin.")}</p>
-                )}
+                <Targets p={p} levels={b.config?.payLevels ?? []} videoLevels={b.config?.videoPayLevels ?? b.config?.payLevels ?? []} />
                 {/* Bugünün geçerli gün ilerlemesi: süre çubuğu. */}
                 {(() => {
                   const need = p.requirements.validDayMinutes * 60;
@@ -174,15 +197,14 @@ export function HostHome() {
                     </div>
                   );
                 })()}
-                {!p.hoursMet && <p className="mt-2 text-sm text-red-300">{t("Yayın süresi / geçerli gün şartı henüz tamamlanmadı.")}</p>}
                 {p.requireOfficialEvents && (
                   <p className={`mt-2 text-sm ${p.eventsMet ? "text-emerald-300" : "text-red-300"}`}>
                     {t("Resmi etkinlik: {a} / {b}", { a: p.eventCount ?? 0, b: p.minEventCount ?? 0 })}
                   </p>
                 )}
               </Section>
-              {p.requirements.allowBalanceMethod && (
-                <Section title={t("Maaş yöntemi")} sub={t("Yöntem 2'de maaş, elmas bakiyenden düşülerek hesaplanır.")}>
+              {p.requirements.methodChoice && (
+                <Section title={t("Maaş yöntemi")} sub={t("Yüksek maaşta seviyenin elması bakiyenden düşülür. İstersen elmasların sende kalır, maaşın düşük tablodan ödenir.")}>
                   <div className="grid grid-cols-2 gap-2">
                     {[0, 1].map((v) => (
                       <button
@@ -192,8 +214,7 @@ export function HostHome() {
                         onClick={() => run(() => api("/api/broadcaster/pay-pref", { method: "POST", body: { pref: v } }), t("Kaydedildi."))}
                         className={`rounded-xl border p-3 text-start text-sm ${b.payPref === v ? "border-[#f2b92a] bg-[#292114] text-white" : "border-[#30291e] text-gray-400"}`}
                       >
-                        <p className="font-semibold">{v === 0 ? t("Yöntem 1") : t("Yöntem 2")}</p>
-                        <p className="mt-0.5 text-xs">{fmtMoney(v === 0 ? p.salary1Cents : p.salary2Cents, cur)}</p>
+                        <p className="font-semibold">{v === 0 ? t("Yüksek maaş") : t("Elmaslarım kalsın")}</p>
                       </button>
                     ))}
                   </div>
@@ -205,7 +226,7 @@ export function HostHome() {
             <Tile label={t("Toplam aldığın elmas")} value={fmtNumber(b.totalDiamonds)} />
             <Tile label={t("Ödenmemiş maaş")} value={fmtMoney(b.unpaidSalaryCents, cur)} tone="green" />
           </div>
-          <Section title={t("Kimlik doğrulama")} sub={t("Maaşın cüzdanına yatması için gerekir.")}>
+          <Section title={t("Kimlik doğrulama")} sub={t("Maaşın cüzdanına yatması için gerekmez; kazancını çekerken istenir.")}>
             <div className="flex items-center justify-between gap-3">
               <Badge tone={(kycText[b.kycStatus] ?? kycText.none)[1]}>{t((kycText[b.kycStatus] ?? kycText.none)[0])}</Badge>
               {(b.kycStatus === "none" || b.kycStatus === "rejected") && (
@@ -334,7 +355,7 @@ type Weighted = {
   daysOk?: boolean; hoursOk?: boolean; attendanceOk?: boolean;
 };
 type St = { id: string; periodKey: string; startsAt: string; endsAt: string; agencyName?: string; seconds: number; validDays: number; diamonds: string; tier: number | null; salaryCents: string; penaltyApplied?: boolean; status: string; paidAt?: string | null;
-  weighted?: Weighted | null; salaryBasis?: string };
+  weighted?: Weighted | null; salaryBasis?: string; video?: { level: number | null; diamonds?: string; cents?: string } | null; convertedDiamonds?: string; convertedCoins?: string };
 
 /**
  * Hak ediş kırılımı: hangi koşul ne kadarını kattı.
@@ -391,6 +412,9 @@ function EarnedBreakdown({ w, basis }: { w: Weighted; basis?: string }) {
     </div>
   );
 }
+/** Dönemin seviyesi: sesli ve görüntülü ayrı hesaplanır, ulaşılan hangisiyse o yazılır. */
+const levelText = (s: St) =>
+  [s.tier != null ? `${s.tier}` : "", s.video?.level != null ? t("{n} (görüntülü)", { n: s.video.level }) : ""].filter(Boolean).join(" · ") || "—";
 const stText: Record<string, [string, "green" | "gold" | "gray"]> = { paid: ["Ödendi", "green"], pending: ["Bekliyor", "gold"], void: ["İptal", "gray"] };
 
 export function HostStatements() {
@@ -414,11 +438,14 @@ export function HostStatements() {
               <span>{t("Yayın süresi")}: {durationText(s.seconds)}</span>
               <span>{t("Geçerli gün")}: {s.validDays}</span>
               <span>{t("Elmas")}: {fmtNumber(s.diamonds)}</span>
-              <span>{t("Seviye")}: {s.tier ?? "—"}</span>
+              <span>{t("Seviye")}: {levelText(s)}</span>
             </div>
             <p className="mt-2 text-lg font-bold text-[#f2b92a]">{fmtMoney(s.salaryCents)}</p>
             {s.weighted && <EarnedBreakdown w={s.weighted} basis={s.salaryBasis} />}
             {s.penaltyApplied && <p className="text-xs text-red-300">{t("Şart eksikliği kesintisi uygulandı.")}</p>}
+            {Number(s.convertedCoins ?? 0) > 0 && (
+              <p className="text-xs text-gray-400">{t("Kalan {d} elmas {c} Coin'e çevrildi.", { d: fmtNumber(s.convertedDiamonds), c: fmtNumber(s.convertedCoins) })}</p>
+            )}
             {s.paidAt && <p className="text-xs text-gray-500">{t("Ödeme: {d}", { d: dateText(s.paidAt, false) })}</p>}
           </div>
         );
@@ -428,16 +455,30 @@ export function HostStatements() {
 }
 
 // ---------------- Maaş tablosu ----------------
-type Lvl = { level: number; days: number; hours: number; gameHours: number; diamonds: string; salary1Cents: string; salary2Cents: string; agencyCents: string; vipLevel: number | null; vipDays: number | null; badge: string | null };
-type PT = { currency: string; levels: Lvl[]; videoLevels: Lvl[]; split: boolean; badges: Record<string, string>; settings: { allowBalanceMethod: boolean; validDayMinutes: number } };
+type Lvl = { level: number; days: number | null; hours: number | null; gameHours: number | null; diamonds: string; salary1Cents: string; salary2Cents: string; agencyCents: string; vipLevel: number | null; vipDays: number | null; badge: string | null };
+type PT = {
+  currency: string; levels: Lvl[]; videoLevels: Lvl[]; split: boolean; badges: Record<string, string>;
+  paid: { audio: 1 | 2; video: 1 | 2 }; methodChoice: boolean;
+  settings: { validDayMinutes: number; requireGameHours: boolean; keepDiamonds: boolean; unmetBps: { audio: number; video: number } };
+};
 
-export function PayTable({ highlight }: { highlight?: number | null }) {
+/** Maaş tablosu: sağda şartlar tamken ödenen maaş. agency: ajans sayfasında seviye başına ajans primi de yazılır. */
+export function PayTable({ agency = false }: { agency?: boolean }) {
   const { data, error, loading, reload } = useApi<PT>("/api/agency-center/pay-table");
   const [kind, setKind] = useState<"audio" | "video">("audio");
   if (loading && !data) return <Loading label={t("Yükleniyor...")} />;
   if (error) return <ErrorBox message={error} onRetry={reload} />;
   if (!data) return null;
-  const levels = kind === "video" && data.split ? data.videoLevels : data.levels;
+  const side = kind === "video" && data.split ? "video" : "audio";
+  const levels = side === "video" ? data.videoLevels : data.levels;
+  const full = data.paid[side] === 2;
+  const unmet = data.settings.unmetBps[side];
+  const rules = [
+    t("Elmas, gün ve saat şartlarının hepsi tamamsa maaşın tamamı ödenir."),
+    unmet > 0 ? t("Elması tamam ama gün ya da saati eksikse maaşın %{n} kadarı ödenir.", { n: unmet / 100 }) : t("Gün ya da saat eksikse o seviye ödenmez."),
+    ...(data.settings.keepDiamonds ? [t("Seviyenin elması kadar elmas yayıncının bakiyesinde durmalı; bozdurulan elmas maaşa sayılmaz.")] : []),
+    t("Geçerli gün: günde en az {m} dakika yayın.", { m: data.settings.validDayMinutes }),
+  ];
   return (
     <div className="space-y-3">
       {data.split && (
@@ -449,18 +490,24 @@ export function PayTable({ highlight }: { highlight?: number | null }) {
           ))}
         </div>
       )}
+      <ul className="list-disc space-y-1 rounded-xl border border-[#30291e] bg-[#15120c] py-3 pe-3 ps-7 text-xs leading-5 text-gray-400 marker:text-[#f2b92a]">
+        {rules.map((x) => <li key={x}>{x}</li>)}
+      </ul>
       <div className="space-y-2">
         {levels.map((l) => (
-          <div key={l.level} className={`rounded-xl border p-3 text-sm ${highlight === l.level ? "border-[#f2b92a] bg-[#292114]" : "border-[#30291e] bg-[#111111]"}`}>
+          <div key={l.level} className="rounded-xl border border-[#30291e] bg-[#15120c] p-3 text-sm">
             <div className="flex items-center justify-between">
               <p className="font-bold text-white">{t("Seviye {n}", { n: l.level })}</p>
-              <p className="font-bold text-[#f2b92a]">{fmtMoney(l.salary1Cents, data.currency)}</p>
+              <p className="font-bold text-[#f2b92a]">{fmtMoney(full ? l.salary2Cents : l.salary1Cents, data.currency)}</p>
             </div>
             <p className="mt-1 text-xs text-gray-400">
-              {fmtNumber(l.diamonds)} {t("elmas")} · {t("{d} gün · {h} saat", { d: l.days, h: l.hours })}
-              {l.gameHours ? ` · ${t("oyun {h} sa", { h: l.gameHours })}` : ""}
+              {fmtNumber(l.diamonds)} {t("elmas")} · {[l.days ? t("{n} gün", { n: l.days }) : "", l.hours ? t("{n} saat", { n: l.hours }) : ""].filter(Boolean).join(" · ") || t("gün ve saat şartı yok")}
+              {data.settings.requireGameHours && l.gameHours ? ` · ${t("oyun {h} sa", { h: l.gameHours })}` : ""}
             </p>
-            {data.settings.allowBalanceMethod && <p className="text-xs text-gray-500">{t("Yöntem 2")}: {fmtMoney(l.salary2Cents, data.currency)}</p>}
+            {data.methodChoice && side === "audio" && (
+              <p className="text-xs text-gray-500">{full ? t("Elmaslar yayıncıda kalırsa: {s}", { s: fmtMoney(Math.floor((Number(l.salary2Cents) * unmet) / 1e6) * 100, data.currency) }) : t("Elmas bakiyeden düşülürse: {s}", { s: fmtMoney(l.salary2Cents, data.currency) })}</p>
+            )}
+            {agency && <p className="text-xs text-gray-400">{t("Ajans primi")}: <span className="text-emerald-300">{fmtMoney(l.agencyCents, data.currency)}</span></p>}
             {(l.vipLevel || l.badge) && (
               <p className="text-xs text-sky-300">
                 {[l.vipLevel ? `WIP ${l.vipLevel} · ${t("{n} gün", { n: l.vipDays ?? 0 })}` : "", l.badge ? t(data.badges[l.badge] ?? l.badge) : ""].filter(Boolean).join(" · ")}

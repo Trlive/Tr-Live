@@ -7,6 +7,7 @@ import { useApi } from "@/core/api/use-api";
 import { Badge, Card, Empty, ErrorBox, Loading, PageHeader, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
 import { ActionMsg, useAction, useMoneyPost } from "@/shared/components/kit";
 import { useConfirm } from "@/shared/components/confirm";
+import { t } from "@/shared/utils/i18n";
 
 type Pkg = { code: string; coins: string; label: string; priceTry: number; listTry: number; discountPct: number };
 type Req = { id: string; requestedCoins: string; packageCode: string; referenceNote?: string | null; status: string; reviewNote?: string | null; reviewedAt?: string | null; createdAt: string };
@@ -30,8 +31,8 @@ function LegacyTopup() {
 
   function send() {
     if (!pkg) return;
-    run("Talebiniz alındı. Ödeme teyit edilince bakiyenize eklenecek.", async () => {
-      if (!(await ask({ title: `${pkg.label} için ${tl(pkg.priceTry)} tutarında bakiye talebi oluşturulsun mu?`, okLabel: 'Talep oluştur' }))) return false;
+    run(t("Talebiniz alındı. Ödeme teyit edilince bakiyenize eklenecek."), async () => {
+      if (!(await ask({ title: t("{p} için {m} tutarında bakiye talebi oluşturulsun mu?", { p: pkg.label, m: tl(pkg.priceTry) }), okLabel: t("Talep oluştur") }))) return false;
       const again = await post("/api/dealer/topup-requests", { packageCode: pkg.code, referenceNote: note.trim() || undefined }, [pkg.code]);
       setPick("");
       setNote("");
@@ -43,12 +44,12 @@ function LegacyTopup() {
   return (
     <div>
       {confirmNode}
-      <PageHeader icon={<Wallet size={18} />} kicker="Bayi" title="Bakiye Talebi" description="Toptan paket seçin, ödemeyi yapın; yönetim onaylayınca Coin bakiyenize eklenir." />
+      <PageHeader icon={<Wallet size={18} />} kicker={t("Bayi")} title={t("Bakiye Talebi")} description={t("Toptan paket seçin, ödemeyi yapın; yönetim onaylayınca Coin bakiyenize eklenir.")} />
       {loading && !data && <Loading />}
       {error && <ErrorBox message={error} onRetry={reload} />}
       {data && (
         <div className="space-y-6">
-          <Card title="Paket seçin" subtitle="Ödeme platform dışında yapılır; açıklamaya havale / dekont referansını yazın.">
+          <Card title={t("Paket seçin")} subtitle={t("Ödeme platform dışında yapılır; açıklamaya havale / dekont referansını yazın.")}>
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
               {data.packages.map((p) => (
                 <button
@@ -61,35 +62,35 @@ function LegacyTopup() {
                   <div className="mt-1 text-sm text-[#d7b56d]">{tl(p.priceTry)}</div>
                   {p.discountPct > 0 && (
                     <div className="mt-1 text-xs text-gray-500">
-                      Liste {tl(p.listTry)} · %{p.discountPct} avantaj
+                      {t("Liste {m} · %{n} avantaj", { m: tl(p.listTry), n: p.discountPct })}
                     </div>
                   )}
                 </button>
               ))}
             </div>
             <div className="mt-4 space-y-3">
-              <input className={inputCls} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder="Ödeme referansı / açıklama" />
-              {pending && <p className="text-sm text-[#d7b56d]">Bekleyen bir talebiniz var; yine de yeni talep oluşturabilirsiniz.</p>}
+              <input className={inputCls} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} placeholder={t("Ödeme referansı / açıklama")} />
+              {pending && <p className="text-sm text-[#d7b56d]">{t("Bekleyen bir talebiniz var; yine de yeni talep oluşturabilirsiniz.")}</p>}
               <ActionMsg msg={msg} />
               <button type="button" onClick={send} disabled={busy || !pkg} className="gold-button disabled:opacity-60">
-                {busy ? "Gönderiliyor..." : pkg ? `${pkg.label} talep et` : "Paket seçin"}
+                {busy ? t("Gönderiliyor...") : pkg ? t("{p} talep et", { p: pkg.label }) : t("Paket seçin")}
               </button>
             </div>
           </Card>
 
-          <Card title="Taleplerim">
+          <Card title={t("Taleplerim")}>
             {data.requests.length === 0 ? (
-              <Empty title="Henüz talep yok." />
+              <Empty title={t("Henüz talep yok.")} />
             ) : (
               <div className={tableWrap}>
                 <table className={tableCls}>
                   <thead>
                     <tr>
-                      <th className={thCls}>Tarih</th>
+                      <th className={thCls}>{t("Tarih")}</th>
                       <th className={thCls}>Coin</th>
-                      <th className={thCls}>Durum</th>
-                      <th className={thCls}>Açıklama</th>
-                      <th className={thCls}>Yönetim notu</th>
+                      <th className={thCls}>{t("Durum")}</th>
+                      <th className={thCls}>{t("Açıklama")}</th>
+                      <th className={thCls}>{t("Yönetim notu")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -100,7 +101,7 @@ function LegacyTopup() {
                           <td className={tdCls}>{fmtDate(r.createdAt)}</td>
                           <td className={tdCls}>{fmtNumber(r.requestedCoins)}</td>
                           <td className={tdCls}>
-                            <Badge tone={tone}>{label}</Badge>
+                            <Badge tone={tone}>{t(label)}</Badge>
                           </td>
                           <td className={tdCls}>{r.referenceNote || "—"}</td>
                           <td className={tdCls}>{r.reviewNote || "—"}</td>
@@ -162,18 +163,18 @@ function AutoTopup({ shop, reload }: { shop: Shop; reload: () => void }) {
   // Açık siparişi 5 sn'de bir yokla; ödenince stok ve liste yenilenir.
   useEffect(() => {
     if (!active || active.status !== "created") return;
-    const t = setInterval(async () => {
+    const timer = setInterval(async () => {
       try {
         const r = await api<{ order: DOrder }>(`/api/dealer/orders/${active.orderNo}`);
         if (r.order.status !== active.status) { setActive(r.order); reload(); orders.reload(); }
       } catch { /* sonraki tur */ }
     }, 5000);
-    return () => clearInterval(t);
+    return () => clearInterval(timer);
   }, [active, reload, orders]);
 
   function buy() {
     if (!pkg || !prov) return;
-    run("Sipariş oluşturuldu.", async () => {
+    run(t("Sipariş oluşturuldu."), async () => {
       const r = await api<{ order: DOrder }>("/api/dealer/orders", { method: "POST", body: { packageCode: pkg.code, provider: prov } });
       setActive(r.order);
       if (r.order.pay?.type === "redirect") openPay(r.order.pay.url);
@@ -183,27 +184,27 @@ function AutoTopup({ shop, reload }: { shop: Shop; reload: () => void }) {
 
   return (
     <div>
-      <PageHeader icon={<Wallet size={18} />} kicker="Bayi" title="Stok Satın Al"
-        description={`Stok: ${fmtNumber(shop.dealer.coinBalance)} Coin. Ödeme doğrulanınca stoğunuza otomatik eklenir (havale: dekont teyidinden sonra).`} />
+      <PageHeader icon={<Wallet size={18} />} kicker={t("Bayi")} title={t("Stok Satın Al")}
+        description={t("Stok: {n} Coin. Ödeme doğrulanınca stoğunuza otomatik eklenir (havale: dekont teyidinden sonra).", { n: fmtNumber(shop.dealer.coinBalance) })} />
       <div className="space-y-6">
-        <Card title="Bu ay" subtitle="Aylık alım tutarınız arttıkça her stok alımında ek Coin oranı yükselir.">
+        <Card title={t("Bu ay")} subtitle={t("Aylık alım tutarınız arttıkça her stok alımında ek Coin oranı yükselir.")}>
           <div className="flex flex-wrap items-center gap-3 text-sm text-gray-300">
-            <span>Alım: <b className="text-white">{tl(Number(shop.month.paidTry))}</b></span>
+            <span>{t("Alım:")} <b className="text-white">{tl(Number(shop.month.paidTry))}</b></span>
             {shop.month.tier && <Badge tone="gold">{shop.month.tier.name} · +{pct(shop.month.tier.bonusBps)}</Badge>}
-            {shop.month.next && <span className="text-gray-500">{shop.month.next.name} (+{pct(shop.month.next.bonusBps)}) için {tl(Number(shop.month.next.remainingTry))} kaldı</span>}
-            {shop.campaign && <Badge tone="green">🎁 {shop.campaign.title} · +{pct(shop.campaign.bonusBps)} · {fmtDate(shop.campaign.endsAt)}’e kadar</Badge>}
+            {shop.month.next && <span className="text-gray-500">{t("{k} (+{p}) için {m} kaldı", { k: shop.month.next.name, p: pct(shop.month.next.bonusBps), m: tl(Number(shop.month.next.remainingTry)) })}</span>}
+            {shop.campaign && <Badge tone="green">🎁 {shop.campaign.title} · +{pct(shop.campaign.bonusBps)} · {t("Bitiş: {d}", { d: fmtDate(shop.campaign.endsAt) })}</Badge>}
           </div>
           <div className="mt-2 flex flex-wrap gap-2 text-xs text-gray-500">
-            {shop.tiers.map((t) => <span key={t.name}>{t.name}: ≥ {tl(Number(t.minTry))} → +{pct(t.bonusBps)}</span>)}
+            {shop.tiers.map((x) => <span key={x.name}>{x.name}: ≥ {tl(Number(x.minTry))} → +{pct(x.bonusBps)}</span>)}
           </div>
         </Card>
 
-        <Card title="Paket" subtitle="Ek Coin: paket bonusu + kademe + kampanya. Siparişte sabitlenir.">
+        <Card title={t("Paket")} subtitle={t("Ek Coin: paket bonusu + kademe + kampanya. Siparişte sabitlenir.")}>
           <div className="mb-4 flex flex-wrap gap-2">
             {shop.providers.map((p) => (
               <button key={p.id} type="button" onClick={() => setProv(p.id)}
                 className={`rounded-full border px-4 py-2 text-sm ${prov === p.id ? "border-[#d7b56d] text-[#d7b56d]" : "border-[#30291e] text-gray-300"}`}>
-                {p.name}{p.auto && <span className="ml-2 text-xs text-green-500">anında</span>}
+                {t(p.name)}{p.auto && <span className="ms-2 text-xs text-green-500">{t("anında")}</span>}
               </button>
             ))}
           </div>
@@ -212,7 +213,7 @@ function AutoTopup({ shop, reload }: { shop: Shop; reload: () => void }) {
               <button key={p.code} type="button" onClick={() => setPick(p.code)}
                 className={`rounded-xl border p-4 text-left transition ${pick === p.code ? "border-[#d7b56d] bg-[#292114]" : "border-[#30291e] hover:border-[#8c713d]"}`}>
                 <div className="text-lg font-bold text-white">{fmtNumber(p.coins)} Coin</div>
-                {p.bonusCoins !== "0" && <div className="text-sm text-green-500">+{fmtNumber(p.bonusCoins)} ek → {fmtNumber(p.totalCoins)}</div>}
+                {p.bonusCoins !== "0" && <div className="text-sm text-green-500">{t("+{b} ek → {n}", { b: fmtNumber(p.bonusCoins), n: fmtNumber(p.totalCoins) })}</div>}
                 <div className="mt-1 text-sm text-[#d7b56d]">{tl(p.priceTry)}</div>
                 {p.coinsPerTry && <div className="text-xs text-gray-500">1 ₺ = {fmtNumber(String(p.coinsPerTry))} Coin</div>}
               </button>
@@ -221,18 +222,18 @@ function AutoTopup({ shop, reload }: { shop: Shop; reload: () => void }) {
           <div className="mt-4">
             <ActionMsg msg={msg} />
             <button type="button" onClick={buy} disabled={busy || !pkg} className="gold-button disabled:opacity-60">
-              {busy ? "Oluşturuluyor..." : pkg ? `${tl(pkg.priceTry)} öde` : "Paket seçin"}
+              {busy ? t("Oluşturuluyor...") : pkg ? t("{m} öde", { m: tl(pkg.priceTry) }) : t("Paket seçin")}
             </button>
           </div>
         </Card>
 
         {active && <OrderBox o={active} />}
 
-        <Card title="Siparişlerim">
-          {!orders.data ? <Loading /> : orders.data.orders.length === 0 ? <Empty title="Henüz sipariş yok." /> : (
+        <Card title={t("Siparişlerim")}>
+          {!orders.data ? <Loading /> : orders.data.orders.length === 0 ? <Empty title={t("Henüz sipariş yok.")} /> : (
             <div className={tableWrap}>
               <table className={tableCls}>
-                <thead><tr><th className={thCls}>Tarih</th><th className={thCls}>Sipariş</th><th className={thCls}>Coin</th><th className={thCls}>Tutar</th><th className={thCls}>Durum</th></tr></thead>
+                <thead><tr><th className={thCls}>{t("Tarih")}</th><th className={thCls}>{t("Sipariş")}</th><th className={thCls}>Coin</th><th className={thCls}>{t("Tutar")}</th><th className={thCls}>{t("Durum")}</th></tr></thead>
                 <tbody>
                   {orders.data.orders.map((o) => {
                     const [label, tone] = OST[o.status] ?? [o.status, "gray"];
@@ -242,7 +243,7 @@ function AutoTopup({ shop, reload }: { shop: Shop; reload: () => void }) {
                         <td className={tdCls}><code className="text-xs">{o.orderNo}</code></td>
                         <td className={tdCls}>{fmtNumber(o.totalCoins)}</td>
                         <td className={tdCls}>{o.currency === "USDT" ? `${o.amount} USDT` : tl(Number(o.amount))}</td>
-                        <td className={tdCls}><Badge tone={tone}>{label}</Badge></td>
+                        <td className={tdCls}><Badge tone={tone}>{t(label)}</Badge></td>
                       </tr>
                     );
                   })}
@@ -262,7 +263,7 @@ function CopyLine({ k, v }: { k: string; v: string }) {
       <div className="text-xs text-gray-500">{k}</div>
       <div className="flex items-center gap-2 break-all text-white">
         <span className="whitespace-pre-wrap">{v}</span>
-        <button type="button" className="text-[#d7b56d]" onClick={() => navigator.clipboard?.writeText(v)} title="Kopyala"><Copy size={14} /></button>
+        <button type="button" className="text-[#d7b56d]" onClick={() => navigator.clipboard?.writeText(v)} title={t("Kopyala")}><Copy size={14} /></button>
       </div>
     </div>
   );
@@ -272,9 +273,9 @@ function OrderBox({ o }: { o: DOrder }) {
   const [label, tone] = OST[o.status] ?? [o.status, "gray"];
   const p = o.pay;
   return (
-    <Card title={`Sipariş ${o.orderNo}`} subtitle="Bu kutu ödeme doğrulanınca kendiliğinden güncellenir.">
+    <Card title={`${t("Sipariş")} ${o.orderNo}`} subtitle={t("Bu kutu ödeme doğrulanınca kendiliğinden güncellenir.")}>
       <div className="flex flex-wrap items-center gap-3 text-sm">
-        <Badge tone={tone}>{label}</Badge>
+        <Badge tone={tone}>{t(label)}</Badge>
         <span className="text-white">{fmtNumber(o.totalCoins)} Coin</span>
         <span className="text-gray-400">{o.currency === "USDT" ? `${o.amount} USDT` : tl(Number(o.amount))}</span>
       </div>
@@ -291,18 +292,18 @@ function OrderBox({ o }: { o: DOrder }) {
             }
           }}
         >
-          Ödeme sayfasını aç
+          {t("Ödeme sayfasını aç")}
         </a>
       )}
       {o.status === "created" && p?.type === "crypto" && (
         <div>
-          <CopyLine k="Ağ" v={p.network} /><CopyLine k="Adres" v={p.address} /><CopyLine k="Gönderilecek tutar (USDT)" v={p.amount} />
+          <CopyLine k={t("Ağ")} v={p.network} /><CopyLine k={t("Adres")} v={p.address} /><CopyLine k={t("Gönderilecek tutar (USDT)")} v={p.amount} />
           <p className="mt-2 text-xs text-amber-400">{p.warning}</p>
         </div>
       )}
       {o.status === "created" && p?.type === "bank" && (
         <div>
-          <CopyLine k="Havale bilgisi" v={p.info} /><CopyLine k="Tutar (₺)" v={p.amount} /><CopyLine k="Açıklama" v={p.reference} />
+          <CopyLine k={t("Havale bilgisi")} v={p.info} /><CopyLine k={t("Tutar (₺)")} v={p.amount} /><CopyLine k={t("Açıklama")} v={p.reference} />
           <p className="mt-2 text-xs text-amber-400">{p.warning}</p>
         </div>
       )}

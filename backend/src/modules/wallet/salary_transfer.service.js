@@ -30,12 +30,12 @@
 // Yalnızca KAPANMIŞ dönemlerin bekleyen özetleri. Kapanmamış dönem ödenmez: tutar daha
 // kesinleşmedi. Telefonu doğrulanmamış yayıncı atlanır ve özeti 'pending' kalır — parası
 // kaybolmaz, telefonunu doğruladıktan sonraki çalışmada ödenir.
-import { tx } from '../../infrastructure/database/database.js';
+import { query, tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
 import { creditPeriod } from './usd_wallet.service.js';
 import { loadPayConfig } from '../payroll/agency_metrics.service.js';
 import { log } from '../../infrastructure/observability/log.js';
-import { financeOpen } from '../finance/finance_lock.service.js';
+import { financeOpen, statementOp } from '../finance/finance_lock.service.js';
 
 /** Ayın kaçıncı günündeyiz (yerel değil, UTC — sunucu saat dilimi değişse de aynı davransın). */
 const dayOfMonth = (now) => now.getUTCDate();
@@ -119,7 +119,6 @@ export async function runAutoTransfer({ now = new Date() } = {}) {
   // Finans kilidi (beta / acil): otomatik maaş aktarımı çalışmaz; elle başlatma da creditPeriod'da durur.
   if (!(await financeOpen('payroll'))) return { skipped: true, reason: 'finans kilidi' };
 
-  const { query } = await import('../../infrastructure/database/database.js');
   const due = (await query(
     `SELECT p.period_key FROM payout_periods p
       LEFT JOIN salary_transfer_runs r ON r.period_key = p.period_key
@@ -141,6 +140,54 @@ export async function runAutoTransfer({ now = new Date() } = {}) {
   return { skipped: false, periods: results };
 }
 
+// Sözleşmesi dönem kapandıktan SONRA onaylanmış bekleyen özetler: dönem + kişi.
+const LATE_SQL = {
+  host: `SELECT DISTINCT p.id, p.period_key, s.user_id FROM payout_periods p
+           JOIN host_statements s ON s.period_id = p.id AND s.status = 'pending' AND s.salary_cents > 0
+           JOIN contract_acceptances ca ON ca.user_id = s.user_id AND ca.kind = 'broadcaster' AND ca.accepted_at > p.closed_at
+          WHERE p.wallet_mode`,
+  agency: `SELECT DISTINCT p.id, p.period_key, a.owner_id AS user_id FROM payout_periods p
+           JOIN agency_statements s ON s.period_id = p.id AND s.status = 'pending' AND s.owner_cents > 0
+           JOIN agencies a ON a.id = s.agency_id
+           JOIN contract_acceptances ca ON ca.user_id = a.owner_id AND ca.kind = 'agency' AND ca.accepted_at > p.closed_at
+          WHERE p.wallet_mode`,
+  referral: `SELECT DISTINCT p.id, p.period_key, a.owner_id AS user_id FROM payout_periods p
+           JOIN referral_statements s ON s.period_id = p.id AND s.status = 'pending' AND s.amount_cents > 0
+           JOIN agencies a ON a.id = s.agency_id
+           JOIN contract_acceptances ca ON ca.user_id = a.owner_id AND ca.kind = 'agency' AND ca.accepted_at > p.closed_at
+          WHERE p.wallet_mode`,
+};
+
+/**
+ * Sözleşmesini sonradan onaylayanların bekleyen hakedişini yatırır (her gün; ayın günü penceresine bakmaz).
+ *
+ * Dönem kapanırken sözleşme kapısına takılan özet 'pending' kalır. Aktarım dönem başına bir kez çalıştığı için o kişi ertesi
+ * gün onaylasa da parası kendiliğinden yatmıyordu; oysa uygulama "kabul edince cüzdanına yatar" diyor. Yalnız onayı dönem
+ * kapanışından sonra olanların özeti ödenir: kısıtlama ya da başka nedenle bekleyene dokunulmaz. Aynı özet iki kez yatamaz
+ * (durum 'pending' olmalı, usd_transactions(type, ref_id) tekildir).
+ */
+export async function creditLateAccepted() {
+  const out = { count: 0, cents: 0n };
+  for (const [kind, sql] of Object.entries(LATE_SQL)) {
+    if (!(await financeOpen(statementOp(kind)))) continue;
+    const periods = new Map();
+    for (const r of (await query(sql)).rows) {
+      if (!periods.has(r.id)) periods.set(r.id, { key: r.period_key, users: new Set() });
+      periods.get(r.id).users.add(r.user_id);
+    }
+    for (const [periodId, p] of periods) {
+      const paid = await tx(async (c) => {
+        await c.query(`SELECT pg_advisory_xact_lock(hashtext('salary_transfer'))`);
+        return creditPeriod(c, periodId, null, { kinds: [kind], onlyUsers: p.users, note: `${p.key} hakedişi sözleşme onayından sonra yatırıldı` });
+      });
+      if (paid.count) log.info('late_credit', { kind, periodKey: p.key, count: paid.count, cents: paid.cents.toString() });
+      out.count += paid.count;
+      out.cents += paid.cents;
+    }
+  }
+  return out;
+}
+
 /**
  * Zamanlanmış iş: saatte bir bakar, pencere içindeyse aktarımı yapar.
  *
@@ -158,7 +205,8 @@ export function startSalaryTransferTicker(nonOverlapping, intervalMs = 3600e3) {
       if (!r.skipped && r.periods?.length) {
         log.info('salary_transfer_tick', { periods: r.periods.length });
       }
-    }).catch((e) => log.error('salary_transfer_tick_failed', { message: e.message }))),
+    }).catch((e) => log.error('salary_transfer_tick_failed', { message: e.message }))
+      .then(creditLateAccepted).catch((e) => log.error('late_credit_failed', { message: e.message }))),
     intervalMs,
   );
   t.unref();

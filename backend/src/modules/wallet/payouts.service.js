@@ -3,7 +3,7 @@ import { query, tx } from '../../infrastructure/database/database.js';
 import { fail } from '../../shared/errors/http.js';
 import { periodBounds, parsePeriodKey, commissionFor, nextCommissionTier } from '../payroll/settlement.service.js';
 import { loadPayConfig, gradesJson, hostPeriodMetrics, agencyGiftRows, eventCounts, estimateHosts, evaluateHost, evaluateVideoSide, videoRules } from '../payroll/agency_metrics.service.js';
-import { evaluatePay, agencyPrim, payLevelJson } from '../payroll/paytable.rules.js';
+import { evaluatePay, agencyPrim, methodChoice, paidCents, payLevelJson } from '../payroll/paytable.rules.js';
 import { grantLevelRewards } from '../payroll/agency_rewards.service.js';
 import { creditPeriod } from './usd_wallet.service.js';
 import { getConfig } from '../system/app_config.service.js';
@@ -46,21 +46,22 @@ export function progressJson(x, cfg, b, pref = 0) {
     estimatedCents: String(e.salaryCents), baseCents: String(e.baseCents), atRisk: e.penalty,
     // Sesli / görüntülü ayrı hesap: estimatedCents iki tarafın toplamıdır.
     split: e.split === true,
-    audio: { seconds: m.audio.seconds, validDays: m.audio.validDays, diamonds: String(m.audio.diamonds), level: e.level?.level ?? null, cents: String(e.audioCents ?? e.salaryCents) },
+    audio: { seconds: m.audio.seconds, validDays: m.audio.validDays, diamonds: String(m.audio.diamonds), level: e.level?.level ?? null, cents: String(e.audioCents ?? e.salaryCents), balanceShort: e.balanceShort === true },
     video: e.video ? {
       seconds: m.video.seconds, rawSeconds: m.video.rawSeconds, validDays: m.video.validDays, diamonds: String(m.video.diamonds),
-      level: e.video.level?.level ?? null, cents: String(e.videoCents), shortfall: e.video.shortfall === true,
+      level: e.video.level?.level ?? null, cents: String(e.videoCents), shortfall: e.video.shortfall === true, balanceShort: e.video.balanceShort === true,
       blocked: e.video.blocked ? e.video.blocked.level : null, blockedBy: e.video.blockedBy,
-      next: e.video.next ? { level: e.video.next.level, remaining: String(e.video.nextRemaining) } : null,
+      next: e.video.next ? { level: e.video.next.level, remaining: String(e.video.nextRemaining), salaryCents: String(paidCents(e.video.next, cfg.settings, 'video')) } : null,
     } : null,
     consumeDiamonds: String(e.consume),
     blocked: e.blocked ? payLevelJson(e.blocked) : null, blockedBy: e.blockedBy,
     hoursMet: !e.blockedBy.includes('hours'), eventsMet: e.eventsMet, eventCount: x.eventCount,
     requireOfficialEvents: cfg.settings.requireOfficialEvents, minEventCount: cfg.settings.minEventCount,
-    next: e.next ? { ...payLevelJson(e.next), salaryCents: String(e.next.salary1Cents), remaining: String(e.nextRemaining) } : null,
+    next: e.next ? { ...payLevelJson(e.next), salaryCents: String(paidCents(e.next, cfg.settings)), remaining: String(e.nextRemaining) } : null,
     payPref: Number(pref) === 1 ? 1 : 0,
     requirements: {
       validDayMinutes: cfg.settings.validDayMinutes, requireGameHours: cfg.settings.requireGameHours, allowBalanceMethod: cfg.settings.allowBalanceMethod,
+      methodChoice: methodChoice(cfg.settings),
     },
     currency: cfg.settings.currency,
   };
@@ -75,6 +76,9 @@ export const hostStatementJson = (x) => ({
   method: x.pay_method ?? null, consumedDiamonds: String(x.consumed_diamonds ?? 0), rewards: x.rewards ?? {},
   baseSalaryCents: String(x.base_salary_cents), penaltyApplied: x.penalty_applied, salaryCents: String(x.salary_cents), advanceCents: String(x.advance_cents ?? 0),
   eventsOk: x.events_ok, status: x.status, paidAt: x.paid_at, payNote: x.pay_note ?? null,
+  // Görüntülü yayın ayrı hesaplanır: yalnız görüntülü yayın yapan yayıncının sesli seviyesi (tier) boştur.
+  video: x.video_level == null ? null : { level: x.video_level, diamonds: String(x.video_diamonds ?? 0), cents: String(x.video_cents ?? 0) },
+  convertedDiamonds: String(x.converted_diamonds ?? 0), convertedCoins: String(x.converted_coins ?? 0),
   // Ağırlıklı hak ediş. earnedBps null ise o dönemde bu hesap yapılmadı (sözleşme kademesi
   // atanmamış ya da dönem bu sürümden önce kapanmış) — 0 ile karıştırılmamalı.
   weighted: x.earned_bps == null ? null : {

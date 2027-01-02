@@ -27,6 +27,7 @@ import '../services/socket_service.dart';
 import '../widgets/common.dart';
 import '../widgets/cp_widgets.dart';
 import '../widgets/gift_ribbon.dart';
+import 'agency_invites_screen.dart';
 import 'feed_screen.dart';
 import 'go_live_screen.dart';
 import 'leaderboard_screen.dart';
@@ -127,6 +128,10 @@ class _HomeScreenState extends State<HomeScreen> {
         if (const {'team', 'event', 'reward'}.contains(ch)) {
           Navigator.of(context).push(MaterialPageRoute(builder: (_) => OfficialChannelScreen(kind: ch!)));
         }
+      } else if (kind == 'agency_invite' || (kind == 'agency_assistant' && data['inviteId'] != null)) {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AgencyInvitesScreen()));
+      } else if (kind == 'team_message') {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => const OfficialChannelScreen(kind: 'team')));
       } else if (kind == 'dm' && userId != null) {
         Navigator.of(context).push(MaterialPageRoute(builder: (_) => ChatScreen(peer: {'id': userId, 'displayName': data['displayName']})));
       } else if (userId != null) {
@@ -139,12 +144,12 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
       if (e['type'] == 'agency_invite') {
         final a = (mapOf(e['agency'])?['name'] ?? tx('Bir ajans')).toString();
-        toast(context, tx('{a} seni yayıncı olarak davet etti (Mesajlar → Ajans daveti)', {'a': a}));
+        toast(context, tx('{a} seni yayıncı olarak davet etti (Mesajlar → Ajans Mesajı)', {'a': a}));
         return;
       }
       if (e['type'] == 'agency_assistant_invite') {
         final a = (mapOf(e['agency'])?['name'] ?? tx('Bir ajans')).toString();
-        toast(context, tx('{a} seni ajans asistanı olarak davet etti (Mesajlar → Ajans daveti)', {'a': a}));
+        toast(context, tx('{a} seni ajans asistanı olarak davet etti (Mesajlar → Ajans Mesajı)', {'a': a}));
         return;
       }
       if (e['type'] == 'event_reward') {

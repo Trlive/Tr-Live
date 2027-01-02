@@ -1,6 +1,27 @@
 # Sözleşmeler: yapılan düzeltmeler, kararlar, imza usulü
 
-> **Taslakların yeri:** `backend/src/modules/contracts/drafts/` (sunucu imajına girsin diye buraya taşındı). Yayımlama web panelinde:
+## Bugün geçerli olan (2.199.0)
+
+Dört sözleşme ve üç şart metni uygulamayla birlikte gelir, Türkçe ve İngilizcedir; **Türkçe metin geçerlidir**.
+
+| Metin | Dosya (`backend/src/modules/`) | Ne zaman kabul edilir |
+|---|---|---|
+| Hizmet Şartları, Gizlilik Politikası, Çocuk Güvenliği | `system/legal/` | Giriş sayfasındaki kutu işaretlenmeden giriş yapılamaz |
+| Ajans | `contracts/texts/agency.*.md` | "Ajans Kur" içinde; kabul düğmesi metnin sonuna gelinince açılır |
+| Yayıncı | `contracts/texts/broadcaster.*.md` | Ajans davetinde telefon doğrulanıp "Kabul Et"e basılınca |
+| Bayi | `contracts/texts/dealer.*.md` | Bayi Merkezi ilk açılışta |
+| Davet Merkezi | `contracts/texts/invite.*.md` | Davet Merkezi ilk açılışta |
+
+- Sunucu açılışta yerleşik metni yayımlar. Metin değişince `contracts/contracts.texts.js` içindeki `BUILTIN_VERSION` artırılır:
+  yayımlanmış sürüm ve kabul kayıtları veritabanında değiştirilemez, yeni metin yeni sürümdür ve yeniden kabul istenir.
+- İşletme sahibi panelden (**Sistem → Sözleşmeler**) kendi sürümünü yayımlarsa o geçerli olur; yerleşik metin onun üstüne yazılmaz.
+- Ajans ve yayıncı sözleşmeleri, sahibin verdiği örnek metinlerdir; yalnız adlar, tarih, site adresi ve yer (Türkiye, İstanbul
+  Tahkim Merkezi) değişti. Bayi ve Davet Merkezi sözleşmeleri kendi metnimizdir.
+- Metinlerin hiçbirini avukat incelemedi.
+
+Aşağısı önceki sürümlerin (1.0–1.2) notlarıdır; taslakları `contracts/drafts/` içinde durur, yayımlanmaz.
+
+> **Eski taslakların yeri:** `backend/src/modules/contracts/drafts/`. Yayımlama web panelinde:
 > **Sistem → Sözleşmeler** — tür seç, metni düzenle, sürüm ver, yayımla. `[KARAR]` notu kalmış metin yayımlanamaz; yayımlanan sürüm
 > ve onay kayıtları değiştirilemez (veritabanı engeller). Sözleşmelerin tarafı olan işletmeci bilgisi: uygulama ayarı `contractCompany`.
 

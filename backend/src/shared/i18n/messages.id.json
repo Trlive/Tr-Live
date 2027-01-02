@@ -10,7 +10,7 @@
 "\"{0}\" ailesine başvurun kabul edildi.": "Lamaranmu ke keluarga \"{0}\" diterima.",
 "\"{0}\" ajans öneriniz onaylanmadı.": "Usulan agensi \"{0}\" milikmu tidak disetujui.",
 "\"{0}\" ajansı açıldı. Davet Merkezi'nde takip edebilirsiniz.": "Agensi \"{0}\" telah dibuka. Kamu bisa memantaunya di Pusat Undangan.",
-"\"{0}\" ajansı seni asistanı olarak davet etti (pay: %{1}). Mesajlar → Ajans daveti'nden yanıtla.": "Agensi \"{0}\" mengundangmu sebagai asisten (bagian: {1}%). Balas di Pesan → Undangan agensi.",
+"\"{0}\" ajansı seni asistanı olarak davet etti (pay: %{1}). Mesajlar bölümünden yanıtla.": "Agensi \"{0}\" mengundangmu sebagai asisten (bagian: {1}%). Balas di Pesan.",
 "\"{0}\" ajansındaki asistanlığın sonlandırıldı.": "Peran asistenmu di agensi \"{0}\" telah diakhiri.",
 "\"{0}\" ajansından ayrıldın.": "Kamu keluar dari agensi \"{0}\".",
 "\"{0}\" bütçesi kapalı.": "Anggaran \"{0}\" ditutup.",
@@ -860,5 +860,9 @@
 "Durdurulmuş bayiye ödül verilemez: {0}": "Dealer yang dihentikan tidak dapat diberi hadiah: {0}",
 "İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Penambahan/pengurangan Koin khusus oleh pemilik usaha ke pengguna dilakukan dari panel server (\"Operasi Koin khusus pemilik\"). Penyimpanan 7 hari dan penghapusan dengan persetujuan juga di sana.",
 "Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "Aplikasi ini telah dimodifikasi. Demi keamanan Anda, gunakan hanya aplikasi resmi TR Live.",
-"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "Game ini dibuka dari aplikasi TR Live. Silakan coba lagi dari Pusat Game."
+"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "Game ini dibuka dari aplikasi TR Live. Silakan coba lagi dari Pusat Game.",
+"Görev henüz tamamlanmadı.": "Tugas belum selesai.",
+"Ödül şu an hazır değil.": "Hadiah belum tersedia saat ini.",
+"Bu ayın ödülünü aldınız.": "Anda sudah mengambil hadiah bulan ini.",
+"Ödülü ajans sahibi alır.": "Hanya pemilik agensi yang dapat mengambil hadiah."
 }

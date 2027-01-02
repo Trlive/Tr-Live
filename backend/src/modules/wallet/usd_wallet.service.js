@@ -149,7 +149,8 @@ export async function creditStatement(c, kind, row, adminId) {
  */
 export const SALARY_PAYABLE_SQL = BROADCASTER_CONTRACT_SQL;
 
-export async function creditPeriod(c, periodId, adminId, { kinds = null, note = 'Dolar cüzdanına yatırıldı' } = {}) {
+/** [onlyUsers] verilirse yalnız o kişilerin özetleri yatar (sözleşmesini sonradan onaylayanlar: salary_transfer.service.js). */
+export async function creditPeriod(c, periodId, adminId, { kinds = null, note = 'Dolar cüzdanına yatırıldı', onlyUsers = null } = {}) {
   for (const op of new Set((kinds ?? Object.keys(STATEMENTS)).map(statementOp))) await assertFinanceOpen(op, (t, p) => c.query(t, p));
   const sets = [
     // Maaş ödemesinin kapısı: TELEFON DOĞRULAMASI.
@@ -175,7 +176,7 @@ export async function creditPeriod(c, periodId, adminId, { kinds = null, note = 
   for (const set of sets) {
     if (kinds && !kinds.includes(set.kind)) continue;
     for (const r of (await c.query(set.sql, [periodId])).rows) {
-      if (!r.user_id) continue;
+      if (!r.user_id || (onlyUsers && !onlyUsers.has(r.user_id))) continue;
       if (held.has(r.user_id)) { out.held += 1; continue; }
       await creditUsd(c, { userId: r.user_id, cents: BigInt(r.cents), type: set.type, refType: set.table, refId: r.id, actorId: adminId });
       await c.query(`UPDATE ${set.table} SET status = 'paid', paid_at = NOW(), paid_by = $2, pay_note = $3 WHERE id = $1`, [r.id, adminId, note]);

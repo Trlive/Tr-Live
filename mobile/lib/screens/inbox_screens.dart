@@ -11,12 +11,11 @@ import '../services/socket_service.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
 import '../l10n/l10n.dart';
-import 'contract_screen.dart';
+import 'agency_invites_screen.dart';
 import '../widgets/event_results_card.dart';
 import '../widgets/presence_widgets.dart';
 import 'messages_screen.dart';
 import 'notification_screens.dart';
-import 'publisher_guard.dart';
 import 'social_screens.dart';
 import 'support_screens.dart';
 import 'user_screens.dart';
@@ -56,7 +55,7 @@ class TimeStamp extends StatelessWidget {
       );
 }
 
-/// Mesajlar (Yoho): üstte yana kayan kategori kartları, altında sohbet listesi.
+/// Mesajlar (Yoho): üstte yana kayan kategori kartları, altında sohbet listesi (ajans daveti de burada sohbet olarak durur).
 /// [inSheet]: oda içinde zarf düğmesiyle açılan "Sohbet" penceresi (başlık + kapat düğmesi).
 class MessagesHome extends StatefulWidget {
   final bool inSheet;
@@ -67,8 +66,9 @@ class MessagesHome extends StatefulWidget {
 }
 
 class _MessagesHomeState extends State<MessagesHome> {
-  /// Son yüklenen liste (kullanıcı kimliğiyle): pencere açılır açılmaz görünür, yenisi arkadan gelir.
+  /// Son yüklenen liste ve kart özeti (kullanıcı kimliğiyle): pencere açılır açılmaz görünür, yenisi arkadan gelir.
   static (String, List<Map<String, dynamic>>)? _last;
+  static (String, Map<String, dynamic>)? _lastSum;
 
   List<Map<String, dynamic>> _conv = [];
   Map<String, dynamic> _sum = {};
@@ -99,6 +99,7 @@ class _MessagesHomeState extends State<MessagesHome> {
       _conv = list;
       _loading = false;
     }
+    if (_lastSum case (final id, final sum) when id == Session.id) _sum = sum;
     _load();
     Inbox.unread.addListener(_onTotal);
     _sub = SocketService.instance.events.listen((e) {
@@ -183,6 +184,7 @@ class _MessagesHomeState extends State<MessagesHome> {
         final fu = await Api.get('/api/families/${fam!['id']}/chat/unread').catchError((_) => <String, dynamic>{});
         famUnread = (fu['unread'] as num?)?.toInt() ?? 0;
       }
+      _lastSum = (Session.id, s);
       if (!mounted) return;
       setState(() {
         _sum = s;
@@ -216,9 +218,6 @@ class _MessagesHomeState extends State<MessagesHome> {
       if (fam != null)
         _InboxCard(tx('Aile\nSohbeti'), const Color(0xFF3A1F4F), _icon(Icons.groups_rounded, const Color(0xFFC084FC), icon), _familyUnread,
             () => _push(FamilyChatPage(familyId: fam['id'].toString(), familyName: (fam['name'] ?? tx('Aile')).toString()))),
-      // Ajans daveti: yalnızca bekleyen davet varken görünür (yanıt buradan verilir).
-      if (_n('agency') > 0)
-        _InboxCard(tx('Ajans\ndaveti'), const Color(0xFF3A1F55), _icon(Icons.business_center_rounded, const Color(0xFFB794F4), icon), _n('agency'), () => _push(const AgencyInvitesScreen())),
       _InboxCard(tx('Arkadaşlık\nisteği'), const Color(0xFF2B2650), _icon(Icons.waving_hand_rounded, const Color(0xFFFFC43D), icon), Inbox.badges.value['friends'] ?? 0, () => _push(const FriendRequestsScreen())),
       _InboxCard(tx('TR Live Ekibi'), const Color(0xFF173D2E), TeamAvatar(size: icon), _n('team'), () => _push(const OfficialChannelScreen(kind: 'team'))),
       _InboxCard(tx('Etkinlik\nPromosyonu'), const Color(0xFF3D321A), _icon(Icons.campaign_rounded, const Color(0xFFFF9F0A), icon), _n('event'), () => _push(const OfficialChannelScreen(kind: 'event'))),
@@ -314,13 +313,93 @@ class _MessagesHomeState extends State<MessagesHome> {
   }
 
   // ---------- Sohbet satırı ----------
+  static double _avatarR(double w) => (w * 0.066).clamp(22.0, 30.0).toDouble();
+
+  /// Listedeki bir sohbet: solda görsel; üstte ad + saat, altta son mesaj + okunmamış sayısı.
+  Widget _line(double w, {required Widget avatar, required Widget title, required dynamic time, required String text, required int unread, bool typing = false, VoidCallback? onTap, VoidCallback? onLongPress}) {
+    final m = homeMargin(w);
+    return InkWell(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: SizedBox(
+        height: (w * 0.19).clamp(64.0, 84.0).toDouble(),
+        child: Row(children: [
+          SizedBox(width: m),
+          avatar,
+          SizedBox(width: m),
+          Expanded(
+            child: DecoratedBox(
+              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x1FFFFFFF), width: 0.8))),
+              child: Padding(
+                padding: EdgeInsets.only(right: m),
+                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Expanded(child: title),
+                    const SizedBox(width: 8),
+                    Text(yohoTime(time), style: const TextStyle(fontSize: 12.5, color: Pal.textDim)),
+                  ]),
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    Expanded(
+                      child: typing
+                          ? Text(tx('yazıyor...'), maxLines: 1, style: TextStyle(fontSize: 14, color: Pal.green, fontStyle: FontStyle.italic))
+                          : Text(
+                              text,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(fontSize: 14, color: unread > 0 ? Pal.text : Pal.textDim, fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w400),
+                            ),
+                    ),
+                    if (unread > 0) ...[const SizedBox(width: 6), Badge(label: Text(unread > 99 ? '99+' : '$unread'))],
+                  ]),
+                ]),
+              ),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  /// "Ajans Mesajı" sohbeti: yayıncılık / asistanlık daveti mesaj gibi listeye düşer. Dokununca davet kartları açılır.
+  Widget _agencyRow(Map<String, dynamic> a, double w) {
+    final r = _avatarR(w);
+    final name = (a['agency'] ?? tx('Ajans')).toString();
+    final state = switch (a['state']) {
+      'pending' => null,
+      'expired' => tx('Süresi doldu'),
+      'accepted' => tx('Kabul edildi'),
+      'rejected' => tx('Reddedildi'),
+      _ => tx('İptal edildi'),
+    };
+    return _line(
+      w,
+      avatar: Container(
+        width: r * 2,
+        height: r * 2,
+        decoration: const BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: kGoldDeep)),
+        child: Icon(Icons.business_center_rounded, color: Colors.white, size: r),
+      ),
+      title: Text(tx('Ajans Mesajı'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+      time: a['at'],
+      text: state != null ? '$name · $state' : '$name: ${a['role'] == 'assistant' ? tx('Ajans asistanı olmaya davetlisiniz.') : tx('Ajansa katılmaya davetlisiniz.')}',
+      unread: _n('agency'),
+      onTap: () => _push(const AgencyInvitesScreen()),
+    );
+  }
+
+  /// Sohbetler yeniden eskiye; yanıt bekleyen ajans daveti en üstte, sonuçlanmış davet kendi saatine göre durur.
+  List<Widget> _rows(double w) {
+    final rows = [for (final c in _conv) _row(c, w)];
+    final a = mapOf(_sum['agencyChat']);
+    if (a == null) return rows;
+    DateTime at(dynamic v) => DateTime.tryParse('${v ?? ''}') ?? DateTime(2000);
+    final i = a['state'] == 'pending' ? 0 : _conv.indexWhere((c) => at(c['lastMessageAt']).isBefore(at(a['at'])));
+    return rows..insert(i < 0 ? rows.length : i, _agencyRow(a, w));
+  }
+
   Widget _row(Map<String, dynamic> c, double w) {
     final peer = mapOf(c['peer']);
-    final unread = (c['unread'] as num? ?? 0).toInt();
-    final r = (w * 0.066).clamp(22.0, 30.0).toDouble();
-    final m = homeMargin(w);
-    final rowH = (w * 0.19).clamp(64.0, 84.0).toDouble();
-    final typing = _typing.contains(peer?['id']?.toString());
     // Sola kaydır ya da basılı tut: konuşmayı sil.
     return Dismissible(
       key: ValueKey('conv-${peer?['id']}'),
@@ -337,47 +416,17 @@ class _MessagesHomeState extends State<MessagesHome> {
       ),
       confirmDismiss: (_) => _deleteConversation(c),
       onDismissed: (_) => _removeConversation(c),
-      child: InkWell(
-      onTap: peer == null ? null : () => _push(ChatScreen(peer: peer)),
-      onLongPress: peer == null ? null : () => _conversationMenu(c),
-      child: SizedBox(
-        height: rowH,
-        child: Row(children: [
-          SizedBox(width: m),
-          PresenceAvatar(userId: peer?['id']?.toString(), child: UserAvatar(user: peer, radius: r)),
-          SizedBox(width: m),
-          Expanded(
-            child: DecoratedBox(
-              decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0x1FFFFFFF), width: 0.8))),
-              child: Padding(
-                padding: EdgeInsets.only(right: m),
-                child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Expanded(child: UserName(user: peer, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16))),
-                    const SizedBox(width: 8),
-                    Text(yohoTime(c['lastMessageAt']), style: const TextStyle(fontSize: 12.5, color: Pal.textDim)),
-                  ]),
-                  const SizedBox(height: 4),
-                  Row(children: [
-                    Expanded(
-                      child: typing
-                          ? Text(tx('yazıyor...'), maxLines: 1, style: TextStyle(fontSize: 14, color: Pal.green, fontStyle: FontStyle.italic))
-                          : Text(
-                              '${c['lastFromMe'] == true ? tx('Sen: ') : ''}${c['lastMessage'] ?? ''}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(fontSize: 14, color: unread > 0 ? Pal.text : Pal.textDim, fontWeight: unread > 0 ? FontWeight.w600 : FontWeight.w400),
-                            ),
-                    ),
-                    if (unread > 0) ...[const SizedBox(width: 6), Badge(label: Text(unread > 99 ? '99+' : '$unread'))],
-                  ]),
-                ]),
-              ),
-            ),
-          ),
-        ]),
+      child: _line(
+        w,
+        avatar: PresenceAvatar(userId: peer?['id']?.toString(), child: UserAvatar(user: peer, radius: _avatarR(w))),
+        title: UserName(user: peer, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+        time: c['lastMessageAt'],
+        text: '${c['lastFromMe'] == true ? tx('Sen: ') : ''}${c['lastMessage'] ?? ''}',
+        unread: (c['unread'] as num? ?? 0).toInt(),
+        typing: _typing.contains(peer?['id']?.toString()),
+        onTap: peer == null ? null : () => _push(ChatScreen(peer: peer)),
+        onLongPress: peer == null ? null : () => _conversationMenu(c),
       ),
-    ),
     );
   }
 
@@ -424,7 +473,7 @@ class _MessagesHomeState extends State<MessagesHome> {
                 const Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator()))
               else if (_error != null && _conv.isEmpty)
                 LoadError(message: _error!, onRetry: _load)
-              else if (_conv.isEmpty)
+              else if (_conv.isEmpty && _sum['agencyChat'] == null)
                 Padding(
                   padding: EdgeInsets.fromLTRB(24, 48, 24, 24),
                   child: Column(children: [
@@ -434,7 +483,7 @@ class _MessagesHomeState extends State<MessagesHome> {
                   ]),
                 )
               else
-                for (final c in _conv) _row(c, w),
+                ..._rows(w),
             ],
           ),
         ),
@@ -605,177 +654,6 @@ class _FriendRequestsScreenState extends State<FriendRequestsScreen> {
           ),
         ),
       ]),
-    );
-  }
-}
-
-/// Ajans davetleri: yayıncılık davetleri (başka ajanstaysan transfer isteği olur) ve asistanlık davetleri.
-class AgencyInvitesScreen extends StatefulWidget {
-  const AgencyInvitesScreen({super.key});
-
-  @override
-  State<AgencyInvitesScreen> createState() => _AgencyInvitesScreenState();
-}
-
-class _AgencyInvitesScreenState extends State<AgencyInvitesScreen> {
-  int _v = 0;
-  final Set<String> _busy = {};
-
-  Future<Map<String, dynamic>> _load() async {
-    final res = await Future.wait([
-      Api.get('/api/broadcaster/requests'),
-      Api.get('/api/agency-assistant/invites').catchError((_) => <String, dynamic>{'invites': []}),
-    ]);
-    return {
-      'hosts': listOf(res[0]['requests']).where((x) => x['direction'] == 'invite').toList(),
-      'assistants': listOf(res[1]['invites']),
-    };
-  }
-
-  Future<void> _respond(String id, bool accept) async {
-    if (_busy.contains(id)) return;
-    setState(() => _busy.add(id));
-    // Daveti kabul etmek = Yayıncı Sözleşmesi'ni kabul etmek (düğmenin altındaki not). Sunucu kaydı davetle aynı işlemde yazar.
-    final r = await guard(context, () async => Api.post('/api/agency-requests/$id/respond', {'accept': accept, if (accept) ...{'contract': true, ...await PublisherGuard.evidence('application')}}));
-    if (!mounted) return;
-    setState(() => _busy.remove(id));
-    if (r != null) {
-      toast(
-        context,
-        !accept
-            ? tx('Davet reddedildi.')
-            : r['transfer'] == 'pending'
-                ? tx('Transfer isteğin gönderildi; mevcut ajansın onaylayınca yeni ajansa geçersin.')
-                : tx('Ajansa katıldın, artık yayıncısın! 🎉'),
-      );
-      Inbox.refresh();
-      setState(() => _v++);
-    }
-  }
-
-  Future<void> _respondAssistant(String id, bool accept) async {
-    if (_busy.contains(id)) return;
-    setState(() => _busy.add(id));
-    final r = await guard(context, () => Api.post('/api/agency-assistant/invites/$id/respond', {'accept': accept}));
-    if (!mounted) return;
-    setState(() => _busy.remove(id));
-    if (r != null) {
-      toast(context, accept ? tx('Artık ajans asistanısın! Profil → Ajans Merkezi 🎉') : tx('Davet reddedildi.'));
-      Inbox.refresh();
-      setState(() => _v++);
-    }
-  }
-
-  Widget _card({required Map<String, dynamic>? agency, required String time, required String body, required String id, required bool assistant, String? extra}) {
-    final busy = _busy.contains(id);
-    final logo = Api.absoluteUrl(agency?['logoUrl'] as String?);
-    return Container(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        gradient: LinearGradient(colors: assistant ? const [Color(0xFF1F3A55), Color(0xFF121E36)] : const [Color(0xFF3A1F55), Color(0xFF1E1236)]),
-        border: Border.all(color: assistant ? const Color(0x5560A5FA) : const Color(0x55B794F4)),
-      ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(children: [
-          CircleAvatar(
-            radius: 22,
-            backgroundColor: assistant ? const Color(0xFF2563EB) : const Color(0xFF6D28D9),
-            backgroundImage: logo == null ? null : NetImage(logo, targetW: 132, targetH: 132),
-            child: logo == null ? Icon(assistant ? Icons.support_agent : Icons.business_center_rounded, color: Colors.white) : null,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text((agency?['name'] ?? tx('Ajans')).toString(), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-              Text(time, style: const TextStyle(color: Pal.textDim, fontSize: 12)),
-            ]),
-          ),
-          if (assistant)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-              decoration: BoxDecoration(color: const Color(0x3360A5FA), borderRadius: BorderRadius.circular(10)),
-              child: Text(tx('Asistanlık'), style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, color: Color(0xFF93C5FD))),
-            ),
-        ]),
-        const SizedBox(height: 10),
-        Text(body, style: const TextStyle(color: Colors.white70)),
-        if (extra != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text(extra, style: const TextStyle(color: Pal.amber, fontSize: 12))),
-        const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: OutlinedButton(
-              style: OutlinedButton.styleFrom(foregroundColor: Pal.textDim, shape: const StadiumBorder()),
-              onPressed: busy ? null : () => assistant ? _respondAssistant(id, false) : _respond(id, false),
-              child: Text(tx('Reddet')),
-            ),
-          ),
-          const SizedBox(width: 10),
-          Expanded(
-            child: FilledButton(
-              style: FilledButton.styleFrom(backgroundColor: Pal.green, foregroundColor: Colors.white, shape: const StadiumBorder()),
-              onPressed: busy ? null : () => assistant ? _respondAssistant(id, true) : _respond(id, true),
-              child: Text(tx('Kabul et')),
-            ),
-          ),
-        ]),
-        if (!assistant)
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: GestureDetector(
-              onTap: () => openContract(context, 'broadcaster', readOnly: true),
-              child: Text.rich(
-                TextSpan(style: const TextStyle(color: Pal.textDim, fontSize: 11.5), children: [
-                  TextSpan(text: tx('Kabul ederek ')),
-                  TextSpan(text: 'TR LIVE Host Agreement', style: const TextStyle(color: Pal.amber, decoration: TextDecoration.underline)),
-                  TextSpan(text: tx("'ni kabul etmiş olursunuz.")),
-                ]),
-              ),
-            ),
-          ),
-      ]),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(titleSpacing: 0, title: Text(tx('Ajans daveti'), style: TextStyle(fontWeight: FontWeight.w800))),
-      body: AsyncBody<Map<String, dynamic>>(
-        version: _v,
-        load: _load,
-        builder: (context, d, reload) {
-          final hosts = listOf(d['hosts']);
-          final assistants = listOf(d['assistants']);
-          if (hosts.isEmpty && assistants.isEmpty) {
-            return Center(child: Text(tx('Bekleyen ajans daveti yok.'), style: TextStyle(color: Pal.textDim, fontSize: 15)));
-          }
-          return RefreshIndicator(
-            onRefresh: reload,
-            child: ListView(padding: const EdgeInsets.all(12), children: [
-              for (final r in hosts)
-                _card(
-                  agency: mapOf(r['agency']),
-                  time: yohoTime(r['createdAt'], withClock: true),
-                  id: r['id'].toString(),
-                  assistant: false,
-                  body: tx('Seni yayıncı olarak ajansına davet ediyor. Kabul edersen bu ajansın yayıncısı olursun.'),
-                  extra: r['transfer'] == true ? tx('Şu an başka bir ajanstasın: kabul edersen mevcut ajansına transfer isteği gider (onay ya da süre dolunca geçersin).') : null,
-                ),
-              for (final a in assistants)
-                _card(
-                  agency: mapOf(a['agency']),
-                  time: yohoTime(a['createdAt'], withClock: true),
-                  id: a['id'].toString(),
-                  assistant: true,
-                  body: tx('{v1} seni ajans asistanı olarak davet ediyor. Yayıncı davet edebilir, ajans istatistiklerini görebilirsin; '
-                      'davet ettiğin yayıncıların ajans priminden %{v2} pay alırsın.', {'v1': mapOf(a['agency'])?['ownerName'] ?? tx('Ajans sahibi'), 'v2': (((a['shareBps'] as num?) ?? 0) / 100).toStringAsFixed(((a['shareBps'] as num?) ?? 0) % 100 == 0 ? 0 : 1)}),
-                ),
-            ]),
-          );
-        },
-      ),
     );
   }
 }

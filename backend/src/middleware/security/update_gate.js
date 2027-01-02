@@ -12,6 +12,8 @@ export const WEB_PANEL_PREFIXES = Object.freeze([
   'auth', 'broadcaster', 'dealer', 'me', 'users', 'wip',
   // Panelin korumalı görsel çerezi (/api/media/session). Uygulama bu yolu kullanmaz; muafiyet yalnız oturum sahibine çerez verir.
   'media',
+  // Merkez sayfalarındaki sözleşme ekranı (oku / onayla). Para hareketi yoktur.
+  'contracts',
 ]);
 
 /** path: /api altındaki yol (req.path), ör. '/admin/users'. */

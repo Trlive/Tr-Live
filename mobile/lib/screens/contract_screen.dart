@@ -2,13 +2,15 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/api.dart';
 import '../services/device_info.dart';
+import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/doc_text.dart';
 
-/// Sözleşme (yayıncı, ajans sahibi, Coin bayisi). Sahibin kararı: rakiplerdeki gibi tek dokunuşla kabul; SMS ve PDF yok.
+/// Sözleşme (yayıncı, ajans sahibi, Coin bayisi, Davet Merkezi): siyah-altın sayfa, ortada sözleşmenin adı.
 ///
-/// Yayıncı sözleşmesi ajans davetini kabul ederken kabul edilir (davet kartındaki not ve bu ekranın salt okunur hâli). Ajans ve bayi
-/// sözleşmesi panel ilk açılırken bu ekranla kabul edilir. Sunucu, gösterilen metnin özetini (sha256) kendi ürettiği metinle
-/// karşılaştırır ve kim / hangi sürüm / ne zaman kaydını değiştirilemez şekilde tutar.
+/// Ajans sözleşmesi Ajans Kur sayfasında [showContractSheet] ile okunur; yayıncı anlaşması ajans davetini kabul ederken kabul
+/// edilir (davet kartındaki bağlantı bu ekranı salt okunur açar). Kabul düğmesi metin sonuna kadar okununca açılır. Sunucu,
+/// gösterilen metnin özetini (sha256) kendi metniyle karşılaştırır ve kim / hangi sürüm / ne zaman kaydını değiştirilemez tutar.
 Future<bool> openContract(BuildContext context, String kind, {bool readOnly = false}) async {
   final r = await Navigator.of(context).push<bool>(MaterialPageRoute(fullscreenDialog: !readOnly, builder: (_) => ContractScreen(kind: kind, readOnly: readOnly)));
   return r == true;
@@ -66,70 +68,197 @@ class _ContractScreenState extends State<ContractScreen> {
     }
   }
 
-  /// Basit biçim: "## Başlık" kalın, **…** ve `…` işaretleri kaldırılır. Metin olduğu gibi okunur, hiçbir satır atlanmaz.
-  List<Widget> _paragraphs(String text) {
-    final out = <Widget>[];
-    for (final raw in text.split('\n')) {
-      final heading = RegExp(r'^#{1,6}\s+').hasMatch(raw);
-      final line = raw
-          .replaceFirst(RegExp(r'^#{1,6}\s+'), '')
-          .replaceFirst(RegExp(r'^>\s?'), '')
-          .replaceAllMapped(RegExp(r'\*\*(.+?)\*\*'), (m) => m[1]!)
-          .replaceAllMapped(RegExp(r'`([^`]*)`'), (m) => m[1]!);
-      if (line.trim() == '---') {
-        out.add(const Divider(height: 24));
-        continue;
-      }
-      out.add(Padding(
-        padding: EdgeInsets.only(top: heading ? 14 : 0, bottom: line.isEmpty ? 6 : 2),
-        child: Text(line, style: TextStyle(fontSize: heading ? 15 : 13.5, height: 1.45, fontWeight: heading ? FontWeight.w700 : FontWeight.w400)),
-      ));
-    }
-    return out;
-  }
-
   @override
   Widget build(BuildContext context) {
     final d = _data;
     return Scaffold(
-      appBar: AppBar(title: Text(d == null ? tx('Sözleşme') : '${d['title']} · ${tx('Sürüm')} ${d['version']}', maxLines: 2, style: const TextStyle(fontSize: 15))),
+      backgroundColor: Pal.bg,
+      appBar: AppBar(
+        backgroundColor: Pal.bg,
+        surfaceTintColor: Colors.transparent,
+        centerTitle: true,
+        titleSpacing: 0,
+        leadingWidth: 44,
+        title: Text(
+          d == null ? tx('Sözleşme') : '${d['title']}',
+          maxLines: 2,
+          textAlign: TextAlign.center,
+          style: const TextStyle(color: Pal.text, fontSize: 15, height: 1.25, fontWeight: FontWeight.w800),
+        ),
+        actions: const [SizedBox(width: 44)], // başlık, geri okuna rağmen ortada dursun
+      ),
       body: _error != null
           ? Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(_error!, textAlign: TextAlign.center),
-                  const SizedBox(height: 12),
-                  FilledButton(onPressed: _load, child: Text(tx('Tekrar dene'))),
+                  Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)),
+                  const SizedBox(height: 14),
+                  GoldPill(label: tx('Tekrar dene'), onTap: _load),
                 ]),
               ),
             )
           : d == null
               ? const Center(child: CircularProgressIndicator())
-              : Column(children: [
-                  Expanded(
-                    child: SingleChildScrollView(
-                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-                      child: SelectionArea(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: _paragraphs('${d['text']}'))),
-                    ),
-                  ),
-                  if (!widget.readOnly)
-                    SafeArea(
-                      top: false,
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: FilledButton(
-                            onPressed: _busy ? null : _accept,
-                            child: _busy
-                                ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                                : Text(tx('Okudum, kabul ediyorum')),
+              : ReadToEnd(
+                  key: ValueKey(d['sha256']),
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 28),
+                  child: SelectionArea(child: DocText('${d['text']}', justify: true)),
+                  footer: (_, done) => widget.readOnly
+                      ? const SizedBox.shrink()
+                      : SafeArea(
+                          top: false,
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+                            child: Column(mainAxisSize: MainAxisSize.min, children: [
+                              if (!done) const ReadHint(),
+                              GoldPill(label: tx('Şartları kabul edin'), busy: _busy, onTap: done ? _accept : null),
+                            ]),
                           ),
                         ),
+                ),
+    );
+  }
+}
+
+/// "Okumayı bitirmek için sonuna kadar kaydırın." (metin bitince kaybolur).
+class ReadHint extends StatelessWidget {
+  const ReadHint({super.key});
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+          const Icon(Icons.vertical_align_bottom_rounded, size: 16, color: Pal.cyan),
+          const SizedBox(width: 6),
+          Flexible(child: Text(tx('Okumayı bitirmek için sonuna kadar kaydırın.'), style: const TextStyle(color: Pal.cyan, fontSize: 13))),
+        ]),
+      );
+}
+
+/// Altın hap düğme (Ajans Kur ve sözleşme penceresi). [onTap] null ise soluk görünür.
+class GoldPill extends StatelessWidget {
+  final String label;
+  final VoidCallback? onTap;
+  final bool busy;
+  const GoldPill({super.key, required this.label, required this.onTap, this.busy = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final off = onTap == null && !busy;
+    return Semantics(
+      button: true,
+      enabled: !off && !busy,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(28),
+          color: off ? Pal.surfaceHi : null,
+          gradient: off ? null : const LinearGradient(colors: [Color(0xFFFFE08A), Pal.cyan, Color(0xFFD9971A)]),
+          border: Border.all(color: off ? Pal.outline : const Color(0x80FFF1C2)),
+          boxShadow: off ? null : const [BoxShadow(color: Color(0x4DF2B92A), blurRadius: 16, offset: Offset(0, 5))],
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(28),
+            onTap: busy ? null : onTap,
+            child: SizedBox(
+              height: 52,
+              width: double.infinity,
+              child: Center(
+                child: busy
+                    ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2.4, color: Pal.onBright))
+                    : Text(label, style: TextStyle(color: off ? Pal.textDim : Pal.onBright, fontSize: 17, fontWeight: FontWeight.w800)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Alttan açılan sözleşme (Ajans Kur). Metin sonuna kadar kaydırılınca "Şartları kabul edin" açılır.
+/// Dönüş: okunup kabul edilen metnin özeti (sha256), vazgeçilirse null. Kabul kaydı, bu özetle yapılan işlemde sunucuda yazılır.
+Future<String?> showContractSheet(BuildContext context, String kind) => showModalBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      enableDrag: false, // kaydırma metne gider; pencere dışına dokununca ya da geri tuşuyla kapanır
+      backgroundColor: Colors.transparent,
+      builder: (_) => _ContractSheet(kind: kind),
+    );
+
+class _ContractSheet extends StatefulWidget {
+  final String kind;
+  const _ContractSheet({required this.kind});
+
+  @override
+  State<_ContractSheet> createState() => _ContractSheetState();
+}
+
+class _ContractSheetState extends State<_ContractSheet> {
+  Map<String, dynamic>? _data;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final d = await Api.get('/api/contracts/${widget.kind}');
+      if (mounted) setState(() => _data = d);
+    } catch (e) {
+      if (mounted) setState(() => _error = errorText(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final d = _data;
+    return Container(
+      height: MediaQuery.sizeOf(context).height * 0.72,
+      clipBehavior: Clip.antiAlias,
+      decoration: const BoxDecoration(
+        color: Color(0xFF110E08),
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+        border: Border(top: BorderSide(color: Pal.outline), left: BorderSide(color: Pal.outline), right: BorderSide(color: Pal.outline)),
+      ),
+      child: SafeArea(
+        top: false,
+        child: d == null
+            ? Center(
+                child: _error == null
+                    ? const CircularProgressIndicator()
+                    : Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Column(mainAxisSize: MainAxisSize.min, children: [
+                          Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Pal.textDim)),
+                          const SizedBox(height: 14),
+                          GoldPill(label: tx('Tekrar dene'), onTap: _load),
+                        ]),
                       ),
-                    ),
+              )
+            : ReadToEnd(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(0, 14, 0, 16),
+                    child: Text('${d['title']}', textAlign: TextAlign.center, style: const TextStyle(color: DocText.gold, fontSize: 18, fontWeight: FontWeight.w900)),
+                  ),
+                  DocText('${d['text']}', justify: true),
                 ]),
+                footer: (_, done) => Padding(
+                  padding: const EdgeInsets.fromLTRB(18, 10, 18, 14),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const ReadHint(),
+                    GoldPill(label: tx('Şartları kabul edin'), onTap: done ? () => Navigator.of(context).pop('${d['sha256']}') : null),
+                  ]),
+                ),
+              ),
+      ),
     );
   }
 }

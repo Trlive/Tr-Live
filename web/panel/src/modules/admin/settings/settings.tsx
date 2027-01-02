@@ -77,6 +77,7 @@ const GROUPS: { title: string; note?: string; fields: FieldDef[] }[] = [
     fields: [
       { key: "altBillingEnabled", label: "Google Play sürümünde izinli ülkelerde stok alımını göster", kind: "bool" },
       { key: "altBillingCountries", label: "İzinli ülkeler", hint: "2 harfli ülke kodları, virgülle: US,GB,DE,FR", kind: "text" },
+      { key: "dealerWebTopupInPlay", label: "Bayi Merkezi'ndeki \"Yükleme\" (web sayfasından stok alımı) Play sürümünde her ülkede görünsün — Google kurallarına aykırıdır, uygulama mağazadan kaldırılabilir", kind: "bool" },
     ],
   },
   {
@@ -241,6 +242,9 @@ const AGENCY_FIELDS: FieldDef[] = [
   { key: "maxAssistantBps", label: "Asistan payı üst sınırı (baz puan)", kind: "int" },
   { key: "referralBps", label: "Davet primi (baz puan)", kind: "int" },
   { key: "transferWaitHours", label: "Transfer bekleme süresi (saat)", kind: "int" },
+  { key: "welcomePackCount", label: "Ajans başına Hoş Geldiniz Paketi sayısı (0 = yok)", kind: "int" },
+  { key: "welcomePackDays", label: "Hoş Geldiniz Paketi kaç gün geçerli", kind: "int" },
+  { key: "inviteOtherAgency", label: "Başka ajanstaki yayıncı davet edilebilsin (kabul ederse ajans değiştirme isteği açılır)", kind: "bool" },
   { key: "requireOfficialEvents", label: "Resmi etkinlik şartı", kind: "bool" },
   { key: "requireGameHours", label: "Oyun saati şartı", kind: "bool" },
   { key: "allowBalanceMethod", label: "Yöntem 2 (bakiyeden maaş) açık", kind: "bool" },
@@ -278,6 +282,7 @@ function AgencyConfig() {
       }
       if (form.cycle !== data.config.settings.cycle) s.cycle = String(form.cycle);
       if (form.currency !== data.config.settings.currency) s.currency = String(form.currency).toUpperCase();
+      if (form.selfCreateMode !== data.config.settings.selfCreateMode) s.selfCreateMode = String(form.selfCreateMode);
       if (!Object.keys(s).length) throw new Error("Değişiklik yok.");
       if (s.cycle && !window.confirm("Dönem türü değişecek. Açık dönemin hesapları etkilenebilir. Emin misiniz?")) return false;
       await api("/api/admin/agency-config", { method: "PUT", body: { settings: s } });
@@ -295,6 +300,13 @@ function AgencyConfig() {
           </Field>
           <Field label="Para birimi" hint="3 harf (USD, TRY, EUR)">
             <input value={String(form.currency ?? "")} onChange={(e) => setForm({ ...form, currency: e.target.value.toUpperCase().slice(0, 3) })} className={inputCls} />
+          </Field>
+          <Field label="Uygulamadan ajans kurma (Profil > Ajans Kur)" hint="Kuran kişi sözleşmeyi onaylar, telefonu doğrulanmış olur.">
+            <select value={String(form.selfCreateMode ?? "auto")} onChange={(e) => setForm({ ...form, selfCreateMode: e.target.value })} className={`${selectCls} w-full`}>
+              <option value="auto">Açık: ajans hemen kurulur</option>
+              <option value="review">Başvuru: yönetici onaylayınca kurulur</option>
+              <option value="off">Kapalı</option>
+            </select>
           </Field>
           {AGENCY_FIELDS.map((f) =>
             f.kind === "bool" ? (

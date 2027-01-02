@@ -6,6 +6,7 @@ import '../services/api.dart';
 import '../services/session.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/country_sheet.dart';
 import '../widgets/image_pick.dart';
 
 /// Kayıt ekranı (yeni hesap, bir kez): profil fotoğrafı, takma ad, cinsiyet, doğum günü, isteğe bağlı şifre, ülke.
@@ -69,13 +70,7 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
   }
 
   Future<void> _pickCountry() async {
-    final c = await showModalBottomSheet<Country>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Pal.bg,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => const _CountrySheet(),
-    );
+    final c = await pickCountry(context);
     if (c != null && mounted) setState(() => _country = c);
   }
 
@@ -323,68 +318,6 @@ class _ProfileSetupScreenState extends State<ProfileSetupScreen> {
           ),
         ]),
       ),
-    );
-  }
-}
-
-/// Ülke seçimi: arama + bayrak + telefon kodu.
-class _CountrySheet extends StatefulWidget {
-  const _CountrySheet();
-
-  @override
-  State<_CountrySheet> createState() => _CountrySheetState();
-}
-
-class _CountrySheetState extends State<_CountrySheet> {
-  String _q = '';
-
-  @override
-  Widget build(BuildContext context) {
-    final q = _q.trim().toLowerCase();
-    final list = q.isEmpty
-        ? kCountries
-        : kCountries.where((c) => c.name.toLowerCase().contains(q) || c.label.toLowerCase().contains(q) || c.code.toLowerCase() == q || c.dial.contains(q)).toList();
-    return SizedBox(
-      height: MediaQuery.sizeOf(context).height * 0.8,
-      child: Column(children: [
-        const SizedBox(height: 8),
-        Container(width: 38, height: 4, decoration: BoxDecoration(color: Pal.outline, borderRadius: BorderRadius.circular(2))),
-        Padding(
-          padding: EdgeInsets.fromLTRB(20, 14, 20, 8),
-          child: Align(alignment: Alignment.centerLeft, child: Text(tx('Ülke seç'), style: TextStyle(color: Pal.text, fontSize: 20, fontWeight: FontWeight.w900))),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-          child: TextField(
-            onChanged: (v) => setState(() => _q = v),
-            style: const TextStyle(color: Pal.text),
-            decoration: InputDecoration(
-              hintText: tx('Ülke ara'),
-              hintStyle: const TextStyle(color: Pal.textDim),
-              prefixIcon: const Icon(Icons.search, color: Pal.textDim),
-              filled: true,
-              fillColor: Pal.surface,
-              isDense: true,
-              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: Pal.outline)),
-              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: Pal.cyan)),
-            ),
-          ),
-        ),
-        Expanded(
-          child: ListView.builder(
-            itemCount: list.length,
-            itemBuilder: (_, i) {
-              final c = list[i];
-              return ListTile(
-                leading: Text(c.flag, style: const TextStyle(fontSize: 26)),
-                title: Text(c.label, style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w600)),
-                trailing: Text(c.dial, style: const TextStyle(color: Pal.gold, fontWeight: FontWeight.w700)),
-                onTap: () => Navigator.pop(context, c),
-              );
-            },
-          ),
-        ),
-      ]),
     );
   }
 }

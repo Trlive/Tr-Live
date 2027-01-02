@@ -10,7 +10,7 @@
 "\"{0}\" ailesine başvurun kabul edildi.": "تم قبول طلب انضمامك إلى عائلة \"{0}\".",
 "\"{0}\" ajans öneriniz onaylanmadı.": "لم تتم الموافقة على اقتراح وكالة \"{0}\" الخاص بك.",
 "\"{0}\" ajansı açıldı. Davet Merkezi'nde takip edebilirsiniz.": "تم افتتاح وكالة \"{0}\". يمكنك متابعتها في مركز الدعوات.",
-"\"{0}\" ajansı seni asistanı olarak davet etti (pay: %{1}). Mesajlar → Ajans daveti'nden yanıtla.": "دعتك وكالة \"{0}\" لتكون مساعدًا (الحصة: {1}%). رد من الرسائل ← دعوة الوكالة.",
+"\"{0}\" ajansı seni asistanı olarak davet etti (pay: %{1}). Mesajlar bölümünden yanıtla.": "دعتك وكالة \"{0}\" لتكون مساعدًا (الحصة: {1}%). رد من الرسائل.",
 "\"{0}\" ajansındaki asistanlığın sonlandırıldı.": "انتهى دورك كمساعد في وكالة \"{0}\".",
 "\"{0}\" ajansından ayrıldın.": "غادرت وكالة \"{0}\".",
 "\"{0}\" bütçesi kapalı.": "ميزانية \"{0}\" مغلقة.",
@@ -860,5 +860,9 @@
 "Durdurulmuş bayiye ödül verilemez: {0}": "لا يمكن مكافأة وكيل موقوف: {0}",
 "İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "يتم شحن/خصم العملات الخاص من مالك العمل إلى المستخدم من لوحة الخادم (\"عمليات العملات الخاصة بالمالك\"). والاحتفاظ لمدة 7 أيام والحذف بالموافقة هناك أيضًا.",
 "Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "تم تعديل هذا التطبيق. من أجل أمانك، استخدم تطبيق TR Live الرسمي فقط.",
-"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "تُفتح هذه اللعبة من تطبيق TR Live. يرجى المحاولة مجددًا من مركز الألعاب."
+"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "تُفتح هذه اللعبة من تطبيق TR Live. يرجى المحاولة مجددًا من مركز الألعاب.",
+"Görev henüz tamamlanmadı.": "لم تكتمل المهمة بعد.",
+"Ödül şu an hazır değil.": "المكافأة غير متاحة الآن.",
+"Bu ayın ödülünü aldınız.": "لقد استلمت مكافأة هذا الشهر بالفعل.",
+"Ödülü ajans sahibi alır.": "يمكن لمالك الوكالة فقط استلام المكافأة."
 }

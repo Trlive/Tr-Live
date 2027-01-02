@@ -242,9 +242,9 @@ app.use('/uploads', express.static(config.uploadDir, {
 // göndermeyen eski sürümler dahil) 426 alır ve uygulama "Güncelleme gerekli" ekranını gösterir.
 const UPDATE_EXEMPT = new Set(['/health', '/app/config', '/client-errors', '/auth/logout', '/push/latest',
   // Google/Facebook dönüşü tarayıcıdan gelir (uygulama sürümü başlığı yok).
-  '/auth/oauth/google/callback', '/auth/oauth/facebook/callback', '/legal/privacy', '/legal/privacy.json', '/legal/data-deletion', '/legal/terms']);
+  '/auth/oauth/google/callback', '/auth/oauth/facebook/callback']);
 app.use('/api', async (req, res, next) => {
-  if (UPDATE_EXEMPT.has(req.path) || req.path.startsWith('/emoji/')) return next(); // emoji görselleri sürüm başlığı göndermez
+  if (UPDATE_EXEMPT.has(req.path) || req.path.startsWith('/emoji/') || req.path.startsWith('/legal/')) return next(); // emoji görselleri ve yasal metinler sürüm başlığı göndermez
   // Web yönetim/ajans paneli bir uygulama sürümü değildir: zorunlu güncelleme yalnızca KENDİ yollarında ona uygulanmaz (bkz. update_gate.js).
   if (isWebPanelRequest(req.get('X-Client'), req.path)) return next();
   // Sağlayıcı sunucuları ve ayrı kökendeki oyun sayfaları uygulama değildir; sürüm başlığı göndermezler (bkz. update_gate.js).

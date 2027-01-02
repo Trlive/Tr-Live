@@ -10,7 +10,7 @@
 "\"{0}\" ailesine başvurun kabul edildi.": "\"{0}\" फ़ैमिली में आपका आवेदन स्वीकार हुआ।",
 "\"{0}\" ajans öneriniz onaylanmadı.": "आपका \"{0}\" एजेंसी प्रस्ताव स्वीकृत नहीं हुआ।",
 "\"{0}\" ajansı açıldı. Davet Merkezi'nde takip edebilirsiniz.": "\"{0}\" एजेंसी खुल गई। आप इसे इनविटेशन सेंटर में देख सकते हैं।",
-"\"{0}\" ajansı seni asistanı olarak davet etti (pay: %{1}). Mesajlar → Ajans daveti'nden yanıtla.": "\"{0}\" एजेंसी ने आपको असिस्टेंट के रूप में आमंत्रित किया (हिस्सा: {1}%)। संदेश → एजेंसी आमंत्रण में जवाब दें।",
+"\"{0}\" ajansı seni asistanı olarak davet etti (pay: %{1}). Mesajlar bölümünden yanıtla.": "\"{0}\" एजेंसी ने आपको असिस्टेंट के रूप में आमंत्रित किया (हिस्सा: {1}%)। संदेश में जवाब दें।",
 "\"{0}\" ajansındaki asistanlığın sonlandırıldı.": "\"{0}\" एजेंसी में आपकी असिस्टेंट भूमिका समाप्त कर दी गई।",
 "\"{0}\" ajansından ayrıldın.": "आपने \"{0}\" एजेंसी छोड़ दी।",
 "\"{0}\" bütçesi kapalı.": "\"{0}\" बजट बंद है।",
@@ -860,5 +860,9 @@
 "Durdurulmuş bayiye ödül verilemez: {0}": "निलंबित डीलर को इनाम नहीं दिया जा सकता: {0}",
 "İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "व्यवसाय स्वामी द्वारा उपयोगकर्ता को विशेष कॉइन जोड़/कटौती सर्वर पैनल (\"स्वामी विशेष कॉइन कार्य\") से की जाती है। 7-दिन प्रतिधारण और स्वीकृत विलोपन भी वहीं हैं।",
 "Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "यह ऐप संशोधित किया गया है। अपनी सुरक्षा के लिए केवल आधिकारिक TR Live ऐप का उपयोग करें।",
-"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "यह गेम TR Live ऐप से खुलता है। कृपया गेम सेंटर से फिर कोशिश करें।"
+"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "यह गेम TR Live ऐप से खुलता है। कृपया गेम सेंटर से फिर कोशिश करें।",
+"Görev henüz tamamlanmadı.": "कार्य अभी पूरा नहीं हुआ है।",
+"Ödül şu an hazır değil.": "इनाम अभी उपलब्ध नहीं है।",
+"Bu ayın ödülünü aldınız.": "आप इस महीने का इनाम ले चुके हैं।",
+"Ödülü ajans sahibi alır.": "इनाम केवल एजेंसी का मालिक ले सकता है।"
 }

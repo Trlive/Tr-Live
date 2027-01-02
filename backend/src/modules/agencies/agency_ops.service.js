@@ -5,6 +5,7 @@ import { notifyUser } from '../notifications/notify.service.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 
 export const ASSISTANT_INVITE_DAYS = 7;
+export const BROADCASTER_INVITE_DAYS = 7; // messaging/messages.routes.js ve moments/feed.routes.js rozet sorgularında da 7 gün
 export const ESCALATE_DAYS = 7; // reddedilen transfer bu kadar gün içinde platforma taşınabilir
 
 /** Ajansa erişim: sahip, etkin asistan ya da yönetici. */
@@ -29,6 +30,15 @@ export async function expireAssistantInvites(run = query) {
   await run(
     `UPDATE agency_assistants SET status = 'cancelled', ended_at = NOW()
      WHERE status = 'pending' AND created_at < NOW() - ($1::int * INTERVAL '1 day')`, [ASSISTANT_INVITE_DAYS],
+  );
+}
+
+/** Süresi geçen yayıncı davetlerini kapatır ('expired' davet geçmişinde görünür, aynı kişi yeniden davet edilebilir). */
+export async function expireBroadcasterInvites(run = query, { userId = null } = {}) {
+  await run(
+    `UPDATE agency_requests SET status = 'expired', responded_at = NOW()
+     WHERE status = 'pending' AND direction = 'invite' AND created_at < NOW() - ($1::int * INTERVAL '1 day') AND ($2::uuid IS NULL OR user_id = $2)`,
+    [BROADCASTER_INVITE_DAYS, userId],
   );
 }
 
@@ -120,6 +130,7 @@ export function startTransferTicker() {
     try {
       await processDueTransfers();
       await expireAssistantInvites();
+      await expireBroadcasterInvites();
     } catch (error) {
       console.error('[ajans] zamanlayıcı:', error.message);
     } finally {

@@ -7,8 +7,7 @@ import { getConfig, phoneVerifyOn, mailOn } from './app_config.service.js';
 import { flagsFor } from './feature_flags.service.js';
 import { allowlistOf } from './webview_policy.service.js';
 import { isRoutine } from './client_errors.rules.js';
-import { TERMS_VERSION, LEGAL_SITE } from './legal.service.js';
-import { PRIVACY_EN, COMPANY, privacyHtml } from './legal.constants.js';
+import { LEGAL_SITE, TERMS_VERSION, legalDoc, legalHtml } from './legal.service.js';
 import path from 'node:path';
 import { config } from '../../config.js';
 import { gameBase } from '../../shared/game_origin.js';
@@ -155,12 +154,17 @@ router.get('/emoji/noto/:code', ipLimit('emoji', 600, 60e3), async (req, res) =>
   res.sendFile(path.basename(file), { root: path.resolve(dir) });
 });
 
-// Gizlilik Politikası tek kaynaktan (legal_texts.js): uygulama JSON'u okur; Google Play, Google ve Facebook giriş
-// ayarlarında istenen herkese açık adres aynı metnin HTML sayfasıdır. Diğer sayfalar sitede.
-router.get('/legal/privacy.json', (_req, res) => res.json({ ...PRIVACY_EN, version: TERMS_VERSION, company: COMPANY }));
-router.get('/legal/privacy', (_req, res) => {
+// Yasal metinler (legal.service.js): uygulama JSON'u okur, mağaza kaydı ve sosyal giriş ayarları HTML sayfayı kullanır.
+// ?lang=tr Türkçe, diğerleri İngilizce (dil göndermeyen eski uygulama da İngilizce alır).
+const legalJson = (page) => (req, res) => res.json(legalDoc(page, req.query.lang));
+const legalPage = (page) => (req, res) => {
   res.set('Cache-Control', 'public, max-age=600');
-  res.type('html').send(privacyHtml());
-});
+  res.type('html').send(legalHtml(page, req.query.lang));
+};
+router.get('/legal/terms.json', legalJson('terms'));
+router.get('/legal/privacy.json', legalJson('privacy'));
+router.get('/legal/child-safety.json', legalJson('child-safety'));
+router.get('/legal/terms', legalPage('terms'));
+router.get('/legal/privacy', legalPage('privacy'));
+router.get('/legal/child-safety', legalPage('child-safety'));
 router.get('/legal/data-deletion', (_req, res) => res.redirect(302, '/api/legal/privacy#account-deletion'));
-router.get('/legal/terms', (_req, res) => res.redirect(302, `${LEGAL_SITE}/terms.html`));

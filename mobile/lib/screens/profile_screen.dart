@@ -13,6 +13,7 @@ import '../widgets/common.dart';
 import '../widgets/id_badge.dart';
 import '../widgets/cp_widgets.dart';
 import '../widgets/app_webview_modal.dart';
+import 'agency_create_screen.dart';
 import 'family_screen.dart';
 import 'social_screens.dart';
 import 'store_screens.dart';
@@ -137,6 +138,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           onLogout: _goLogin,
           onDeleteAccount: _deleteAccount,
           onNotifyPrefs: _notifyPrefs,
+          isDealer: isDealer,
         ),
       ),
     );
@@ -264,52 +266,63 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
+  /// Simge ızgarası (4 sütun). Ajansı olmayana "Ajans Kur", ajans sahibine "Ajans Merkezi" ve "Davet Merkezi".
   Widget _quickTiles(Map<String, dynamic> p) {
     final wip = mapOf(p['wip']);
-    Widget tile(IconData icon, Color color, String label, VoidCallback onTap, {int badge = 0}) => Expanded(
-          child: InkWell(
-            borderRadius: BorderRadius.circular(14),
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                Badge(
-                  isLabelVisible: badge > 0,
-                  label: Text(badge > 99 ? '99+' : '$badge'),
-                  offset: const Offset(2, -2),
-                  child: Container(
-                    width: 50,
-                    height: 50,
-                    decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [color.withValues(alpha: 0.35), color.withValues(alpha: 0.08)])),
-                    child: Icon(icon, size: 26, color: color),
-                  ),
+    final owner = mapOf(p['agencyOwned']) != null;
+    final assistant = mapOf(p['agencyAssistant']) != null;
+    Widget tile(IconData icon, Color color, String label, VoidCallback onTap, {int badge = 0}) => InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              Badge(
+                isLabelVisible: badge > 0,
+                label: Text(badge > 99 ? '99+' : '$badge'),
+                offset: const Offset(2, -2),
+                child: Container(
+                  width: 50,
+                  height: 50,
+                  decoration: BoxDecoration(shape: BoxShape.circle, gradient: RadialGradient(colors: [color.withValues(alpha: 0.35), color.withValues(alpha: 0.08)])),
+                  child: Icon(icon, size: 26, color: color),
                 ),
-                const SizedBox(height: 5),
-                Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5, color: Pal.text)),
-              ]),
-            ),
+              ),
+              const SizedBox(height: 5),
+              Text(label, textAlign: TextAlign.center, style: const TextStyle(fontSize: 11.5, color: Pal.text)),
+            ]),
           ),
         );
+    final tiles = [
+      tile(Icons.military_tech, Colors.amber, tx('Leveller'), () => _open(const LevelsScreen())),
+      // Aileme katılma isteği geldiyse (yönetici) kırmızı rozet.
+      ValueListenableBuilder<Map<String, int>>(
+        valueListenable: Inbox.badges,
+        builder: (_, b, __) => tile(Icons.groups, Colors.orangeAccent, tx('Aile'), () => _open(const FamilyScreen()), badge: b['family'] ?? 0),
+      ),
+      tile(Icons.workspace_premium, Pal.cyan, wip == null ? 'WIP' : wipLabel(wipLevelOf(wip['level'])), () => _open(const WipScreen())),
+      tile(Icons.checkroom, Pal.cyan, tx('Görünüm'), () => _open(const AppearanceScreen())),
+      tile(Icons.storefront, Colors.orangeAccent, tx('Mağaza'), () => _open(const StoreScreen())),
+      // Yalnız ajans davetini kabul etmiş (onaylı) yayıncılar. Ajans sahibi aynı zamanda yayıncı da olabilir.
+      if (p['broadcasterStatus'] == 'approved') tile(Icons.mic, const Color(0xFFFF6FB5), tx('Yayıncı Merkezi'), () => _open(hostCenterPage())),
+      if (owner || assistant)
+        tile(Icons.business, const Color(0xFF38BDF8), tx('Ajans Merkezi'), () => _open(agencyCenterPage()))
+      else
+        tile(Icons.add_business, const Color(0xFF38BDF8), tx('Ajans Kur'), () => _open(const AgencyCreateScreen())),
+      if (owner) tile(Icons.card_giftcard, const Color(0xFFB57BFF), tx('Davet Merkezi'), () => _open(inviteCenterPage())),
+    ];
     return Padding(
       padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-      child: Row(children: [
-        tile(Icons.military_tech, Colors.amber, tx('Leveller'), () => _open(const LevelsScreen())),
-        // Aileme katılma isteği geldiyse (yönetici) kırmızı rozet.
-        ValueListenableBuilder<Map<String, int>>(
-          valueListenable: Inbox.badges,
-          builder: (_, b, __) => tile(Icons.groups, Colors.orangeAccent, tx('Aile'), () => _open(const FamilyScreen()), badge: b['family'] ?? 0),
-        ),
-        tile(Icons.workspace_premium, Pal.cyan, wip == null ? 'WIP' : wipLabel(wipLevelOf(wip['level'])), () => _open(const WipScreen())),
-        tile(Icons.checkroom, Pal.cyan, tx('Görünüm'), () => _open(const AppearanceScreen())),
+      child: Column(children: [
+        for (var i = 0; i < tiles.length; i += 4)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (var k = i; k < i + 4; k++) Expanded(child: k < tiles.length ? tiles[k] : const SizedBox.shrink()),
+          ]),
       ]),
     );
   }
 
-  Widget _menu(Map<String, dynamic> p, bool isDealer) {
-    final agencyOwned = mapOf(p['agencyOwned']);
-    final agencyAssistant = mapOf(p['agencyAssistant']);
-    final broadcasterStatus = p['broadcasterStatus']?.toString();
-    final isBroadcaster = broadcasterStatus == 'approved';
+  Widget _menu(bool isDealer) {
     Widget row(IconData icon, Color color, String title, VoidCallback onTap, {String? sub}) => ListTile(
           leading: Container(width: 36, height: 36, decoration: BoxDecoration(color: color.withValues(alpha: 0.18), borderRadius: BorderRadius.circular(10)), child: Icon(icon, color: color, size: 20)),
           title: Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14.5)),
@@ -322,15 +335,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
       margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
       decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: Pal.outline)),
       child: Material(type: MaterialType.transparency, child: Column(children: [
-        row(Icons.storefront, Colors.orangeAccent, tx('Mağaza'), () => _open(const StoreScreen())),
-        // Yayıncı Merkezi: yalnızca ajans davetini kabul etmiş (onaylı) yayıncılar. Başvuru yok; davet Mesajlar'a düşer.
-        if (isBroadcaster) row(Icons.podcasts, Pal.cyan, tx('Yayıncı Merkezi'), () => _open(hostCenterPage())),
-        // Ajans Merkezi: yalnızca ajans sahibi (ajansı yönetici açar). Ajans sahibi aynı zamanda yayıncı da olabilir.
-        if (agencyOwned != null)
-          row(Icons.business, Pal.cyan, tx('Ajans Merkezi'), () => _open(agencyCenterPage()),
-              sub: '${agencyOwned['name']} · ${tx(const {'pending': 'İnceleniyor', 'active': 'Aktif', 'suspended': 'Askıda', 'rejected': 'Reddedildi'}[agencyOwned['status']] ?? '${agencyOwned['status']}')}')
-        else if (agencyAssistant != null)
-          row(Icons.support_agent, Pal.cyan, tx('Ajans Merkezi'), () => _open(agencyCenterPage()), sub: '${agencyAssistant['agencyName']} · ${tx('Asistan')}'),
         // Coins Bayisi Merkezi (Yoho "Coins bayim"): yalnızca aktif bayi.
         if (isDealer) row(Icons.monetization_on, Pal.gold, tx('Coins Bayisi Merkezi'), () async => _open(await dealerCenterPage()), sub: tx('Kullanıcılara Coin yükle, stok ve satış verileri')),
         row(Icons.shield_outlined, const Color(0xFFFF4FA8), tx('Koruyuculuğum'), () => _open(MyGuardianScreen(profileBuilder: (id) => UserProfileScreen(userId: id))), sub: tx('Koruyucuların ve koruduğun kişiler')),
@@ -381,7 +385,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             _moneyCards(p),
             _quickTiles(p),
             SduiScreenView.slot('profile_sections'), // panelden bölüm/duyuru (yayın yoksa görünmez)
-            _menu(p, isDealer),
+            _menu(isDealer),
             Container(
               margin: const EdgeInsets.fromLTRB(12, 10, 12, 0),
               decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: Pal.outline)),

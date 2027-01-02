@@ -12,6 +12,7 @@ import '../services/socket_service.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/app_webview_modal.dart';
+import 'agency_invites_screen.dart';
 import 'family_screen.dart';
 import 'inbox_screens.dart';
 import 'user_screens.dart';
@@ -82,7 +83,8 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'relation_request' => Icons.favorite_border_rounded,
         'agency_notice' => Icons.campaign_rounded,
         'agency_transfer' => Icons.swap_horiz_rounded,
-        'agency_assistant' => Icons.support_agent,
+        'agency_assistant' || 'agency_invite' => Icons.support_agent,
+        'team_message' => Icons.verified_rounded,
         'agency_salary' => Icons.payments_rounded,
         'dealer_credit' => Icons.monetization_on_rounded,
         _ => Icons.notifications_rounded,
@@ -94,7 +96,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'follow' || 'friend_request' || 'friend_accept' => Pal.amber,
         'room_open' => Pal.green,
         'family_notice' || 'family_join' || 'family_request' => Pal.purple,
-        'agency_notice' || 'agency_assistant' => const Color(0xFF38BDF8),
+        'agency_notice' || 'agency_assistant' || 'agency_invite' => const Color(0xFF38BDF8),
         'agency_transfer' => const Color(0xFFF472B6),
         'agency_salary' => Pal.green,
         _ => Pal.cyan,
@@ -115,8 +117,10 @@ class _NotificationsPageState extends State<NotificationsPage> {
       page = const FamilyScreen();
     } else if (kind.startsWith('post_')) {
       page = UserProfileScreen(userId: Session.id);
-    } else if (kind == 'agency_assistant' && d['inviteId'] != null) {
+    } else if (kind == 'agency_invite' || (kind == 'agency_assistant' && d['inviteId'] != null)) {
       page = const AgencyInvitesScreen();
+    } else if (kind == 'team_message') {
+      page = const OfficialChannelScreen(kind: 'team');
     } else if (kind == 'agency_salary') {
       page = hostCenterPage(tab: 'history');
     } else if (kind == 'agency_notice' || kind == 'agency_transfer') {

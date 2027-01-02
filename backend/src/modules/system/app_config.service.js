@@ -125,6 +125,9 @@ export const CONFIG_DEFAULTS = Object.freeze({
   // ülke kodları, virgülle (ör. "US,GB,DE"). Yan yüklenen APK (direct) bu ayardan etkilenmez.
   altBillingEnabled: false,
   altBillingCountries: '',
+  // Bayi Merkezi'ndeki "Yükleme" (web sayfasından stok alımı) Google Play sürümünde de görünsün mü. Google, Play dışı ödemeye
+  // yönlendirmeyi izinli ülkeler dışında yasaklar (uygulama mağazadan kaldırılabilir): karar işletme sahibinindir, kapalı gelir.
+  dealerWebTopupInPlay: false,
   // Mağaza fiyatı web fiyatından bu kadar yüksek (bps; 1500 = %15). Google / Apple payını karşılar. Panel önerilen mağaza
   // fiyatını gösterir; gerçek fiyat Play Console / App Store Connect'te girilir.
   storePlayMarkupBps: 1500,

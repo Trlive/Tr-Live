@@ -37,6 +37,19 @@ export function pushDm(sender, receiverId, message) {
   }]);
 }
 
+/** Yalnız telefon bildirimi (uygulama içinde kendi ekranı olanlar için: ajans daveti). Alıcının dilinde; hata fırlatmaz. */
+export async function pushOnly(userId, { kind, title, body, channel, tag, data = {} }) {
+  try {
+    const lang = String((await query(`SELECT language FROM users WHERE id = $1`, [userId])).rows[0]?.language ?? 'tr').slice(0, 2).toLowerCase();
+    await pushToUsers([{ userId, kind, channel, tag, data, title: clip(translateMessage(title, lang), 80), body: clip(translateMessage(body, lang), 300) }]);
+  } catch (error) {
+    console.error('[bildirim]', kind, error.message);
+  }
+}
+
+/** "TR Live Ekibi" sohbetine (Mesajlar) kişiye özel mesaj + telefon bildirimi (ör. web yükleme kodu). */
+export const teamMessage = (userId, body, data = {}) => notifyUser(userId, 'team_message', 'TR Live Ekibi', body, { channel: 'team', ...data });
+
 /** Tek kişiye bildirim (kişi bu türü kapattıysa gönderilmez). */
 export async function notifyUser(userId, kind, title, body, data = {}) {
   try {

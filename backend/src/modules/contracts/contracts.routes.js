@@ -9,6 +9,7 @@ import { userLimit, clientIp } from '../../middleware/security/firewall.js';
 import { fail, uuid } from '../../shared/errors/http.js';
 import { cleanDevice } from '../../shared/rules/device.rules.js';
 import { log } from '../../infrastructure/observability/log.js';
+import { requestLang } from '../../shared/i18n/translate.js';
 import { KINDS, isKind, statusFor, viewFor, recordAcceptance, publishTemplate, hasAccepted, ensureAutoAccept } from './contracts.service.js';
 
 export const router = Router();
@@ -22,12 +23,17 @@ router.use(requireAuth);
  * yalnızca isterse (/api/contracts/:kind) görür. Otomatik kabul kaydı başarısız olursa işlem yine engellenmez (kayıt
  * sonradan tamamlanır); kapının amacı erişimi kesmek değil, kabulü garanti altına almaktır.
  */
+/** Sözleşme metninin dili: uygulamanın bildirdiği dil; web sayfalarında ?lang=; yoksa hesabın dili; o da yoksa Türkçe. */
+export const contractLang = (req) => requestLang(req)
+  ?? (/^[a-z]{2}$/i.test(String(req.query?.lang ?? '')) ? String(req.query.lang).toLowerCase() : null)
+  ?? (String(req.user?.language ?? 'tr').slice(0, 2).toLowerCase() || 'tr');
+
 export const requireContract = (kind) => async (req, res, next) => {
   try {
     if (!req.user) return next();
     if (await hasAccepted(req.user.id, kind)) return next();
     try {
-      const out = await ensureAutoAccept(req.user.id, kind, { via: `auto_${kind}`, ip: clientIp(req), device: cleanDevice(req.body?.device) });
+      const out = await ensureAutoAccept(req.user.id, kind, { via: `auto_${kind}`, ip: clientIp(req), device: cleanDevice(req.body?.device), lang: contractLang(req) });
       if (out && !out.already) log.info('contract_auto_accepted', { userId: req.user.id, kind, contractNo: out.contractNo, via: `auto_${kind}` });
     } catch (e) { log.warn('contract_auto_accept_failed', { userId: req.user.id, kind, error: e.message }); }
     return next();
@@ -35,7 +41,7 @@ export const requireContract = (kind) => async (req, res, next) => {
 };
 
 router.get('/', async (req, res) => {
-  res.json({ contracts: await statusFor(req.user.id) });
+  res.json({ contracts: await statusFor(req.user.id, query, contractLang(req)) });
 });
 
 router.get('/acceptances', async (req, res) => {
@@ -46,8 +52,8 @@ router.get('/acceptances', async (req, res) => {
 });
 
 router.get('/:kind', async (req, res) => {
-  const v = await viewFor(req.user, String(req.params.kind));
-  res.json({ kind: v.kind, title: v.title, version: v.version, text: v.text, sha256: v.sha256, method: 'clickwrap' });
+  const v = await viewFor(req.user, String(req.params.kind), { lang: contractLang(req) });
+  res.json({ kind: v.kind, title: v.title, version: v.version, text: v.text, sha256: v.sha256, lang: v.lang, method: 'clickwrap' });
 });
 
 // Tek dokunuşla kabul (ajans ve bayi paneli; eski uygulama sürümlerinde yayıncı da). Gösterilen metnin özeti karşılaştırılır.
@@ -56,7 +62,7 @@ router.post('/:kind/accept', userLimit('contract_accept', 20, 15 * 60e3), async 
   if (!isKind(kind)) throw fail('Sözleşme türü geçersiz.', 404);
   const sha = String(req.body?.sha256 ?? '');
   if (!/^[0-9a-f]{64}$/.test(sha)) throw fail('Sözleşme özeti eksik.');
-  const out = await recordAcceptance(req.user, kind, { shownSha: sha, via: 'panel', ip: clientIp(req), device: cleanDevice(req.body?.device) });
+  const out = await recordAcceptance(req.user, kind, { shownSha: sha, via: 'panel', ip: clientIp(req), device: cleanDevice(req.body?.device), lang: contractLang(req) });
   if (!out.already) log.info('contract_accepted', { userId: req.user.id, kind, contractNo: out.contractNo, via: 'panel' });
   res.status(out.already ? 200 : 201).json({ ok: true, id: out.id, contractNo: out.contractNo, already: out.already });
 });
@@ -64,13 +70,14 @@ router.post('/:kind/accept', userLimit('contract_accept', 20, 15 * 60e3), async 
 // ---------------------------------------------------------------- Süper yönetici
 adminRouter.use(requireAuth, requireSuperAdmin);
 
-// Taslaklar (yayımlanmamış, [KARAR] notlu metinler) bu klasörde. Yayımlamak için panelde metin düzenlenip sürüm verilir.
+// Taslaklar (yayımlanmamış, [KARAR] notlu eski metinler) bu klasörde. Yürürlükteki metinler uygulamayla gelir (contracts.texts.js);
+// panelden yeni sürüm yayımlanırsa o geçerli olur.
 const DRAFT_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'drafts');
 const DRAFT_FILES = { broadcaster: '1_yayinci_sozlesmesi.md', agency: '2_ajans_sahibi_sozlesmesi.md', dealer: '3_coin_bayilik_sozlesmesi.md' };
 
 adminRouter.get('/templates', async (req, res) => {
   const r = await query(
-    `SELECT t.id, t.kind, t.version, t.title, t.body, t.sha256, t.published_at, u.username AS published_by,
+    `SELECT t.id, t.kind, t.version, t.title, t.body, t.title_en, t.body_en, t.builtin, t.sha256, t.published_at, u.username AS published_by,
             (SELECT COUNT(*)::int FROM contract_acceptances a WHERE a.template_id = t.id) AS acceptances
      FROM contract_templates t LEFT JOIN users u ON u.id = t.published_by ORDER BY t.kind, t.published_at DESC`,
   );
@@ -82,14 +89,14 @@ adminRouter.get('/templates', async (req, res) => {
     kinds: Object.entries(KINDS).map(([k, v]) => ({ kind: k, title: v.title, prefix: v.prefix })),
     templates: r.rows.map((x) => ({
       id: x.id, kind: x.kind, version: x.version, title: x.title, body: x.body, sha256: x.sha256, publishedAt: x.published_at,
-      publishedBy: x.published_by, acceptances: x.acceptances,
+      publishedBy: x.published_by, acceptances: x.acceptances, titleEn: x.title_en ?? null, bodyEn: x.body_en ?? null, builtin: x.builtin === true,
     })),
     drafts,
   });
 });
 
 adminRouter.post('/templates', userLimit('contract_publish', 20, 3600e3), async (req, res) => {
-  const t = await publishTemplate({ kind: req.body?.kind, version: req.body?.version, title: req.body?.title, body: req.body?.body, adminId: req.user.id });
+  const t = await publishTemplate({ kind: req.body?.kind, version: req.body?.version, title: req.body?.title, body: req.body?.body, titleEn: req.body?.titleEn, bodyEn: req.body?.bodyEn, adminId: req.user.id });
   log.warn('contract_published', { kind: t.kind, version: t.version, adminId: req.user.id, sha256: t.sha256 });
   res.status(201).json({ template: t });
 });
@@ -118,9 +125,13 @@ adminRouter.get('/acceptances', async (req, res) => {
 adminRouter.get('/pending', async (req, res) => {
   const kind = String(req.query.kind ?? 'broadcaster');
   if (!isKind(kind)) throw fail('Tür geçersiz.');
+  // Genel koşullar kayıtta kabul edilir; ödeme bekletmediği için burada listelenmez.
+  if (kind === 'general') return res.json({ kind, users: [] });
+  const owners = `SELECT u.id, u.username, u.display_name, u.public_id FROM agencies a JOIN users u ON u.id = a.owner_id WHERE a.status = 'active'`;
   const src = {
     broadcaster: `SELECT u.id, u.username, u.display_name, u.public_id FROM broadcasters b JOIN users u ON u.id = b.user_id WHERE b.status = 'approved'`,
-    agency: `SELECT u.id, u.username, u.display_name, u.public_id FROM agencies a JOIN users u ON u.id = a.owner_id WHERE a.status = 'active'`,
+    agency: owners,
+    invite: owners,
     dealer: `SELECT u.id, u.username, u.display_name, u.public_id FROM dealer_accounts d JOIN users u ON u.id = d.owner_user_id WHERE d.is_active`,
   }[kind];
   const r = await query(

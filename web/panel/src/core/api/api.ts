@@ -1,6 +1,7 @@
 // TR Live web paneli: sunucu bağlantısı ve oturum.
 // Giriş, uygulamadaki hesapla yapılır (kullanıcı adı / telefon + şifre). Sitede hiçbir şifre saklanmaz;
 // oturum anahtarları yalnızca bu tarayıcı sekmesinde (sessionStorage) tutulur ve sekme kapanınca silinir.
+import { isRtl } from "@/shared/utils/i18n";
 
 export type PanelType = "admin" | "agency" | "dealer" | "host";
 
@@ -88,10 +89,10 @@ export function clearSession() {
 }
 
 // ---------- Uygulama bağlamı (WebView) ----------
-// Uygulama sayfayı ?ch=play|direct&cc=TR&lang=.. ile açar. Sayfa bunları sunucuya, uygulamanın kendi istekleri gibi
+// Uygulama sayfayı ?v=2.199.0&ch=play|direct&cc=TR&lang=.. ile açar. Sayfa bunları sunucuya, uygulamanın kendi istekleri gibi
 // başlıkla iletir: sunucu Google Play sürümünde hangi bölümlerin gösterileceğine (ör. bayi stok alımı) buna göre karar verir.
 const CTX_KEY = "trlive.appctx";
-type AppCtx = { ch?: string; cc?: string; lang?: string };
+type AppCtx = { ch?: string; cc?: string; lang?: string; v?: string };
 function appCtx(): AppCtx {
   if (typeof window === "undefined") return {};
   try {
@@ -101,6 +102,7 @@ function appCtx(): AppCtx {
         ch: /^(play|direct)$/.test(q.get("ch") ?? "") ? (q.get("ch") as string) : undefined,
         cc: /^[A-Za-z]{2}$/.test(q.get("cc") ?? "") ? (q.get("cc") as string).toUpperCase() : undefined,
         lang: /^[a-z]{2}$/.test(q.get("lang") ?? "") ? (q.get("lang") as string) : undefined,
+        v: /^\d{1,3}(\.\d{1,4}){2}$/.test(q.get("v") ?? "") ? (q.get("v") as string) : undefined,
       };
       window.sessionStorage.setItem(CTX_KEY, JSON.stringify(c));
       return c;
@@ -109,6 +111,16 @@ function appCtx(): AppCtx {
   } catch {
     return {};
   }
+}
+
+/** Sayfayı açan uygulama en az bu sürüm mü? Eski sürümlerin bilmediği köprü komutları ("share", "title") buna göre kullanılır. */
+export function appAtLeast(min: string): boolean {
+  const v = appCtx().v;
+  if (!v || !inApp()) return false;
+  const a = v.split(".").map(Number);
+  const b = min.split(".").map(Number);
+  for (let i = 0; i < 3; i += 1) if (a[i] !== b[i]) return a[i] > b[i];
+  return true;
 }
 
 async function raw(
@@ -443,7 +455,8 @@ export function fmtMoney(cents: unknown, currency = "USD"): string {
   const d = (neg ? s.slice(1) : s).padStart(3, "0");
   const whole = d.slice(0, -2).replace(/^0+(?=\d)/, "");
   const sym = currency === "TRY" ? "₺" : currency === "EUR" ? "€" : "$";
-  return `${neg ? "-" : ""}${sym}${fmtNumber(whole)},${d.slice(-2)}`;
+  const out = `${neg ? "-" : ""}${sym}${fmtNumber(whole)},${d.slice(-2)}`;
+  return isRtl() ? `\u2066${out}\u2069` : out; // Arapça metinde simge ve eksi yer değiştirmesin
 }
 
 export function fmtDate(v: unknown, withTime = true): string {

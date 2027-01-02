@@ -54,6 +54,7 @@ import { startMediaCareTicker } from './modules/media/media_budget.service.js';
 import { startImageRescanTicker } from './modules/media/image_rescan.service.js';
 import { startMediaAccessTicker, flushCounters as flushMediaAccess } from './modules/media/media_access.service.js';
 import { backfillHashes } from './modules/assets/manifest.service.js';
+import { publishBuiltinTemplates } from './modules/contracts/contracts.service.js';
 
 const server = http.createServer(app);
 // Boşta bağlantı 125 sn açık kalır: önündeki Caddy (2 dk) ve telefonlar aynı bağlantıyı yeniden kullanır, her istekte
@@ -142,6 +143,8 @@ const financeChecksTicker = startFinanceChecksTicker(nonOverlapping);
 loadBans().then((n) => n && console.log(`${n} aktif IP yasağı yüklendi.`)).catch((e) => console.error('IP yasakları yüklenemedi:', e.message));
 promoteBootstrapAdmins().catch((e) => console.error('ADMIN_USERNAMES uygulanamadı:', e.message));
 seedThemeImages().then((n) => n && console.log(`${n} oda teması görseli yüklendi.`)).catch((e) => console.error('Tema görselleri yüklenemedi:', e.message));
+// Uygulamayla gelen sözleşme metinleri (ajans, yayıncı, bayi, Davet Merkezi). Yayımlanmışsa hiçbir şey yazmaz.
+publishBuiltinTemplates().then((k) => k.length && console.log(`Sözleşme metinleri yayımlandı: ${k.join(', ')}.`)).catch((e) => console.error('Sözleşme metinleri yayımlanamadı:', e.message));
 seedAssetPacks().then((n) => n && console.log(`${n} hazır hediye / çerçeve eklendi.`)).catch((e) => console.error('Hazır paket eklenemedi:', e.message));
 
 server.listen(config.port, () => console.log(`TR Live backend ${config.port} portunda çalışıyor.`));

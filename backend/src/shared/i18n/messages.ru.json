@@ -10,7 +10,7 @@
 "\"{0}\" ailesine başvurun kabul edildi.": "Ваша заявка в семью «{0}» принята.",
 "\"{0}\" ajans öneriniz onaylanmadı.": "Ваше предложение агентства «{0}» не одобрено.",
 "\"{0}\" ajansı açıldı. Davet Merkezi'nde takip edebilirsiniz.": "Агентство «{0}» открыто. Следите за ним в Центре приглашений.",
-"\"{0}\" ajansı seni asistanı olarak davet etti (pay: %{1}). Mesajlar → Ajans daveti'nden yanıtla.": "Агентство «{0}» пригласило вас ассистентом (доля: {1}%). Ответьте в Сообщения → Приглашение агентства.",
+"\"{0}\" ajansı seni asistanı olarak davet etti (pay: %{1}). Mesajlar bölümünden yanıtla.": "Агентство «{0}» пригласило вас ассистентом (доля: {1}%). Ответьте в разделе «Сообщения».",
 "\"{0}\" ajansındaki asistanlığın sonlandırıldı.": "Ваша роль ассистента в агентстве «{0}» завершена.",
 "\"{0}\" ajansından ayrıldın.": "Вы покинули агентство «{0}».",
 "\"{0}\" bütçesi kapalı.": "Бюджет «{0}» закрыт.",
@@ -860,5 +860,9 @@
 "Durdurulmuş bayiye ödül verilemez: {0}": "Приостановленного дилера нельзя наградить: {0}",
 "İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Специальное начисление/списание монет владельцем бизнеса пользователю выполняется в серверной панели («Специальные операции владельца с монетами»). Там же 7-дневное хранение и удаление с подтверждением.",
 "Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "Это приложение было изменено. В целях безопасности используйте только официальное приложение TR Live.",
-"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "Эта игра открывается в приложении TR Live. Попробуйте ещё раз из Игрового центра."
+"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "Эта игра открывается в приложении TR Live. Попробуйте ещё раз из Игрового центра.",
+"Görev henüz tamamlanmadı.": "Задание ещё не выполнено.",
+"Ödül şu an hazır değil.": "Награда сейчас недоступна.",
+"Bu ayın ödülünü aldınız.": "Вы уже получили награду за этот месяц.",
+"Ödülü ajans sahibi alır.": "Награду может получить только владелец агентства."
 }

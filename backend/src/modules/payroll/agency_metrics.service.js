@@ -34,7 +34,7 @@ export async function loadPayConfig(run = query) {
       minEventCount: s.min_event_count ?? 0, currency: s.currency ?? 'USD',
       validDayMinutes: s.valid_day_minutes ?? 60, requireGameHours: s.require_game_hours === true,
       allowBalanceMethod: s.allow_balance_method !== false, maxAssistants: s.max_assistants ?? 7,
-      maxAssistantBps: s.max_assistant_bps ?? 5000, referralBps: s.referral_bps ?? 500, transferWaitHours: s.transfer_wait_hours ?? 72,
+      maxAssistantBps: s.max_assistant_bps ?? 7500, referralBps: s.referral_bps ?? 500, transferWaitHours: s.transfer_wait_hours ?? 72,
       // Sesli / görüntülü ayrı hesap ve görüntülüye özgü kurallar (0 = kural kapalı).
       splitByRoomType: s.split_by_room_type !== false,
       videoDailyCapMinutes: s.video_daily_cap_minutes ?? 0, videoMinSessionMinutes: s.video_min_session_minutes ?? 0,
@@ -53,6 +53,11 @@ export async function loadPayConfig(run = query) {
       autoClosePeriod: s.auto_close_period !== false,
       salaryTransferDayFrom: s.salary_transfer_day_from ?? 1,
       salaryTransferDayTo: s.salary_transfer_day_to ?? 3,
+      // Uygulamadan ajans kurma, yayıncı daveti ve hoş geldin paketi (migration 175).
+      selfCreateMode: s.self_create_mode ?? 'auto',
+      inviteOtherAgency: s.invite_other_agency === true,
+      welcomePackCount: s.welcome_pack_count ?? 20,
+      welcomePackDays: s.welcome_pack_days ?? 7,
     },
     levels,
     videoLevels: videoRows.length ? videoRows : levels,
@@ -255,11 +260,13 @@ export function agencyPrimSummary(levels, usersMap, today = dayIndex(new Date())
   const perUser = new Map();
   for (const [uid, u] of usersMap) {
     const p = agencyPrim(levels, u.total);
-    perUser.set(uid, { diamonds: u.total, level: p.level, cents: p.cents });
+    const toToday = agencyPrim(levels, totalBefore(u, today)).cents;
+    const toYesterday = agencyPrim(levels, totalBefore(u, today - 1)).cents;
+    perUser.set(uid, { diamonds: u.total, level: p.level, cents: p.cents, yesterdayCents: toToday - toYesterday });
     now += p.cents;
     team += u.total;
-    beforeToday += agencyPrim(levels, totalBefore(u, today)).cents;
-    beforeYesterday += agencyPrim(levels, totalBefore(u, today - 1)).cents;
+    beforeToday += toToday;
+    beforeYesterday += toYesterday;
   }
   return { team, nowCents: now, todayCents: now - beforeToday, yesterdayCents: beforeToday - beforeYesterday, perUser };
 }

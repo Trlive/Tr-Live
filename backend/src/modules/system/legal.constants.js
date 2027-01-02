@@ -7,6 +7,8 @@
 export const COMPANY = {
   name: 'TR Live LLC',
   place: 'the United States of America',
+  placeTr: "Amerika Birleşik Devletleri'nde", // "... kurulu" (Türkçe metin)
+  placeTrName: 'Amerika Birleşik Devletleri',
   email: 'trlivedestek@proton.me',
 };
 
@@ -16,7 +18,7 @@ const C = COMPANY;
 export const PRIVACY_EN = {
   title: 'TR Live Privacy Policy',
   updatedLabel: 'Last updated',
-  updated: 'December 28, 2026',
+  updated: 'January 2, 2027',
   sections: [
     {
       blocks: [
@@ -37,7 +39,7 @@ export const PRIVACY_EN = {
           'Account information: username, password (never stored in readable form; it is kept as an irreversible hash) and, if you provide it, your phone number.',
           'Profile information: display name, profile photo, gender, date of birth, country and city, bio and similar details. Some of these are optional. Your city is used for the "Nearby" room filter.',
           'Content you share: room and private messages, posts, comments, photos, and live audio and video broadcasts, together with related details such as when they were created. Live broadcasts are delivered to the people present in the room at the time.',
-          'Host, agency and reseller applications: if you apply to receive payments, we or your agency may ask you to verify your identity and to provide the bank or payment account details where payments should be sent.',
+          'Host, agency and reseller applications: if you apply to receive payments, we or your agency may ask you to verify your identity and to provide the bank or payment account details where payments should be sent. If you create an agency, the email address and country you enter are kept in your agency record.',
           'Coin records: the time, amount and content of Coins you receive and spend. If in-app purchases are offered, payment details such as card numbers are processed by the payment platform (for example, Google Play), not by us.',
           'Support and reports: messages you send to Customer Service, and reports you submit together with any attachments.',
         ] },
@@ -154,23 +156,3 @@ export const PRIVACY_EN = {
     },
   ],
 };
-
-const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-
-/** Herkese açık HTML sayfası (mağaza kaydı ve sosyal giriş ayarları için). */
-export function privacyHtml(doc = PRIVACY_EN) {
-  const blocks = (bs) => bs.map((b) => {
-    if (b.h) return `<h3>${esc(b.h)}</h3>`;
-    if (b.caps) return `<p class="caps">${esc(b.caps)}</p>`;
-    if (b.list) return `<ul>${b.list.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>`;
-    return `<p>${esc(b.p)}</p>`;
-  }).join('\n');
-  const body = doc.sections.map((s) => `<section${s.id ? ` id="${esc(s.id)}"` : ''}>${s.title ? `<h2>${esc(s.title)}</h2>` : ''}\n${blocks(s.blocks)}</section>`).join('\n');
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${esc(doc.title)}</title>
-<style>body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;max-width:760px;margin:0 auto;padding:24px 18px 48px;line-height:1.6;color:#1d1d1f;background:#fff}
-h1{font-size:26px;margin:0 0 4px}h2{font-size:20px;margin:28px 0 8px}h3{font-size:16px;margin:18px 0 6px}.upd{color:#666;font-size:14px}.caps{font-weight:600}li{margin:4px 0}</style>
-</head><body><h1>${esc(doc.title)}</h1><div class="upd">${esc(doc.updatedLabel)}: ${esc(doc.updated)}</div>
-${body}
-</body></html>`;
-}

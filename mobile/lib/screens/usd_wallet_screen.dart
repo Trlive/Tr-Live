@@ -2,9 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../l10n/l10n.dart';
 import '../services/api.dart';
+import '../services/session.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
 import 'income_screens.dart' show WithdrawScreen;
+import 'support_screens.dart' show CustomerServiceScreen;
 
 /// Sent tutarını "12.50 $" biçiminde yazar (tutarlar sunucudan metin olarak gelir).
 String usdText(dynamic cents) {
@@ -283,6 +285,8 @@ class _UsdWalletScreenState extends State<UsdWalletScreen> {
     final minX = _cents('exchangeMinCents');
     final rate = _cents('exchangeCoinsPerUsd');
     final canExchange = _enabled && _balance > 0 && _balance >= minX;
+    final sendRate = _cents('sendCoinsPerUsd');
+    Widget topUp(bool toOther) => BeanTopUpScreen(balance: _balance, min: minX, selfRate: rate, otherRate: sendRate > 0 ? sendRate : rate, toOther: toOther);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -316,7 +320,7 @@ class _UsdWalletScreenState extends State<UsdWalletScreen> {
         Row(children: [
           Expanded(
             child: FilledButton.icon(
-              onPressed: canExchange ? () => _openForm(_BeanCoinForm(balance: _balance, min: minX, coinsPerUsd: rate, toOther: false)) : null,
+              onPressed: canExchange ? () => _openForm(topUp(false)) : null,
               icon: const Icon(Icons.currency_exchange, size: 18),
               label: Text(tx('Coin\'e çevir')),
             ),
@@ -324,7 +328,7 @@ class _UsdWalletScreenState extends State<UsdWalletScreen> {
           const SizedBox(width: 10),
           Expanded(
             child: FilledButton.icon(
-              onPressed: canExchange ? () => _openForm(_BeanCoinForm(balance: _balance, min: minX, coinsPerUsd: _cents('sendCoinsPerUsd') > 0 ? _cents('sendCoinsPerUsd') : rate, toOther: true)) : null,
+              onPressed: canExchange ? () => _openForm(topUp(true)) : null,
               icon: const Icon(Icons.card_giftcard, size: 18),
               label: Text(tx('Coin gönder')),
             ),
@@ -372,48 +376,53 @@ class _UsdWalletScreenState extends State<UsdWalletScreen> {
       const SizedBox(height: 8),
     ];
   }
-
-  Widget _txRow(Map<String, dynamic> t) {
-    final amount = BigInt.tryParse('${t['amountCents'] ?? 0}') ?? BigInt.zero;
-    final plus = amount > BigInt.zero;
-    final note = '${t['note'] ?? ''}';
-    return Container(
-      margin: const EdgeInsets.only(bottom: 6),
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(12)),
-      child: Row(children: [
-        Icon(plus ? Icons.south_west : Icons.north_east, size: 18, color: plus ? Pal.gold : Pal.textDim),
-        const SizedBox(width: 10),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(_typeLabel('${t['type']}'), style: const TextStyle(fontWeight: FontWeight.w700)),
-            Text(note.isEmpty ? _dateText(t['createdAt']) : '${_dateText(t['createdAt'])} · $note',
-                maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.textDim, fontSize: 12)),
-          ]),
-        ),
-        Text('${plus ? '+' : ''}${beanText(amount.toString())}', style: TextStyle(fontWeight: FontWeight.w800, color: plus ? Pal.gold : Pal.text)),
-        const SizedBox(width: 4),
-        const BeanIcon(size: 16),
-      ]),
-    );
-  }
 }
 
-/// Fasulyeyi Coin'e çevirme formu. [toOther] false: Coin kendi hesabına yüklenir; true: seçilen kullanıcıya gönderilir.
-/// Anında işlenir ve geri alınamaz.
-class _BeanCoinForm extends StatefulWidget {
+/// Bir cüzdan hareketi (cüzdan sayfası ve Hareketler).
+Widget _txRow(Map<String, dynamic> t) {
+  final amount = BigInt.tryParse('${t['amountCents'] ?? 0}') ?? BigInt.zero;
+  final plus = amount > BigInt.zero;
+  final note = '${t['note'] ?? ''}';
+  return Container(
+    margin: const EdgeInsets.only(bottom: 6),
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+    decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(12)),
+    child: Row(children: [
+      Icon(plus ? Icons.south_west : Icons.north_east, size: 18, color: plus ? Pal.gold : Pal.textDim),
+      const SizedBox(width: 10),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(_typeLabel('${t['type']}'), style: const TextStyle(fontWeight: FontWeight.w700)),
+          Text(note.isEmpty ? _dateText(t['createdAt']) : '${_dateText(t['createdAt'])} · $note',
+              maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Pal.textDim, fontSize: 12)),
+        ]),
+      ),
+      Text('${plus ? '+' : ''}${beanText(amount.toString())}', style: TextStyle(fontWeight: FontWeight.w800, color: plus ? Pal.gold : Pal.text)),
+      const SizedBox(width: 4),
+      const BeanIcon(size: 16),
+    ]),
+  );
+}
+
+/// "Yükleme" sayfası: Fasulye Coin'e çevrilir. "Kendim için" Coin kendi hesabına, "Diğerleri için" seçilen kullanıcının
+/// hesabına yüklenir. Anında işlenir ve geri alınamaz.
+class BeanTopUpScreen extends StatefulWidget {
   final int balance;
   final int min;
-  final int coinsPerUsd;
+
+  /// 1 Fasulyenin Coin karşılığı: kendine ve başkasına ayrı belirlenebilir.
+  final int selfRate;
+  final int otherRate;
   final bool toOther;
-  const _BeanCoinForm({required this.balance, required this.min, required this.coinsPerUsd, required this.toOther});
+  const BeanTopUpScreen({super.key, required this.balance, required this.min, required this.selfRate, required this.otherRate, this.toOther = false});
 
   @override
-  State<_BeanCoinForm> createState() => _BeanCoinFormState();
+  State<BeanTopUpScreen> createState() => _BeanTopUpScreenState();
 }
 
-class _BeanCoinFormState extends State<_BeanCoinForm> {
+class _BeanTopUpScreenState extends State<BeanTopUpScreen> {
   final _amount = TextEditingController();
+  late bool _toOther = widget.toOther;
   Map<String, dynamic>? _target;
   bool _busy = false;
 
@@ -423,7 +432,18 @@ class _BeanCoinFormState extends State<_BeanCoinForm> {
     super.dispose();
   }
 
-  int _coinsFor(int cents) => (cents * widget.coinsPerUsd) ~/ 100;
+  int get _rate => _toOther ? widget.otherRate : widget.selfRate;
+  int _coinsFor(int cents) => (cents * _rate) ~/ 100;
+  int get _cents => parseUsdCents(_amount.text) ?? 0;
+
+  /// Yazılan tutar neden kabul edilmiyor (sorun yoksa null).
+  String? get _problem {
+    if (_cents <= 0) return null;
+    if (_cents < widget.min) return tx('En az {a} Fasulye çevirebilirsin.', {'a': beanText(widget.min)});
+    return _cents > widget.balance ? tx('Bakiyen yetersiz.') : null;
+  }
+
+  bool get _ready => !_busy && _cents > 0 && _problem == null && (!_toOther || _target != null);
 
   Future<void> _pickTarget() async {
     final u = await pickUser(context);
@@ -431,30 +451,19 @@ class _BeanCoinFormState extends State<_BeanCoinForm> {
   }
 
   Future<void> _send() async {
-    final target = _target;
-    if (widget.toOther && target == null) {
-      toast(context, tx('Önce alıcıyı seç.'), error: true);
-      return;
-    }
-    final cents = parseUsdCents(_amount.text);
-    if (cents == null || cents <= 0 || cents < widget.min) {
-      toast(context, tx('En az {a} Fasulye çevirebilirsin.', {'a': beanText(widget.min)}), error: true);
-      return;
-    }
-    if (cents > widget.balance) {
-      toast(context, tx('Bakiyen yetersiz.'), error: true);
-      return;
-    }
+    final target = _toOther ? _target : null;
+    final cents = _cents;
+    if (!_ready) return;
     final coins = fmtNumber(_coinsFor(cents));
     // Görünen ad benzersiz değildir: onayda kişinin ID'si (yoksa kullanıcı adı) da yazar.
     final id = target?['specialId'] ?? target?['publicId'];
     final name = target == null ? '' : '${target['displayName'] ?? target['username'] ?? ''} (${id != null ? 'ID: $id' : '@${target['username'] ?? ''}'})';
     final ok = await confirm(
       context,
-      widget.toOther
+      target != null
           ? tx('{a} Fasulye karşılığı {c} Coin, {n} adlı kullanıcıya gönderilsin mi? Bu işlem ANINDA yapılır ve GERİ ALINAMAZ.', {'a': beanText(cents), 'c': coins, 'n': name})
           : tx('{a} Fasulye, {c} Coin\'e çevrilsin mi? Coin hesabına hemen yüklenir; bu işlem geri alınamaz.', {'a': beanText(cents), 'c': coins}),
-      action: widget.toOther ? tx('Gönder') : tx('Çevir'),
+      action: target != null ? tx('Gönder') : tx('Çevir'),
       destructive: true,
     );
     if (!ok || !mounted) return;
@@ -466,74 +475,224 @@ class _BeanCoinFormState extends State<_BeanCoinForm> {
     if (!mounted) return;
     setState(() => _busy = false);
     if (r != null) {
-      toast(context, widget.toOther ? tx('{c} Coin gönderildi.', {'c': coins}) : tx('{c} Coin hesabına yüklendi.', {'c': coins}));
+      toast(context, target != null ? tx('{c} Coin gönderildi.', {'c': coins}) : tx('{c} Coin hesabına yüklendi.', {'c': coins}));
       Navigator.pop(context, true);
     }
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final cents = parseUsdCents(_amount.text) ?? 0;
-    final target = _target;
-    return Scaffold(
-      appBar: AppBar(title: Text(widget.toOther ? tx('Coin gönder') : tx('Coin\'e çevir'))),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Row(children: [
-          const BeanIcon(size: 18),
-          const SizedBox(width: 6),
-          Expanded(child: Text(tx('Bakiye: {a} Fasulye', {'a': beanText(widget.balance)}), style: const TextStyle(color: Pal.textDim))),
-        ]),
-        const SizedBox(height: 12),
-        if (widget.toOther) ...[
-          Container(
-            decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(12), border: Border.all(color: target == null ? Pal.outline : Pal.gold)),
-            child: Material(
-              type: MaterialType.transparency, // dokunma dalgası renkli kutunun altında kalmasın
-              child: ListTile(
-                onTap: _busy ? null : _pickTarget,
-                leading: target == null ? const Icon(Icons.person_search_outlined, color: Pal.gold) : UserAvatar(user: target, radius: 18),
-                title: Text(target == null ? tx('Alıcıyı seç') : '${target['displayName'] ?? target['username'] ?? ''}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                subtitle: Text(
-                  target == null ? tx('ID ya da kullanıcı adıyla ara') : 'ID: ${target['specialId'] ?? target['publicId'] ?? ''} · @${target['username'] ?? ''}',
-                  style: const TextStyle(color: Pal.textDim),
-                ),
-                trailing: const Icon(Icons.chevron_right, color: Pal.textDim),
-              ),
-            ),
+  void _help() => showDialog<void>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text(tx('Fasulye')),
+          content: Text('${tx('1 Fasulye = {c} Coin', {'c': fmtNumber(_rate)})}\n${tx('En az {a} Fasulye çevirebilirsin.', {'a': beanText(widget.min)})}'),
+          actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(tx('Tamam')))],
+        ),
+      );
+
+  Widget _card({required Widget child, EdgeInsets padding = const EdgeInsets.all(16)}) => Container(
+        padding: padding,
+        decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: Pal.outline.withValues(alpha: 0.6))),
+        child: child,
+      );
+
+  Widget _half(String label, bool other) {
+    final on = _toOther == other;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: on,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: _busy ? null : () => setState(() => _toOther = other),
+          child: Container(
+            alignment: Alignment.center,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            decoration: BoxDecoration(color: on ? Pal.cyan : Colors.transparent, borderRadius: BorderRadius.circular(22)),
+            child: FittedBox(fit: BoxFit.scaleDown, child: Text(label, style: TextStyle(color: on ? Pal.onBright : Pal.textDim, fontSize: 15, fontWeight: FontWeight.w700))),
           ),
-          const SizedBox(height: 12),
-        ],
+        ),
+      ),
+    );
+  }
+
+  Widget _person() {
+    final u = _toOther ? _target : Session.me.value;
+    final id = u?['specialId'] ?? u?['publicId'];
+    return _card(
+      padding: EdgeInsets.zero,
+      child: Material(
+        type: MaterialType.transparency, // dokunma dalgası renkli kutunun altında kalmasın
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: _toOther && !_busy ? _pickTarget : null,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(children: [
+              u == null
+                  ? const CircleAvatar(radius: 24, backgroundColor: Pal.surfaceHi, child: Icon(Icons.person_search_outlined, color: Pal.cyan))
+                  : UserAvatar(user: u, radius: 24),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Flexible(
+                      child: Text(u == null ? tx('Alıcıyı seç') : '${u['displayName'] ?? u['username'] ?? ''}',
+                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                    ),
+                    if (!_toOther) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        decoration: BoxDecoration(color: Pal.surfaceHi, borderRadius: BorderRadius.circular(9)),
+                        child: Text(tx('Hesabım'), style: const TextStyle(color: Pal.textDim, fontSize: 11, fontWeight: FontWeight.w600)),
+                      ),
+                    ],
+                  ]),
+                  const SizedBox(height: 3),
+                  Text(u == null ? tx('ID ya da kullanıcı adıyla ara') : (id != null ? 'ID: $id' : '@${u['username'] ?? ''}'), style: const TextStyle(color: Pal.textDim, fontSize: 13)),
+                ]),
+              ),
+              if (_toOther) const Icon(Icons.chevron_right, color: Pal.textDim),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _amountCard() {
+    const line = UnderlineInputBorder(borderSide: BorderSide(color: Pal.outline));
+    final problem = _problem;
+    return _card(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(tx('Fasulye'), style: const TextStyle(fontWeight: FontWeight.w600)),
         TextField(
           controller: _amount,
+          enabled: !_busy,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           inputFormatters: [FilteringTextInputFormatter.allow(RegExp(r'[0-9.,]'))],
           onChanged: (_) => setState(() {}),
+          style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800),
           decoration: InputDecoration(
-            labelText: tx('Tutar (Fasulye)'),
-            border: const OutlineInputBorder(),
+            filled: false,
+            hintText: tx('Kullanılacak tutarı gir'),
+            hintStyle: const TextStyle(color: Pal.textDim, fontSize: 17, fontWeight: FontWeight.w400),
+            contentPadding: const EdgeInsets.symmetric(vertical: 14),
+            prefixIcon: const Padding(padding: EdgeInsetsDirectional.only(end: 8), child: BeanIcon(size: 24)),
+            prefixIconConstraints: const BoxConstraints(minWidth: 32, minHeight: 24),
+            border: line,
+            enabledBorder: line,
+            disabledBorder: line,
+            focusedBorder: const UnderlineInputBorder(borderSide: BorderSide(color: Pal.cyan)),
             suffixIcon: TextButton(
-              onPressed: () => setState(() => _amount.text = beanText(widget.balance)),
+              onPressed: _busy ? null : () => setState(() => _amount.text = beanText(widget.balance)),
               child: Text(tx('Tümü')),
             ),
           ),
         ),
-        const SizedBox(height: 8),
-        Text(
-          cents > 0 ? tx('Karşılığı: {c} Coin', {'c': fmtNumber(_coinsFor(cents))}) : tx('1 Fasulye = {c} Coin', {'c': fmtNumber(widget.coinsPerUsd)}),
-          style: TextStyle(color: cents > 0 ? Pal.gold : Pal.textDim, fontSize: 13, fontWeight: cents > 0 ? FontWeight.w800 : FontWeight.w400),
-        ),
-        const SizedBox(height: 10),
-        Text(
-          widget.toOther
-              ? tx('Coin, seçtiğin kullanıcının hesabına anında yüklenir. İşlem geri alınamaz.')
-              : tx('Coin kendi hesabına anında yüklenir. İşlem geri alınamaz.'),
-          style: const TextStyle(color: Pal.textDim, fontSize: 12),
-        ),
-        const SizedBox(height: 16),
-        FilledButton(onPressed: _busy ? null : _send, child: Text(widget.toOther ? tx('Gönder') : tx('Çevir'))),
+        const SizedBox(height: 12),
+        if (problem != null)
+          Text(problem, style: const TextStyle(color: Pal.red, fontSize: 13, fontWeight: FontWeight.w600))
+        else
+          Text.rich(
+            TextSpan(children: [
+              TextSpan(text: '${tx('Tahmini Coin miktarı')} ', style: const TextStyle(color: Pal.textDim)),
+              TextSpan(text: '${_cents > 0 ? fmtNumber(_coinsFor(_cents)) : '-'} Coin', style: const TextStyle(color: Pal.gold, fontWeight: FontWeight.w800)),
+            ]),
+            style: const TextStyle(fontSize: 13),
+          ),
       ]),
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(centerTitle: true, title: Text(tx('Yükleme'))),
+      body: SafeArea(
+        top: false,
+        child: Column(children: [
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 16), children: [
+              _card(
+                padding: const EdgeInsets.fromLTRB(16, 4, 4, 14),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Row(children: [
+                    Text(tx('Fasulye'), style: const TextStyle(fontWeight: FontWeight.w600)),
+                    IconButton(tooltip: tx('Yardım'), onPressed: _help, icon: const Icon(Icons.help_outline, size: 18, color: Pal.textDim)),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: tx('Hareketler'),
+                      onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const BeanHistoryScreen())),
+                      icon: const Icon(Icons.receipt_long_outlined, size: 22, color: Pal.textDim),
+                    ),
+                  ]),
+                  Row(children: [
+                    const BeanIcon(size: 28),
+                    const SizedBox(width: 8),
+                    Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(beanText(widget.balance), style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900)))),
+                  ]),
+                ]),
+              ),
+              const SizedBox(height: 16),
+              Container(
+                height: 44,
+                decoration: BoxDecoration(color: Pal.surfaceHi, borderRadius: BorderRadius.circular(22)),
+                child: Row(children: [_half(tx('Kendim için'), false), _half(tx('Diğerleri için'), true)]),
+              ),
+              const SizedBox(height: 16),
+              _person(),
+              const SizedBox(height: 8),
+              Text(
+                _toOther
+                    ? tx('Coin, seçtiğin kullanıcının hesabına anında yüklenir. İşlem geri alınamaz.')
+                    : tx('Coin kendi hesabına anında yüklenir. İşlem geri alınamaz.'),
+                style: const TextStyle(color: Pal.textDim, fontSize: 12.5),
+              ),
+              const SizedBox(height: 16),
+              _amountCard(),
+            ]),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(foregroundColor: Pal.textDim),
+            onPressed: () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const CustomerServiceScreen())),
+            child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+              const Icon(Icons.headset_mic_outlined, size: 18),
+              const SizedBox(width: 6),
+              Flexible(child: Text(tx('Soruların için müşteri hizmetlerine yazabilirsin'), textAlign: TextAlign.center, style: const TextStyle(fontSize: 12.5))),
+              const Icon(Icons.chevron_right, size: 16),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 14),
+            child: FilledButton(
+              style: FilledButton.styleFrom(shape: const StadiumBorder(), minimumSize: const Size.fromHeight(52)),
+              onPressed: _ready ? _send : null,
+              child: _busy
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2.2))
+                  : Text(tx('Sonraki'), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Fasulye hareketleri (Yükleme sayfasındaki geçmiş simgesi).
+class BeanHistoryScreen extends StatelessWidget {
+  const BeanHistoryScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        appBar: AppBar(centerTitle: true, title: Text(tx('Hareketler'))),
+        body: AsyncBody<List<Map<String, dynamic>>>(
+          load: () async => listOf((await Api.get('/api/usd/me'))['transactions']),
+          builder: (_, list, reload) => list.isEmpty
+              ? Center(child: Text(tx('Henüz hareket yok.'), style: const TextStyle(color: Pal.textDim)))
+              : ListView.builder(padding: const EdgeInsets.all(14), itemCount: list.length, itemBuilder: (_, i) => _txRow(list[i])),
+        ),
+      );
 }
 
 /// Admin'e gönderim formu: tutar, ödeme yöntemi ve ödeme bilgisi.

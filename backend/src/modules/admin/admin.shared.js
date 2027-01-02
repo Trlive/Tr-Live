@@ -27,7 +27,8 @@ import { notifyUser } from '../notifications/notify.service.js';
 import { chargeBudget, listBudgets, periodKey, hiddenTxTypes, invalidateHidden } from '../wallet/coin_budgets.service.js';
 import { runReconciliation, reconcileStatus } from '../wallet/reconcile.service.js';
 import { parsePeriodKey, previousPeriod } from '../payroll/settlement.service.js';
-import { ensureAgencyCode, TRANSFER_SELECT, transferJson } from '../agencies/agencies.routes.js';
+import { TRANSFER_SELECT, transferJson } from '../agencies/agencies.routes.js';
+import { agencyDupError, agencyIdByCode, announceAgency, createAgency, ensureAgencyCode, ensureInviteCode } from '../agencies/agency_create.service.js';
 import { equipIfNone, announceUserChange } from '../users/users.service.js';
 import { EVENT_KINDS, EVENT_TITLES, isStar, validateRewards, rewardsView, defaultRules } from '../events/weekly_events.service.js';
 import { cleanPublic } from '../../middleware/security/safe_text.js';
@@ -221,41 +222,7 @@ export const TOGGLE_TABLES = { gifts: 'gifts', frames: 'frames', 'entrance-effec
 // Ad / fiyat düzenleme (hediye, çerçeve, mağaza ürünü). Gönderilmeyen alan değişmez.
 export const GIFT_TABS = ['event', 'popular', 'private', 'vip', 'lucky', 'cp'];
 
-export async function agencyIdByCode(code, run = query) {
-  const c = String(code ?? '').trim();
-  if (!/^\d{8}$/.test(c)) throw fail('Davet eden ajans kodu 8 haneli olmalı.');
-  const a = (await run(`SELECT id FROM agencies WHERE agency_code = $1 AND status = 'active'`, [c])).rows[0];
-  if (!a) throw fail('Bu koda ait aktif ajans bulunamadı.', 404);
-  return a.id;
-}
-
-/** Ajans açar (transaction içinde): kişi ajans sahibi olur, ajans doğrudan aktiftir. */
-
-export async function createAgency(c, { userId, name, description = null, adminId, referrerAgencyId = null }) {
-  const u = (await c.query(`SELECT id, account_status FROM users WHERE id = $1 FOR UPDATE`, [userId])).rows[0];
-  if (!u || u.account_status !== 'active') throw fail('Kullanıcı bulunamadı veya hesabı aktif değil.', 404);
-  if ((await c.query(`SELECT 1 FROM agencies WHERE owner_id = $1 AND status <> 'rejected'`, [userId])).rowCount) {
-    throw fail('Bu kullanıcının zaten bir ajansı var.', 409);
-  }
-  // Ajans sahibi aynı anda başka ajansın asistanı olamaz.
-  await c.query(`UPDATE agency_assistants SET status = 'resigned', ended_at = NOW() WHERE user_id = $1 AND status IN ('active','pending')`, [userId]);
-  const row = (await c.query(
-    `INSERT INTO agencies(name, owner_id, description, status, approved_by, approved_at, referrer_agency_id) VALUES($1,$2,$3,'active',$4,NOW(),$5) RETURNING *`,
-    [name, userId, description, adminId, referrerAgencyId],
-  )).rows[0];
-  await c.query(
-    `INSERT INTO financial_audit_logs(admin_id, user_id, action, reference_type, reference_id, metadata) VALUES($1,$2,'agency_create','agency',$3,$4)`,
-    [adminId, userId, row.id, JSON.stringify({ name, referrerAgencyId })],
-  );
-  return row;
-}
-
-export const agencyDupError = (error) => {
-  if (error.code === '23505') return fail(error.constraint === 'idx_agencies_owner' ? 'Bu kullanıcının zaten bir ajansı var.' : 'Bu ajans adı kullanılıyor.', 409);
-  return error;
-};
-
-// Yönetici bir kullanıcıyı (ID / kullanıcı adı ile seçilir) ajans sahibi yapar; ajans doğrudan aktif açılır.
+// Ajans açma yardımcıları ajans modülündedir (uygulamadan kurulan ajans da aynı yoldan geçer): agencies/agency_create.service.js.
 
 export const SETTING_COLUMNS = {
   cycle: 'cycle', penaltyBps: 'penalty_bps', requireOfficialEvents: 'require_official_events', minEventCount: 'min_event_count', currency: 'currency',
@@ -269,6 +236,8 @@ export const SETTING_COLUMNS = {
   // doğrulamadan geçirilerek yazılıyor (validateWeights).
   salaryWeightedEnabled: 'salary_weighted_enabled', salaryAutoTransfer: 'salary_auto_transfer',
   salaryTransferDayFrom: 'salary_transfer_day_from', salaryTransferDayTo: 'salary_transfer_day_to',
+  // Uygulamadan ajans kurma, yayıncı daveti ve hoş geldin paketi (migration 175).
+  selfCreateMode: 'self_create_mode', inviteOtherAgency: 'invite_other_agency', welcomePackCount: 'welcome_pack_count', welcomePackDays: 'welcome_pack_days',
 };
 
 // kind: 'audio' (sesli oda tablosu) | 'video' (görüntülü yayın tablosu).
@@ -341,4 +310,4 @@ export const DASH_SQL = `
 
 // Alt rota dosyaları bu modülden tek elden import eder: aynı paketi 11 yerde import etmek yerine
 // ortak kapı. Adlar bölmeden önceki ile birebir aynı.
-export { BADGES, CONFIG_DEFAULTS, SALARY_PAYABLE_SQL, DEFAULT_PAY_LEVELS, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, MAX_LEVEL, MEDIA_MAX_BYTES, OWN_IMAGE_RE, Router, SECRET_MASK, SERVER_VERSION, SPECIAL_ID_RE, TRANSFER_SELECT, USERNAME_RE, WIP_MAX_LEVEL, WIP_MIN_LEVEL, agencyStatementJson, announceUserChange, applyPackZip, applyTransfer, approveTopupRequest, assetUrl, assistantStatementJson, banEnd, banIpPersist, bigAmount, budget, chargeBudget, cleanPublic, closePeriod, closeRoom, compareVersions, config, configJson, creditPeriod, creditStatement, setDealerParent, defaultRules, deleteAccount, detectMedia, ensureAgencyCode, equipIfNone, expForLevel, express, fail, fs, getConfig, ghostNow, grantBadge, grantSpecialId, hashPassword, hitLimit, hostStatementJson, httpsUrl, hub, idempotent, isStar, isWalletPeriod, hiddenTxTypes, invalidateHidden, leaveRoom, levelExp, levelFromExp, listBans, listBudgets, livekitHealth, loadConfig, logTransfer, mailOn, maskSecrets, mayActOnUser, mediaCacheStats, mimeFor, mountPanelRoutes, net, normalizeEmail, normalizePhone, notifyTransferResult, notifyUser, oneOf, os, packStatus, parsePeriodKey, passwordRules, periodKey, poolStats, positiveInt, previousPeriod, query, reconcileStatus, redactSecrets, referralStatementJson, refreshGhost, rejectTopupRequest, removeAnimatedAvatar, removeUpload, requireAuth, requireStaff, requireSuperAdmin, revokeAllSessions, rewardsView, runReconciliation, saveConfig, saveUpload, securityStats, sendMail, supportMayCall, text, topupRequestView, transferJson, tx, unbanIp, userLimit, uuid, validateAgencyConfig, validateConfigPatch, validateGrades, validatePayLevels, validateRewards, wipLabel };
+export { BADGES, CONFIG_DEFAULTS, SALARY_PAYABLE_SQL, DEFAULT_PAY_LEVELS, EVENT_KINDS, EVENT_TITLES, IMAGE_TYPES, JACKPOT_OPEN, MAX_LEVEL, MEDIA_MAX_BYTES, OWN_IMAGE_RE, Router, SECRET_MASK, SERVER_VERSION, SPECIAL_ID_RE, TRANSFER_SELECT, USERNAME_RE, WIP_MAX_LEVEL, WIP_MIN_LEVEL, agencyDupError, agencyIdByCode, agencyStatementJson, announceAgency, announceUserChange, applyPackZip, applyTransfer, approveTopupRequest, assetUrl, assistantStatementJson, banEnd, banIpPersist, bigAmount, budget, chargeBudget, cleanPublic, closePeriod, closeRoom, compareVersions, config, configJson, creditPeriod, creditStatement, setDealerParent, createAgency, defaultRules, deleteAccount, detectMedia, ensureAgencyCode, ensureInviteCode, equipIfNone, expForLevel, express, fail, fs, getConfig, ghostNow, grantBadge, grantSpecialId, hashPassword, hitLimit, hostStatementJson, httpsUrl, hub, idempotent, isStar, isWalletPeriod, hiddenTxTypes, invalidateHidden, leaveRoom, levelExp, levelFromExp, listBans, listBudgets, livekitHealth, loadConfig, logTransfer, mailOn, maskSecrets, mayActOnUser, mediaCacheStats, mimeFor, mountPanelRoutes, net, normalizeEmail, normalizePhone, notifyTransferResult, notifyUser, oneOf, os, packStatus, parsePeriodKey, passwordRules, periodKey, poolStats, positiveInt, previousPeriod, query, reconcileStatus, redactSecrets, referralStatementJson, refreshGhost, rejectTopupRequest, removeAnimatedAvatar, removeUpload, requireAuth, requireStaff, requireSuperAdmin, revokeAllSessions, rewardsView, runReconciliation, saveConfig, saveUpload, securityStats, sendMail, supportMayCall, text, topupRequestView, transferJson, tx, unbanIp, userLimit, uuid, validateAgencyConfig, validateConfigPatch, validateGrades, validatePayLevels, validateRewards, wipLabel };

@@ -3,6 +3,7 @@
 import { useCallback, useRef, useState, type ReactNode } from "react";
 import { inputCls } from "@/shared/components/ui";
 import { btnDanger, btnGhost, btnOk } from "@/shared/components/kit";
+import { t } from "@/shared/utils/i18n";
 
 /**
  * Sayfa içi onay ve metin kutusu — tarayıcının `window.confirm` / `window.prompt`
@@ -112,7 +113,7 @@ export function useConfirm() {
         )}
         <div className="mt-5 flex justify-end gap-2">
           <button type="button" className={btnGhost} onClick={() => finish(req.input ? null : false)}>
-            {req.cancelLabel ?? "Vazgeç"}
+            {req.cancelLabel ?? t("Vazgeç")}
           </button>
           <button
             type="button"
@@ -121,7 +122,7 @@ export function useConfirm() {
             disabled={!!req.input && !req.input.optional && value.trim().length === 0}
             onClick={() => finish(req.input ? value : true)}
           >
-            {req.okLabel ?? "Onayla"}
+            {req.okLabel ?? t("Onayla")}
           </button>
         </div>
       </div>

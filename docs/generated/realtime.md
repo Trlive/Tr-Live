@@ -12,14 +12,14 @@ Bağlantı: `wss://SUNUCU/ws?token=JWT`. Mesajlar JSON, her mesajda `type` alan�
 - `typing`
 - `room_subscribe`
 
-## Sunucudan istemciye (66 tür)
+## Sunucudan istemciye (67 tür)
 
 | Tür | Kime | Gönderen dosya |
 |---|---|---|
 | `agency_assistant_invite` | kişiye | modules/agencies/agency_center.routes.js |
 | `agency_created` | kişiye | modules/admin/admin_agencies.routes.js |
-| `agency_invite` | kişiye | modules/agencies/agencies.routes.js |
-| `agency_update` | kişiye | modules/agencies/agencies.routes.js, modules/agencies/agency_center.routes.js, modules/agencies/agency_ops.service.js |
+| `agency_invite` | kişiye | modules/agencies/agency_invites.service.js |
+| `agency_update` | kişiye | modules/admin/admin_agencies.routes.js, modules/agencies/agencies.routes.js, modules/agencies/agency_center.routes.js, modules/agencies/agency_create.service.js, modules/agencies/agency_ops.service.js |
 | `chat_restricted` | kişiye | modules/admin/admin_security.routes.js, modules/moderation/moderation.service.js |
 | `connected` | bağlantıya | infrastructure/websocket/realtime.js |
 | `cp_request` | kişiye | modules/relations/cp.routes.js |
@@ -58,6 +58,7 @@ Bağlantı: `wss://SUNUCU/ws?token=JWT`. Mesajlar JSON, her mesajda `type` alan�
 | `room_chat_cleared` | odaya | modules/messaging/chat.routes.js |
 | `room_chat_muted` | kişiye | modules/messaging/chat.routes.js |
 | `room_closed` | odaya | modules/rooms/rooms.service.js |
+| `room_host_rank` | odaya | modules/analytics/hourly_rank.service.js |
 | `room_kicked` | kişiye | modules/admin/admin_panel.routes.js |
 | `room_member_joined` | odaya | modules/rooms/ghost.service.js, modules/rooms/rooms.routes.js, modules/rooms/rooms_mic.routes.js |
 | `room_member_left` | odaya | modules/rooms/ghost.service.js, modules/rooms/rooms.routes.js, modules/rooms/rooms.service.js, modules/rooms/rooms.shared.js |
@@ -72,7 +73,7 @@ Bağlantı: `wss://SUNUCU/ws?token=JWT`. Mesajlar JSON, her mesajda `type` alan�
 | `room_rocket` | odaya | modules/rooms/rocket.service.js |
 | `room_rocket_boom` | odaya | modules/rooms/rocket.service.js |
 | `room_role_changed` | odaya | modules/rooms/rooms.routes.js, modules/rooms/rooms_moderation.routes.js |
-| `room_scoreboard` | odaya | modules/gifts/gifts.routes.js, modules/rooms/rooms_scoreboard.routes.js, modules/rooms/scoreboard.service.js |
+| `room_scoreboard` | odaya | modules/rooms/rooms_scoreboard.routes.js, modules/rooms/scoreboard.service.js |
 | `room_seat_changed` | odaya | modules/rooms/rooms.routes.js, modules/rooms/rooms.shared.js, modules/rooms/rooms_mic.routes.js |
 | `room_seats_locked` | odaya | modules/rooms/rooms_moderation.routes.js |
 | `room_seats_muted` | odaya | modules/rooms/rooms_moderation.routes.js |

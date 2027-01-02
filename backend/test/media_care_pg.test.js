@@ -17,6 +17,7 @@ import fs from 'node:fs/promises';
 import { skipPg, startPgApp, rnd } from './pg_app.js';
 import { brightnessMask, effect, encode } from './helpers/gift_video.js';
 import { ffmpegAvailable, run, withTemp } from '../src/modules/media/media_tools.service.js';
+import { clearConfigCache } from '../src/modules/system/app_config.service.js';
 import { ensureVapc, vapcJson } from '../src/modules/media/media.service.js';
 
 const skip = skipPg || ((await ffmpegAvailable()) ? false : 'ffmpeg yok');
@@ -164,6 +165,7 @@ describe('Hediye videolarının bakımı (PostgreSQL)', { skip, timeout: 120000 
   test('B8 migration 168: eski varsayılan sınır kalkar, elle değiştirilen kalır; geri alma eski sınırı yazar', async () => {
     const read = async () => Object.fromEntries((await q(`SELECT key, value FROM app_config WHERE key LIKE 'mediaMp4Max%' ORDER BY key`)).map((r) => [r.key, r.value]));
     const up = await fs.readFile('src/migrations/168_gift_video_quality.sql', 'utf8'); const down = await fs.readFile('../tools/sql/geri_al_168_gift_video_quality.sql', 'utf8');
+    const before = await q(`SELECT key, value FROM app_config WHERE key LIKE 'mediaMp4Max%'`);
     await app.q(`INSERT INTO app_config(key, value) VALUES('mediaMp4MaxWidth','540'),('mediaMp4MaxHeight','1280'),('mediaMp4MaxFps','24'),('mediaMp4MaxKb','4096') ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`);
     await app.q(up);
     assert.deepEqual(await read(), { mediaMp4MaxHeight: 1280, mediaMp4MaxKb: 4096 });
@@ -172,6 +174,10 @@ describe('Hediye videolarının bakımı (PostgreSQL)', { skip, timeout: 120000 
     await app.q(down);
     assert.deepEqual(await read(), { mediaMp4MaxFps: 24, mediaMp4MaxHeight: 960, mediaMp4MaxKb: 4096, mediaMp4MaxWidth: 540 });
     assert.equal(await applied(), 0);
+    // Sınırlar eski hâline döner: ayarlar 30 sn bellekte durur, süre sonraki testin ortasında dolarsa bütün dosyalar yeniden sıraya girerdi.
+    await app.q(`DELETE FROM app_config WHERE key LIKE 'mediaMp4Max%'`);
+    for (const r of before) await app.q(`INSERT INTO app_config(key, value) VALUES($1, $2)`, [r.key, JSON.stringify(r.value)]);
+    clearConfigCache();
   });
 
   const call = async (token, path, body) => {
