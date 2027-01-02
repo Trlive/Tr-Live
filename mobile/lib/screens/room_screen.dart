@@ -28,6 +28,7 @@ import '../widgets/lucky_bag.dart';
 import '../widgets/marquee.dart';
 import '../widgets/member_card.dart';
 import '../widgets/mic_emoji.dart';
+import '../widgets/text_emoji_sheet.dart';
 import '../widgets/room_sheets.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
@@ -991,8 +992,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   //  2. satır: toplam elmas · favori                                   aile · taç (katkı listesi)
 
   // ---------- Mikrofon emojileri ----------
-  final Map<String, int> _micEmoji = {}; // kullanıcı → oynayan emoji (1–kMicEmojiCount; kCryEmoji: PK kaybeden)
-  final Map<String, int> _micEmojiSeq = {};
+  final Map<String, ({int id, int seq, int ms})> _micEmoji = {}; // kullanıcı → oynayan emoji (kCryEmoji: PK kaybeden)
   final Map<String, Timer> _micEmojiTimers = {};
   static const kCryEmoji = -1;
 

@@ -153,32 +153,12 @@ extension _RoomStage on _RoomScreenState {
             child: FrameBox(url: frameUrl, avatarRadius: seatR),
           ),
         // Mikrofon emojisi: avatarın üstünde birkaç saniye oynar.
-        if (_micEmoji[userId] == _RoomScreenState.kCryEmoji)
-          Positioned.fill(child: PkCryEmoji(key: ValueKey('emo-$userId-${_micEmojiSeq[userId]}')))
-        else if (_micEmoji[userId] != null)
-          // Emoji koltuk dairesini tamamen kaplar: altta daireyi örten koyu zemin, üstte daireden biraz büyük emoji.
+        if (_micEmoji[userId] case final playing?)
           Positioned.fill(
-            child: IgnorePointer(
-              child: Center(
-                child: SizedBox(
-                  width: seatR * 2,
-                  height: seatR * 2,
-                  child: Stack(clipBehavior: Clip.none, alignment: Alignment.center, children: [
-                    Container(
-                      decoration: const BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: RadialGradient(colors: [Color(0xFF3A2F5C), Color(0xFF1C1630)]),
-                      ),
-                    ),
-                    OverflowBox(
-                      maxWidth: seatR * 2 * micEmojiScale(_micEmoji[userId]!),
-                      maxHeight: seatR * 2 * micEmojiScale(_micEmoji[userId]!),
-                      child: MicEmojiImage(key: ValueKey('emo-$userId-${_micEmojiSeq[userId]}'), id: _micEmoji[userId]!),
-                    ),
-                  ]),
-                ),
-              ),
-            ),
+            child: playing.id == _RoomScreenState.kCryEmoji
+                ? PkCryEmoji(key: ValueKey('emo-$userId-${playing.seq}'))
+                // Emoji koltuk dairesini tamamen kaplar.
+                : SeatMicEmoji(key: ValueKey('emo-$userId-${playing.seq}'), id: playing.id, radius: seatR, duration: Duration(milliseconds: playing.ms)),
           ),
         ]),
       ),

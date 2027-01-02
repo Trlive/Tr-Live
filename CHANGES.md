@@ -1,3 +1,21 @@
+## 2.202.0 — Onur unvanları, kare ilişki kartları, özel emojiler (02.01.2027)
+
+Veritabanı: 181 (yalnız ekler; geri alma: `tools/sql/geri_al_181_mic_emojis.sql`). Fiyatlar, ödüller, maaş ve prim oranları değişmedi.
+
+**Onur unvanları:** Saatlik 1 / 2 / 3, Haftalık Kral, Haftalık Kraliçe, Haftalık Yıldız, Haftalık CP 1 / 2 / 3
+- Kazananın yayın kapağında şerit, oda içi açılır profilinde, kişi sayfasında ve Ben sayfasında levha olarak görünür. Birden çok unvan varsa kapakta sırayla döner. Levhaya dokununca bütün unvanlar, nasıl kazanıldıkları ve kalan süre açılır.
+- Unvanlar var olan sıralama sonuçlarından okunur; yeni ödül ya da Coin hareketi yoktur, süresi dolunca kendiliğinden kalkar. Oda kartı çerçevesinin üstünde zaten yazan unvan ikinci kez yazılmaz.
+
+**CP, En İyi Arkadaş, Kanka:** kare kart oldu. Açılır profil, Ben sayfası, İlişki Duvarı ve tam listede aynı kart kullanılır. İlişki fiyatları değişmedi.
+
+**Emojiler**
+- Panel → Emojiler: GIF, WebP ya da PNG yüklenir (en fazla 1 MB), ad verilir, kimin kullanacağı seçilir (herkes, WIP 1–10 ve üstü, yalnız SWIP). Sıralanır, kapatılır, silinir. Uygulama güncellemesi beklemeden odada çıkar.
+- Uygulamayla gelen emojiler 24'ten 48'e çıktı; 44 hareketlisi daha parlak ve aynı boyda. Bu dosyalar artık kendi sunucumuzdan gelir; dış adrese istek gitmez.
+- Seçim penceresi bölümlere ayrıldı; en başta son kullanılanlar durur. Koltuktaki emoji küçükten açılıp küçülerek kaybolur. Zayıf telefonda pencere sabit görselle açılır.
+- Oda sohbetine ve özel mesaja emoji yazma penceresi eklendi.
+
+Onur unvanları, kare kartlar ve yeni emoji penceresi uygulama güncellemesi ister. Gerçek telefonda denenmedi.
+
 ## 2.201.0 — İnce oda kartları, Yönetim oda kartı, Ajans Merkezi'nde Ara (02.01.2027)
 
 Veritabanı: 179, 180 (yalnız ekler; geri alma: önce `tools/sql/geri_al_180_*`, sonra `geri_al_179_*`). Fiyatlar, maaş ve prim oranları değişmedi.

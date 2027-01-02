@@ -56,6 +56,7 @@ import { startPlugins, pluginClientRouter, pluginApiRouter, pluginAdminRouter } 
 import { gameHostGuard } from './shared/game_origin.js';
 import { router as feedRouter } from './modules/moments/feed.routes.js';
 import { router as systemRouter } from './modules/system/system.routes.js';
+import { router as emojiRouter } from './modules/emoji/emoji.routes.js';
 import { router as roomActivitiesRouter } from './modules/rooms/room_activities.routes.js';
 import { router as usdRouter, adminRouter as usdAdminRouter } from './modules/wallet/usd.routes.js';
 import { router as roomGamePageRouter } from './modules/rooms/room_game_page.routes.js';
@@ -256,6 +257,7 @@ app.use('/api', async (req, res, next) => {
   res.status(426).json({ code: 'update_required', message: c.updateMessage, minVersion: c.minAppVersion, updateUrl: c.updateUrl || null });
 });
 app.use('/api', systemRouter);
+app.use('/api/emoji', emojiRouter); // mikrofon emojileri: uygulamayla gelenlerin dosyaları ve panelden eklenenler
 // Hibrit: isteğe bağlı modüller panelden kapatılabilir (bayrak yoksa açık). Bkz. middleware/hybrid/module_gate.js.
 for (const [name, path] of Object.entries(GATED_MODULES)) app.use(path, moduleGate(name));
 // Oda içi etkinlikler H5 sayfası (WebView). /api dışındadır; kendi CSP'sini ve token denetimini uygular.

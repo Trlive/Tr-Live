@@ -63,8 +63,8 @@ Future<void> _boot() async {
         ['Noto Emoji Animation'],
         'Animated emoji © Google LLC, from the Noto Emoji Animation project '
         '(https://googlefonts.github.io/noto-emoji-animation/). Licensed under the Creative Commons Attribution 4.0 '
-        'International License (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/. One emoji is also shown '
-        'mirrored (horizontally flipped).',
+        'International License (CC BY 4.0): https://creativecommons.org/licenses/by/4.0/. The emoji were '
+        'modified for TR Live: resized, shortened and re-shaded; one is also shown mirrored (horizontally flipped).',
       )));
   // RNNoise (yerel/trlive_voice) BSD-3 lisansı: kütüphane APK içinde olduğu için özellik bayrağından bağımsız kaydedilir.
   Denoiser.registerLicenses();

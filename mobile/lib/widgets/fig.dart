@@ -39,13 +39,7 @@ class FigPal {
   static const pinkBg = Color(0xFFFDE7F3);
   static const pinkText = Color(0xFFE6007E);
   static const purpleText = Color(0xFF8B3FC9);
-  static const purpleCard1 = Color(0xFFF1DDFF);
-  static const purpleCard2 = Color(0xFFC9A8FF);
-  static const purpleBorder = Color(0xFFE5C2FF);
   static const blueText = Color(0xFF2E5AAC);
-  static const blueCard1 = Color(0xFFE2EEFF);
-  static const blueCard2 = Color(0xFFADCBFF);
-  static const blueBorder = Color(0xFFC4DAFF);
   static const ink = Color(0xFF1C1C1E);
   static const grey = Color(0xFF8E8E93);
 

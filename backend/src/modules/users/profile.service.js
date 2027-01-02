@@ -6,6 +6,7 @@ import { roomGifRight } from '../rooms/room_cover.service.js';
 import { loadPublicRow } from './users.service.js';
 import { cpLevelFor } from './levels.rules.js';
 import { publicUser } from '../../shared/utils/views.js';
+import { honorTitlesOf } from '../events/honor_titles.service.js';
 
 export async function equippedItems(userId, run = query) {
   const r = await run(
@@ -162,6 +163,7 @@ export async function loadProfile(viewerId, targetId) {
       return u.wip_hidden?.frame === true ? 0 : null;
     })(),
     cp,
+    honors: await honorTitlesOf(targetId), // onur unvanları (gizli kişi yukarıda elendi; kendisi kendi unvanını görür)
     guardian,
     guardianEnabled: u.guardian_enabled !== false,
     // Çevrimiçi / son görülme (kişi gizlemediyse). Kendi profilinde gösterilmez.

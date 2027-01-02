@@ -12,6 +12,7 @@ import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
 import '../widgets/id_badge.dart';
 import '../widgets/cp_widgets.dart';
+import '../widgets/honor_titles.dart';
 import '../widgets/app_webview_modal.dart';
 import 'agency_create_screen.dart';
 import 'family_screen.dart';
@@ -39,14 +40,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
   void _reload() => setState(() => _version++);
 
   Future<Map<String, dynamic>> _load() async {
-    // İki istek aynı anda (sırayla beklenmez).
+    // İstekler aynı anda (sırayla beklenmez).
     final dealerF = Api.get('/api/dealer/me').then((_) => true).catchError((_) => false); // bayi değilse hata döner
+    final wallF = Api.get('/api/cp/wall/${Session.id}').then<Map<String, dynamic>?>((w) => w).catchError((_) => null); // gelmezse kartlar çizilmez
     final r = await Api.get('/api/me');
     final profile = mapOf(r['user']) ?? {};
     Session.me.value = profile;
     Inbox.refreshBadges();
     final dealer = await dealerF;
-    return {'profile': profile, 'dealer': dealer};
+    return {'profile': profile, 'dealer': dealer, 'wall': await wallF};
   }
 
   Future<void> _goLogin() async {
@@ -192,6 +194,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         fontSize: 12.5,
         color: Pal.textDim,
       ),
+      if (honorsOf(p['honors']) case final honors when honors.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(12, 6, 12, 0), child: HonorPlates(honors)),
     ]);
   }
 
@@ -370,15 +373,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ),
             ]),
             _statsRow(p),
-            // CP eşi (onaylı CP ilişkisi varsa).
-            if (mapOf(p['cp'])?['partner'] != null)
+            if (RelationStrip.itemsOf(mapOf(data['wall'])).isNotEmpty)
               Padding(
-                padding: const EdgeInsets.fromLTRB(12, 10, 12, 0),
-                child: CpPartnerCard(
-                  cp: mapOf(p['cp'])!,
-                  onTap: () {
-                    final id = mapOf(mapOf(p['cp'])?['partner'])?['id']?.toString();
-                    if (id != null) _open(UserProfileScreen(userId: id));
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 2),
+                child: RelationStrip(
+                  wall: mapOf(data['wall']),
+                  onUser: (u) {
+                    final id = u['id']?.toString();
+                    if (id != null && u['isHidden'] != true) _open(UserProfileScreen(userId: id));
                   },
                 ),
               ),

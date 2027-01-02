@@ -5,6 +5,7 @@
 //  U4 süren saatin sırası (yalnız görüntülü odadaki hediyeler, yalnız görüntülü odaya bildirilir): ilk 10; gizli kullanıcının sırası gönderilmez ama yeri korunur
 //  U5 odaya yalnız değişince bildirilir; listeden düşünce / saat değişince null gider; yeni saatte aynı sıra yeniden bildirilir
 //  U6 hiçbiri Coin, Elmas ya da ödül yazmaz
+//  U7 onur unvanları: oda listesi, profil ve kart aynı listeyi verir; saatlik yalnız görüntülü odada; CP ilişki bitince, saat geçince ve gizli kişide yok
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { rnd, skipPg, startPgApp } from './pg_app.js';
@@ -132,5 +133,59 @@ describe('Unvan ve canlı sıra (PostgreSQL)', { skip: skipPg, timeout: 120000 }
     assert.equal((await get('/api/leaderboards/hourly/host/abc')).status, 400);
     assert.deepEqual(await money(), before, 'bakiye değişmez');
     assert.equal((await app.q(`SELECT 1 FROM wallet_transactions WHERE user_id = ANY($1::uuid[])`, [ids])).rowCount, 0);
+  });
+
+  test('U7 onur unvanları: kapak, profil ve profil kartı', async () => {
+    const honor = await import('../src/modules/events/honor_titles.service.js');
+    const { roomList } = await import('../src/modules/rooms/room_list.js');
+    const fresh = () => { honor.clearHonorTitles(); roomList.clear(); };
+    const codes = (list) => (list ?? []).map((t) => t.code);
+    const pair = (a, b, relation) => app.q(
+      `INSERT INTO cp_pairs(user_a, user_b, relation, relation_since) VALUES(LEAST($1::uuid,$2::uuid), GREATEST($1::uuid,$2::uuid), $3, NOW())
+       ON CONFLICT (user_a, user_b) DO UPDATE SET relation = $3`, [U[a], U[b], relation]);
+    const money = async () => (await app.one(`SELECT SUM(coins)::text AS c, SUM(diamonds)::text AS d FROM users WHERE id = ANY($1::uuid[])`, [ids]));
+    const before = await money();
+    await pair('mate', 'payer', 'cp'); await win('couple', 2, 'king', 'second'); await pair('king', 'second', 'cp');
+    const hour = (await app.one(`SELECT date_trunc('hour', NOW()) - INTERVAL '1 hour' AS h`)).h; // az önce kapanan saat
+    await app.q(`INSERT INTO hourly_rank_settlements(hour) VALUES($1) ON CONFLICT DO NOTHING`, [hour]);
+    for (const [rank, who] of [[1, 'king'], [2, 'star'], [3, 'ghosty'], [4, 'second']]) {
+      await app.q(`INSERT INTO hourly_rank_results(hour, kind, rank, user_id, total) VALUES($1,'receivers',$2,$3,10)`, [hour, rank, U[who]]);
+    }
+    fresh();
+    assert.deepEqual(codes(await honor.honorTitlesOf(U.king)), ['hourly1', 'king', 'star', 'cp2'], 'önem sırasıyla');
+    assert.deepEqual(codes(await honor.honorTitlesOf(U.queen)), ['queen']);
+    assert.deepEqual([codes(await honor.honorTitlesOf(U.mate)), codes(await honor.honorTitlesOf(U.payer))], [['cp1'], ['cp1']], 'iki eş de alır');
+    assert.deepEqual(codes(await honor.honorTitlesOf(U.second)), ['cp2'], 'saatte 4., haftada 2. olan o unvanları almaz');
+    assert.deepEqual(codes(await honor.honorTitlesOf(U.old)), [], 'daha eski hafta sayılmaz');
+
+    const one = async (type, k) => (await get(`/api/rooms?type=${type}`)).body.rooms.find((x) => x.ownerId === U[k]);
+    assert.deepEqual(codes((await one('video', 'king')).honors), ['hourly1', 'king', 'star', 'cp2']);
+    assert.deepEqual(codes((await one('audio', 'king')).honors), ['king', 'star', 'cp2'], 'saatlik unvan sesli odaya yazılmaz');
+    assert.deepEqual(codes((await one('video', 'star')).honors), ['hourly2', 'star']);
+    assert.equal((await one('video', 'ghosty')).honors, undefined, 'gizli sahibin unvanı kapakta yok');
+
+    for (const path of [`/api/users/${U.king}/card`, `/api/users/${U.king}`]) {
+      const b = (await get(path)).body;
+      const list = (b.profile ?? b).honors;
+      assert.deepEqual(codes(list), ['hourly1', 'king', 'star', 'cp2'], path);
+      assert.equal(new Date(list[0].until).getTime(), new Date(hour).getTime() + 2 * 3600e3, 'saatlik unvan sonraki sonuca kadar');
+      assert.ok(new Date(list[1].until).getTime() === week.getTime() + 14 * 86400e3, 'haftalık unvan bu hafta bitene kadar');
+    }
+    assert.deepEqual(codes((await get(`/api/users/${U.ghosty}/card`)).body.honors), []);
+    assert.equal((await get(`/api/users/${U.ghosty}`)).body.profile.honors, undefined, 'gizli profil unvan vermez');
+    const self = await app.call('GET', '/api/me', { token: await app.tokenFor(U.ghosty) });
+    assert.deepEqual(codes(self.body.user.honors), ['hourly3', 'star'], 'kişi kendi unvanını görür');
+
+    // İlişki bitince CP unvanı, saat eskiyince saatlik unvan kalkar.
+    await pair('king', 'second', 'none');
+    fresh();
+    assert.deepEqual(codes(await honor.honorTitlesOf(U.second)), []);
+    await app.q(`DELETE FROM hourly_rank_settlements WHERE hour = $1`, [hour]);
+    const stale = new Date(new Date(hour).getTime() - 3600e3);
+    await app.q(`INSERT INTO hourly_rank_settlements(hour) VALUES($1) ON CONFLICT DO NOTHING`, [stale]);
+    await app.q(`INSERT INTO hourly_rank_results(hour, kind, rank, user_id, total) VALUES($1,'receivers',1,$2,10)`, [stale, U.queen]);
+    fresh();
+    assert.deepEqual(codes(await honor.honorTitlesOf(U.queen)), ['queen'], 'süresi geçen saatlik unvan gösterilmez');
+    assert.deepEqual(await money(), before, 'bakiye değişmez');
   });
 });

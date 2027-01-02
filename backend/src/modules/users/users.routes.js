@@ -9,6 +9,7 @@ import { publicUser, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS } from '../../shared
 import { featuresFor } from '../system/wip.service.js';
 import { isGhost } from '../rooms/presence.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
+import { honorTitlesOf } from '../events/honor_titles.service.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -37,7 +38,7 @@ router.get('/:userId/card', async (req, res) => {
   const targetId = uuid(req.params.userId, 'Kullanıcı');
   const t = (await query(`SELECT id, is_hidden FROM users WHERE id = $1 AND account_status <> 'deleted'`, [targetId])).rows[0];
   if (!t) throw fail('Kullanıcı bulunamadı.', 404);
-  if (t.is_hidden && targetId !== req.user.id) return res.json({ supporters: [], medals: [], gifts: [] });
+  if (t.is_hidden && targetId !== req.user.id) return res.json({ supporters: [], medals: [], gifts: [], honors: [] });
   const sup = await query(
     `SELECT sender_id, SUM(COALESCE(diamond_amount, coin_amount))::text AS coins FROM gift_transactions
      WHERE receiver_id = $1 AND sender_id <> $1 GROUP BY sender_id ORDER BY SUM(COALESCE(diamond_amount, coin_amount)) DESC LIMIT 5`,
@@ -60,6 +61,7 @@ router.get('/:userId/card', async (req, res) => {
     gifts: gifts.rows.map((g) => ({ name: g.name, iconUrl: g.icon_url, quantity: g.qty })),
     supporters: sup.rows.filter((x) => users.has(x.sender_id)).map((x) => ({ user: publicUser(users.get(x.sender_id), req.user.id), coins: x.coins })),
     medals: medals.rows.map((m) => ({ name: m.item_name, assetUrl: m.asset_url })),
+    honors: await honorTitlesOf(targetId),
   });
 });
 

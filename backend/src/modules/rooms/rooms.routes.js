@@ -11,6 +11,7 @@ import { router as moderationRouter } from './rooms_moderation.routes.js';
 import { router as scoreboardRouter } from './rooms_scoreboard.routes.js';
 import { router as mediaRouter } from './rooms_media.routes.js';
 import { hourlyTopHosts } from './hourly_pin.service.js';
+import { roomHonors } from '../events/honor_titles.service.js';
 import { roomList } from './room_list.js';
 import { ROOM_COVER_ANIM, coverNow, coverSql, requireRoomGif, roomGifRight, setAnimatedCover } from './room_cover.service.js';
 import { storeScreened } from '../media/images.service.js';
@@ -119,9 +120,12 @@ router.get('/', optionalAuth, async (req, res) => {
     if (top.rank === 1) scored.unshift({ ...scored.splice(i, 1)[0], hourlyTop: top.until });
     else if (!scored[i].x.is_hidden) scored[i] = { ...scored[i], hourlyRank: top.rank };
   }
+  const shown = scored.slice(0, 100);
+  // Onur unvanları (kapağın üst şeridi): gizli sahibin unvanı verilmez. Liste bellekteki tek kayıttan okunur, oda başına sorgu yoktur.
+  const honors = await Promise.all(shown.map(({ x }) => (x.is_hidden ? [] : roomHonors(x.owner_id, x.room_type))));
   // Kullanıcı sütunlarındaki "id" (= sahip kimliği) oda kimliğiyle karışmasın diye oda alanları takma adla alınır.
   res.json({
-    rooms: scored.slice(0, 100).map(({ x, hot, hourlyTop, hourlyRank }) => ({
+    rooms: shown.map(({ x, hot, hourlyTop, hourlyRank }, i) => ({
       id: x.room_id, roomNumber: x.room_number ?? null, coverUrl: x.cover_url ?? null, bagCount: x.bag_count, name: x.room_name, roomType: x.room_type, layout: x.room_layout === 'live' ? 'live' : 'grid', seatCount: x.seat_count, ownerId: x.owner_id, createdAt: x.room_created_at,
       memberCount: x.member_count, micCount: x.mic_count, tags: x.tags ?? [], locked: x.locked, theme: x.theme ?? 'default', themeImageUrl: localImage(x.theme_image_url),
       avatars: Array.isArray(x.avatars) ? x.avatars : [],
@@ -129,6 +133,7 @@ router.get('/', optionalAuth, async (req, res) => {
       // Saatlik 1: sabitleme bitiş zamanı (yalnız sabitlenen odada).
       hourlyTopUntil: hourlyTop ?? undefined,
       hourlyRank,
+      honors: honors[i].length ? honors[i] : undefined,
       // Kartın çerçevesi sahibin TAKTIĞI oda kartıdır (owner.roomCardUrl). 2.193–2.195 uygulamaları ödül kartlarını adresinden
       // tanımaz, bu alandan çizer: yalnız o kart takılıysa gönderilir, yani orada da kişinin seçimi geçerlidir.
       ownerTitle: x.is_hidden ? undefined : OLD_APP_TITLE[x.cosmetics?.room_card],

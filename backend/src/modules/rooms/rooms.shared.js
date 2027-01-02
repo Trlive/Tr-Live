@@ -184,8 +184,6 @@ export const ACTIVE_ROOM_BY_HOST = `
       'memberCount', (SELECT COUNT(*)::int FROM room_members rm WHERE rm.room_id = r.id AND (rm.microphone OR rm.user_id NOT IN (SELECT id FROM active_ghosts))))
    FROM rooms r WHERE r.owner_id = h.host_id AND r.is_active = TRUE AND r.is_hidden = FALSE ORDER BY r.created_at DESC LIMIT 1)`;
 
-export const MIC_EMOJI_COUNT = 24;
-
 export async function releaseSeat(roomId, userId) {
   await unseat(userId, roomId);
   scoresMayReset(roomId);

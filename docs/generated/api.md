@@ -4,7 +4,7 @@
 
 Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek) · **👑** yalnızca yönetici · **🔑** yalnızca işletme sahibi (2FA) · açık: kapı uçun içinde denetlenir ya da herkese açıktır · **⏱** hız sınırı adı. (?) = ön eki çözülemeyen (dinamik bağlanan) router.
 
-**Toplam 769 uç** (77 dosya).
+**Toplam 774 uç** (79 dosya).
 
 ## modules/admin/admin_activity.routes.js
 
@@ -107,6 +107,15 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | GET | `/api/admin/dealers/:dealerId/transactions` | 👑 |  | Bayinin hareketleri (sayfalı). | `router` |
 | GET | `/api/admin/topup-requests` | 👑 |  | Bekleyen (varsayılan) veya belirli durumdaki talepler. Onayda bayi bakiyesi artar; red bakiyeyi değiştirmez. | `router` |
 | POST | `/api/admin/topup-requests/:id/review` | 🔑 |  | Talebi onayla (approve) veya reddet (reject). | `router` |
+
+## modules/admin/admin_emojis.routes.js
+
+| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
+|---|---|---|---|---|---|
+| GET | `/api/admin/mic-emojis` | 👑 |  |  | `router` |
+| POST | `/api/admin/mic-emojis` | 👑 |  |  | `router` |
+| PATCH | `/api/admin/mic-emojis/:id` | 👑 |  |  | `router` |
+| DELETE | `/api/admin/mic-emojis/:id` | 👑 |  |  | `router` |
 
 ## modules/admin/admin_events.routes.js
 
@@ -496,6 +505,13 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | POST | `/api/admin/dealer-shop/methods` | 🔑 |  |  | `shopAdminRouter` |
 | PATCH | `/api/admin/dealer-shop/methods/:id` | 🔑 |  |  | `shopAdminRouter` |
 | DELETE | `/api/admin/dealer-shop/methods/:id` | 🔑 |  |  | `shopAdminRouter` |
+
+## modules/emoji/emoji.routes.js
+
+| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
+|---|---|---|---|---|---|
+| GET | `/api/emoji/noto/:code` | açık | emoji | ?still=1: zayıf telefonlar için tek karelik hâli (hareketlinin ilk karesi bazı emojilerde yarımdır). | `router` |
+| GET | `/api/emoji/mic` | 🔒 |  | Panelden eklenen emojiler ve kişinin WIP seviyesi (kilitli emojiyi göstermek için). | `router` |
 
 ## modules/events/events.routes.js
 
@@ -932,7 +948,7 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
 | POST | `/api/rooms/:roomId/mic/take` | 🔒 | mic | ---------- Mikrofon / koltuk ---------- | `router` |
-| POST | `/api/rooms/:roomId/mic-emoji` | 🔒 | mic_emoji | Mikrofon emojisi: koltuktaki kişi 3 hareketli emojiden birini gönderir, koltuğunda birkaç saniye oynar. | `router` |
+| POST | `/api/rooms/:roomId/mic-emoji` | 🔒 | mic_emoji | Mikrofon emojisi: koltuktaki kişinin gönderdiği hareketli emoji koltuğunda birkaç saniye oynar (bkz. emoji.service.js). | `router` |
 | GET | `/api/rooms/:roomId/mic/queue` | 🔒 |  | ---------- Mikrofon sırası ---------- | `router` |
 | POST | `/api/rooms/:roomId/mic/queue` | 🔒 | mic_queue |  | `router` |
 | DELETE | `/api/rooms/:roomId/mic/queue` | 🔒 |  |  | `router` |
@@ -1032,7 +1048,6 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | GET | `/api/app/config` | (isteğe bağlı) |  |  | `router` |
 | GET | `/api/push/latest` | açık | push_poll | Herkese açık duyuru olduğu için giriş gerektirmez. [after]: telefonda gösterilen son bildirimin numarası. | `router` |
 | POST | `/api/client-errors` | (isteğe bağlı) | client_errors | Giriş ekranındaki hatalar da gönderilebilsin diye oturum zorunlu değildir; IP başına sınırlıdır. | `router` |
-| GET | `/api/emoji/noto/:code` | açık | emoji |  | `router` |
 | GET | `/api/legal/terms.json` | açık |  |  | `router` |
 | GET | `/api/legal/privacy.json` | açık |  |  | `router` |
 | GET | `/api/legal/child-safety.json` | açık |  |  | `router` |

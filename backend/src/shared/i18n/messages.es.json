@@ -877,5 +877,12 @@
 "Hareketli oda profili kazandın 🎁": "Ganaste un perfil de sala animado 🎁",
 "Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Ahora puedes poner tu propio GIF como portada: en tu sala, toca el nombre arriba a la izquierda y luego “Añadir portada GIF”.",
 "Arama metni çok uzun.": "El texto de búsqueda es demasiado largo.",
-"Hoş geldin paketindeki WIP 10 süresi 0-30 gün olmalı.": "La duración de WIP 10 en el paquete de bienvenida debe ser de 0 a 30 días."
+"Hoş geldin paketindeki WIP 10 süresi 0-30 gün olmalı.": "La duración de WIP 10 en el paquete de bienvenida debe ser de 0 a 30 días.",
+"{0} {1} ile {2} arasında olmalı.": "{0} debe estar entre {1} y {2}.",
+"En fazla {0} özel emoji olabilir. Önce kullanılmayanları silin.": "Puede haber como máximo {0} emojis personalizados. Elimina antes los que no uses.",
+"Değişiklik gönderilmedi.": "No se envió ningún cambio.",
+"Emoji görselini buradan yükleyin (GIF, WebP ya da PNG).": "Sube aquí la imagen del emoji (GIF, WebP o PNG).",
+"Emoji dosyası en fazla 1 MB olabilir. Daha kısa ya da küçük bir GIF/WebP yükleyin.": "El archivo del emoji puede tener como máximo 1 MB. Sube un GIF/WebP más corto o pequeño.",
+"Bu emojiyi yalnız SWIP üyeleri kullanabilir.": "Solo los miembros SWIP pueden usar este emoji.",
+"Bu emoji {0} ve üstü üyelere açık.": "Este emoji es para {0} o superior."
 }

@@ -877,5 +877,12 @@
 "Hareketli oda profili kazandın 🎁": "ربحت ملف غرفة متحركًا 🎁",
 "Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "يمكنك الآن وضع GIF خاص بك كغلاف: في غرفتك اضغط على اسم الغرفة أعلى اليسار ثم «أضف غلاف GIF».",
 "Arama metni çok uzun.": "نص البحث طويل جدًا.",
-"Hoş geldin paketindeki WIP 10 süresi 0-30 gün olmalı.": "يجب أن تكون مدة WIP 10 في حزمة الترحيب من 0 إلى 30 يومًا."
+"Hoş geldin paketindeki WIP 10 süresi 0-30 gün olmalı.": "يجب أن تكون مدة WIP 10 في حزمة الترحيب من 0 إلى 30 يومًا.",
+"{0} {1} ile {2} arasında olmalı.": "يجب أن يكون {0} بين {1} و{2}.",
+"En fazla {0} özel emoji olabilir. Önce kullanılmayanları silin.": "الحد الأقصى {0} رمزًا مخصصًا. احذف غير المستخدم أولًا.",
+"Değişiklik gönderilmedi.": "لم يتم إرسال أي تغيير.",
+"Emoji görselini buradan yükleyin (GIF, WebP ya da PNG).": "ارفع صورة الرمز من هنا (GIF أو WebP أو PNG).",
+"Emoji dosyası en fazla 1 MB olabilir. Daha kısa ya da küçük bir GIF/WebP yükleyin.": "الحد الأقصى لملف الرمز 1 ميغابايت. ارفع GIF/WebP أقصر أو أصغر.",
+"Bu emojiyi yalnız SWIP üyeleri kullanabilir.": "هذا الرمز لأعضاء SWIP فقط.",
+"Bu emoji {0} ve üstü üyelere açık.": "هذا الرمز لأعضاء {0} فأعلى."
 }

@@ -97,9 +97,9 @@ void main() {
       // Açılır profil penceresi: profil, rozetler, ilişkiler.
       if (p.startsWith('/api/cp/wall/')) {
         return j({
-          'cp': {'user': people[1]},
-          'friend': {'items': [{'user': people[2]}, {'user': people[4]}]},
-          'kanka': {'items': [{'user': people[3]}]},
+          'cp': {'user': people[1], 'level': 5, 'days': 214},
+          'friend': {'items': [{'user': people[2], 'level': 3, 'days': 96}, {'user': people[4], 'level': 1, 'days': 12}]},
+          'kanka': {'items': [{'user': people[3], 'level': 4, 'days': 140}]},
         });
       }
       if (p.startsWith('/api/cp/with/')) return j({'level': 0, 'exp': '0', 'levelStartExp': '0', 'nextLevelExp': '10000', 'relation': 'none'});
@@ -125,6 +125,9 @@ void main() {
             'friends': 41,
             'hostBadge': 'altin',
             'family': {'name': 'Anadolu Kartalları'},
+            'honors': [
+              for (final c in const ['hourly1', 'queen', 'cp1']) {'code': c, 'until': DateTime.now().add(const Duration(days: 3)).toIso8601String()},
+            ],
           },
         });
       }

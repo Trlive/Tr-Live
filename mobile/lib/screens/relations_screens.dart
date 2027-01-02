@@ -4,6 +4,7 @@ import '../services/api.dart';
 import '../services/session.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/cp_widgets.dart';
 import '../widgets/fig.dart';
 
 /// İlişki türü etiketi: cp · friend (En İyi Arkadaş) · kanka
@@ -290,7 +291,7 @@ class _RelSection extends StatelessWidget {
           Row(children: [
             for (var i = 0; i < 3; i++) ...[
               if (i > 0) const SizedBox(width: 8),
-              Expanded(child: i < items.length ? RelCard(kind: kind, item: items[i], onTap: () => onTapUser(mapOf(items[i]['user']))) : const SizedBox()),
+              Expanded(child: i < items.length ? relItemCard(kind, items[i], onTap: () => onTapUser(mapOf(items[i]['user']))) : const SizedBox()),
             ],
           ]),
       ]),
@@ -298,51 +299,15 @@ class _RelSection extends StatelessWidget {
   }
 }
 
-/// En İyi Arkadaş (mor) / Kanka (mavi) kartı.
-class RelCard extends StatelessWidget {
-  final String kind;
-  final Map<String, dynamic> item;
-  final VoidCallback? onTap;
-  const RelCard({super.key, required this.kind, required this.item, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final blue = kind == 'kanka';
-    final c1 = blue ? FigPal.blueCard1 : FigPal.purpleCard1;
-    final c2 = blue ? FigPal.blueCard2 : FigPal.purpleCard2;
-    final border = blue ? FigPal.blueBorder : FigPal.purpleBorder;
-    final text = blue ? FigPal.blueText : FigPal.purpleText;
-    final u = mapOf(item['user']);
-    return GestureDetector(
+/// Duvarın ve listelerin kartı: kişinin adı, seviyesi ve gün sayısıyla kare ilişki kartı.
+Widget relItemCard(String kind, Map<String, dynamic> item, {VoidCallback? onTap}) => RelationCard(
+      user: mapOf(item['user']),
+      kind: kind,
+      level: (item['level'] as num?)?.toInt() ?? 0,
+      days: (item['days'] as num?)?.toInt() ?? 0,
+      named: true,
       onTap: onTap,
-      child: AspectRatio(
-        aspectRatio: 101 / 150,
-        child: Container(
-          padding: const EdgeInsets.all(3),
-          decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12), border: Border.all(color: border, width: 2)),
-          child: Container(
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(9), gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [c1, c2])),
-            child: LayoutBuilder(builder: (context, box) {
-              final s = box.maxWidth / 94;
-              // Yazılar kartın boyuna göre ölçülür: telefonun yazı boyutu ayarı kartı taşırmasın.
-              return MediaQuery.withNoTextScaling(child: Column(mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
-                FittedBox(fit: BoxFit.scaleDown, child: Text(relLabel(kind), style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 13 * s))),
-                Text('Lv.${item['level'] ?? 0}', style: TextStyle(color: text, fontWeight: FontWeight.w600, fontSize: 10.5 * s)),
-                Container(
-                  padding: EdgeInsets.all(2 * s),
-                  decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
-                  child: UserAvatar(user: u, radius: 21 * s),
-                ),
-                Text(_short(_nameOf(u), 8), maxLines: 1, style: TextStyle(color: text, fontWeight: FontWeight.w600, fontSize: 12.5 * s)),
-                Text(tx('{v1} Gün', {'v1': item['days'] ?? 0}), style: TextStyle(color: text, fontWeight: FontWeight.w700, fontSize: 12.5 * s)),
-              ]));
-            }),
-          ),
-        ),
-      ),
     );
-  }
-}
 
 /// "En iyi arkadaşlar" / "Kankalar" tam liste (3'lü ızgara). Kendi listende kalemle düzenle: X ile ilişkiyi bitir.
 class RelationListScreen extends StatefulWidget {
@@ -389,10 +354,10 @@ class _RelationListScreenState extends State<RelationListScreen> {
               ? Center(child: Text(tx('Liste boş.'), style: TextStyle(color: Pal.textDim)))
               : GridView.builder(
                   padding: const EdgeInsets.fromLTRB(14, 10, 14, 24),
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 16, crossAxisSpacing: 12, childAspectRatio: 101 / 150),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 3, mainAxisSpacing: 12, crossAxisSpacing: 12),
                   itemCount: items.length,
                   itemBuilder: (_, i) => Stack(clipBehavior: Clip.none, children: [
-                    Positioned.fill(child: RelCard(kind: widget.kind, item: items[i], onTap: () => _openProfile(context, mapOf(items[i]['user']), widget.profileBuilder))),
+                    Positioned.fill(child: relItemCard(widget.kind, items[i], onTap: () => _openProfile(context, mapOf(items[i]['user']), widget.profileBuilder))),
                     if (_edit)
                       Positioned(
                         right: -6,
@@ -863,7 +828,7 @@ class _RelationPickSheetState extends State<RelationPickSheet> {
                     SizedBox(height: 160, child: Stack(alignment: Alignment.center, children: [
                       const Positioned(left: 0, child: Fig('wing', width: 130, height: 120)),
                       const Positioned(right: 0, child: Fig('wing', width: 130, height: 120, flipX: true)),
-                      SizedBox(width: 150, child: RelCard(kind: _kind, item: {'user': widget.other, 'level': 1, 'days': 0})),
+                      SizedBox(width: 136, child: relItemCard(_kind, {'user': widget.other, 'level': 1, 'days': 0})),
                     ])),
                   const SizedBox(height: 6),
                   if (_kind == 'cp')
