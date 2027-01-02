@@ -1160,5 +1160,10 @@
 "Görev henüz tamamlanmadı.": "The task is not completed yet.",
 "Ödül şu an hazır değil.": "The reward is not available right now.",
 "Bu ayın ödülünü aldınız.": "You have already claimed this month's reward.",
-"Ödülü ajans sahibi alır.": "Only the agency owner can claim the reward."
+"Ödülü ajans sahibi alır.": "Only the agency owner can claim the reward.",
+"Bu kullanıcı yalnızca arkadaşlarından mesaj alıyor.": "This user only receives messages from friends.",
+"Arkadaş olmadan en çok 3 mesaj gönderebilirsiniz. Devam etmek için arkadaşlık isteğinizin kabul edilmesi gerekiyor.": "You can send at most 3 messages without being friends. To continue, your friend request must be accepted.",
+"Mesaj için 1.000 Coin gerekiyor.": "A message costs 1,000 Coins.",
+"Fotoğraf göndermek için önce arkadaş olmalısınız.": "You must be friends to send a photo.",
+"Arkadaş olmadan mesaj": "Message to a non-friend"
 }

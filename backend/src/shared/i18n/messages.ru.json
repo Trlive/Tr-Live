@@ -864,5 +864,10 @@
 "Görev henüz tamamlanmadı.": "Задание ещё не выполнено.",
 "Ödül şu an hazır değil.": "Награда сейчас недоступна.",
 "Bu ayın ödülünü aldınız.": "Вы уже получили награду за этот месяц.",
-"Ödülü ajans sahibi alır.": "Награду может получить только владелец агентства."
+"Ödülü ajans sahibi alır.": "Награду может получить только владелец агентства.",
+"Bu kullanıcı yalnızca arkadaşlarından mesaj alıyor.": "Этот пользователь получает сообщения только от друзей.",
+"Arkadaş olmadan en çok 3 mesaj gönderebilirsiniz. Devam etmek için arkadaşlık isteğinizin kabul edilmesi gerekiyor.": "Не будучи друзьями, можно отправить не более 3 сообщений. Чтобы продолжить, нужно, чтобы вашу заявку в друзья приняли.",
+"Mesaj için 1.000 Coin gerekiyor.": "Сообщение стоит 1000 монет.",
+"Fotoğraf göndermek için önce arkadaş olmalısınız.": "Чтобы отправить фото, нужно быть друзьями.",
+"Arkadaş olmadan mesaj": "Сообщение не другу"
 }

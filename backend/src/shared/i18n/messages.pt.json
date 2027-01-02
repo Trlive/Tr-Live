@@ -864,5 +864,10 @@
 "Görev henüz tamamlanmadı.": "A tarefa ainda não foi concluída.",
 "Ödül şu an hazır değil.": "A recompensa não está disponível agora.",
 "Bu ayın ödülünü aldınız.": "Você já resgatou a recompensa deste mês.",
-"Ödülü ajans sahibi alır.": "Somente o dono da agência pode resgatar a recompensa."
+"Ödülü ajans sahibi alır.": "Somente o dono da agência pode resgatar a recompensa.",
+"Bu kullanıcı yalnızca arkadaşlarından mesaj alıyor.": "Este usuário só recebe mensagens de amigos.",
+"Arkadaş olmadan en çok 3 mesaj gönderebilirsiniz. Devam etmek için arkadaşlık isteğinizin kabul edilmesi gerekiyor.": "Sem amizade, você pode enviar no máximo 3 mensagens. Para continuar, seu pedido de amizade precisa ser aceito.",
+"Mesaj için 1.000 Coin gerekiyor.": "Uma mensagem custa 1.000 Moedas.",
+"Fotoğraf göndermek için önce arkadaş olmalısınız.": "Vocês precisam ser amigos para enviar uma foto.",
+"Arkadaş olmadan mesaj": "Mensagem sem amizade"
 }

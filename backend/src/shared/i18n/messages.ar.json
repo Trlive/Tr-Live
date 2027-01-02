@@ -864,5 +864,10 @@
 "Görev henüz tamamlanmadı.": "لم تكتمل المهمة بعد.",
 "Ödül şu an hazır değil.": "المكافأة غير متاحة الآن.",
 "Bu ayın ödülünü aldınız.": "لقد استلمت مكافأة هذا الشهر بالفعل.",
-"Ödülü ajans sahibi alır.": "يمكن لمالك الوكالة فقط استلام المكافأة."
+"Ödülü ajans sahibi alır.": "يمكن لمالك الوكالة فقط استلام المكافأة.",
+"Bu kullanıcı yalnızca arkadaşlarından mesaj alıyor.": "هذا المستخدم يستقبل الرسائل من أصدقائه فقط.",
+"Arkadaş olmadan en çok 3 mesaj gönderebilirsiniz. Devam etmek için arkadaşlık isteğinizin kabul edilmesi gerekiyor.": "يمكنك إرسال 3 رسائل كحد أقصى دون صداقة. للمتابعة يجب قبول طلب صداقتك.",
+"Mesaj için 1.000 Coin gerekiyor.": "تكلّف الرسالة 1,000 عملة.",
+"Fotoğraf göndermek için önce arkadaş olmalısınız.": "يجب أن تكونا صديقين لإرسال صورة.",
+"Arkadaş olmadan mesaj": "رسالة دون صداقة"
 }

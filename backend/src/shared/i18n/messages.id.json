@@ -864,5 +864,10 @@
 "Görev henüz tamamlanmadı.": "Tugas belum selesai.",
 "Ödül şu an hazır değil.": "Hadiah belum tersedia saat ini.",
 "Bu ayın ödülünü aldınız.": "Anda sudah mengambil hadiah bulan ini.",
-"Ödülü ajans sahibi alır.": "Hanya pemilik agensi yang dapat mengambil hadiah."
+"Ödülü ajans sahibi alır.": "Hanya pemilik agensi yang dapat mengambil hadiah.",
+"Bu kullanıcı yalnızca arkadaşlarından mesaj alıyor.": "Pengguna ini hanya menerima pesan dari teman.",
+"Arkadaş olmadan en çok 3 mesaj gönderebilirsiniz. Devam etmek için arkadaşlık isteğinizin kabul edilmesi gerekiyor.": "Tanpa berteman kamu bisa mengirim paling banyak 3 pesan. Untuk lanjut, permintaan pertemananmu harus diterima.",
+"Mesaj için 1.000 Coin gerekiyor.": "Satu pesan berbiaya 1.000 Koin.",
+"Fotoğraf göndermek için önce arkadaş olmalısınız.": "Kalian harus berteman untuk mengirim foto.",
+"Arkadaş olmadan mesaj": "Pesan tanpa berteman"
 }
