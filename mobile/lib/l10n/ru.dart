@@ -1407,6 +1407,8 @@ const kRu = <String, String>{
   'Rozet': 'Значок',
   'Profil kartı': 'Карточка профиля',
   'Giriş efekti': 'Эффект входа',
+  'Yönetim': 'Администрация',
+  'Yönetim Oda Kartı': 'Карточка комнаты «Администрация»',
   'Haftalık Kral Oda Kartı': 'Карточка комнаты «Король недели»',
   'Haftalık Kraliçe Oda Kartı': 'Карточка комнаты «Королева недели»',
   'Haftalık Yıldız Oda Kartı': 'Карточка комнаты «Звезда недели»',

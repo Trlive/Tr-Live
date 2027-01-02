@@ -476,7 +476,7 @@ function WipCard({ data, onChanged }: { data: Detail; onChanged: () => void }) {
 function GrantCard({ data, onChanged }: { data: Detail; onChanged: () => void }) {
   const u = data.user;
   const [cat, setCat] = useState("frame");
-  const items = useApi<{ items: { key: string; name: string; wip?: boolean }[] }>(`/api/admin/grantables?category=${cat}`);
+  const items = useApi<{ items: { key: string; name: string; wip?: boolean }[] }>(`/api/admin/grantables?category=${cat}&userId=${u.id}`);
   const [picked, setKey] = useState("");
   const [days, setDays] = useState("30");
   const fixed = NO_FILE.includes(cat); // tek bir hazır hak: ayrıca öğe seçtirilmez

@@ -1407,6 +1407,8 @@ const kId = <String, String>{
   'Rozet': 'Lencana',
   'Profil kartı': 'Kartu profil',
   'Giriş efekti': 'Efek masuk',
+  'Yönetim': 'Pengelola',
+  'Yönetim Oda Kartı': 'Kartu Ruang Pengelola',
   'Haftalık Kral Oda Kartı': 'Kartu Ruang Raja Mingguan',
   'Haftalık Kraliçe Oda Kartı': 'Kartu Ruang Ratu Mingguan',
   'Haftalık Yıldız Oda Kartı': 'Kartu Ruang Bintang Mingguan',

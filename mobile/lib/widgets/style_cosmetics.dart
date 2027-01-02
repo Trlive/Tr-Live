@@ -465,6 +465,7 @@ Gradient styleRoomSheetGradient(String url) => LinearGradient(
       colors: switch (styleKeyOf(url)) {
         'room_gold' => const [Color(0xFF4A3410), Color(0xFF1C140A), Color(0xFF0B0906)],
         'room_king' => const [Color(0xFF5A1620), Color(0xFF240A10), Color(0xFF0E0608)],
+        'room_staff' => const [Color(0xFF3A3326), Color(0xFF17140F), Color(0xFF0A0907)],
         'room_queen' => const [Color(0xFF6A1C4C), Color(0xFF2A0C22), Color(0xFF10060D)],
         'room_sapphire' => const [Color(0xFF143A8C), Color(0xFF0A1B4A), Color(0xFF050A1E)],
         'room_crescent' => const [Color(0xFF7E0F1E), Color(0xFF34070F), Color(0xFF120306)],

@@ -2088,6 +2088,8 @@ const kEn = <String, String>{
   'Sohbet balonu': 'Chat bubble',
   'Profil kartı': 'Profile card',
   'Giriş efekti': 'Entrance effect',
+  'Yönetim': 'Staff',
+  'Yönetim Oda Kartı': 'Staff Room Card',
   'Haftalık Kral Oda Kartı': 'Weekly King Room Card',
   'Haftalık Kraliçe Oda Kartı': 'Weekly Queen Room Card',
   'Haftalık Yıldız Oda Kartı': 'Weekly Star Room Card',

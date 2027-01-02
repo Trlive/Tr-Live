@@ -1,3 +1,11 @@
+## 2.201.0 — İnce oda kartları, Yönetim oda kartı, hafif ışıltı (02.01.2027)
+
+Veritabanı: 179 (yalnız ekler; geri alma: `tools/sql/geri_al_179_*`). Fiyatlar ve ödül kuralları değişmedi.
+
+- Sekiz oda kartı çerçevesi ince raylı olarak yeniden çizildi (Kraliyet Altını, Neon Kristal, Safir, Hilal, Kral, Kraliçe, Haftalık Yıldız, Saatlik Yayıncı). Kapak fotoğrafı daha büyük görünür. Panelden yüklenen çerçevelerin yeri değişmedi.
+- Yeni **Yönetim Oda Kartı**: panelden yalnız yönetim hesaplarına verilir. Satılmaz, ödül listesine konmaz; yetkisi kalkan hesaptan kendiliğinden düşer (veritabanı da denetler).
+- Kartların kenarında kısa bir ışık dolaşır. Aynı anda tek kart parlar (güçlü telefonda en çok iki), aralarda uygulama yeni kare çizmez. Liste kayarken, uygulama arkadayken, bellek azalınca ve "hareketi azalt" açıkken durur.
+
 ## 2.200.0 — Oda sesi, ödüller, hediye yeri, ücretli mesaj, hareketli oda profili (02.01.2027)
 
 Veritabanı: 176, 177, 178 (yalnız ekler; geri alma: `tools/sql/geri_al_176_*`, `geri_al_177_*`, `geri_al_178_*`). Fiyatlar, maaş ve prim oranları değişmedi.

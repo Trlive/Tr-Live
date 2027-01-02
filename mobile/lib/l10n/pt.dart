@@ -1407,6 +1407,8 @@ const kPt = <String, String>{
   'Rozet': 'Emblema',
   'Profil kartı': 'Cartão de perfil',
   'Giriş efekti': 'Efeito de entrada',
+  'Yönetim': 'Administração',
+  'Yönetim Oda Kartı': 'Cartão de sala Administração',
   'Haftalık Kral Oda Kartı': 'Cartão de sala Rei da semana',
   'Haftalık Kraliçe Oda Kartı': 'Cartão de sala Rainha da semana',
   'Haftalık Yıldız Oda Kartı': 'Cartão de sala Estrela da semana',

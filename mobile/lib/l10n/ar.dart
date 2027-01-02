@@ -1463,6 +1463,8 @@ const kAr = <String, String>{
   'Rozet': 'شارة',
   'Profil kartı': 'بطاقة الملف الشخصي',
   'Giriş efekti': 'تأثير الدخول',
+  'Yönetim': 'الإدارة',
+  'Yönetim Oda Kartı': 'بطاقة غرفة الإدارة',
   'Haftalık Kral Oda Kartı': 'بطاقة غرفة ملك الأسبوع',
   'Haftalık Kraliçe Oda Kartı': 'بطاقة غرفة ملكة الأسبوع',
   'Haftalık Yıldız Oda Kartı': 'بطاقة غرفة نجم الأسبوع',

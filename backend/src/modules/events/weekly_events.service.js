@@ -9,7 +9,7 @@ import { wipLabel } from '../system/wip.service.js';
 import { pushToAll, pushToUsers } from '../notifications/fcm.service.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
 import { shortCache } from '../../shared/utils/load_guard.js';
-import { AUTO_CARD_DAYS, WINNER_ONLY_CARDS, autoCardOf, isWinnerOnly, winnerOnlyError } from '../../shared/utils/winner_cards.js';
+import { AUTO_CARD_DAYS, WINNER_ONLY_CARDS, autoCardOf, reservedCardError } from '../../shared/utils/winner_cards.js';
 
 export const EVENT_KINDS = ['couple', 'king', 'queen', 'star1', 'star2', 'star3', 'star4'];
 export const isStar = (kind) => kind.startsWith('star');
@@ -197,7 +197,8 @@ export async function validateRewards(input, run = query) {
         } else {
           const f = (await run(`SELECT name, image_url FROM store_items WHERE id::text = $1 AND category = $2`, [key, category])).rows[0];
           if (!f) throw bad('Ürün bulunamadı.');
-          if (isWinnerOnly(f.image_url)) throw winnerOnlyError();
+          const reserved = reservedCardError(f.image_url);
+          if (reserved) throw reserved;
           name = f.name; assetUrl = f.image_url;
         }
         out[rank].push({ type: 'item', category, itemKey: key, name, assetUrl, wipLevel, days });

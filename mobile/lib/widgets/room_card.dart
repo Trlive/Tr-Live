@@ -86,11 +86,13 @@ class RoomCard extends StatelessWidget {
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
           child: LayoutBuilder(builder: (context, box) {
           final cw = box.maxWidth; // kart (görsel) genişliği; görsel karedir
-          // Süslü çerçevede etiketler taşların ve levhanın içinde kalan alana çekilir.
+          // Süslü çerçevede etiketler köşe taşlarının ve levhanın içinde kalan alana çekilir. Çizimlerimiz incedir;
+          // panelden yüklenen çerçevenin kalınlığı bilinmez, ona geniş pay bırakılır.
           final framed = ornament != null;
-          final inset = cw * (framed ? 0.135 : 0.042);
-          final insetTop = framed ? cw * (ornament.title != null ? 0.15 : 0.13) : inset;
-          final insetBottom = framed ? cw * 0.15 : inset;
+          final slim = ornament != null && ornament.url == null;
+          final inset = cw * (!framed ? 0.042 : slim ? 0.075 : 0.135);
+          final insetTop = !framed ? inset : cw * (!slim ? 0.13 : ornament.title != null ? 0.088 : 0.075);
+          final insetBottom = !framed ? inset : cw * (slim ? 0.078 : 0.15);
           final tagH = (cw * 0.082).clamp(14.0, 20.0).toDouble();
           final av = (cw * 0.104).clamp(16.0, 26.0).toDouble();
           final shown = avatars.take(8).toList();
@@ -101,7 +103,7 @@ class RoomCard extends StatelessWidget {
                 Positioned.fill(
                   // Çerçeveli kartta fotoğraf, çerçevenin çubuklarının altında biter (dışına taşmaz).
                   child: Container(
-                    margin: framed ? EdgeInsets.all(cw * 0.03) : EdgeInsets.zero,
+                    margin: framed ? EdgeInsets.all(cw * (slim ? 0.020 : 0.03)) : EdgeInsets.zero,
                     // Bir kademe yükseltilmiş görünüm: altında gölge; aktif odada hafif sarı ışıma.
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),

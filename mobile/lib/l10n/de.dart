@@ -1407,6 +1407,8 @@ const kDe = <String, String>{
   'Rozet': 'Abzeichen',
   'Profil kartı': 'Profilkarte',
   'Giriş efekti': 'Eintrittseffekt',
+  'Yönetim': 'Verwaltung',
+  'Yönetim Oda Kartı': 'Raumkarte „Verwaltung“',
   'Haftalık Kral Oda Kartı': 'Raumkarte „König der Woche“',
   'Haftalık Kraliçe Oda Kartı': 'Raumkarte „Königin der Woche“',
   'Haftalık Yıldız Oda Kartı': 'Raumkarte „Star der Woche“',

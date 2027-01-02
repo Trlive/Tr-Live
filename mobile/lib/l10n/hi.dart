@@ -1463,6 +1463,8 @@ const kHi = <String, String>{
   'Rozet': 'बैज',
   'Profil kartı': 'प्रोफ़ाइल कार्ड',
   'Giriş efekti': 'एंट्री इफ़ेक्ट',
+  'Yönetim': 'प्रबंधन',
+  'Yönetim Oda Kartı': 'प्रबंधन रूम कार्ड',
   'Haftalık Kral Oda Kartı': 'साप्ताहिक राजा रूम कार्ड',
   'Haftalık Kraliçe Oda Kartı': 'साप्ताहिक रानी रूम कार्ड',
   'Haftalık Yıldız Oda Kartı': 'साप्ताहिक सितारा रूम कार्ड',

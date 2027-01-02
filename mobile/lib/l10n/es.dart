@@ -1407,6 +1407,8 @@ const kEs = <String, String>{
   'Rozet': 'Insignia',
   'Profil kartı': 'Tarjeta de perfil',
   'Giriş efekti': 'Efecto de entrada',
+  'Yönetim': 'Administración',
+  'Yönetim Oda Kartı': 'Tarjeta de sala Administración',
   'Haftalık Kral Oda Kartı': 'Tarjeta de sala Rey de la semana',
   'Haftalık Kraliçe Oda Kartı': 'Tarjeta de sala Reina de la semana',
   'Haftalık Yıldız Oda Kartı': 'Tarjeta de sala Estrella semanal',
