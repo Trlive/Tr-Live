@@ -85,6 +85,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
         'agency_transfer' => Icons.swap_horiz_rounded,
         'agency_assistant' || 'agency_invite' => Icons.support_agent,
         'team_message' => Icons.verified_rounded,
+        'room_cover' => Icons.gif_box_rounded,
         'agency_salary' => Icons.payments_rounded,
         'dealer_credit' => Icons.monetization_on_rounded,
         _ => Icons.notifications_rounded,
@@ -93,7 +94,7 @@ class _NotificationsPageState extends State<NotificationsPage> {
   Color _color(String kind) => switch (kind) {
         'post_like' || 'relation_request' => Pal.pink,
         'post_comment' => Pal.cyan,
-        'follow' || 'friend_request' || 'friend_accept' => Pal.amber,
+        'follow' || 'friend_request' || 'friend_accept' || 'room_cover' => Pal.amber,
         'room_open' => Pal.green,
         'family_notice' || 'family_join' || 'family_request' => Pal.purple,
         'agency_notice' || 'agency_assistant' || 'agency_invite' => const Color(0xFF38BDF8),

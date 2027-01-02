@@ -1,11 +1,13 @@
 // Paket 1: Coin paketleri (fiyat / miktar / bonus) yalnızca işletme sahibine aittir.
 // Yönetici paneli — katalog ve mağaza.
 // Ortak yardımcılar ve import'lar: admin.shared.js
+import { isWinnerOnly, winnerOnlyError } from '../../shared/utils/winner_cards.js';
 import { Router } from 'express';
-import { COLORED_IDS, GIFT_TABS, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, equipIfNone, express, fail, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packStatus, positiveInt, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel } from './admin.shared.js';
+import { COLORED_IDS, GIFT_TABS, GRANT_ONLY, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, equipIfNone, express, fail, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packStatus, positiveInt, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { topDownloaders } from '../media/media_access.service.js';
 import { giftFormat } from '../media/media.service.js';
+import { notifyRoomGif } from '../rooms/room_cover.service.js';
 import { getConfig } from '../system/app_config.service.js';
 import { currentRate } from '../finance/fx.service.js';
 import { storePriceCents, usdCentsOf } from '../../shared/rules/store_pricing.rules.js';
@@ -73,7 +75,8 @@ router.get('/grantables', async (req, res) => {
   } else if (category === 'entrance_effect') {
     items = (await query(`SELECT id::text AS key, name, animation_url AS image_url FROM entrance_effects WHERE is_active = TRUE ORDER BY name`)).rows;
   } else {
-    items = (await query(`SELECT id::text AS key, name, image_url FROM store_items WHERE category = $1 AND is_active = TRUE ORDER BY name`, [category])).rows;
+    // Haftalık Kral / Kraliçe kartı elle verilmez: listede de çıkmaz.
+    items = (await query(`SELECT id::text AS key, name, image_url FROM store_items WHERE category = $1 AND is_active = TRUE ORDER BY name`, [category])).rows.filter((x) => !isWinnerOnly(x.image_url));
   }
   // WIP kademelerinin çerçeve / sohbet balonu / rozet / giriş efekti ayrı ayrı verilebilir (WIP üyeliği olmadan da görünür).
   const wipItems = WIP_GRANT_KIND[category]
@@ -151,6 +154,7 @@ router.post('/users/:userId/grant', async (req, res) => {
   } else {
     const f = (await query(`SELECT name, image_url FROM store_items WHERE id::text = $1 AND category = $2`, [key, category])).rows[0];
     if (!f) throw fail('Ürün bulunamadı.', 404);
+    if (isWinnerOnly(f.image_url)) throw winnerOnlyError();
     ({ name, image_url: asset } = f);
   }
   const r = await query(
@@ -165,6 +169,7 @@ router.post('/users/:userId/grant', async (req, res) => {
   );
   res.status(201).json({ id: r.rows[0].id, name });
   announceUserChange(userId);
+  if (category === 'room_cover') void notifyRoomGif(userId).catch((e) => console.error('[oda profili] bildirim:', e.message));
 });
 
 // Test örnekleri: her görünüm türünden birer örnek ürün (mağazada satılmaz) oluşturur ve yöneticinin kendisine
@@ -430,6 +435,8 @@ router.get('/store/items', requireSuperAdmin, async (_req, res) => {
 
 router.post('/store/items', requireSuperAdmin, async (req, res) => {
   const category = oneOf(req.body?.category, STORE_CATS, 'Kategori');
+  // Hareketli oda profili tek bir hazır haktır (migration 178); GIF'i kullanıcı kendisi koyar.
+  if (category === 'room_cover') throw fail('Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.');
   const name = text(req.body?.name, 'Ad', { min: 2, max: 100, required: true });
   const imageUrl = assetUrl(req.body?.imageUrl, 'Görsel adresi') ?? (() => { throw fail('Görsel adresi gerekli.'); })();
   const price = bigAmount(req.body?.priceCoins ?? 0, 'Fiyat');
@@ -440,7 +447,7 @@ router.post('/store/items', requireSuperAdmin, async (req, res) => {
   if (category === 'entrance_effect') refId = (await query(`INSERT INTO entrance_effects(name, animation_url, duration_ms) VALUES($1,$2,4000) RETURNING id`, [name, imageUrl])).rows[0].id;
   const r = await query(
     `INSERT INTO store_items(category, name, image_url, ref_id, price_coins, duration_days, for_sale) VALUES($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
-    [category, name, imageUrl, refId, price.toString(), days, req.body?.forSale !== false && category !== 'badge'],
+    [category, name, imageUrl, refId, price.toString(), days, req.body?.forSale !== false && !GRANT_ONLY.has(category)],
   );
   res.status(201).json({ id: r.rows[0].id });
 });
@@ -455,7 +462,11 @@ router.post('/store/items/:id/active', requireSuperAdmin, async (req, res) => {
 
 router.delete('/gifts/:id', requireSuperAdmin, async (req, res) => removeOrHide(res, 'gifts', uuid(req.params.id, 'Kimlik'), 'Geçmişte gönderildiği için silinmedi, gizlendi.'));
 
-router.delete('/store/items/:id', requireSuperAdmin, async (req, res) => removeOrHide(res, 'store_items', uuid(req.params.id, 'Kimlik'), 'Geçmişte alındığı için silinmedi, gizlendi.'));
+router.delete('/store/items/:id', requireSuperAdmin, async (req, res) => {
+  const id = uuid(req.params.id, 'Kimlik');
+  if ((await query(`SELECT 1 FROM store_items WHERE id = $1 AND category = 'room_cover'`, [id])).rowCount) throw fail('Bu öğe silinemez; vermek istemiyorsanız kapatın.', 409);
+  return removeOrHide(res, 'store_items', id, 'Geçmişte alındığı için silinmedi, gizlendi.');
+});
 
 router.delete('/frames/:id', requireSuperAdmin, async (req, res) => removeOrHide(res, 'frames', uuid(req.params.id, 'Kimlik'), 'Kullanıcılarda olduğu için silinmedi, gizlendi.'));
 
@@ -517,11 +528,12 @@ router.post('/store/items/:id/edit', requireSuperAdmin, async (req, res) => {
   const days = b.durationDays === undefined ? null : positiveInt(b.durationDays, 'Süre (gün)', 3650);
   if (b.forSale !== undefined && typeof b.forSale !== 'boolean') throw fail('forSale true/false olmalı.');
   const forSale = b.forSale === undefined ? null : b.forSale;
+  if (forSale === true && isWinnerOnly((await query(`SELECT image_url FROM store_items WHERE id = $1`, [id])).rows[0]?.image_url)) throw winnerOnlyError();
   const r = await tx(async (c) => {
     const u = await c.query(
       `UPDATE store_items SET name = COALESCE($2, name), price_coins = COALESCE($3::bigint, price_coins),
          duration_days = COALESCE($4::int, duration_days),
-         for_sale = COALESCE($5::boolean, for_sale) AND category <> 'badge' AND COALESCE($3::bigint, price_coins) > 0
+         for_sale = COALESCE($5::boolean, for_sale) AND category NOT IN ('badge', 'room_cover') AND COALESCE($3::bigint, price_coins) > 0
        WHERE id = $1 RETURNING category, ref_id`,
       [id, name, price, days, forSale],
     );

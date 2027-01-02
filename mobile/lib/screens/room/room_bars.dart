@@ -509,13 +509,18 @@ extension _RoomBars on _RoomScreenState {
     toast(context, _roomMuted ? tx('Oda sesi kapatıldı (yalnızca sizde).') : tx('Oda sesi açıldı.'));
   }
 
+  /// Bu telefonda odadan hiç ses çıkmamalı mı: oda sesi kapalı, telefon araması sürüyor ya da telefonun sesi sonuna kadar kısık.
+  bool get _roomSilent => _roomMuted || CallGuard.instance.inCall.value || RoomAudio.systemSilent.value;
+
   /// Uzaktaki konuşmacıların sesini bu cihazda kapatır / açar.
   /// Oda sesi: kullanıcı kapattıysa ya da telefon araması sürüyorsa diğerlerinin sesi kapalı.
   void _applyRoomSound() {
+    // Telefonun sesi sonuna kadar kısıldıysa da (RoomAudio.systemSilent) konuşmalar tamamen susar.
+    final on = !_roomSilent;
+    // Önce çalma çıkışı: yeni gelen birinin sesi, izi buraya bildirilmeden de duyulmaz.
+    unawaited(RoomAudio.muteOutput(!on));
     final room = _lk;
     if (room == null) return;
-    // Telefonun sesi sonuna kadar kısıldıysa da (RoomAudio.systemSilent) konuşmalar tamamen susar.
-    final on = !_roomMuted && !CallGuard.instance.inCall.value && !RoomAudio.systemSilent.value;
     for (final p in room.remoteParticipants.values) {
       for (final pub in p.audioTrackPublications) {
         // Aboneliği bitmiş yayının izi bırakılmıştır; ona dokunmak "MediaStreamTrack has been disposed" hatası verir.

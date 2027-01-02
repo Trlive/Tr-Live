@@ -864,5 +864,16 @@
 "Görev henüz tamamlanmadı.": "कार्य अभी पूरा नहीं हुआ है।",
 "Ödül şu an hazır değil.": "इनाम अभी उपलब्ध नहीं है।",
 "Bu ayın ödülünü aldınız.": "आप इस महीने का इनाम ले चुके हैं।",
-"Ödülü ajans sahibi alır.": "इनाम केवल एजेंसी का मालिक ले सकता है।"
+"Ödülü ajans sahibi alır.": "इनाम केवल एजेंसी का मालिक ले सकता है।",
+"Bu kullanıcı yalnızca arkadaşlarından mesaj alıyor.": "यह उपयोगकर्ता केवल दोस्तों के संदेश लेता है।",
+"Arkadaş olmadan en çok 3 mesaj gönderebilirsiniz. Devam etmek için arkadaşlık isteğinizin kabul edilmesi gerekiyor.": "दोस्त बने बिना आप अधिकतम 3 संदेश भेज सकते हैं। जारी रखने के लिए आपकी मित्रता अनुरोध स्वीकार होना चाहिए।",
+"Mesaj için 1.000 Coin gerekiyor.": "एक संदेश के लिए 1,000 कॉइन चाहिए।",
+"Fotoğraf göndermek için önce arkadaş olmalısınız.": "फ़ोटो भेजने के लिए पहले दोस्त होना चाहिए।",
+"Arkadaş olmadan mesaj": "बिना दोस्ती का संदेश",
+"Hareketli oda profili": "एनिमेटेड रूम प्रोफ़ाइल",
+"Hareketli kapağı yalnız oda sahibi koyabilir.": "एनिमेटेड कवर केवल रूम का मालिक लगा सकता है।",
+"Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.": "एनिमेटेड रूम प्रोफ़ाइल के लिए फ़ाइल अपलोड नहीं होती: उपयोगकर्ता को अवधि दें, GIF वह स्वयं लगाता है।",
+"Bu öğe silinemez; vermek istemiyorsanız kapatın.": "यह आइटम हटाया नहीं जा सकता; नहीं देना चाहते तो इसे बंद करें।",
+"Hareketli oda profili kazandın 🎁": "आपको एनिमेटेड रूम प्रोफ़ाइल मिली 🎁",
+"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "अब आप अपना GIF कवर लगा सकते हैं: अपने रूम में ऊपर बाईं ओर रूम के नाम पर टैप करें, फिर “GIF कवर जोड़ें” दबाएँ।"
 }

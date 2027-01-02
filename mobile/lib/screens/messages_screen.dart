@@ -50,6 +50,11 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   bool _hasText = false;
   String? _error;
   StreamSubscription? _sub;
+
+  /// Bu kişiye nasıl yazabilirim (sunucudan): arkadaşsa ücretsiz; değilse mesaj başına Coin ve kalan hak. null = eski sunucu.
+  Map<String, dynamic>? _access;
+  bool _costAgreed = false; // ücret bu sohbette bir kez onaylandı
+  bool _requesting = false;
   // "Yazıyor...": karşı taraf yazarken 4 sn gösterilir; ben yazarken en fazla 2,5 sn'de bir bildirilir.
   bool _peerTyping = false;
   Timer? _typingTimer;
@@ -76,8 +81,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     PresenceService.watch([_peerId]);
     unawaited(PushService.clearDm(_peerId));
     _sub = SocketService.instance.events.listen((e) {
-      if (e['type'] == 'connected' && mounted) {
-        _load(); // bağlantı koptuysa arada gelen mesajları al
+      if ((e['type'] == 'connected' || e['type'] == 'friend_update') && mounted) {
+        _load(); // bağlantı koptuysa arada gelen mesajları al; istek kabul edildiyse ücret kalkar
         return;
       }
       // Karşı taraf mesajlarımı okudu: "Görüldü".
@@ -150,6 +155,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       final merged = mergeDmHistory(_messages, listOf(r['messages']), serverMore: more);
       setState(() {
         _messages = merged.messages;
+        _access = mapOf(r['access']);
         if (!merged.keptOlder) _more = more;
         _loading = false;
         _error = null;
@@ -179,9 +185,25 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   /// Gönderilemezse balonun altında "Gönderilemedi · tekrar dene" çıkar (eskiden yazı hata olsa da siliniyordu).
   int _localSeq = 0;
 
+  bool get _stranger => _access != null && _access!['friends'] != true;
+  int get _cost => (_access?['cost'] as num?)?.toInt() ?? 0;
+  int get _left => (_access?['left'] as num?)?.toInt() ?? 0;
+
+  /// Yoldaki ücretli mesajlar da haktan düşülmüş sayılır: art arda basan kişi fazladan deneme yapmasın.
+  int get _openLeft => _left - _messages.where((m) => m['pending'] == true && m['pay'] != null).length;
+
+  /// Arkadaş olmayana ilk mesajdan önce ücreti açıkça sorar. Onay bu sohbet ekranı kapanana kadar geçerlidir.
+  Future<bool> _agreeCost() async {
+    if (!_stranger || _costAgreed) return true;
+    final ok = await confirm(context, tx('Arkadaş olmadığınız için bu kişiye göndereceğin her mesaj {cost} Coin. En çok {max} mesaj gönderebilirsin.', {'cost': fmtNumber(_cost), 'max': _access!['max']}), action: tx('Gönder'));
+    if (ok) _costAgreed = true;
+    return ok;
+  }
+
   Future<void> _send() async {
     final text = _ctl.text.trim();
-    if (text.isEmpty) return;
+    if (text.isEmpty || (_stranger && _openLeft <= 0)) return;
+    if (!await _agreeCost() || !mounted || _ctl.text.trim() != text) return;
     final local = <String, dynamic>{
       'id': 'local-${++_localSeq}',
       'senderId': Session.id,
@@ -189,6 +211,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
       'createdAt': DateTime.now().toUtc().toIso8601String(),
       'pending': true,
       'key': Api.newIdempotencyKey(), // "tekrar dene" aynı anahtarla gider: sunucu yazdıysa ikinci kez yazmaz
+      if (_stranger) 'pay': _cost, // ekranda gösterilen ücret: sunucu yalnız aynı tutarı düşer
     };
     _ctl.clear();
     setState(() {
@@ -201,10 +224,13 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
 
   Future<void> _deliver(Map<String, dynamic> local) async {
     try {
-      final r = await Api.postOnce('/api/messages/with/$_peerId', {'text': local['text']}, key: local['key'] as String?);
+      final r = await Api.postOnce('/api/messages/with/$_peerId', {'text': local['text'], if (local['pay'] != null) 'payCoins': local['pay']}, key: local['key'] as String?);
       final m = mapOf(r['message']);
+      if (r['balance'] != null) Session.setCoins('${r['balance']}');
       if (!mounted) return;
       setState(() {
+        final access = mapOf(r['access']);
+        if (access != null && !(_stranger && ((access['left'] as num?)?.toInt() ?? 0) > _left)) _access = access; // geç gelen eski yanıt hakkı geri artırmasın
         final i = _messages.indexWhere((x) => identical(x, local));
         if (i >= 0) {
           if (m == null) {
@@ -225,11 +251,33 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         local['failed'] = true;
       });
       toast(context, errorText(e), error: true);
+      // Arkadaşlık ya da hak bu arada değişmiş: ekrandaki bilgi tazelenir, mesaj yeni kurala göre yeniden gönderilebilir.
+      if (e is ApiException && (e.code ?? '').startsWith('dm_')) {
+        await _load();
+        if (!mounted) return;
+        final pay = _stranger ? _cost : null;
+        if (local['pay'] != pay) {
+          local['pay'] = pay;
+          local['key'] = Api.newIdempotencyKey();
+        }
+      }
     }
   }
 
-  void _retry(Map<String, dynamic> m) {
+  /// Arkadaşlık isteği gönderir ya da bu kişinin bekleyen isteğini kabul eder.
+  Future<void> _askFriend() async {
+    if (_requesting) return;
+    setState(() => _requesting = true);
+    final accept = _access?['request'] == 'received';
+    final r = await guard(context, () => Api.post('/api/friends/${accept ? 'accept' : 'request'}/$_peerId'));
+    if (r != null) await _load();
+    if (mounted) setState(() => _requesting = false);
+  }
+
+  Future<void> _retry(Map<String, dynamic> m) async {
     if (m['failed'] != true) return;
+    if (_stranger && m['pay'] != null && !await _agreeCost()) return;
+    if (!mounted || m['failed'] != true) return;
     setState(() {
       m.remove('failed');
       m['pending'] = true;
@@ -418,7 +466,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
                         const Icon(Icons.error_outline, size: 13, color: Colors.redAccent),
                         const SizedBox(width: 3),
-                        Text(tx('Gönderilemedi · tekrar dene'), style: const TextStyle(fontSize: 11, color: Colors.redAccent)),
+                        Flexible(child: Text(tx('Gönderilemedi · tekrar dene'), style: const TextStyle(fontSize: 11, color: Colors.redAccent))),
                       ]),
                     ),
                   ),
@@ -432,7 +480,35 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     ]);
   }
 
+  /// Arkadaş değilken yazı kutusunun üstündeki açıklama: ücret, kalan hak ve arkadaşlık isteği düğmesi.
+  Widget _strangerBar() {
+    final left = _openLeft < 0 ? 0 : _openLeft;
+    final request = _access!['request'];
+    final text = _access!['closed'] == true
+        ? tx('Bu kullanıcı yalnızca arkadaşlarından mesaj alıyor.')
+        : left == 0
+            ? tx('Mesaj hakkın bitti. Devam etmek için arkadaşlık isteğinin kabul edilmesi gerekiyor.')
+            : tx('Arkadaş değilsiniz: mesaj başına {cost} Coin · kalan {left}/{max}', {'cost': fmtNumber(_cost), 'left': left, 'max': _access!['max']});
+    return Container(
+      width: double.infinity,
+      color: const Color(0xFF241B0C),
+      padding: const EdgeInsets.fromLTRB(14, 8, 10, 8),
+      child: Row(children: [
+        const Icon(Icons.lock_outline_rounded, size: 18, color: Pal.cyan),
+        const SizedBox(width: 8),
+        Expanded(child: Text(text, style: const TextStyle(fontSize: 12.5, height: 1.3, color: Pal.text))),
+        const SizedBox(width: 8),
+        FilledButton(
+          onPressed: request == 'sent' || _requesting ? null : _askFriend,
+          style: FilledButton.styleFrom(visualDensity: VisualDensity.compact, padding: const EdgeInsets.symmetric(horizontal: 14), textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w800)),
+          child: Text(request == 'sent' ? tx('İstek gönderildi') : request == 'received' ? tx('Kabul Et') : tx('Arkadaş ekle')),
+        ),
+      ]),
+    );
+  }
+
   Widget _inputBar(double w) {
+    final locked = _stranger && _openLeft <= 0;
     Widget icon(IconData i, String tip, VoidCallback? onTap, {Color color = Pal.text}) => IconButton(
           tooltip: tip,
           onPressed: onTap,
@@ -446,7 +522,8 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
         child: Padding(
           padding: const EdgeInsets.fromLTRB(4, 8, 6, 8),
           child: Row(children: [
-            icon(Icons.image_outlined, tx('Fotoğraf gönder'), _sending ? null : _sendImage),
+            if (!_stranger) icon(Icons.image_outlined, tx('Fotoğraf gönder'), _sending ? null : _sendImage),
+            if (_stranger) const SizedBox(width: 8),
             Expanded(
               child: Container(
                 padding: const EdgeInsets.only(left: 16, right: 4),
@@ -455,6 +532,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                   Expanded(
                     child: TextField(
                       controller: _ctl,
+                      enabled: !locked,
                       minLines: 1,
                       maxLines: 4,
                       maxLength: 1000,
@@ -465,7 +543,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                         isDense: true,
                         filled: false,
                         counterText: '',
-                        hintText: tx('Bir şey söyle...'),
+                        hintText: _stranger && !locked ? tx('Mesaj yaz · {cost} Coin', {'cost': fmtNumber(_cost)}) : tx('Bir şey söyle...'),
                         border: InputBorder.none,
                         enabledBorder: InputBorder.none,
                         focusedBorder: InputBorder.none,
@@ -473,12 +551,12 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                       ),
                     ),
                   ),
-                  icon(Icons.sentiment_satisfied_alt_outlined, 'Emoji', _emojiSheet),
+                  icon(Icons.sentiment_satisfied_alt_outlined, 'Emoji', locked ? null : _emojiSheet),
                 ]),
               ),
             ),
             const SizedBox(width: 4),
-            icon(Icons.send_rounded, tx('Gönder'), _hasText && !_sending ? _send : null, color: _mineColor),
+            icon(Icons.send_rounded, tx('Gönder'), _hasText && !_sending && !locked ? _send : null, color: _mineColor),
           ]),
         ),
       ),
@@ -551,6 +629,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
                           itemBuilder: (_, i) => _messageRow(i, w),
                         ),
         ),
+        if (_stranger && !_loading) _strangerBar(),
         _inputBar(w),
       ]),
     );

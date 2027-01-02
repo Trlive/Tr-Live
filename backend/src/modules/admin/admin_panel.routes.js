@@ -13,6 +13,7 @@ import { closeRoom, leaveRoom } from '../rooms/rooms.service.js';
 import { LINK_SQL } from '../system/client_errors.rules.js';
 import { roomStaffShield } from '../../shared/rules/staff.rules.js';
 import { adminLedgerText, adminAuditMeta } from '../../shared/legacy_terms.js';
+import { coverSql } from '../rooms/room_cover.service.js';
 
 export const PANEL_PAGE = 50;
 const pageNo = (v) => Math.max(1, Math.min(Math.floor(Number(v)) || 1, 10000));
@@ -33,7 +34,7 @@ const USER_SORTS = {
 
 const WALLET_TYPES = [
   'admin_adjustment', 'gift_sent', 'gift_received', 'store_purchase', 'wip_purchase', 'diamond_exchange', 'lucky_gift_win',
-  'lucky_bag_sent', 'lucky_bag_received', 'lucky_bag_refund', 'family_cashback', 'family_reward', 'fly_text', 'guardian_card',
+  'lucky_bag_sent', 'lucky_bag_received', 'lucky_bag_refund', 'family_cashback', 'family_reward', 'fly_text', 'dm_message', 'guardian_card',
   'relation_invite', 'relation_refund', 'salary_conversion', 'salary_conversion_refund', 'dealer_credit', 'web_topup', 'play_topup', 'play_refund', 'daily_bonus',
   // Basım bütçesi türleri (system_test, event_reward, vip_compensation, marketing) bilerek YOK:
   // panelde süzülemezler, çünkü listede hiç görünmüyorlar.
@@ -311,7 +312,7 @@ export function mountPanelRoutes(router) {
     const type = req.query.type ? oneOf(String(req.query.type), ['audio', 'video'], 'Oda türü') : null;
     const r = await query(
       `SELECT r.id, r.name, r.room_type, r.seat_count, r.is_active, r.is_hidden, (r.password_hash IS NOT NULL) AS locked, r.room_number,
-              r.created_at, r.closed_at, r.tags, r.cover_url,
+              r.created_at, r.closed_at, r.tags, ${coverSql('r')} AS cover_url,
               u.id AS o_id, u.username AS o_username, u.display_name AS o_name, u.avatar_url AS o_avatar, u.public_id AS o_public_id,
               CASE WHEN r.is_active THEN (SELECT COUNT(*)::int FROM room_members m WHERE m.room_id = r.id) ELSE 0 END AS members,
               CASE WHEN r.is_active THEN (SELECT COUNT(*)::int FROM room_members m WHERE m.room_id = r.id AND m.microphone) ELSE 0 END AS on_mic,
@@ -339,7 +340,7 @@ export function mountPanelRoutes(router) {
   router.get('/rooms/:roomId/detail', requireSuperAdmin, async (req, res) => {
     const id = uuid(req.params.roomId, 'Oda');
     const room = (await query(
-      `SELECT r.*, (r.password_hash IS NOT NULL) AS locked, u.id AS o_id, u.username AS o_username, u.display_name AS o_name,
+      `SELECT r.*, ${coverSql('r')} AS cover_now, (r.password_hash IS NOT NULL) AS locked, u.id AS o_id, u.username AS o_username, u.display_name AS o_name,
               u.avatar_url AS o_avatar, u.public_id AS o_public_id
        FROM rooms r JOIN users u ON u.id = r.owner_id WHERE r.id = $1`, [id],
     )).rows[0];
@@ -371,7 +372,7 @@ export function mountPanelRoutes(router) {
       room: {
         id: room.id, name: room.name, roomType: room.room_type, seatCount: room.seat_count, isActive: room.is_active, isHidden: room.is_hidden,
         locked: room.locked, roomNumber: room.room_number ?? null, createdAt: room.created_at, closedAt: room.closed_at, tags: room.tags ?? [],
-        announcement: room.announcement ?? null, coverUrl: room.cover_url ?? null, chatEnabled: room.chat_enabled !== false, layout: room.layout ?? null,
+        announcement: room.announcement ?? null, coverUrl: room.cover_now ?? null, chatEnabled: room.chat_enabled !== false, layout: room.layout ?? null,
         owner: userBrief('o_', room),
       },
       members: members.rows.map((m) => ({

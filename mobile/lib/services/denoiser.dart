@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart' show AudioProcessingException; // ignore: experimental_member_use
 import 'package:trlive_voice/trlive_voice.dart';
 
+import 'app_visibility.dart';
 import 'fx_load.dart';
 import 'headset_audio.dart';
 import 'music_service.dart';
@@ -92,6 +93,14 @@ class Denoiser {
   static bool? _musicSent, _bleedSent;
   static bool _listening = false;
 
+  /// Yedeğe düşen yapay zekâ kendiliğinden yeniden denenir. Eskiden bir kez düşünce (başka uygulamadayken telefon uygulamayı
+  /// yavaşlatınca, mikrofonu bir an kaybedince) odadan çıkıp girene kadar bir daha denenmiyordu: anahtar AÇIK görünüyor ama
+  /// yapay zekâ çalışmıyordu. Bir odada en çok üç kez; uygulamaya her dönüşte sayım baştan başlar.
+  static const List<Duration> retryAfter = [Duration(seconds: 4), Duration(seconds: 20), Duration(seconds: 60)];
+  static int _retries = 0;
+  static Timer? _retryTimer;
+  static bool _slowInBackground = false; // "yetişemedi" kararı uygulama arkadayken verildi: cihazın gerçek gücünü göstermez
+
   /// Yalnız Android (ve derleme anahtarı açıkken): yerel motor bu cihazda var.
   static bool get supported => compiledIn && !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
@@ -176,12 +185,59 @@ class Denoiser {
 
   static void _refreshStatus() => status.value = computeStatus();
 
+  /// Denetleyicinin durumu değişti: satır tazelenir; yedeğe düşüldüyse yeniden deneme planlanır.
+  static void _onState() {
+    _refreshStatus();
+    final c = _ctl;
+    if (c == null || c.state.value != AiNoiseState.fallback) return;
+    if (c.lastReason == 'deadline' && !AppVisibility.isForeground) _slowInBackground = true;
+    _planRetry();
+  }
+
+  static void _planRetry() {
+    if (_retryTimer != null || _retries >= retryAfter.length || _users == 0 || !_profileAllows) return;
+    if (_ctl?.lastReason == 'format') return; // telefonun ses biçimi uymuyor: yeniden denemek sonucu değiştirmez
+    _retryTimer = Timer(retryAfter[_retries], () {
+      _retryTimer = null;
+      _retries++;
+      // Uygulama arkadayken denenmez (yine yavaşlatılır); dönüşte [appResumed] dener.
+      if (_users > 0 && _profileAllows && AppVisibility.isForeground) unawaited(_revive());
+    });
+  }
+
+  static Future<void> _revive() async {
+    await _sync(retry: true);
+    await applyNow();
+  }
+
+  /// Uygulama başka bir uygulamadan dönüp öne geldi: anahtar AÇIK ise yapay zekâ gerçekten çalışır hâle getirilir; çalışıyorsa
+  /// işleme ayarı mikrofona yeniden uygulanır (başka uygulama telefonun ses zincirini değiştirmiş olabilir).
+  static Future<void> appResumed() async {
+    if (!aiAllowed || _users == 0 || !_profileAllows) return;
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _retries = 0;
+    await _revive();
+  }
+
   /// Lisans kaydı (kütüphane APK içinde).
   static void registerLicenses() => registerTrliveVoiceLicenses();
 
   /// Test: yerel kanal yerine sahte kanal.
   @visibleForTesting
   static set channel(MethodChannelVoiceEngine c) => _ch = c;
+
+  /// Test: her deneme temiz başlar (denetleyicinin sırası önceki denemenin sahte saatine bağlı kalmaz).
+  @visibleForTesting
+  static void debugReset() {
+    _retryTimer?.cancel();
+    _retryTimer = null;
+    _ctl = null;
+    _apply = null;
+    _users = _retries = _deadlineStrikes = 0;
+    _profileAllows = _chainTouched = _slowInBackground = false;
+    _musicSent = _bleedSent = null;
+  }
 
   /// Oda ses bağlantısı kurulunca çağrılır. [applyProcessing] o odanın mikrofon izine WebRTC işleme ayarını uygular;
   /// [profileAllows] "Gürültü engelleme" anahtarı (yapay zekâ) AÇIK mı.
@@ -207,6 +263,11 @@ class Denoiser {
   /// Oda kapanınca çağrılır.
   static Future<void> roomStopped() async {
     if (_users > 0) _users--;
+    if (_users == 0) {
+      _retryTimer?.cancel();
+      _retryTimer = null;
+      _retries = 0;
+    }
     await _sync();
     if (_users == 0) {
       _apply = null;
@@ -282,7 +343,9 @@ class Denoiser {
     }
     if (c != null && c.state.value == AiNoiseState.fallback && c.lastReason == 'deadline') {
       // Cihaz bu modelle yetişemedi: bir sonraki denemede daha hafif model (ikinci kez olursa bu oturumda denenmez).
-      _deadlineStrikes++;
+      // Uygulama arkadayken olduysa sayılmaz: Android arkadaki uygulamayı yavaşlatır, telefon aslında yetişiyordur.
+      if (!_slowInBackground) _deadlineStrikes++;
+      _slowInBackground = false;
       _ctl = null;
       await c.dispose();
       c = null;
@@ -294,7 +357,7 @@ class Denoiser {
         applyProcessing: _applyCurrent,
         model: _model(),
       );
-      c.state.addListener(_refreshStatus); // doğrulama -> etkin / geri dönüş anında satır güncellenir
+      c.state.addListener(_onState); // doğrulama -> etkin / geri dönüş anında satır güncellenir, gerekirse yeniden denenir
     }
     final st = c.state.value;
     if (st == AiNoiseState.off || (retry && st == AiNoiseState.fallback)) await c.enable();

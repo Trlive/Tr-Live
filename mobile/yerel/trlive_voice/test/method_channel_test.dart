@@ -27,6 +27,7 @@ void main() {
           };
         case 'setMusicMode':
         case 'setMusicBleed':
+        case 'setOutputMute':
           return true;
         case 'setPlatformNs':
           return {
@@ -122,6 +123,17 @@ void main() {
       {'mode': 1},
       {'mode': 0},
       {'on': true},
+    ]);
+  });
+
+  test('setOutputMute: oda sessizken bütün çalma tek yerden kesilir', () async {
+    final ch = MethodChannelVoiceEngine();
+    expect(await ch.setOutputMute(true), isTrue);
+    expect(await ch.setOutputMute(false), isTrue);
+    expect(calls.map((c) => c.method).toSet(), {'setOutputMute'});
+    expect(calls.map((c) => c.arguments).toList(), [
+      {'on': true},
+      {'on': false},
     ]);
   });
 

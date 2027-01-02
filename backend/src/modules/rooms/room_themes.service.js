@@ -4,6 +4,7 @@ import { fail } from '../../shared/errors/http.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import { storeSeedImage } from '../media/theme_images.service.js';
+import { coverNow } from './room_cover.service.js';
 
 // Oda temaları:
 //  * Katalog (room_themes): Coin'siz (price 0, herkes kullanır) ve Coin'li (süreli; hak inventory_items'ta 'room_theme').
@@ -241,11 +242,11 @@ export async function resolveRoomTheme(ownerId, key, q = query, { preferImage = 
   return { theme: t.key };
 }
 
-// Oda ayarı yayını (rooms.js'teki room_settings ile aynı alanlar).
-const settingsEvent = (r) => ({
+/** Oda ayarı yayını: ayar, tema ya da kapak değişince odadakilere gider. */
+export const settingsEvent = async (r) => ({
   type: 'room_settings', roomId: r.id, name: r.name, tags: r.tags, locked: Boolean(r.password_hash), chatEnabled: r.chat_enabled,
   theme: r.theme, themeImageUrl: localImage(r.theme_image_url), scoreboardEnabled: r.scoreboard_enabled, hidden: r.is_hidden,
-  seatCount: r.seat_count, lockedSeats: r.locked_seats ?? [], announcement: r.announcement ?? '', coverUrl: r.cover_url ?? null,
+  seatCount: r.seat_count, lockedSeats: r.locked_seats ?? [], announcement: r.announcement ?? '', coverUrl: await coverNow(r),
   micRequest: r.mic_request === true, micSkin: r.mic_skin ?? null, micSkinText: r.mic_skin_text ?? null,
 });
 
@@ -273,7 +274,7 @@ export async function expireThemes() {
         theme_image_url = CASE WHEN p.theme = '${CUSTOM_KEY}' THEN NULL ELSE p.theme_image_url END
       WHERE p.theme IS NOT NULL AND p.theme <> '${DEFAULT_KEY}' AND ${INVALID_THEME('p', 'p.owner_id')}`,
   );
-  for (const r of rooms) if (r.is_active) hub.broadcastRoom(r.id, settingsEvent(r));
+  for (const r of rooms) if (r.is_active) hub.broadcastRoom(r.id, await settingsEvent(r));
   return rooms.length;
 }
 

@@ -27,6 +27,7 @@ export const txTypeText: Record<string, string> = {
   family_cashback: "Aile geri ödemesi",
   family_reward: "Aile ödülü",
   fly_text: "Uçan yazı",
+  dm_message: "Arkadaş olmadan mesaj",
   guardian_card: "Koruyucu kartı",
   relation_invite: "İlişki daveti",
   relation_refund: "İlişki iadesi",

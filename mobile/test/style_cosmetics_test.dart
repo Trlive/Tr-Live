@@ -104,6 +104,31 @@ void main() {
     }
   });
 
+  testWidgets('saatin 2. ve 3. yayıncısının odasında yalnız etiket görünür', (tester) async {
+    Future<void> card(Map<String, dynamic> extra) async {
+      final room = {'name': 'Oda', 'roomType': 'video', 'memberCount': 3, 'tags': <String>[], 'owner': <String, dynamic>{}, ...extra};
+      for (final w in [120.0, 180.0, 260.0]) {
+        await tester.pumpWidget(_app(SizedBox(width: w, height: w * 1.3, child: RoomCard(room: room, onTap: () {}))));
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+      }
+    }
+
+    for (final r in [2, 3]) {
+      await card({'hourlyRank': r, 'hot': true, 'inPk': true});
+      expect(find.text('Saatlik $r'), findsOneWidget);
+      expect(find.text('Saatlik 1'), findsNothing);
+      expect(find.byType(RoomOrnamentFrame), findsNothing, reason: 'yalnız 1. çerçeve alır');
+      expect(find.byIcon(Icons.local_fire_department_rounded), findsNothing, reason: 'etiketler üst üste binmez');
+    }
+    await card({'hourlyRank': 2, 'owner': {'roomCardUrl': 'style:room_gold'}});
+    expect(find.text('Saatlik 2'), findsOneWidget);
+    for (final r in [null, 1, 4, '2']) {
+      await card({'hourlyRank': ?r});
+      expect(find.textContaining('Saatlik'), findsNothing, reason: '$r');
+    }
+  });
+
   testWidgets('ana sayfadaki oda kartı yalnız sahibinin seçtiği oda kartıdır (unvan, sıra, profil / yayın çerçevesi ezmez)', (tester) async {
     Future<RoomOrnament?> frameOf(String? card, {bool top = false, String? title}) async {
       final room = {

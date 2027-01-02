@@ -249,11 +249,7 @@ extension _RoomEvents on _RoomScreenState {
         if (nb != null && e['roomId']?.toString() == widget.roomId) _set(() => _bags.add(nb));
         break;
       case 'lucky_bag_claimed':
-        // Çantadan pay alan, odada uçan yazı gibi sağdan sola kayarak geçer.
-        final claimer = mapOf(e['user']);
-        if (claimer != null && (e['roomId'] == null || e['roomId']?.toString() == widget.roomId)) {
-          _fly.add({'user': claimer, 'text': tx('şanslı çantadan {amount} Coin aldı 🪙', {'amount': fmtNumber(e['amount'])}), 'bagClaim': true});
-        }
+        // Pay alanın şeridi sohbetten geçer (GiftRibbonOverlay); aynı haber ayrıca uçan yazı olarak tekrarlanmaz.
         _set(() {
           final i = _bags.indexWhere((b) => b['id'] == e['bagId']);
           if (i >= 0) {
@@ -396,6 +392,10 @@ extension _RoomEvents on _RoomScreenState {
               if (e.containsKey('micSkin')) 'micSkin': e['micSkin'],
               if (e.containsKey('micSkinText')) 'micSkinText': e['micSkinText'],
             });
+        break;
+      case 'room_cover':
+        // Hareketli oda profili takıldı / kaldırıldı ya da süresi değişti.
+        _set(() => _room = {...?_room, 'coverUrl': e['coverUrl']});
         break;
       case 'room_music_state':
         final ms = mapOf(e['state']);

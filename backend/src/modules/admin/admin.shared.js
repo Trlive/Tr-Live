@@ -116,7 +116,7 @@ export { auditStaff } from '../users/staff_audit.service.js';
 
 export const FEATURE_TYPES = {
   nameColor: 'color', badge: 'string', maxRooms: 'int', viewVisitors: 'bool', vipGifts: 'bool', muteImmunity: 'bool', kickImmunity: 'bool',
-  profileEffect: 'bool', customRoomTheme: 'bool', invisibleVisit: 'bool', animatedAvatar: 'bool', ghostMode: 'bool',
+  profileEffect: 'bool', customRoomTheme: 'bool', invisibleVisit: 'bool', animatedAvatar: 'bool', animatedRoomCover: 'bool', ghostMode: 'bool',
   hideCountry: 'bool', hideOnline: 'bool', hiddenUser: 'bool',
 };
 
@@ -198,7 +198,9 @@ export async function autoIcon(animationUrl, userId) {
     return null;
   }
 }
-export const STORE_CATS = ['frame', 'live_frame', 'room_card', 'chat_bubble', 'entrance_effect', 'mini_card', 'mic_wave', 'vehicle', 'badge'];
+export const STORE_CATS = ['frame', 'live_frame', 'room_card', 'chat_bubble', 'entrance_effect', 'mini_card', 'mic_wave', 'vehicle', 'badge', 'room_cover'];
+// Mağazada satılmaz, yalnız verilir.
+export const GRANT_ONLY = new Set(['badge', 'room_cover']);
 // Yönetimden ayrı ayrı verilebilen WIP öğeleri (kategori → ad eki).
 
 // Yönetimden ayrı ayrı verilebilen WIP öğeleri (kategori → ad eki).

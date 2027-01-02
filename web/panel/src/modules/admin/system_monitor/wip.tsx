@@ -25,6 +25,7 @@ const featureText: [string, string][] = [
   ["hideOnline", "Çevrimiçi saati gizle"],
   ["invisibleVisit", "Görüntüleme geçmişini gizle"],
   ["animatedAvatar", "Hareketli profil fotoğrafı"],
+  ["animatedRoomCover", "Hareketli oda profili"],
   ["hiddenUser", "Gizli kullanıcı"],
   ["ghostMode", "Hayalet mod"],
 ];

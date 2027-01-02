@@ -5,6 +5,7 @@
 import { query } from '../../infrastructure/database/database.js';
 import { loadPublicRows } from '../users/users.service.js';
 import { roomUser } from '../../shared/utils/views.js';
+import { coverSql } from '../rooms/room_cover.service.js';
 
 export const LIVE_ROOMS_LIMIT = 20;
 const TTL_MS = 10_000;
@@ -18,7 +19,7 @@ export function resetLiveRoomsCache() { cache = null; }
 export async function liveRooms(now = Date.now()) {
   if (cache && now - cache.at < TTL_MS) return cache.value;
   const r = await query(
-    `SELECT r.id, r.name, r.cover_url, r.room_type, r.owner_id, (r.password_hash IS NOT NULL) AS locked,
+    `SELECT r.id, r.name, ${coverSql('r')} AS cover_url, r.room_type, r.owner_id, (r.password_hash IS NOT NULL) AS locked,
             g.game_type, g.status,
             (SELECT COUNT(*)::int FROM room_game_players p WHERE p.game_id = g.id) AS players,
             (SELECT COUNT(*)::int FROM room_members rm WHERE rm.room_id = r.id

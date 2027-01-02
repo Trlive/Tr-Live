@@ -501,6 +501,8 @@ class StylePreview extends StatelessWidget {
         child = CustomPaint(painter: _BadgePainter(stylePaletteOf(key)));
       } else if (key.startsWith('card_')) {
         child = ClipRRect(borderRadius: BorderRadius.circular(s * 0.1), child: StyleCardBackdrop(url: url));
+      } else if (key == 'gif_cover') {
+        child = Icon(Icons.gif_box_rounded, size: s * 0.82, color: const Color(0xFFFFC43D)); // hareketli oda profili: kişi kendi GIF'ini koyar
       } else if (key.startsWith('room_')) {
         child = FrameSample.room(RoomOrnament.of(url));
       } else if (key.startsWith('live_')) {

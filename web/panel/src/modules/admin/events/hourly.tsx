@@ -6,6 +6,7 @@ import { api, fmtDate, fmtNumber } from "@/core/api/api";
 import { useApi } from "@/core/api/use-api";
 import { Card, Empty, ErrorBox, Loading, inputCls, tableCls, tableWrap, tdCls, thCls } from "@/shared/components/ui";
 import { ActionMsg, Field, btnGhost, btnSmall, isFullAdmin, selectCls, useAction } from "@/shared/components/kit";
+import { ITEM_WHERE, NO_FILE } from "@/modules/admin/item-types";
 
 type TierItem = { category: string; itemKey: string; name: string; hours: number };
 type Tier = { from: number; to: number; items: TierItem[] };
@@ -135,7 +136,7 @@ function ChampionCard({ value, disabled, onSave }: { value?: Champion; disabled:
   return (
     <Card
       title="Şampiyon ödülleri"
-      subtitle="Saat bitince 1. yayıncıya cinsiyetine göre pembe/mavi profil çerçevesi, yayın çerçevesi ve sohbet balonu ile özel profil kartı ve oda kartı; ilk destekçilere çerçeveler ve balon verilir. Eşya yuvası boşsa otomatik takılır. Ödül kapalıyken hiçbiri verilmez."
+      subtitle="Saat bitince 1. yayıncıya cinsiyetine göre pembe/mavi profil çerçevesi, yayın çerçevesi ve sohbet balonu ile özel profil kartı ve oda kartı; 2. ve 3. yayıncının oda kartında bir saat 'Saatlik 2' / 'Saatlik 3' etiketi görünür; ilk destekçilere çerçeveler ve balon verilir. Eşya yuvası boşsa otomatik takılır. Ödül kapalıyken hiçbiri verilmez."
     >
       <div className="grid gap-3 sm:grid-cols-2">
         {CHAMPION_FIELDS.map((f) => (
@@ -154,10 +155,12 @@ function ChampionCard({ value, disabled, onSave }: { value?: Champion; disabled:
 
 function TierEditor({ tier, kinds, disabled, onTo, onChange, onRemove }: { tier: Tier; kinds: Record<string, string>; disabled: boolean; onTo: (to: number) => void; onChange: (p: Partial<Tier>) => void; onRemove?: () => void }) {
   const [cat, setCat] = useState(Object.keys(kinds)[0] ?? "frame");
-  const [key, setKey] = useState("");
+  const [picked, setKey] = useState("");
   const [hours, setHours] = useState("24");
   const list = useApi<{ items: Grantable[] }>(`/api/admin/grantables?category=${encodeURIComponent(cat)}`);
   const options = (list.data?.items ?? []).filter((x) => !x.wip);
+  const fixed = NO_FILE.includes(cat); // tek bir hazır hak: ayrıca öğe seçtirilmez
+  const key = fixed ? (options[0]?.key ?? "") : picked;
   const add = () => {
     const it = options.find((o) => o.key === key);
     const h = Number(hours.replace(/\D/g, ""));
@@ -206,18 +209,19 @@ function TierEditor({ tier, kinds, disabled, onTo, onChange, onRemove }: { tier:
               </option>
             ))}
           </select>
-          <select className={selectCls} value={key} onChange={(e) => setKey(e.target.value)}>
+          {!fixed && <select className={selectCls} value={key} onChange={(e) => setKey(e.target.value)}>
             <option value="">{options.length ? "Eşya seç" : "Bu türde eşya yok"}</option>
             {options.map((o) => (
               <option key={o.key} value={o.key}>
                 {o.name}
               </option>
             ))}
-          </select>
+          </select>}
           <input className={`${inputCls} w-24`} inputMode="numeric" value={hours} onChange={(e) => setHours(e.target.value)} placeholder="saat" />
           <button className={btnGhost} disabled={!key} onClick={add}>
             Ekle
           </button>
+          {fixed && <p className="w-full text-xs text-gray-400">{ITEM_WHERE[cat]}</p>}
         </div>
       )}
     </div>

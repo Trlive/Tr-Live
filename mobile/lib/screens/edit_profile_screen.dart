@@ -1,7 +1,5 @@
-import 'dart:io' show File;
 import '../l10n/l10n.dart';
 import '../services/screen_guard.dart';
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import '../services/api.dart';
 import '../services/session.dart';
@@ -49,14 +47,6 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
     super.dispose();
   }
 
-  String? _mime(List<int> b) {
-    if (b.length > 12 && b[0] == 0x89 && b[1] == 0x50) return 'image/png';
-    if (b.length > 3 && b[0] == 0xFF && b[1] == 0xD8) return 'image/jpeg';
-    if (b.length > 12 && b[0] == 0x52 && b[1] == 0x49 && b[8] == 0x57 && b[9] == 0x45) return 'image/webp';
-    if (b.length > 6 && b[0] == 0x47 && b[1] == 0x49 && b[2] == 0x46 && b[3] == 0x38) return 'image/gif';
-    return null;
-  }
-
   /// Fotoğraf seçilince kırpma ekranı açılır: profil fotoğrafı kare (daire kılavuzlu), kapak profil sayfasındaki oranda.
   Future<void> _upload(bool cover) async {
     final img = await pickImage(context, crop: cover ? CropSpec.profileCover : CropSpec.avatar);
@@ -69,16 +59,10 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
 
   /// WIP 5: hareketli profil fotoğrafı. Dosya olduğu gibi gönderilir (yeniden sıkıştırılırsa hareket kaybolur).
   Future<void> _uploadAnimated() async {
-    final r = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['gif', 'webp']);
-    final path = r?.files.first.path;
-    if (path == null) return;
-    final bytes = await File(path).readAsBytes();
-    final mime = _mime(bytes);
-    if (!mounted) return;
-    if (mime == null || (mime != 'image/gif' && mime != 'image/webp')) return toast(context, tx('Hareketli fotoğraf için gif veya animasyonlu webp seçin.'), error: true);
-    if (bytes.length > 5 * 1024 * 1024) return toast(context, tx('Hareketli fotoğraf 5 MB’tan küçük olmalı.'), error: true);
+    final img = await pickAnimated(context);
+    if (img == null || !mounted) return;
     setState(() => _uploading = true);
-    final res = await guard(context, () => Api.putBytes('/api/me/avatar', bytes, mime));
+    final res = await guard(context, () => Api.putBytes('/api/me/avatar', img.bytes, img.mime));
     if (res != null) await guard(context, Session.refresh);
     if (mounted) setState(() => _uploading = false);
   }

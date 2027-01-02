@@ -181,7 +181,14 @@ extension _RoomLivekit on _RoomScreenState {
       listener.on<lk.TrackSubscribedEvent>((e) {
         if (e.track is! lk.AudioTrack) return;
         SpatialAudio.poke(); // 3D ses: yeni iz konuşmacının koltuğuna yerleşir (kapalıyken etkisiz)
-        if (!_roomMuted && !CallGuard.instance.inCall.value && !RoomAudio.systemSilent.value && !_localMuted.contains(e.participant.identity)) return;
+        if (!_roomSilent && !_localMuted.contains(e.participant.identity)) return;
+        // LiveKit bu olaydan hemen sonra izi kendisi açar (RemoteTrack.start → enable): bir kez kapatmak yetmez. Oda sesi kapalıyken
+        // çalma çıkışı da kapalıdır (RoomAudio.muteOutput); tek kişiyi susturmada iz, açıldıktan sonra yeniden kapatılır.
+        for (final ms in const [0, 60, 250]) {
+          Timer(Duration(milliseconds: ms), () {
+            if (mounted && gen == _lkGen) _applyRoomSound();
+          });
+        }
         try {
           e.track.mediaStreamTrack.enabled = false;
         } catch (_) {/* iz o anda kapanmış */}
@@ -208,6 +215,7 @@ extension _RoomLivekit on _RoomScreenState {
         toast(context, tx('İnternet bağlantınız zayıf; ses/görüntü takılabilir.'), error: true);
       });
       _lkListener = listener;
+      unawaited(RoomAudio.muteOutput(_roomSilent)); // yeniden bağlanırken oda sesi kapalıysa hiçbir ses sızmaz
       // Sürekli ICE toplama: Wi-Fi ↔ mobil veri geçişinde ses yeni ağdan hemen devam eder (services/rtc_config.dart).
       await created.connect(url, token, connectOptions: trConnectOptions);
       if (stale()) {
@@ -218,6 +226,7 @@ extension _RoomLivekit on _RoomScreenState {
         return;
       }
       _lk = created;
+      if (_roomSilent || _localMuted.isNotEmpty) _applyRoomSound(); // ses altyapısı ilk bağlantıda kurulur: şimdi kesin uygulanır
       _mediaStats.attach(created); // ses/video kalite ölçümü (yalnızca okuma; yayını etkilemez)
       if (_isVideo) _liveGuard.start(widget.roomId, () => _lk); // kamera açıkken kare denetimi (yayını etkilemez)
       _lkRetries = 0;
@@ -512,12 +521,32 @@ extension _RoomLivekit on _RoomScreenState {
     await Denoiser.applyNow();
   }
 
+  /// Başka uygulamadan dönüldü ya da telefon araması bitti: odanın sesi girişteki hâline getirilir.
+  /// - Görüşme oturumu bozulduysa yeniden kurulur; o zaman (ya da telefonun yankı gidericisi düştüyse) mikrofon da yenilenir:
+  ///   yankı giderici kayıtla birlikte açılır, süren kayda sonradan takılmaz. Her şey yerindeyse hiçbir şeye dokunulmaz.
+  /// - Gürültü engelleme anahtarı açıksa yapay zekâ gerçekten çalışır hâle getirilir.
+  Future<void> _restoreAudio() async {
+    if (!_audioEntered || _closing || CallGuard.instance.inCall.value) return;
+    final reopened = await RoomAudio.resume();
+    if (!mounted || _closing) return;
+    final pub = _lk?.localParticipant?.getTrackPublicationBySource(lk.TrackSource.microphone);
+    final mic = pub?.track;
+    if (mic is lk.LocalAudioTrack && !pub!.muted && (reopened || await RoomAudio.echoCancellerLost())) {
+      try {
+        await mic.restartTrack(_RoomScreenState._audioOptions);
+      } catch (_) {/* iz o anda kapandı: sonraki açılışta temiz başlar */}
+    }
+    if (!mounted || _closing) return;
+    _applyRoomSound();
+    await Denoiser.appResumed();
+  }
+
   /// 3D uzamsal ses için anlık sahne (bkz. SpatialAudio). Video odasında, kapanırken ve telefon araması sürerken null:
   /// uzamsal ses kapalı, WebRTC'nin kendi çıkışı. Duyulurluk [_applyRoomSound] ile aynı kuraldır.
   SpatialScene? _spatialScene() {
     final room = _lk;
     if (room == null || _isVideo || _closing || CallGuard.instance.inCall.value) return null;
-    final on = !_roomMuted && !RoomAudio.systemSilent.value;
+    final on = !_roomSilent;
     final remotes = <SpatialRemote>[];
     for (final p in room.remoteParticipants.values) {
       for (final pub in p.audioTrackPublications) {

@@ -3,13 +3,13 @@ import 'package:flutter/material.dart';
 import '../services/api.dart';
 import 'common.dart';
 
-/// Uçan yazı: sohbet bölümünün en üstünde sağdan sola kayan yazı (ücretli "uçan yazı" ve "Hoş geldin" selamı).
+/// Uçan yazı: sohbet bölümünden, ekranın ortasının az altından sağdan sola kayan yazı (ücretli "uçan yazı" ve "Hoş geldin" selamı).
 /// Tek şeritte arka arkaya sırayla geçer; biri bitince sıradaki başlar.
 class FlyTextQueue extends ChangeNotifier {
   final List<Map<String, dynamic>> _wait = [];
   final List<Map<String, dynamic>?> lanes = [null];
 
-  /// Şu an kayan yazı var mı (sohbetin üstünde yer açmak için).
+  /// Şu an kayan yazı var mı.
   bool get active => lanes.any((l) => l != null);
   int _seq = 0;
   bool _dead = false;
@@ -122,9 +122,9 @@ class _FlyItemState extends State<_FlyItem> with SingleTickerProviderStateMixin 
       height: 38,
       padding: const EdgeInsets.fromLTRB(3, 3, 18, 3),
       decoration: BoxDecoration(
-        // Saydam siyah zemin, ince uygulama sarısı çerçeve.
+        // Koyu zemin (mesajların üstünden geçerken okunur), ince uygulama sarısı çerçeve.
         borderRadius: BorderRadius.circular(19),
-        color: Colors.black.withValues(alpha: 0.5),
+        color: Colors.black.withValues(alpha: 0.78),
         border: Border.all(color: const Color(0xFFF2B92A), width: 1),
       ),
       child: Row(mainAxisSize: MainAxisSize.min, children: [

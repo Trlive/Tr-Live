@@ -4,7 +4,7 @@
 
 Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek) · **👑** yalnızca yönetici · **🔑** yalnızca işletme sahibi (2FA) · açık: kapı uçun içinde denetlenir ya da herkese açıktır · **⏱** hız sınırı adı. (?) = ön eki çözülemeyen (dinamik bağlanan) router.
 
-**Toplam 767 uç** (76 dosya).
+**Toplam 768 uç** (77 dosya).
 
 ## modules/admin/admin_activity.routes.js
 
@@ -394,7 +394,7 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
 | GET | `/api/leaderboards/hourly` | 🔒 |  | saat bitince ödül alan ilk 10'dur. | `router` |
-| GET | `/api/leaderboards/hourly/host/:userId` | 🔒 |  | değişiklikleri odaya 'room_host_rank' ile gelir. | `router` |
+| GET | `/api/leaderboards/hourly/host/:userId` | 🔒 |  |  | `router` |
 | GET | `/api/leaderboards/hourly/results` | 🔒 |  | Kapanmış saatlerin sonuçları (varsayılan: son kapanan saat) + seçilebilir son 24 saat. | `router` |
 | GET | `/api/leaderboards/hourly/my-rewards` | 🔒 |  | Benim saatlik ödül geçmişim. | `router` |
 | GET | `/api/leaderboards` | 🔒 |  | Kendine gönderilen hediyeler sıralamaya dahil edilmez (kendi kendine puan basmayı önlemek için). | `router` |
@@ -845,6 +845,12 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | GET | `/api/cp/wall/:userId` | 🔒 |  |  | `router` |
 | GET | `/api/cp/wall/:userId/:kind` | 🔒 |  |  | `router` |
 
+## modules/room_entry/room_entry.routes.js
+
+| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
+|---|---|---|---|---|---|
+| GET | `/api/rooms/:roomId/entry` | 🔒 | room_entry |  | `router` |
+
 ## modules/rooms/livekit_webhook.routes.js
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
@@ -1022,7 +1028,7 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
-| GET | `/api/app/config` | (isteğe bağlı) |  | Uygulama açılışında okunur: zorunlu/isteğe bağlı güncelleme bilgisi. Giriş gerektirmez. | `router` |
+| GET | `/api/app/config` | (isteğe bağlı) |  |  | `router` |
 | GET | `/api/push/latest` | açık | push_poll | Herkese açık duyuru olduğu için giriş gerektirmez. [after]: telefonda gösterilen son bildirimin numarası. | `router` |
 | POST | `/api/client-errors` | (isteğe bağlı) | client_errors | Giriş ekranındaki hatalar da gönderilebilsin diye oturum zorunlu değildir; IP başına sınırlıdır. | `router` |
 | GET | `/api/emoji/noto/:code` | açık | emoji |  | `router` |

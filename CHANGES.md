@@ -1,3 +1,29 @@
+## 2.200.0 — Oda sesi, ödüller, hediye yeri, ücretli mesaj, hareketli oda profili (02.01.2027)
+
+Veritabanı: 176, 177, 178 (yalnız ekler; geri alma: `tools/sql/geri_al_176_*`, `geri_al_177_*`, `geri_al_178_*`). Fiyatlar, maaş ve prim oranları değişmedi.
+
+**Oda sesi**
+- Oda sessizken odaya yeni gelen kişinin mikrofonu ve araç giriş sesi artık kısa süre de olsa duyulmaz: ses, telefonun çalma çıkışında kapatılır ve yeni gelen her ses kanalında yeniden uygulanır.
+- Başka uygulamadan dönünce telefonun görüşme modu ve ses odağı yeniden alınır; yankı giderici tekrar devreye girer.
+- Gürültü engelleme açıkken uygulamadan çıkıp dönünce işleyici yeniden bağlanır; bağlanamazsa kendisi tekrar dener.
+
+**Ödüller**
+- Haftalık Kral ve Kraliçe oda kartı: hafta kapanınca kendiliğinden, yalnız kazanana, 3 gün. Mağazada satılmaz, panelden başkasına verilemez.
+- Haftalık Yıldız oda kartı: hafta kapanınca kendiliğinden, 3 gün. Diğer ödüller panelden girilir.
+- Saatlik yayıncı: 1.'ye oda kartı, 2. ve 3.'ye "Saatlik 2" / "Saatlik 3" oda etiketi; ilk 3 destekçiye yayın kartı.
+
+**Hediyeler:** büyük hediyeler üst bar ile alt bar arasında, küçükler sohbet bölümünde oynar. Uçan yazı ve şanslı çanta da sohbet bölümünden geçer.
+
+**Arkadaş olmayana mesaj:** arkadaşlık kabul edilmeden mesaj başına 1.000 Coin, kişi başına en çok 3 mesaj; ücret göndermeden önce ekranda yazar ve onaylanır. Hak geri gelmez; karşı taraf da arkadaş değilse yanıtı ücretlidir. Arkadaşlara ücretsizdir.
+
+**Hareketli oda profili (GIF kapak)**
+- Hakkı olan oda sahibi, oda adına dokununca açılan pencerede "GIF kapak ekle" düğmesini görür ve kapağa kendi GIF'ini (ya da hareketli WebP, en fazla 5 MB) koyar. Aynı seçenek Bilgileri Düzenle ve yayın açma sayfasındaki kapak fotoğrafında da çıkar.
+- Hak WIP 10'da, SWIP'te ve panelden süreli ödül alandadır (kullanıcı sayfası, haftalık etkinlik, saatlik ödüller). Hakkı olmayan ve yardımcı sahip dahil başka kimse seçeneği görmez; sunucu da kabul etmez.
+- Panelde resim yüklenmez, yalnız süre seçilir. Satılmaz. Ödül alana bildirim gider.
+- Hak bitince odanın sabit fotoğrafı kendiliğinden geri gelir; hak yenilenirse önceki GIF yeniden görünür.
+
+Gerçek telefonda denenmedi.
+
 ## 2.199.0 — Ajans, yayıncı, bayi ve sözleşme düzeni (02.01.2027)
 
 Fiyatlar, bakiyeler, maaş ve prim oranları değişmedi. Veritabanı: 175 (yalnız ekler; geri alma: `tools/sql/geri_al_175_agency_self_service.sql`).

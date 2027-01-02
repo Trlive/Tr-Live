@@ -3,7 +3,9 @@ import { hub } from '../../infrastructure/websocket/realtime.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
 import { shortCache } from '../../shared/utils/load_guard.js';
 import { publicUser } from '../../shared/utils/views.js';
+import { isWinnerOnly, winnerOnlyError } from '../../shared/utils/winner_cards.js';
 import { loadPublicRows, wearPrize, announceUserChange } from '../users/users.service.js';
+import { notifyRoomGif } from '../rooms/room_cover.service.js';
 
 // Saatlik sıralama: yayıncı (hediye ALAN) ve destekçi (hediye GÖNDEREN).
 //
@@ -20,6 +22,7 @@ import { loadPublicRows, wearPrize, announceUserChange } from '../users/users.se
 //  - Yayıncı ödüllerinin hepsi (set, kartlar, kademe eşyası) hostHours sürer: 1 saat, yani sonraki saatin sonucuna
 //    kadar (sahibin kararı, 28.12.2026). Destekçi setinin süresi rewardHours'tur (1 gün).
 //  - 1. yayıncı: ayrıca özel oda kartı ve profil kartı; odası 15 dk oda listesinin en üstünde ("Saatlik 1")
+//  - 2. ve 3. yayıncı: oda listesinde "Saatlik 2" / "Saatlik 3" etiketi, sonraki sonuca kadar (rooms/hourly_pin.service.js)
 //  - 1. yayıncı ve 1. destekçi: saatlik toplamı coinMinTotal ve üzeriyse coinAmount Coin ('event_reward' cüzdan kaydı)
 // Coin ödülü ayarını yalnız işletme sahibi değiştirir (uygulama + veritabanı tetikleyicisi, migration 160).
 
@@ -34,7 +37,7 @@ const VIDEO_ONLY = { receivers: ` JOIN rooms gr ON gr.id = gt.room_id AND gr.roo
 // Yönetimin ödül olarak seçebileceği eşya türleri (hepsi süreli kozmetik).
 export const HOURLY_ITEM_KINDS = {
   frame: 'Profil çerçevesi', live_frame: 'Yayın çerçevesi', entrance_effect: 'Giriş efekti', vehicle: 'Araç', chat_bubble: 'Sohbet balonu',
-  mic_wave: 'Mikrofon dalgası', mini_card: 'Profil kartı', room_card: 'Oda kartı',
+  mic_wave: 'Mikrofon dalgası', mini_card: 'Profil kartı', room_card: 'Oda kartı', room_cover: 'Hareketli oda profili',
 };
 export const DEFAULT_TIERS = [
   { from: 1, to: 1, items: [] },
@@ -147,6 +150,7 @@ export async function validateTiers(input, run = query) {
       else if (category === 'entrance_effect') row = (await run(`SELECT name, animation_url AS url FROM entrance_effects WHERE id::text = $1`, [key])).rows[0];
       else row = (await run(`SELECT name, image_url AS url FROM store_items WHERE id::text = $1 AND category = $2`, [key, category])).rows[0];
       if (!row) throw bad(`${HOURLY_ITEM_KINDS[category]} bulunamadı.`);
+      if (isWinnerOnly(row.url)) throw winnerOnlyError();
       items.push({ category, itemKey: key, name: row.name, assetUrl: row.url ?? null, hours });
     }
     out.push({ from, to, items });
@@ -258,7 +262,7 @@ export async function settleHour(hour, { notify = true } = {}) {
             console.error('[saatlik] eşya verilemedi:', kind, rank, error.message);
           }
         }
-        if (granted || coins) out.push({ userId: row.user_id, kind, rank, granted, coins });
+        if (granted || coins) out.push({ userId: row.user_id, kind, rank, granted, coins, roomGif: items.some((it) => it.category === 'room_cover') });
       }
     }
     return out;
@@ -268,6 +272,7 @@ export async function settleHour(hour, { notify = true } = {}) {
     for (const w of winners) {
       hub.sendToUser(w.userId, { type: 'hourly_rank_reward', kind: w.kind, rank: w.rank, hour: start.toISOString(), title: KIND_TITLES[w.kind], badgeHours: 0, items: w.granted, coins: w.coins });
       announceUserChange(w.userId);
+      if (w.roomGif) await notifyRoomGif(w.userId).catch((e) => console.error('[saatlik] oda profili:', e.message));
     }
   }
   return winners;

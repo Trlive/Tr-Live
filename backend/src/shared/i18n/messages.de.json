@@ -864,5 +864,16 @@
 "Görev henüz tamamlanmadı.": "Die Aufgabe ist noch nicht abgeschlossen.",
 "Ödül şu an hazır değil.": "Die Belohnung ist gerade nicht verfügbar.",
 "Bu ayın ödülünü aldınız.": "Du hast die Belohnung dieses Monats bereits abgeholt.",
-"Ödülü ajans sahibi alır.": "Nur der Agenturinhaber kann die Belohnung abholen."
+"Ödülü ajans sahibi alır.": "Nur der Agenturinhaber kann die Belohnung abholen.",
+"Bu kullanıcı yalnızca arkadaşlarından mesaj alıyor.": "Dieser Nutzer empfängt nur Nachrichten von Freunden.",
+"Arkadaş olmadan en çok 3 mesaj gönderebilirsiniz. Devam etmek için arkadaşlık isteğinizin kabul edilmesi gerekiyor.": "Ohne Freundschaft kannst du höchstens 3 Nachrichten senden. Zum Weiterschreiben muss deine Freundschaftsanfrage angenommen werden.",
+"Mesaj için 1.000 Coin gerekiyor.": "Eine Nachricht kostet 1.000 Coins.",
+"Fotoğraf göndermek için önce arkadaş olmalısınız.": "Ihr müsst befreundet sein, um ein Foto zu senden.",
+"Arkadaş olmadan mesaj": "Nachricht ohne Freundschaft",
+"Hareketli oda profili": "Animiertes Raumprofil",
+"Hareketli kapağı yalnız oda sahibi koyabilir.": "Nur der Raumbesitzer kann ein animiertes Cover setzen.",
+"Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.": "Für das animierte Raumprofil wird keine Datei hochgeladen: Gib dem Nutzer eine Dauer, das GIF setzt er selbst.",
+"Bu öğe silinemez; vermek istemiyorsanız kapatın.": "Dieser Artikel kann nicht gelöscht werden; schalte ihn aus, wenn du ihn nicht vergeben willst.",
+"Hareketli oda profili kazandın 🎁": "Du hast ein animiertes Raumprofil gewonnen 🎁",
+"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Du kannst jetzt dein eigenes GIF als Cover setzen: Tippe in deinem Raum oben links auf den Raumnamen und dann auf „GIF-Cover hinzufügen“."
 }

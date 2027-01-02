@@ -17,7 +17,9 @@ type Scene = "voice" | "live" | "light";
 const W = 360;
 const H = 800;
 const BAR = 46;
-const STAGES: Record<Scene, Stage> = { voice: {}, live: { keepTop: H * 0.36, keepBottom: BAR }, light: {} };
+const HEAD = 83;
+const VOICE: Stage = { top: HEAD, chatTop: 348, keepBottom: BAR };
+const STAGES: Record<Scene, Stage> = { voice: VOICE, live: { top: HEAD, keepTop: H * 0.36, chatTop: 445, keepBottom: BAR }, light: VOICE };
 const IMAGES: Record<string, string> = { webp: "image/webp", gif: "image/gif", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg" };
 
 function readVapc(buf: ArrayBuffer): Vapc | null {
@@ -145,7 +147,14 @@ export function FxPreview({ url, mode = "full" }: { url: string; mode?: FxMode }
   const stage = { ...STAGES[scene], entrance: mode === "entrance" };
   const box = seat ? { x: 0, y: 0, w: W, h: W } : placeFx(W, H, fxOf(file.vapc), stage) || areaOf(W, H, stage);
   const screenH = seat ? W : H;
-  const style = { left: pct(box.x, W), top: pct(box.y, screenH), width: pct(box.w, W), height: pct(box.h, screenH) };
+  const style = {
+    left: pct(box.x, W),
+    top: pct(box.y, screenH),
+    width: pct(box.w, W),
+    height: pct(box.h, screenH),
+    // Uygulamadaki gibi: barların üstüne taşan kısım görünmez.
+    clipPath: seat ? undefined : `inset(${pct(Math.max(0, HEAD - box.y), box.h)} 0 ${pct(Math.max(0, box.y + box.h - (H - BAR)), box.h)} 0)`,
+  };
   const k = info ? Math.min(1, 1100 / Math.max(info.w, info.h)) : 1;
   return (
     <div className="mt-3">
@@ -219,6 +228,7 @@ function Backdrop({ scene, seat }: { scene: Scene; seat: boolean }) {
         Array.from({ length: 8 }, (_, i) => <circle key={i} cx={54 + (i % 4) * 84} cy={150 + Math.floor(i / 4) * 104} r="29" fill="#ffffff22" stroke="#ffffff44" />)}
       {!light && [560, 594, 628, 662, 696].map((y, i) => <rect key={y} x="12" y={y} width={150 + ((i * 47) % 90)} height="24" rx="12" fill="#00000055" />)}
       {!light && <rect x="0" y={H - BAR} width={W} height={BAR} fill="#00000066" />}
+      {!light && <rect x="0" y="0" width={W} height={HEAD} fill="#00000033" />}
     </svg>
   );
 }

@@ -480,7 +480,9 @@ class _AnimAssetState extends State<AnimAsset> {
         final dpr = MediaQuery.devicePixelRatioOf(context);
         spot = _spot ??= (stage == null ? FxPlace.seat(size, _parts.canvas, w.fit) : FxPlace.place(size, _parts.canvas, stage(size))).snap(dpr);
       }
-      return Stack(clipBehavior: Clip.none, children: [Positioned.fromRect(rect: spot.rect, child: icon ?? _player(spot.fit))]);
+      final stack = Stack(clipBehavior: Clip.none, children: [Positioned.fromRect(rect: spot.rect, child: icon ?? _player(spot.fit))]);
+      // Odada hediye üst ve alt barın üstüne taşmaz.
+      return stage == null ? stack : ClipRect(clipper: _AreaClip(stage(size).area(size)), child: stack);
     });
   }
 
@@ -536,6 +538,15 @@ class _AnimAssetState extends State<AnimAsset> {
         });
     }
   }
+}
+
+class _AreaClip extends CustomClipper<Rect> {
+  const _AreaClip(this.area);
+  final Rect area;
+  @override
+  Rect getClip(Size size) => area;
+  @override
+  bool shouldReclip(_AreaClip old) => old.area != area;
 }
 
 enum _Kind { svga, mp4, lottie, image }

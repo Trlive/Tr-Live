@@ -98,7 +98,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
           _entrance = null;
         }
       }
-      if (!EffectPrefs.giftRibbon) _queue.clear();
+      if (!EffectPrefs.giftRibbon) _queue.removeWhere((q) => q['type'] != 'lucky_bag_claimed');
     });
   }
 
@@ -157,7 +157,7 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
       }
       if (EffectPrefs.giftRibbon && !_mergeCombo(e)) _enqueue(e);
     } else if (type == 'lucky_bag_claimed' && widget.roomId != null && e['roomId'] == widget.roomId && e['user'] != null) {
-      if (EffectPrefs.giftRibbon) _enqueue(e); // çantadan kim ne kadar aldı: odanın ortasından geçen kısa şerit
+      _enqueue(e); // çantadan kim ne kadar aldı: sohbetten geçen kısa şerit
     } else if ((type == 'room_member_joined' || type == 'local_entrance') && widget.roomId != null && e['roomId'] == widget.roomId) {
       final effect = mapOf(e['entranceEffect']);
       // SWIP araçları kapatılamaz (Yoho'daki gibi en üst kademe her zaman görünür).
@@ -331,6 +331,11 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
       setState(() => _gCurrent = null);
       return;
     }
+    if (_gQueue.first['type'] == 'lucky_bag_global' && _current?['type'] == 'lucky_bag_claimed') {
+      if (_gCurrent != null) setState(() => _gCurrent = null);
+      _gTimer = Timer(const Duration(milliseconds: 300), _nextGlobal);
+      return;
+    }
     final e = _gQueue.removeAt(0);
     setState(() {
       _gCurrent = e;
@@ -351,6 +356,12 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
     _timer?.cancel();
     if (_queue.isEmpty) {
       if (mounted) setState(() => _current = null);
+      return;
+    }
+    // Süper çanta duyurusu aynı satırdan geçer: o bitene kadar pay alanların şeridi bekler.
+    if (_queue.first['type'] == 'lucky_bag_claimed' && _gCurrent?['type'] == 'lucky_bag_global') {
+      if (mounted && _current != null) setState(() => _current = null);
+      _timer = Timer(const Duration(milliseconds: 300), _next);
       return;
     }
     final e = _queue.removeAt(0);
@@ -426,26 +437,32 @@ class _GiftRibbonOverlayState extends State<GiftRibbonOverlay> {
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.of(context).padding.top + 8;
-    // Odada şerit odanın ortasından geçer (koltukların altı, sohbetin üstü); ana sayfada en üstte.
-    final ribbonTop = MediaQuery.sizeOf(context).height * 0.42;
     return Stack(children: [
       widget.child,
       for (final a in _active) _buildAnim(a),
       if (_entrance != null) _buildEntrance(),
-      if (_current != null)
+      if (_current != null || _gCurrent != null) Positioned.fill(child: LayoutBuilder(builder: (context, box) => _strips(context, box.biggest, top))),
+    ]);
+  }
+
+  /// Odada hediye şeridi koltukların altından, ana sayfada en üstten geçer. Şanslı çanta şeritleri sohbetten, öteki global
+  /// duyurular en üstten (durum çubuğunun hemen altından) geçer.
+  Widget _strips(BuildContext context, Size screen, double top) {
+    final stage = _stageFor(screen), cur = _current, g = _gCurrent;
+    return Stack(children: [
+      if (cur != null)
         Positioned(
-          top: widget.roomId != null ? ribbonTop : top,
+          top: widget.roomId == null ? top : (cur['type'] == 'lucky_bag_claimed' ? stage.bagTop(screen) : screen.height * 0.42),
           left: 0,
           right: 0,
-          child: _SlideStrip(key: ValueKey(_currentSeq), bump: _bump, durationMs: _stripMs(_current!), child: _buildRibbon(_current!)),
+          child: _SlideStrip(key: ValueKey(_currentSeq), bump: _bump, durationMs: _stripMs(cur), child: _buildRibbon(cur)),
         ),
-      // Global şerit: odada ve ana ekranda en üstten (durum çubuğunun hemen altından) geçer.
-      if (_gCurrent != null)
+      if (g != null)
         Positioned(
-          top: MediaQuery.of(context).padding.top,
+          top: g['type'] == 'lucky_bag_global' && stage.chatTop > 0 ? stage.bagTop(screen) - 20 : MediaQuery.of(context).padding.top,
           left: 0,
           right: 0,
-          child: _SlideStrip(key: ValueKey('g$_gSeq'), durationMs: _gMs(_gCurrent!), child: _buildRibbon(_gCurrent!)),
+          child: _SlideStrip(key: ValueKey('g$_gSeq'), durationMs: _gMs(g), child: _buildRibbon(g)),
         ),
     ]);
   }

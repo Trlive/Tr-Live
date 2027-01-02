@@ -9,10 +9,10 @@ import { ActionMsg, Field, Tabs, btnGhost, btnSmall, selectCls, useAction } from
 import RocketAdmin from "@/modules/admin/events/rocket";
 import HourlyRankAdmin from "@/modules/admin/events/hourly";
 import { UserPicker, type AdminUser } from "@/modules/admin/users/user-picker";
-import { ITEM_TYPES } from "@/modules/admin/item-types";
+import { ITEM_TYPES, ITEM_WHERE, NO_FILE } from "@/modules/admin/item-types";
 
 type Reward = { type: "coins" | "wip" | "item"; amount?: number; level?: number; days?: number; category?: string; itemKey?: string; name?: string };
-type WEvent = { kind: string; title: string; enabled: boolean; isStar: boolean; gift: { id: string; name: string } | null; rewards: Record<string, Reward[]>; rules: string; defaultRules: string };
+type WEvent = { kind: string; title: string; enabled: boolean; isStar: boolean; gift: { id: string; name: string } | null; rewards: Record<string, Reward[]>; rules: string; defaultRules: string; autoReward: string | null };
 type Grantable = { key: string; name: string };
 
 const label = (r: Reward) =>
@@ -90,6 +90,11 @@ function WeeklyCard({ e, gifts, onDone }: { e: WEvent; gifts: { id: string; name
             </select>
           </Field>
         )}
+        {e.autoReward && (
+          <p className="rounded-xl border border-[#30291e] bg-[#17130c] px-3 py-2 text-sm text-gray-300">
+            Hafta bitince 1. olana kendiliğinden gönderilir: <span className="font-semibold text-[#d7b56d]">{e.autoReward}</span>. Aşağıya ayrıca eklemeyin; diğer ödülleri buradan girin.
+          </p>
+        )}
         <div className="grid gap-3 lg:grid-cols-3">
           {["1", "2", "3"].map((rank) => (
             <RankRewards key={rank} rank={rank} list={e.rewards?.[rank] ?? []} busy={busy} onChange={(l) => setRank(rank, l)} />
@@ -113,9 +118,11 @@ function RankRewards({ rank, list, busy, onChange }: { rank: string; list: Rewar
   const [level, setLevel] = useState("1");
   const [days, setDays] = useState("7");
   const [category, setCategory] = useState("frame");
-  const [itemKey, setItemKey] = useState("");
+  const [picked, setItemKey] = useState("");
   const items = useApi<{ items: Grantable[] }>(type === "item" ? `/api/admin/grantables?category=${category}` : null);
   useEffect(() => setItemKey(""), [category]);
+  const fixed = NO_FILE.includes(category); // tek bir hazır hak: ayrıca öğe seçtirilmez
+  const itemKey = fixed ? (items.data?.items?.[0]?.key ?? "") : picked;
   function add() {
     const d = Number(days) || 7;
     if (type === "coins") onChange([...list, { type, amount: Number(amount.replace(/\D/g, "")) }]);
@@ -164,14 +171,15 @@ function RankRewards({ rank, list, busy, onChange }: { rank: string; list: Rewar
                   </option>
                 ))}
               </select>
-              <select className={`${selectCls} w-full`} value={itemKey} onChange={(x) => setItemKey(x.target.value)}>
+              {fixed && <p className="text-xs text-gray-400">{ITEM_WHERE[category]}</p>}
+              {!fixed && <select className={`${selectCls} w-full`} value={itemKey} onChange={(x) => setItemKey(x.target.value)}>
                 <option value="">{items.loading ? "Yükleniyor…" : "Öğe seçin"}</option>
                 {(items.data?.items ?? []).map((it) => (
                   <option key={it.key} value={it.key}>
                     {it.name}
                   </option>
                 ))}
-              </select>
+              </select>}
             </>
           )}
           {type !== "coins" && <input className={inputCls} inputMode="numeric" value={days} onChange={(x) => setDays(x.target.value.replace(/\D/g, ""))} placeholder="Gün" />}

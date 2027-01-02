@@ -864,5 +864,16 @@
 "Görev henüz tamamlanmadı.": "Задание ещё не выполнено.",
 "Ödül şu an hazır değil.": "Награда сейчас недоступна.",
 "Bu ayın ödülünü aldınız.": "Вы уже получили награду за этот месяц.",
-"Ödülü ajans sahibi alır.": "Награду может получить только владелец агентства."
+"Ödülü ajans sahibi alır.": "Награду может получить только владелец агентства.",
+"Bu kullanıcı yalnızca arkadaşlarından mesaj alıyor.": "Этот пользователь получает сообщения только от друзей.",
+"Arkadaş olmadan en çok 3 mesaj gönderebilirsiniz. Devam etmek için arkadaşlık isteğinizin kabul edilmesi gerekiyor.": "Не будучи друзьями, можно отправить не более 3 сообщений. Чтобы продолжить, нужно, чтобы вашу заявку в друзья приняли.",
+"Mesaj için 1.000 Coin gerekiyor.": "Сообщение стоит 1000 монет.",
+"Fotoğraf göndermek için önce arkadaş olmalısınız.": "Чтобы отправить фото, нужно быть друзьями.",
+"Arkadaş olmadan mesaj": "Сообщение не другу",
+"Hareketli oda profili": "Анимированный профиль комнаты",
+"Hareketli kapağı yalnız oda sahibi koyabilir.": "Анимированную обложку может поставить только владелец комнаты.",
+"Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.": "Для анимированного профиля комнаты файл не загружается: выдайте пользователю срок, GIF он поставит сам.",
+"Bu öğe silinemez; vermek istemiyorsanız kapatın.": "Этот предмет нельзя удалить; отключите его, если не хотите выдавать.",
+"Hareketli oda profili kazandın 🎁": "Вы получили анимированный профиль комнаты 🎁",
+"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Теперь вы можете поставить свой GIF на обложку: в своей комнате нажмите на название слева вверху, затем «Добавить GIF-обложку»."
 }

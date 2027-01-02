@@ -18,6 +18,7 @@ export async function detachUploads(c, urls) {
   );
   await c.query(`UPDATE rooms SET cover_url = NULL WHERE cover_url = ANY($1::text[])`, [urls]);
   await c.query(`UPDATE room_profiles SET cover_url = NULL WHERE cover_url = ANY($1::text[])`, [urls]); // sonraki oda bu kapakla açılmasın
+  await c.query(`UPDATE room_profiles SET cover_anim_url = NULL WHERE cover_anim_url = ANY($1::text[])`, [urls]); // sabit kapak geri gelir
   await c.query(`UPDATE families SET logo_url = NULL WHERE logo_url = ANY($1::text[])`, [urls]);
   // Yalnız fotoğraftan oluşan gönderi yayından kalkar; yazısı olan gönderi yazısıyla kalır.
   await c.query(

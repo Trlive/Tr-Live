@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import 'package:flutter/services.dart';
 import '../services/api.dart';
+import '../services/session.dart';
 import 'app_theme.dart';
 import 'common.dart';
 import 'cosmetics.dart';
@@ -347,6 +348,7 @@ void showRoomCard(
   required bool canEdit,
   required VoidCallback onEdit,
   required VoidCallback onSettings,
+  VoidCallback? onGif, // yalnız hakkı olan oda sahibinde dolu
 }) {
   final cover = Api.absoluteUrl(room['coverUrl'] as String?) ?? Api.absoluteUrl(owner?['avatarUrl'] as String?);
   final tags = ((room['tags'] as List?) ?? const []).map((e) => e.toString()).toList();
@@ -376,21 +378,28 @@ void showRoomCard(
               clipBehavior: Clip.antiAlias,
               child: cover == null ? const Icon(Icons.image, color: Colors.white38, size: 36) : NetImg(cover, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const Icon(Icons.image, color: Colors.white38)),
             ),
-            const Spacer(),
-            if (canEdit)
-              GestureDetector(
-                onTap: () { Navigator.pop(c); onEdit(); },
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                  decoration: BoxDecoration(color: _yellow, borderRadius: BorderRadius.circular(18)),
-                  child: Text(tx('Düzenle'), style: TextStyle(color: Colors.black, fontWeight: FontWeight.w800)),
-                ),
-              ),
-            const SizedBox(width: 10),
-            InkWell(
-              customBorder: const CircleBorder(),
-              onTap: () => Navigator.pop(c),
-              child: const CircleAvatar(radius: 18, backgroundColor: _yellow, child: Icon(Icons.close, color: Colors.black, size: 22)),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+                  if (canEdit)
+                    GestureDetector(
+                      onTap: () { Navigator.pop(c); onEdit(); },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                        decoration: BoxDecoration(color: _yellow, borderRadius: BorderRadius.circular(18)),
+                        child: Text(tx('Düzenle'), style: TextStyle(color: Colors.black, fontWeight: FontWeight.w800)),
+                      ),
+                    ),
+                  const SizedBox(width: 10),
+                  InkWell(
+                    customBorder: const CircleBorder(),
+                    onTap: () => Navigator.pop(c),
+                    child: const CircleAvatar(radius: 18, backgroundColor: _yellow, child: Icon(Icons.close, color: Colors.black, size: 22)),
+                  ),
+                ]),
+                if (onGif != null) _GifCover(onTap: () { Navigator.pop(c); onGif(); }),
+              ]),
             ),
           ]),
           const SizedBox(height: 12),
@@ -439,6 +448,42 @@ void showRoomCard(
   );
 }
 
+/// Kapağın yanındaki "GIF kapak ekle" düğmesi ve hakkın bitişi. Hakkı olmayan kimse görmez.
+class _GifCover extends StatelessWidget {
+  final VoidCallback onTap;
+  const _GifCover({required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    final until = DateTime.tryParse('${mapOf(Session.me.value?['roomGif'])?['until'] ?? ''}')?.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        OutlinedButton.icon(
+          onPressed: onTap,
+          style: OutlinedButton.styleFrom(
+            foregroundColor: _yellow,
+            side: const BorderSide(color: _yellow, width: 1.4),
+            shape: const StadiumBorder(),
+            minimumSize: const Size(0, 36),
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+          icon: const Icon(Icons.gif_box_rounded, size: 22),
+          label: Text(tx('GIF kapak ekle'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800)),
+        ),
+        if (until != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 4, right: 4),
+            child: Text(tx('{v1} tarihine kadar', {'v1': '${two(until.day)}.${two(until.month)}.${until.year} ${two(until.hour)}:${two(until.minute)}'}),
+                maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11, color: Colors.white60)),
+          ),
+      ]),
+    );
+  }
+}
+
 /// Oda bilgilerini düzenleme sayfası (kapak, başlık, duyuru, isim kartı, yönetici silme).
 class RoomEditScreen extends StatefulWidget {
   final String roomId;
@@ -472,7 +517,7 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
   }
 
   Future<void> _pickCover() async {
-    final img = await pickImage(context, crop: CropSpec.roomCover);
+    final img = await pickRoomCover(context, isOwner: widget.isOwner);
     if (img == null || !mounted) return;
     setState(() => _busy = true);
     final r = await guard(context, () => Api.putBytes('/api/rooms/${widget.roomId}/cover', img.bytes, img.mime));
@@ -525,7 +570,11 @@ class _RoomEditScreenState extends State<RoomEditScreen> {
             ]),
           ),
         ),
-        const SizedBox(height: 22),
+        if (widget.isOwner && canRoomGif) ...[
+          const SizedBox(height: 16),
+          Text(tx('Fotoğrafa dokun, kendi GIF’ini seç.'), style: const TextStyle(color: Colors.white54, fontSize: 12)),
+        ],
+        const SizedBox(height: 18),
         Text(tx('Oda başlığını düzenle'), style: h),
         const SizedBox(height: 6),
         TextField(controller: _name, maxLength: 60, decoration: const InputDecoration(border: OutlineInputBorder())),

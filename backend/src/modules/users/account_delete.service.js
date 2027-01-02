@@ -48,7 +48,7 @@ export async function deleteAccount(userId) {
     // (Yöneticinin yüklediği banner / duyuru görselleri uygulamanın içeriğidir; hesapla birlikte silinmez.)
     const gone = await c.query(
       `DELETE FROM media_files WHERE created_by = $1
-         AND ((kind = 'upload' AND COALESCE(meta->>'purpose', '') NOT IN ('banner', 'announcement')) OR meta->>'purpose' = 'avatar_animated')
+         AND ((kind = 'upload' AND COALESCE(meta->>'purpose', '') NOT IN ('banner', 'announcement')) OR meta->>'purpose' IN ('avatar_animated', 'room_cover_animated'))
        RETURNING id, ext`,
       [userId],
     );

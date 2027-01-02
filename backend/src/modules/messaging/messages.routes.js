@@ -1,7 +1,7 @@
 import { Router } from 'express';
 import { addMessageExp } from '../relations/cp.service.js';
 import express from 'express';
-import { query } from '../../infrastructure/database/database.js';
+import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
 import { fail, uuid, positiveInt } from '../../shared/errors/http.js';
 import { userLimit } from '../../middleware/security/firewall.js';
@@ -12,6 +12,7 @@ import { cleanMultiline } from '../../middleware/security/text_safety.js';
 import { screenText } from '../moderation/moderation.service.js';
 import { presenceView } from '../rooms/presence.service.js';
 import { areFriends } from './friends.routes.js';
+import { chargeStrangerMessage, dmAccess } from './stranger_dm.service.js';
 import { publicUser, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS } from '../../shared/utils/views.js';
 import { saveUpload, IMAGE_TYPES, OWN_IMAGE_RE } from '../media/images.service.js';
 
@@ -121,7 +122,7 @@ router.get('/with/:userId', async (req, res) => {
   const read = await query(`UPDATE direct_messages SET read_at = NOW() WHERE receiver_id = $1 AND sender_id = $2 AND read_at IS NULL`, [req.user.id, peerId]);
   // Gönderen sohbet ekranındaysa mesajlarının altında "Görüldü" görünür.
   if (read.rowCount) hub.sendToUser(peerId, { type: 'dm_read', userId: req.user.id, at: new Date().toISOString() });
-  res.json({ messages: r.rows.reverse().map(msgJson), more: r.rows.length === limit });
+  res.json({ messages: r.rows.reverse().map(msgJson), more: r.rows.length === limit, access: await dmAccess(req.user.id, peerId) });
 });
 
 // Sohbet açıkken gelen mesajlar: yalnızca okundu işareti (geçmiş yeniden indirilmez).
@@ -173,15 +174,30 @@ router.post('/with/:userId', userLimit('dm10s', 6, 10e3), userLimit('dm1h', 200,
   // Engelleme durumu karşı tarafa belli edilmez: genel bir ret mesajı döner.
   if (blocked.rowCount) throw fail('Bu kullanıcıya mesaj gönderemezsiniz.', 403);
   if (peer.who_can_dm === 'nobody') throw fail('Bu kullanıcı özel mesaj almıyor.', 403);
-  // Yalnızca arkadaş olan kişiler mesajlaşabilir.
-  if (!(await areFriends(req.user.id, peerId))) throw fail('Mesajlaşmak için önce arkadaş olmalısınız.', 403);
+  // Arkadaşlar ücretsiz mesajlaşır. Arkadaş olmayana yalnız yazı gönderilir: mesaj başına Coin, toplam en çok 3 mesaj.
+  const friends = await areFriends(req.user.id, peerId);
+  if (!friends && imageUrl) throw fail('Fotoğraf göndermek için önce arkadaş olmalısınız.', 403);
   // İçerik denetimi alıcı kontrollerinden sonra: var olmayan / engelli kişiye yazma denemesi ihlal sayılmasın.
-  if (body) await screenText(req.user, body, 'dm');
-  const m = (await query(`INSERT INTO direct_messages(sender_id, receiver_id, body, image_url) VALUES($1,$2,$3,$4) RETURNING *`, [req.user.id, peerId, body, imageUrl])).rows[0];
+  const screen = async () => { if (body) await screenText(req.user, body, 'dm'); };
+  const insert = async (run) => (await run(`INSERT INTO direct_messages(sender_id, receiver_id, body, image_url) VALUES($1,$2,$3,$4) RETURNING *`, [req.user.id, peerId, body, imageUrl])).rows[0];
+  let m; let balance;
+  if (friends) {
+    await screen();
+    m = await insert(query);
+  } else {
+    if (req.body?.payCoins != null) await screen();
+    m = await tx(async (c) => {
+      const run = (sql, params) => c.query(sql, params);
+      if (!(await areFriends(req.user.id, peerId, run))) {   // istek bu arada kabul edildiyse ücret alınmaz
+        balance = await chargeStrangerMessage(run, { senderId: req.user.id, receiverId: peerId, whoCanDm: peer.who_can_dm, agreed: req.body?.payCoins });
+      }
+      return insert(run);
+    });
+  }
   const message = msgJson(m);
   hub.sendToUser(peerId, { type: 'dm', message });
   if (peer.notify_prefs?.message !== false) pushDm(req.user, peerId, m);
   // CP yakınlığı: çift başına günde ilk 10 mesaj 10'ar exp. Hata mesajı engellemesin.
-  addMessageExp(req.user.id, peerId).catch((e) => console.error('CP mesaj puanı:', e.message));
-  res.status(201).json({ message });
+  if (friends) addMessageExp(req.user.id, peerId).catch((e) => console.error('CP mesaj puanı:', e.message));
+  res.status(201).json(friends ? { message } : { message, balance, access: await dmAccess(req.user.id, peerId) });
 });

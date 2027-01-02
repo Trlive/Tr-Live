@@ -90,7 +90,7 @@ async function toggle(req, equipped) {
   const m = WIP_ITEM_RE.exec(raw);
   const type = m ? m[1] : await setEquipped(req.user.id, uuid(raw, 'Öğe'), equipped);
   if (m) await setWipEquipped(req.user.id, type, equipped);
-  if (type === 'room_card') roomList.clear(); // ana sayfadaki kart hemen yeni çerçeveyle gelsin
+  if (type === 'room_card') roomList.clear(); // ana sayfadaki kart hemen yeni görünümüyle gelsin
 }
 
 async function setEquipped(userId, itemId, equipped) {
