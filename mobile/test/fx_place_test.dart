@@ -24,75 +24,103 @@ final strip = canvas(750, 200, [5, 132, 995, 849], [95, 283, 725, 698], 'l');
 
 const phone = Size(360, 800);
 const shortPhone = Size(360, 640);
-const live = FxStage(keepTop: 288, keepBottom: 46); // yüz ekranın üst %36'sında
+const voice = FxStage(top: 83, chatTop: 353, keepBottom: 46); // barların arası 83–754, sohbet 353–754
+const live = FxStage(top: 83, keepTop: 288, chatTop: 445, keepBottom: 46); // yüz ekranın üst %36'sında
 
 double topOf(FxSpot s, Rect part) => s.rect.top + part.top * s.rect.height;
 double bottomOf(FxSpot s, Rect part) => s.rect.top + part.bottom * s.rect.height;
 
 void main() {
   group('sesli oda', () {
-    test('hediye tasarlandığı ölçüyle ortada, en boy oranı bozulmadan', () {
-      final s = FxPlace.place(phone, bag, const FxStage());
-      expect(s.rect.width, closeTo(360, 0.01));
-      expect(s.rect.height / s.rect.width, closeTo(1624 / 750, 0.0001));
-      expect(s.rect.center.dy, closeTo(400, 0.01));
-      expect(FxPlace.place(phone, medal, const FxStage()).rect, const Rect.fromLTWH(0, 220, 360, 360));
+    test('büyük hediye üst bar ile alt bar arasında, en boy oranı bozulmadan', () {
+      for (final c in [bag, chime, rocket]) {
+        final s = FxPlace.place(phone, c, voice);
+        expect(s.rect.height / s.rect.width, closeTo(c.height / c.width, 0.0001));
+        expect(s.rect.width, closeTo(360, 0.5), reason: 'boş tuval kenarları yüzünden küçülmez');
+        expect(topOf(s, c.box), greaterThanOrEqualTo(83 - 0.01));
+        expect(bottomOf(s, c.box), lessThanOrEqualTo(754.01));
+      }
+      // Alçak telefonda sığacak kadar küçülür.
+      final low = FxPlace.place(shortPhone, bag, voice);
+      expect(topOf(low, bag.box), closeTo(83, 0.01));
+      expect(bottomOf(low, bag.box), closeTo(594, 0.01));
+    });
+
+    test('küçük hediye sohbet bölümünde oynar', () {
+      final s = FxPlace.place(phone, medal, voice);
+      expect(s.rect.width, closeTo(360, 0.01), reason: 'küçülmez');
+      expect((topOf(s, medal.box) + bottomOf(s, medal.box)) / 2, closeTo((353 + 754) / 2, 0.01));
+      expect(topOf(s, medal.box), greaterThan(353));
+      // Ölçülmemiş kare dosya da öyle.
+      expect(FxPlace.place(phone, const FxCanvas(300, 300), voice).rect, const Rect.fromLTWH(0, 373.5, 360, 360));
+      // 30 koltuklu oda: sohbet dar, hediye yine okunacak boyda ve alt barın üstünde.
+      const crowded = FxStage(top: 83, chatTop: 640, keepBottom: 46);
+      final c = FxPlace.place(phone, medal, crowded);
+      expect(bottomOf(c, medal.box), closeTo(754, 0.01));
+      expect(bottomOf(c, medal.box) - topOf(c, medal.box), closeTo((754 - 83) * FxPlace.minChat, 0.01));
     });
 
     test('iki yana uzanan sahne kısa ekranda da kenardan kenara (boşlukta kesik çizgi yok)', () {
       final s = FxPlace.place(shortPhone, butterfly, const FxStage());
       expect((s.rect, s.fit), (Offset.zero & shortPhone, BoxFit.cover));
+      final r = FxPlace.place(phone, butterfly, voice);
+      expect((r.rect, r.fit), (const Rect.fromLTRB(0, 83, 360, 754), BoxFit.cover), reason: 'odada barların arasını doldurur');
       // Büyütme çok fazla kesecekse yapılmaz.
       final wide = canvas(600, 1600, [0, 0, 1000, 1000], [0, 0, 1000, 1000], 'lr');
       expect(FxPlace.place(const Size(600, 700), wide, const FxStage()).fit, BoxFit.fill);
     });
 
-    test('üstten sarkan sahne üst kenara, alttan çıkan alt kenara yaslanır', () {
+    test('üstten sarkan sahne üst bara, alttan çıkan alt bara yaslanır', () {
       final curtain = canvas(750, 1000, [50, 0, 950, 600], [50, 0, 950, 500], 't');
       expect(FxPlace.place(phone, curtain, const FxStage()).rect.top, 0);
       final ground = canvas(750, 1000, [50, 300, 950, 1000], [50, 400, 950, 1000], 'b');
       expect(FxPlace.place(phone, ground, const FxStage()).rect.bottom, closeTo(800, 0.01));
+      expect(FxPlace.place(phone, curtain, voice).rect.top, 83);
+      expect(FxPlace.place(phone, ground, voice).rect.bottom, closeTo(754, 0.01));
     });
 
-    test('ölçüsü bilinmeyen dosya bütün ekrana sığdırılır', () {
-      final s = FxPlace.place(phone, null, const FxStage());
-      expect((s.rect, s.fit), (Offset.zero & phone, BoxFit.contain));
+    test('ölçüsü bilinmeyen dosya barların arasına sığdırılır', () {
+      final s = FxPlace.place(phone, null, voice);
+      expect((s.rect, s.fit), (const Rect.fromLTRB(0, 83, 360, 754), BoxFit.contain));
+      expect(FxPlace.place(phone, null, const FxStage()).rect, Offset.zero & phone);
     });
   });
 
   group('görüntülü yayın: yayıncının yüzü açık kalır', () {
     test('yüzün altına sığan çizimin tamamı aşağı iner', () {
-      for (final c in [chime, medal]) {
-        final s = FxPlace.place(phone, c, live);
-        expect(topOf(s, c.box), closeTo(288, 0.01));
-        expect(bottomOf(s, c.box), lessThanOrEqualTo(792));
-        expect(s.rect.width, closeTo(360, 0.01), reason: 'küçülmez');
-      }
+      final s = FxPlace.place(phone, chime, live);
+      expect(topOf(s, chime.box), closeTo(288, 0.01));
+      expect(bottomOf(s, chime.box), lessThanOrEqualTo(754));
+      expect(s.rect.width, closeTo(360, 0.01), reason: 'küçülmez');
+      // Küçük hediye sohbetin içinde.
+      final m = FxPlace.place(phone, medal, live);
+      expect(topOf(m, medal.box), greaterThanOrEqualTo(445));
+      expect(bottomOf(m, medal.box), lessThanOrEqualTo(754.01));
     });
 
     test('uzun çizimde gövde yüzün altında başlar; zaten aşağıdaysa yeri değişmez', () {
       final s = FxPlace.place(phone, rocket, live);
       expect(topOf(s, rocket.body), closeTo(288, 0.01));
-      expect(FxPlace.place(phone, bag, live).rect, FxPlace.place(phone, bag, const FxStage()).rect);
+      expect(FxPlace.place(phone, bag, live).rect, FxPlace.place(phone, bag, voice).rect);
     });
 
     test('kısa ekranda gerektiği kadar küçülür ama %80 altına inmez', () {
-      const stage = FxStage(keepTop: 230.4, keepBottom: 46);
+      const stage = FxStage(top: 83, keepTop: 230.4, chatTop: 360, keepBottom: 46);
       final s = FxPlace.place(shortPhone, rocket, stage);
       expect(topOf(s, rocket.body), closeTo(230.4, 0.01));
-      expect(bottomOf(s, rocket.body), closeTo(632, 0.01));
+      expect(bottomOf(s, rocket.body), closeTo(594, 0.01));
       expect(s.rect.height / 640, inInclusiveRange(FxPlace.minScale, 1));
     });
 
     test('bütün ekrana yayılan ya da üstten sarkan sahne kaydırılmaz', () {
-      expect(FxPlace.place(phone, wings, live).rect, FxPlace.place(phone, wings, const FxStage()).rect);
+      expect(FxPlace.place(phone, wings, live).rect, FxPlace.place(phone, wings, voice).rect);
       final lantern = canvas(750, 1000, [50, 0, 950, 600], [50, 0, 950, 500], 't');
-      expect(FxPlace.place(phone, lantern, live).rect.top, 0);
+      expect(FxPlace.place(phone, lantern, live).rect.top, 83);
     });
 
     test('ölçülmemiş uzun dosya alta yaslanır, ölçüsüz dosya yüzün altındaki alana sığar', () {
       final s = FxPlace.place(phone, const FxCanvas(750, 1334), live);
-      expect(s.rect.bottom, closeTo(800, 0.01));
+      expect(s.rect.bottom, closeTo(754, 0.01));
       expect(FxPlace.place(phone, null, live).rect, const Rect.fromLTRB(0, 288, 360, 754));
     });
   });
@@ -115,12 +143,12 @@ void main() {
       final screen = Size((c['screen'][0] as num).toDouble(), (c['screen'][1] as num).toDouble());
       final st = c['stage'] as Map<String, dynamic>;
       double dp(String k) => (st[k] as num? ?? 0).toDouble();
-      final stage = FxStage(entrance: st['entrance'] == true, keepTop: dp('keepTop'), keepBottom: dp('keepBottom'));
+      final stage = FxStage(entrance: st['entrance'] == true, top: dp('top'), keepTop: dp('keepTop'), chatTop: dp('chatTop'), keepBottom: dp('keepBottom'));
       final file = FxCanvas.ofVap(VapFusionReader.parseConfig(jsonEncode(c['vapc'])));
       final s = FxPlace.place(screen, file, stage);
       var r = s.rect;
       if (s.fit == BoxFit.cover) {
-        final k = math.max(screen.width / file!.width, screen.height / file.height);
+        final k = math.max(r.width / file!.width, r.height / file.height);
         r = Rect.fromCenter(center: r.center, width: file.width * k, height: file.height * k);
       }
       final want = [for (final v in c['rect'] as List) (v as num).toDouble()];
@@ -151,11 +179,27 @@ void main() {
     expect(FxPlace.seat(box, dot, BoxFit.cover).rect.width, lessThanOrEqualTo(300.01));
   });
 
-  test('yedek simge küçük ve görünen alanın ortasında', () {
+  test('yedek simge küçük ve sohbet bölümünün ortasında', () {
     final r = FxPlace.icon(phone, live);
     expect(r.width, closeTo(151.2, 0.01));
-    expect(r.center.dy, closeTo((288 + 754) / 2, 0.01));
+    expect(r.center.dy, closeTo((445 + 754) / 2, 0.01));
     expect(FxPlace.icon(phone, const FxStage()).center.dy, 400);
+  });
+
+  test('uçan yazı sohbetin içinde, ekranın ortasının az altında; şanslı çanta şeridi hemen altında', () {
+    for (final (size, stage) in [
+      (phone, voice),
+      (phone, live),
+      (shortPhone, const FxStage(top: 83, chatTop: 353, keepBottom: 46)),
+      (phone, const FxStage(top: 83, chatTop: 640, keepBottom: 46)), // 30 koltuk: sohbet 114 dp
+      (const Size(412, 915), const FxStage(top: 84, chatTop: 390, keepBottom: 50)),
+    ]) {
+      final y = stage.flyTop(size);
+      expect(y, greaterThanOrEqualTo(stage.chatTop));
+      expect(y, greaterThan(size.height * 0.5));
+      expect(stage.bagTop(size) + 44, lessThanOrEqualTo(size.height - stage.keepBottom), reason: 'alt barın üstüne binmez');
+    }
+    expect(voice.flyTop(phone), closeTo(448, 0.01));
   });
 
   test('yer tam ekran pikseline oturur', () {

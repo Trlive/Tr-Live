@@ -996,15 +996,22 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   final Map<String, Timer> _micEmojiTimers = {};
   static const kCryEmoji = -1;
 
-  /// Tam ekran hediye ve giriş efektlerinin alanı. Görüntülü odada üst kısım açık kalır: tek yayıncıda yüz, çoklu
-  /// yayında ilk pencereler, PK'da iki yayıncının görüntüsü. Hediye onun altında, sohbetin hizasında oynar.
+  /// Hediye ve giriş efektlerinin alanı: üst bar ile alt bar arası; küçük hediyeler sohbet bölümünde. Görüntülü odada üst
+  /// kısım açık kalır: tek yayıncıda yüz, çoklu yayında ilk pencereler, PK'da iki yayıncının görüntüsü.
   FxStage _fxStage(Size s) {
-    if (!_isVideo) return const FxStage();
-    final g = RoomGeom(s.width);
-    final header = MediaQuery.paddingOf(context).top + g.headerH;
-    final top = _pk != null && _pkLive ? math.min(header + s.width * VideoPkStage.aspect, s.height * 0.45) : math.max(header, s.height * 0.36);
-    return FxStage(keepTop: top, keepBottom: g.barH);
+    final g = RoomGeom(s.width), pad = MediaQuery.paddingOf(context);
+    final header = pad.top + g.headerH, bottom = g.barH + pad.bottom;
+    final face = !_isVideo
+        ? 0.0
+        : _pk != null && _pkLive
+            ? math.min(header + s.width * VideoPkStage.aspect, s.height * 0.45)
+            : math.max(header, s.height * 0.36);
+    return FxStage(top: header, keepTop: face, chatTop: s.height - bottom - (_chatH > 0 ? _chatH : (s.height - header - bottom) * 0.5), keepBottom: bottom);
   }
+
+  /// Sohbet bölümünün yüksekliği (oda gövdesi her kurulduğunda ölçülür; klavye açıkken son değer kalır).
+  double _chatH = 0;
+  double _boxH = 0;
 
   @override
   Widget build(BuildContext context) => ScreenTag(screen: 'room', roomId: widget.roomId, child: _guardedBuild(context));
@@ -1034,6 +1041,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                 child: LayoutBuilder(builder: (context, box) {
                 // Klavye açılınca alt sistem çubuğu payı (appFrame SafeArea) düşer; çıkarılınca değer sabit kalır.
                 _bodyH = box.maxHeight - MediaQuery.viewPaddingOf(context).bottom;
+                _boxH = box.maxHeight;
                 final w = box.maxWidth;
                 final g = RoomGeom(w);
                 return Stack(key: _stageKey, fit: StackFit.expand, children: [

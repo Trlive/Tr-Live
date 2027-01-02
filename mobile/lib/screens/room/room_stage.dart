@@ -209,7 +209,10 @@ extension _RoomStage on _RoomScreenState {
     }
     return LayoutBuilder(builder: (context, box) {
       final w = box.maxWidth;
-      if (_isLive) return _liveStage(w, box.maxHeight);
+      if (_isLive) {
+        if (!_inputOpen) _chatH = box.maxHeight * 0.46;
+        return _liveStage(w, box.maxHeight);
+      }
       final double seatH;
       final Widget seats;
       if (_isGrid) {
@@ -232,6 +235,7 @@ extension _RoomStage on _RoomScreenState {
       final pkStage = _pkStage && !_isGrid;
       final pkH = pkStage ? RoomPkPanel.height : 0.0;
       final chatTop = seatH + pkH;
+      if (!_inputOpen) _chatH = math.max(0, box.maxHeight - chatTop);
       return Stack(clipBehavior: Clip.hardEdge, children: [
         if (pkStage) Positioned(left: 0, right: 0, top: 0, height: chatTop, child: const PkStageBackdrop()),
         if (pkStage)
@@ -499,7 +503,7 @@ extension _RoomStage on _RoomScreenState {
             Padding(padding: const EdgeInsets.only(bottom: 6), child: SizedBox(width: pw, height: ph, child: _videoCell(i, by[i], Size(pw, ph), pip: true))),
         ])),
       ),
-      if (!_inputOpen && !_chatHidden) Positioned(left: 0, right: pw + 12, bottom: 0, height: h * 0.46, child: _chatPanel(w, rightPad: 8, side: pw + 12)),
+      if (!_inputOpen && !_chatHidden) Positioned(left: 0, right: pw + 12, bottom: 0, height: _chatH, child: _chatPanel(w, rightPad: 8, side: pw + 12)),
       if (!_inputOpen) Positioned(left: 8, bottom: _chatHidden ? 8 : h * 0.46 + 4, child: _chatToggle()),
       if (_inputOpen) ...[
         Positioned.fill(child: GestureDetector(onTap: _closeInput, child: const ColoredBox(color: Color(0xB8000000)))),

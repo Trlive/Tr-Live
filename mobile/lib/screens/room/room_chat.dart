@@ -260,7 +260,7 @@ extension _RoomChat on _RoomScreenState {
 
   /// Sohbet akışı (Yoho): koltukların altından alt bara kadar, saydam renkli balonlar.
   /// [overlay]: klavye açıkken karartının üstünde balonsuz düz yazı.
-  /// Sohbet bölümü: en üstte uçan yazı şeridi (yazı geçerken yer açılır), altında mesajlar.
+  /// Uçan yazı mesajların üstünden, ekranın ortasının az altından geçer ([FxStage.flyTop]).
   /// Yazı kutusu açıkken üstte görünen sohbet: boş yere dokununca kutu kapanır (liste bütün alanı kapladığı için alttaki
   /// koyu zemine dokunuş hiç ulaşmıyordu). Mesajların kendi dokunuşları (kart açma) aynen çalışır.
   Widget _inputChat(double w) => GestureDetector(behavior: HitTestBehavior.opaque, onTap: _closeInput, child: _chatPanel(w, overlay: true));
@@ -269,15 +269,9 @@ extension _RoomChat on _RoomScreenState {
   Widget _chatPanel(double w, {bool overlay = false, double? rightPad, double side = 0}) {
     // Sohbet yalnız _chatTick değişince (ya da oda ekranı başka bir nedenle yeniden kurulunca) yeniden çizilir.
     if (overlay) return ValueListenableBuilder<int>(valueListenable: _chatTick, builder: (_, _, _) => _chatList(w, overlay: true, rightPad: rightPad));
-    return Column(children: [
-      AnimatedBuilder(
-        animation: _fly,
-        builder: (context, _) => AnimatedSize(
-          duration: const Duration(milliseconds: 200),
-          child: _fly.active ? ClipRect(child: Padding(padding: const EdgeInsets.only(top: 2), child: FlyTextLayer(queue: _fly))) : const SizedBox(width: double.infinity),
-        ),
-      ),
-      Expanded(
+    final screen = Size(MediaQuery.sizeOf(context).width, _boxH), stage = _fxStage(screen);
+    return Stack(children: [
+      Positioned.fill(
         child: ValueListenableBuilder<int>(
           valueListenable: _chatTick,
           builder: (_, _, _) => Stack(children: [
@@ -305,6 +299,12 @@ extension _RoomChat on _RoomScreenState {
             ),
         ]),
         ),
+      ),
+      Positioned(
+        left: 0,
+        right: 0,
+        top: stage.flyTop(screen) - stage.chatTop,
+        child: AnimatedBuilder(animation: _fly, builder: (_, _) => _fly.active ? ClipRect(child: FlyTextLayer(queue: _fly)) : const SizedBox.shrink()),
       ),
     ]);
   }

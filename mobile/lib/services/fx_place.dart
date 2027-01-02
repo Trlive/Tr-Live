@@ -58,20 +58,45 @@ class FxCanvas {
 
 /// Efektin oynadığı ekran: hediye mi oda girişi mi ve ekranın hangi kısmı açık kalmalı.
 class FxStage {
-  const FxStage({this.entrance = false, this.keepTop = 0, this.keepBottom = 0});
+  const FxStage({this.entrance = false, this.top = 0, this.keepTop = 0, this.chatTop = 0, this.keepBottom = 0});
 
   /// Oda girişi: geniş ve basık dosyalar sohbetin üstünde şerit olarak geçer.
   final bool entrance;
 
-  /// Görüntülü yayında ekranın üstünden açık kalacak kısım (dp): yayıncının yüzü. 0: sesli oda, hediye ortada oynar.
+  /// Üst barın alt kenarı (dp). Hediye üst bar ile alt bar arasında oynar; ikisinin de üstüne çıkmaz.
+  final double top;
+
+  /// Görüntülü yayında ekranın üstünden açık kalacak kısım (dp): yayıncının yüzü. 0: sesli oda.
   final double keepTop;
 
-  /// Alt çubuğun yüksekliği (dp).
+  /// Sohbet bölümünün üst kenarı (dp). Küçük hediyeler burada, sohbetin içinde oynar. 0: oda dışı.
+  final double chatTop;
+
+  /// Alt barın yüksekliği (dp).
   final double keepBottom;
 
   bool get live => keepTop > 0;
 
-  FxStage forEntrance() => FxStage(entrance: true, keepTop: keepTop, keepBottom: keepBottom);
+  FxStage forEntrance() => FxStage(entrance: true, top: top, keepTop: keepTop, chatTop: chatTop, keepBottom: keepBottom);
+
+  /// Üst bar ile alt bar arası.
+  Rect area(Size screen) => Rect.fromLTRB(0, top, screen.width, math.max(top + 1, screen.height - keepBottom));
+
+  /// Küçük hediyelerin yeri: sohbet bölümü. Koltuklar sohbete çok az yer bırakmışsa biraz yukarı taşar (yüze değil).
+  Rect chat(Size screen) {
+    final a = area(screen);
+    return Rect.fromLTRB(0, math.max(math.min(chatTop, a.bottom - a.height * FxPlace.minChat), math.max(top, keepTop)), a.right, a.bottom);
+  }
+
+  /// Uçan yazının satırı (üst kenarı): sohbetin içinde, ekranın ortasının az altında.
+  double flyTop(Size screen) {
+    final line = screen.height * 0.56;
+    if (chatTop <= 0) return line;
+    return math.max(chatTop + 2, math.min(math.max(chatTop + 2, line), screen.height - keepBottom - 96));
+  }
+
+  /// Şanslı çanta şeridinin satırı: uçan yazının hemen altı, ikisi birbirini örtmez.
+  double bagTop(Size screen) => flyTop(screen) + 44;
 }
 
 /// Ekranın ölçüsüne göre efekt alanı (oda ekranı verir).
@@ -90,16 +115,19 @@ class FxSpot {
   }
 }
 
-/// Tam ekran efektlerin (hediye, oda girişi) ekrandaki yerini hesaplar.
+/// Hediye ve oda girişinin ekrandaki yerini hesaplar. Panelin ön izlemesi aynı kuralı kullanır (fx-place.ts); biri
+/// değişirse öteki de değişmeli.
 ///
-///  * Sesli oda: tasarlandığı gibi, ortada. İki yana ya da alta ve üste uzanan sahne ekranı doldurur; yalnız üstte (ya da
-///    altta) kesilen sahne o kenara yaslanır. Böylece boşlukta duran düz kesik kenar görünmez.
+///  * Oda: hediye üst bar ile alt bar arasında oynar, barların üstüne çıkmaz. Çizimi küçük olan hediye (bu alanın
+///    [small] oranına kadar) sohbet bölümünde, tamamı görünecek boyda oynar.
+///  * Büyük hediye alanın ortasındadır. İki yana ya da alta ve üste uzanan sahne alanı doldurur; yalnız üstte (ya da
+///    altta) kesilen sahne o bara yaslanır. Böylece boşlukta duran düz kesik kenar görünmez.
 ///  * Görüntülü yayın: yayıncının yüzüne ([FxStage.keepTop]) giren hediye gerektiği kadar aşağı iner. Çizimin tamamı yüzün
 ///    altına sığıyorsa tamamı, sığmıyorsa en azından gövdesi; gövde de sığmıyorsa en çok [minScale] kadar küçülür. Bütün
-///    ekrana yayılan sahne (kapı, konfeti, çerçeve) olduğu gibi oynar: kaydırılırsa düzeni bozulur.
+///    alana yayılan sahne (kapı, konfeti, çerçeve) olduğu gibi oynar: kaydırılırsa düzeni bozulur.
 ///  * Oda girişi: basık dosya sohbetin üst kenarında, tam genişlikte şerittir.
 abstract final class FxPlace {
-  /// Sahne ekranı doldursun diye en çok bu kadar büyütülür (fazlası kenarlardan çok keser).
+  /// Sahne alanı doldursun diye en çok bu kadar büyütülür (fazlası kenarlardan çok keser).
   static const double maxZoom = 1.35;
 
   /// Görüntülü yayında uzun nesnenin en küçük hali.
@@ -108,12 +136,18 @@ abstract final class FxPlace {
   /// Bundan basık tuval (yükseklik / genişlik) giriş şerididir.
   static const double stripRatio = 0.6;
 
+  /// Çizimi, barların arasındaki alanın en çok bu kadarını kaplayan hediye küçüktür: sohbet bölümünde oynar.
+  static const double small = 0.55;
+
+  /// Küçük hediyeye ayrılan en az yükseklik (aynı alanın oranı): çok koltuklu odada sohbet dar kalır.
+  static const double minChat = 0.38;
+
   static FxSpot place(Size screen, FxCanvas? c, FxStage stage) {
     final w = screen.width, h = screen.height;
+    final area = stage.area(screen);
     if (c == null || c.width <= 0 || c.height <= 0) {
-      // Ölçüsü bilinmeyen dosya (resim, gif): sesli odada tam ekrana, yayında yüzün altındaki alana sığar.
-      final area = stage.live ? Rect.fromLTRB(0, stage.keepTop, w, math.max(stage.keepTop + 1, h - stage.keepBottom)) : Offset.zero & screen;
-      return FxSpot(area, BoxFit.contain);
+      // Ölçüsü bilinmeyen dosya (resim, gif): sesli odada barların arasına, yayında yüzün altındaki alana sığar.
+      return FxSpot(stage.live ? Rect.fromLTRB(0, stage.keepTop, w, math.max(stage.keepTop + 1, area.bottom)) : area, BoxFit.contain);
     }
     final ratio = c.height / c.width;
     if (stage.entrance && ratio < stripRatio) {
@@ -121,19 +155,37 @@ abstract final class FxPlace {
       return FxSpot(Rect.fromLTWH(0, math.min(h * 0.5, h - stage.keepBottom - sh), w, sh), BoxFit.fill);
     }
 
-    final contain = math.min(w / c.width, h / c.height);
+    final contain = math.min(w / c.width, area.height / c.height);
     var full = contain;
     if (c.left && c.right) full = math.max(full, w / c.width);
-    if (c.top && c.bottom) full = math.max(full, h / c.height);
-    if (full > contain * 1.001 && full <= contain * maxZoom) return FxSpot(Offset.zero & screen, BoxFit.cover);
+    if (c.top && c.bottom) full = math.max(full, area.height / c.height);
+    if (full > contain * 1.001 && full <= contain * maxZoom) return FxSpot(area, BoxFit.cover);
 
-    var ch = c.height * contain;
+    // Alana sığması gereken, tuvalin boş kenarları değil çizimin kendisidir.
+    final art = c.box.height * c.height;
+    final k = math.min(w / c.width, area.height / art);
+    var ch = c.height * k;
+    final part0 = c.box.top, part1 = c.box.bottom;
+    if (stage.chatTop > 0 && !c.top && !c.bottom && art * k <= area.height * small) {
+      final chat = stage.chat(screen);
+      final fit = math.min(1.0, chat.height / (art * k));
+      if (fit == 1 || !(c.left || c.right)) {
+        ch *= fit;
+        final cw = ch / ratio;
+        return FxSpot(Rect.fromLTWH((w - cw) / 2, chat.center.dy - (part0 + part1) / 2 * ch, cw, ch), BoxFit.fill);
+      }
+    }
+
     // Ölçülmemiş uzun dosya: yayında sahne büyük olasılıkla aşağıdadır (tasarımlar öyle hazırlanır).
     final low = c.known ? c.bottom && !c.top : stage.live && ratio >= 1.5;
-    var y = low ? h - ch : (c.known && c.top && !c.bottom ? 0.0 : (h - ch) / 2);
+    var y = low
+        ? area.bottom - ch
+        : c.known && c.top && !c.bottom
+            ? area.top
+            : math.max(area.top - part0 * ch, math.min(area.bottom - part1 * ch, area.center.dy - ch / 2));
     // Üst kenardan sarkan sahne (perde, fener) aşağı inmez: kesik kenarı görünürdü.
     if (stage.live && !(c.known ? c.top : low)) {
-      final end = h - 8, space = end - stage.keepTop;
+      final end = area.bottom, space = end - stage.keepTop;
       final part = c.box.height * ch <= space ? c.box : c.body;
       final down = stage.keepTop - (y + part.top * ch); // yüzün ne kadar içinde
       if (down > 0 && y + down + part.bottom * ch <= end) {
@@ -158,10 +210,10 @@ abstract final class FxPlace {
     return FxSpot(Rect.fromLTWH(size.width / 2 - c.box.center.dx * cw, size.height / 2 - c.box.center.dy * ch, cw, ch), BoxFit.fill);
   }
 
-  /// Animasyon açılamadığında gösterilen hediye simgesi: ekranı kaplamaz (küçük resim büyütülünce bulanıklaşır).
+  /// Animasyon açılamadığında gösterilen hediye simgesi: küçüktür (büyütülünce bulanıklaşır), sohbet bölümünde durur.
   static Rect icon(Size screen, FxStage stage) {
     final side = screen.width * 0.42;
-    final bottom = stage.live ? screen.height - stage.keepBottom : screen.height;
-    return Rect.fromCenter(center: Offset(screen.width / 2, (stage.keepTop + bottom) / 2), width: side, height: side);
+    final a = stage.chatTop > 0 ? stage.chat(screen) : stage.area(screen);
+    return Rect.fromCenter(center: a.center, width: side, height: side);
   }
 }
