@@ -875,5 +875,14 @@
 "Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.": "Nenhum arquivo é enviado para o perfil de sala animado: dê um prazo ao usuário e ele coloca o próprio GIF.",
 "Bu öğe silinemez; vermek istemiyorsanız kapatın.": "Este item não pode ser excluído; desative-o se não quiser concedê-lo.",
 "Hareketli oda profili kazandın 🎁": "Você ganhou um perfil de sala animado 🎁",
-"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Agora você pode usar seu próprio GIF como capa: na sua sala, toque no nome no canto superior esquerdo e depois em “Adicionar capa GIF”."
+"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Agora você pode usar seu próprio GIF como capa: na sua sala, toque no nome no canto superior esquerdo e depois em “Adicionar capa GIF”.",
+"Arama metni çok uzun.": "O texto da pesquisa é muito longo.",
+"Hoş geldin paketindeki WIP 10 süresi 0-30 gün olmalı.": "A duração do WIP 10 no pacote de boas-vindas deve ser de 0 a 30 dias.",
+"{0} {1} ile {2} arasında olmalı.": "{0} deve estar entre {1} e {2}.",
+"En fazla {0} özel emoji olabilir. Önce kullanılmayanları silin.": "Pode haver no máximo {0} emojis personalizados. Exclua antes os não usados.",
+"Değişiklik gönderilmedi.": "Nenhuma alteração foi enviada.",
+"Emoji görselini buradan yükleyin (GIF, WebP ya da PNG).": "Envie aqui a imagem do emoji (GIF, WebP ou PNG).",
+"Emoji dosyası en fazla 1 MB olabilir. Daha kısa ya da küçük bir GIF/WebP yükleyin.": "O arquivo do emoji pode ter no máximo 1 MB. Envie um GIF/WebP mais curto ou menor.",
+"Bu emojiyi yalnız SWIP üyeleri kullanabilir.": "Só membros SWIP podem usar este emoji.",
+"Bu emoji {0} ve üstü üyelere açık.": "Este emoji é para {0} ou superior."
 }

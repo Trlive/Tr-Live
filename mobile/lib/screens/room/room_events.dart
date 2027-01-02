@@ -366,7 +366,8 @@ extension _RoomEvents on _RoomScreenState {
       case 'room_mic_emoji':
         final emUser = e['userId']?.toString();
         final emNo = (e['emoji'] as num?)?.toInt();
-        if (emUser != null && emNo != null && emNo >= 1 && emNo <= kMicEmojiCount && emUser != Session.id) _showMicEmoji(emUser, emNo);
+        if (emNo != null) MicEmojis.instance.remember(emNo, e['url'] as String?);
+        if (emUser != null && emNo != null && MicEmojis.instance.isPlayable(emNo) && emUser != Session.id) _showMicEmoji(emUser, emNo);
         break;
       case 'room_gift':
         if (e['roomTotal'] != null) {

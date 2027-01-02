@@ -11,6 +11,7 @@ import '../widgets/common.dart';
 import '../widgets/id_badge.dart';
 import '../widgets/fig.dart';
 import 'guardian_screens.dart';
+import '../widgets/honor_titles.dart';
 import 'relations_screens.dart';
 import '../widgets/presence_widgets.dart';
 import '../widgets/safety_actions.dart';
@@ -240,6 +241,7 @@ class _UserProfileScreenState extends State<UserProfileScreen> {
         const SizedBox(height: 4),
         IdBadge(user: {'publicId': p['publicId'], 'specialId': p['specialId'], 'idColor': p['idColor'], 'wipLevel': wip?['level'], 'nameColor': features?['nameColor']}, fontSize: 12, color: _dim),
         if (p['presence'] is Map) Padding(padding: const EdgeInsets.only(top: 2), child: PresenceLine(presence: mapOf(p['presence']), fontSize: 12)),
+        if (honorsOf(p['honors']) case final honors when honors.isNotEmpty) Padding(padding: const EdgeInsets.fromLTRB(12, 8, 12, 0), child: HonorPlates(honors)),
       ],
     ]);
   }

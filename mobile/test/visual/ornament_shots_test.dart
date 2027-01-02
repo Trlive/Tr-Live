@@ -1,7 +1,9 @@
 // Süslü tasarımların önizlemesi (oda çerçeveleri, Kral & Kraliçe, görüntülü kareler, giriş kapsülü, şanslı çanta):
 //   flutter test test/visual/ornament_shots_test.dart --dart-define=SHOTS=<klasör> --dart-define=PHOTOS=<örnek portreler> ...
 import 'dart:io';
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:tr_live/services/api.dart';
 import 'package:tr_live/services/socket_service.dart';
@@ -63,6 +65,10 @@ void main() {
       _room('Kraliçe Köşkü', 'kralice', card: 'style:room_queen', type: 'video'),
       _room('Haftanın Yıldızı', 'kisi1', card: 'style:room_star'),
       _room('Müzik Odası', 'kisi3', bags: 1, top: true),
+      _room('Safir Gece', 'kisi6', card: 'style:room_sapphire'),
+      _room('Ay Işığı', 'kisi2', card: 'style:room_crescent', type: 'video', bags: 1),
+      _room('TR Live Yönetim', 'kisi4', card: 'style:room_staff'),
+      _room('Yönetim Yayını', 'kisi1', card: 'style:room_staff', type: 'video', hot: true),
     ];
     await shot(
       tester,
@@ -86,7 +92,40 @@ void main() {
           ]),
         ),
       ),
-      size: const Size(w, 1180),
+      size: const Size(w, 1420),
+    );
+  });
+
+  testWidgets('oda kartı ışıltısı (kareler)', (tester) async {
+    if (!shotsOn) return;
+    Widget card(String n, String foto, String key, [String type = 'audio']) => RoomCard(room: _room(n, foto, card: 'style:$key', type: type), onTap: () {});
+    await shot(
+      tester,
+      'isilti/00',
+      Scaffold(
+        backgroundColor: _bg,
+        body: GridView.count(
+          padding: const EdgeInsets.fromLTRB(14, 22, 14, 0),
+          crossAxisCount: 2,
+          crossAxisSpacing: 14,
+          mainAxisSpacing: 12,
+          childAspectRatio: 175 / 216,
+          children: [card('TR Live Yönetim', 'kisi4', 'room_staff'), card('Kral Sofrası', 'kral', 'room_king'), card('Saatin Yıldızı', 'kisi2', 'room_hourly', 'video'), card('Neon Gece', 'kisi5', 'room_neon', 'video')],
+        ),
+      ),
+      size: const Size(393, 480),
+      before: () async {
+        final boundary = tester.renderObject<RenderRepaintBoundary>(find.byType(RepaintBoundary).first);
+        for (var i = 0; i < 124; i++) {
+          await tester.pump(const Duration(milliseconds: 62));
+          await tester.runAsync(() async {
+            final im = await boundary.toImage(pixelRatio: 1.6);
+            final png = await im.toByteData(format: ui.ImageByteFormat.png);
+            im.dispose();
+            File('$shotsDir/isilti/k${'$i'.padLeft(3, '0')}.png').writeAsBytesSync(png!.buffer.asUint8List());
+          });
+        }
+      },
     );
   });
 

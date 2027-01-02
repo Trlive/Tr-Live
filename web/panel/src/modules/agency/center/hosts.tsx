@@ -1,33 +1,16 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Search } from "lucide-react";
+import { CircleUserRound, Crown, Gift, MessageCircle, Search, Sparkles, type LucideIcon } from "lucide-react";
 import { api, appMessage, fmtMoney, fmtNumber } from "@/core/api/api";
 import { useConfirm } from "@/shared/components/confirm";
-import { Avatar } from "@/modules/admin/users/user-picker";
 import { Body, EmptyBox, LinkRow, MiniPill, Msg, Panel, PickPill, Pill, Tag, Wait, type TagTone } from "@/shared/mobile/parts";
 import { useNav } from "@/shared/mobile/center";
 import { useData } from "@/shared/mobile/use-data";
+import { Person, PersonSearch, type Found } from "@/modules/agency/center/person";
 import { center, isOwner, type Home, type Host, type Hosts } from "@/modules/agency/center/types";
 import { currentAgency, dateText, durationText, periodText, type Member } from "@/modules/agency/shell/common";
 import { t } from "@/shared/utils/i18n";
-
-/** Kişi: fotoğraf, ad, numara; sağda durum. */
-export function Person({ m, right, sub }: { m: Member; right?: React.ReactNode; sub?: React.ReactNode }) {
-  const name = m.displayName || m.username || "—";
-  return (
-    <div className="flex items-center gap-3">
-      <Avatar url={m.avatarUrl} name={name} size={44} />
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-[15px] font-semibold">{name}</p>
-        <p dir="auto" className="truncate text-xs text-gray-500 rtl:text-right">{sub ?? `ID:${m.publicId ?? "—"}`}</p>
-      </div>
-      {right}
-    </div>
-  );
-}
-
-export const fieldCls = "w-full border-0 border-b border-[#3a3121] bg-transparent px-0 py-2.5 text-base text-white outline-none placeholder:text-gray-600 focus:border-[#f2b92a]";
 
 // ---------------- Yayıncı Merkezi ----------------
 
@@ -175,21 +158,32 @@ type Invites = {
 export function InviteHosts() {
   const nav = useNav();
   const info = useData<Invites>(center("/invites"));
-  const [ids, setIds] = useState("");
+  const [picked, setPicked] = useState<Found[]>([]);
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<Sent | null>(null);
   const [error, setError] = useState("");
+  const [round, setRound] = useState(0);
   const days = info.data?.inviteDays ?? 7;
+  const others = info.data?.inviteOtherAgency === true;
+
+  // Gönderilemeyecek kişi baştan belli olsun (son denetim yine sunucuda).
+  const blocked = (p: Found) => {
+    if (p.self) return t("Bu sizsiniz");
+    if (p.host === "mine") return t("Ajansınızda");
+    if (p.host === "suspended") return t("Yayıncılığı askıda");
+    if (p.host === "other" && !others) return t("Başka ajansta");
+    return p.invited ? t("Davet bekliyor") : null;
+  };
 
   async function send() {
     setBusy(true);
     setError("");
     setDone(null);
     try {
-      const r = await api<Sent>(center("/invites"), { method: "POST", body: { ids } });
+      const r = await api<Sent>(center("/invites"), { method: "POST", body: { ids: picked.map((p) => p.publicId).join(",") } });
       setDone(r);
-      // Gidenler kutudan silinir; gitmeyenler düzeltilsin diye kalır.
-      setIds(r.results.filter((x) => !x.ok).map((x) => x.id).join(", "));
+      setPicked([]);
+      setRound((n) => n + 1); // arama kutusu ve eski sonuçlar temizlenir
       info.reload();
     } catch (e) {
       setError(e instanceof Error ? e.message : t("İşlem başarısız."));
@@ -202,20 +196,8 @@ export function InviteHosts() {
     <Body>
       <p className="px-1 text-sm text-gray-300">{t("Yayıncıları ajansa katılmaya davet edin.")}</p>
       <Panel>
-        <label className="block text-[15px] text-gray-300">
-          {t("TR Live ID")}:
-          {/* Birden çok ID sığsın diye yazdıkça büyüyen kutu. */}
-          <textarea
-            className={`${fieldCls} block resize-none leading-6`}
-            rows={Math.min(6, Math.max(2, Math.ceil(ids.length / 32)))}
-            value={ids}
-            onChange={(e) => setIds(e.target.value)}
-            dir={ids ? "ltr" : undefined}
-            autoComplete="off"
-            placeholder={t('Lütfen ID\'leri ayırmak için "," veya ";" kullanın.')}
-          />
-        </label>
-        <Pill className="mt-5" disabled={!ids.trim()} busy={busy} onClick={() => void send()}>{t("Davet gönder")}</Pill>
+        <PersonSearch key={round} picked={picked} onChange={(p) => { setPicked(p); setDone(null); }} blocked={blocked} max={info.data?.batchMax ?? 20} disabled={busy} />
+        <Pill className="mt-5" disabled={!picked.length} busy={busy} onClick={() => void send()}>{t("Davet gönder")}{picked.length > 1 ? ` (${picked.length})` : ""}</Pill>
         {error && <div className="mt-3"><Msg msg={{ tone: "error", text: error }} /></div>}
         {done && (
           <ul className="mt-4 space-y-2 text-sm" role="status">
@@ -229,7 +211,7 @@ export function InviteHosts() {
         )}
         <div className="mt-6 space-y-1.5 text-sm leading-6 text-gray-400">
           <p className="font-semibold text-gray-200">{t("Davet talimatları")}</p>
-          <p>1. {info.data?.inviteOtherAgency ? t("Başka bir ajanstaki yayıncı da davet edilebilir; kabul ederse ajans değiştirme isteği açılır.") : t("Herhangi bir ajansta bulunan yayıncılar davet edilemez.")}</p>
+          <p>1. {others ? t("Başka bir ajanstaki yayıncı da davet edilebilir; kabul ederse ajans değiştirme isteği açılır.") : t("Herhangi bir ajansta bulunan yayıncılar davet edilemez.")}</p>
           <p>2. {t("Yayıncılar, daveti aldıktan sonra {n} gün içinde Ajans Mesajı'nı açıp kabul etmelidir, aksi takdirde bu bir red olarak değerlendirilir.", { n: days })}</p>
           <p>3. {t("Yayıncı telefon numarasını doğrulayıp daveti kabul edince yayıncı sözleşmesini kabul etmiş olur ve ajansınıza katılır.")}</p>
         </div>
@@ -319,24 +301,44 @@ export function InviteHistory() {
 // ---------------- Hoş geldin paketi ----------------
 
 type Packs = {
-  total: number; sent: number; remaining: number; days: number; items: { name: string; category: string; imageUrl: string }[];
+  total: number; sent: number; remaining: number; days: number; wip: { level: number; days: number } | null;
+  items: { name: string; category: string; imageUrl: string }[];
   recipients: (Member & { createdAt: string; days: number })[];
 };
 
+const PACK_ICON: Record<string, [LucideIcon, string]> = {
+  frame: [CircleUserRound, "Çerçeve"], chat_bubble: [MessageCircle, "Sohbet balonu"], entrance_effect: [Sparkles, "Giriş efekti"],
+};
+
+/** Paketin içindeki bir ödül. */
+function PackItem({ icon: Icon, name, days }: { icon: LucideIcon; name: string; days: number }) {
+  return (
+    <li className="flex items-center gap-2.5 rounded-xl bg-[#1d180f] px-3 py-2.5">
+      <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#ffe28a] to-[#dd9d17] text-[#3a2404]"><Icon size={20} strokeWidth={2.2} /></span>
+      <span className="min-w-0">
+        <span className="block text-[13px] font-semibold leading-4 text-white">{name}</span>
+        <span className="mt-0.5 block text-xs text-gray-500">{t("{n} gün", { n: days })}</span>
+      </span>
+    </li>
+  );
+}
+
 export function WelcomePacks() {
   const { data, error, reload } = useData<Packs>(center("/welcome-packs"));
-  const [id, setId] = useState("");
+  const [picked, setPicked] = useState<Found[]>([]);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ tone: "ok" | "error"; text: string } | null>(null);
   if (!data) return <Wait error={error} onRetry={reload} />;
+  const { wip } = data;
 
   async function send() {
     setBusy(true);
     setMsg(null);
     try {
-      const r = await api<{ name: string }>(center("/welcome-packs"), { method: "POST", body: { id: id.trim() } });
-      setMsg({ tone: "ok", text: t("{n} için hoş geldin paketi gönderildi.", { n: r.name }) });
-      setId("");
+      const r = await api<{ name: string; wipKept?: boolean }>(center("/welcome-packs"), { method: "POST", body: { id: picked[0]?.publicId } });
+      const ok = t("{n} için hoş geldin paketi gönderildi.", { n: r.name });
+      setMsg({ tone: "ok", text: r.wipKept ? `${ok} ${t("Üyeliği daha yüksek olduğu için WIP eklenmedi.")}` : ok });
+      setPicked([]);
       reload();
     } catch (e) {
       setMsg({ tone: "error", text: e instanceof Error ? e.message : t("İşlem başarısız.") });
@@ -352,15 +354,24 @@ export function WelcomePacks() {
           <p className="text-[15px] font-semibold">{t("Kalan paket")}</p>
           <p className="text-2xl font-extrabold tabular-nums text-[#f2b92a]">{data.remaining}<span className="text-base font-semibold text-gray-500"> / {data.total}</span></p>
         </div>
-        <p className="mt-2 text-sm leading-6 text-gray-400">{t("Yayıncınıza ya da önemli müşterinize {n} günlük çerçeve, sohbet balonu ve giriş efekti gönderin. Ücretsizdir, Coin içermez.", { n: data.days })}</p>
+        <p className="mt-2 text-sm leading-6 text-gray-400">{t("Yayıncınıza ya da önemli müşterinize gönderin. Ücretsizdir, Coin içermez.")}</p>
+        <ul className="mt-3 grid grid-cols-2 gap-2" aria-label={t("Paketin içinde")}>
+          {wip && <PackItem icon={Crown} name={`WIP ${wip.level}`} days={wip.days} />}
+          {data.items.map((i) => {
+            const [icon, label] = PACK_ICON[i.category] ?? [Gift, i.name];
+            return <PackItem key={i.category} icon={icon} name={t(label)} days={data.days} />;
+          })}
+        </ul>
       </Panel>
       <Panel>
-        <label className="block text-[15px] text-gray-300">
-          {t("TR Live ID")}:
-          <input className={fieldCls} value={id} onChange={(e) => setId(e.target.value)} autoComplete="off" inputMode="text" placeholder="100234" />
-        </label>
-        <Pill className="mt-5" disabled={!id.trim() || data.remaining === 0} busy={busy} onClick={() => void send()}>{t("Paketi gönder")}</Pill>
-        <div className="mt-3"><Msg msg={msg} /></div>
+        <PersonSearch
+          picked={picked}
+          onChange={(p) => { setPicked(p); setMsg(null); }}
+          blocked={(p) => (p.self ? t("Bu sizsiniz") : p.packed ? t("Paket gönderildi") : null)}
+          disabled={busy || data.remaining === 0}
+        />
+        <Pill className="mt-5" disabled={!picked.length || data.remaining === 0} busy={busy} onClick={() => void send()}>{t("Paketi gönder")}</Pill>
+        {msg && <div className="mt-3"><Msg msg={msg} /></div>}
       </Panel>
       {data.recipients.length > 0 && (
         <Panel className="!px-3.5 !py-0">

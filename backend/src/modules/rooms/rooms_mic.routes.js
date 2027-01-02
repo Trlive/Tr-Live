@@ -4,7 +4,9 @@ import { setPublishPermission } from '../../infrastructure/livekit/livekit.js';
 import { assertBroadcast } from '../publisher/publisher_guard.service.js';
 import { firstGuestSeat } from './micqueue.service.js';
 import { liveBanText, liveBanned, publishPolicy } from './publish_policy.rules.js';
-import { MIC_EMOJI_COUNT, SEAT_MANAGERS, activeRoom, broadcastQueue, consumeMicInvite, fail, hasMicInvite, hub, isGhost, loadPublicRow, memberOf, noteTask, notifyNext, openMicSession, query, queueOf, releaseSeat, removeFromQueue, requireAuth, roomUser, tx, userLimit, uuid } from './rooms.shared.js';
+import { resolveMicEmoji } from '../emoji/emoji.service.js';
+import { activeWip, wipLabel } from '../system/wip.service.js';
+import { SEAT_MANAGERS, activeRoom, broadcastQueue, consumeMicInvite, fail, hasMicInvite, hub, isGhost, loadPublicRow, memberOf, noteTask, notifyNext, openMicSession, query, queueOf, releaseSeat, removeFromQueue, requireAuth, roomUser, tx, userLimit, uuid } from './rooms.shared.js';
 
 export const router = Router();
 
@@ -84,16 +86,17 @@ router.post('/:roomId/mic/take', requireAuth, userLimit('mic', 60, 60e3), async 
   res.json({ ok: true, seatIndex });
 });
 
-// Mikrofon emojisi: koltuktaki kişi 3 hareketli emojiden birini gönderir, koltuğunda birkaç saniye oynar.
-/** Mikrofon emojisi sayısı (uygulamadaki assets/images/mic_emoji_1..N.webp). */
-
+// Mikrofon emojisi: koltuktaki kişinin gönderdiği hareketli emoji koltuğunda birkaç saniye oynar (bkz. emoji.service.js).
 router.post('/:roomId/mic-emoji', requireAuth, userLimit('mic_emoji', 20, 60e3), async (req, res) => {
   const roomId = uuid(req.params.roomId, 'Oda');
-  const emoji = Number(req.body?.emoji);
-  if (!Number.isInteger(emoji) || emoji < 1 || emoji > MIC_EMOJI_COUNT) throw fail('Geçersiz emoji.');
+  const emoji = await resolveMicEmoji(req.body?.emoji);
   const me = await memberOf(roomId, req.user.id);
   if (!me || me.seat_index === null) throw fail('Emoji göndermek için mikrofonda olmalısınız.', 403);
-  hub.broadcastRoom(roomId, { type: 'room_mic_emoji', roomId, userId: req.user.id, emoji });
+  if (emoji.minWip > 0 && ((await activeWip(req.user.id))?.level ?? 0) < emoji.minWip) {
+    throw fail(emoji.minWip >= 11 ? 'Bu emojiyi yalnız SWIP üyeleri kullanabilir.' : `Bu emoji ${wipLabel(emoji.minWip)} ve üstü üyelere açık.`, 403);
+  }
+  // url yalnız panelden eklenen emojide gider: uygulama listeyi beklemeden gösterir.
+  hub.broadcastRoom(roomId, { type: 'room_mic_emoji', roomId, userId: req.user.id, emoji: emoji.id, ...(emoji.url ? { url: emoji.url } : {}) });
   res.json({ ok: true });
 });
 

@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../l10n/l10n.dart';
 import '../services/api.dart';
+import '../services/fx_load.dart';
 import '../services/session.dart';
 import 'common.dart';
 import 'fig.dart';
@@ -20,11 +21,11 @@ import 'style_cosmetics.dart';
 // Haftalık Kral / Kraliçe / Yıldız ve Saatlik Yıldız, kazanana süreli verilen oda kartlarıdır (ayrı bir katman değil).
 //
 // Görseller assets/figma/ altındadır; dosya yoksa süs çizilmez, içerik görünmeye devam eder. Yazılar görselde değil burada
-// çizilir (8 dil). Parıltılar StyleLoopState kurallarına uyar: zayıf telefonda ve "hareketi azalt" açıkken durur.
+// çizilir (8 dil). Yayın çerçevelerinin parıltısı StyleLoopState, oda kartlarınınki [ShineTurns] kurallarına uyar.
 
 // ---------------------------------------------------------------- Oda kartı çerçevesi
 
-/// Oda kartının süslü çerçevesi. Görsel kartın 1,14 katıdır: altın kenar kartın kenarında durur, köşe taşları ve taç dışarı taşar.
+/// Oda kartının süslü çerçevesi: kartın kenarında duran tek ince ray, küçük köşe taşları; taç ve levha rayın üstüne oturur.
 @immutable
 class RoomOrnament {
   final String asset;
@@ -32,24 +33,31 @@ class RoomOrnament {
   /// Üst levhadaki yazı (çeviri anahtarı); null: levhasız çerçeve.
   final String? title;
 
+  /// Rayda dolaşan ışığın rengi.
+  final Color glint;
+
   /// Yönetim panelinden yüklenen çerçeve görseli (ortası saydam); null: uygulamadaki çizim.
   final String? url;
-  const RoomOrnament._(this.asset, [this.title]) : url = null;
+  const RoomOrnament._(this.asset, {this.title, this.glint = const Color(0xFFFFF3C4)}) : url = null;
   const RoomOrnament.uploaded(String this.url)
       : asset = '',
-        title = null;
+        title = null,
+        glint = Colors.white;
 
-  static const hourly = RoomOrnament._('oda_saat', 'Saatlik Yıldız');
+  static const hourly = RoomOrnament._('oda_saat', title: 'Saatlik Yıldız');
 
   /// Saat yeni bitti: oda listenin en üstünde sabitken levhada sıra yazar.
-  static const hourlyNow = RoomOrnament._('oda_saat', 'Saatlik 1');
-  static const weekStar = RoomOrnament._('oda_hafta', 'Haftalık Yıldız');
+  static const hourlyNow = RoomOrnament._('oda_saat', title: 'Saatlik 1');
+  static const weekStar = RoomOrnament._('oda_hafta', title: 'Haftalık Yıldız');
   static const king = RoomOrnament._('oda_kral');
-  static const queen = RoomOrnament._('oda_kralice');
+  static const queen = RoomOrnament._('oda_kralice', glint: Color(0xFFFFE4EA));
   static const gold = RoomOrnament._('oda_altin');
-  static const crystal = RoomOrnament._('oda_kristal');
-  static const sapphire = RoomOrnament._('oda_safir');
+  static const crystal = RoomOrnament._('oda_kristal', glint: Color(0xFFF6DCFF));
+  static const sapphire = RoomOrnament._('oda_safir', glint: Color(0xFFE2EEFF));
   static const crescent = RoomOrnament._('oda_hilal');
+
+  /// Yönetim hesaplarının kartı: satılmaz, ödül olarak verilmez (sunucu yalnız yönetim hesabına verir).
+  static const staff = RoomOrnament._('oda_yonetim', title: 'Yönetim', glint: Colors.white);
 
   /// Her kenardan taşma (kart genişliğine oran).
   static const overflow = 0.045;
@@ -73,6 +81,7 @@ class RoomOrnament {
       'room_queen' => queen,
       'room_star' => weekStar,
       'room_hourly' => hourly,
+      'room_staff' => staff,
       _ => null,
     };
   }
@@ -152,12 +161,50 @@ class RoomOrnamentFrame extends StatefulWidget {
   State<RoomOrnamentFrame> createState() => _RoomOrnamentFrameState();
 }
 
-class _RoomOrnamentFrameState extends StyleLoopState<RoomOrnamentFrame> {
+class _RoomOrnamentFrameState extends State<RoomOrnamentFrame> with SingleTickerProviderStateMixin {
   static const _native = 600; // görselin kenarı (piksel)
-  final double _phase = math.Random().nextDouble(); // yan yana kartlar aynı anda parlamasın
+  late final AnimationController _shine = AnimationController(vsync: this, duration: ShineTurns.length);
+  int? _last; // en son parladığı sıra
 
   @override
-  Duration get period => const Duration(milliseconds: 5200);
+  void initState() {
+    super.initState();
+    _shine.addListener(_guard);
+    ShineTurns._add(this);
+  }
+
+  @override
+  void dispose() {
+    ShineTurns._remove(this);
+    _shine.dispose();
+    super.dispose();
+  }
+
+  bool get _scrolling {
+    final p = Scrollable.maybeOf(context)?.position;
+    return p != null && p.isScrollingNotifier.value;
+  }
+
+  /// Parlayabilir mi: uygulama önde, sayfa açık, kart gerçekten ekranda, liste kaymıyor.
+  bool get _canShine {
+    if (!mounted || widget.ornament.url != null || _shine.isAnimating) return false;
+    if (_last != null && ShineTurns.step * (ShineTurns._count - _last!) < ShineTurns.rest) return false;
+    if (!TickerMode.valuesOf(context).enabled || (MediaQuery.maybeDisableAnimationsOf(context) ?? false) || _scrolling) return false;
+    final box = context.findRenderObject();
+    if (box is! RenderBox || !box.attached || !box.hasSize) return false;
+    final c = box.localToGlobal(box.size.center(Offset.zero));
+    return (Offset.zero & MediaQuery.sizeOf(context)).contains(c);
+  }
+
+  void _play() {
+    _last = ShineTurns._count;
+    _shine.forward(from: 0);
+  }
+
+  /// Parlarken liste kaydırılırsa ya da bellek azalırsa ışık hemen söner: kaydırmaya yük binmez.
+  void _guard() {
+    if (_shine.isAnimating && (_scrolling || FxLoad.cooling)) _shine.value = 0;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -181,10 +228,10 @@ class _RoomOrnamentFrameState extends StyleLoopState<RoomOrnamentFrame> {
           if (orn.title != null)
             Positioned(
               // Levhanın görseldeki yeri.
-              left: full * 0.263,
-              width: full * 0.474,
-              top: full * 0.0595,
-              height: full * 0.0745,
+              left: full * 0.281,
+              width: full * 0.438,
+              top: full * 0.0375,
+              height: full * 0.060,
               child: FittedBox(
                 fit: BoxFit.scaleDown,
                 child: Text(
@@ -192,7 +239,7 @@ class _RoomOrnamentFrameState extends StyleLoopState<RoomOrnamentFrame> {
                   maxLines: 1,
                   style: TextStyle(
                     color: const Color(0xFFFFF6D6),
-                    fontSize: full * 0.0625,
+                    fontSize: full * 0.052,
                     height: 1.1,
                     letterSpacing: full * 0.0013,
                     fontWeight: FontWeight.w900,
@@ -203,9 +250,7 @@ class _RoomOrnamentFrameState extends StyleLoopState<RoomOrnamentFrame> {
             ),
           if (orn.url == null)
             Positioned.fill(
-              child: RepaintBoundary(
-                child: AnimatedBuilder(animation: loop, builder: (_, _) => CustomPaint(painter: _TwinklePainter((loop.value + _phase) % 1))),
-              ),
+              child: RepaintBoundary(child: CustomPaint(painter: _ShinePainter(_shine, orn.glint, plate: orn.title != null))),
             ),
         ]);
       }),
@@ -213,30 +258,141 @@ class _RoomOrnamentFrameState extends StyleLoopState<RoomOrnamentFrame> {
   }
 }
 
-/// Köşe taşlarında sırayla parlayan yıldızlar (bulanıklık yok: ucuz).
-class _TwinklePainter extends CustomPainter {
-  final double t;
-  _TwinklePainter(this.t);
+/// Oda kartlarının parlama sırası. Her kart kendi başına durmadan oynamaz: aynı anda tek kart (güçlü telefonda en çok
+/// iki) kısa süre parlar, sonra sıra ekrandaki öbür karta geçer. Böylece yük listedeki kart sayısıyla büyümez ve iki
+/// parlama arasında uygulama hiç yeni kare çizmez. Liste kayarken, sayfa kapalıyken, uygulama arkadayken, bellek
+/// azaldığında ve "hareketi azalt" açıkken kimse parlamaz.
+class ShineTurns {
+  ShineTurns._();
 
-  // Taşların görseldeki yeri.
-  static const _spots = [Offset(0.101, 0.101), Offset(0.899, 0.899), Offset(0.912, 0.5), Offset(0.899, 0.101), Offset(0.088, 0.5), Offset(0.101, 0.899), Offset(0.5, 0.908)];
-  static const _len = 0.2;
+  /// Bir parlamanın süresi ve aynı kartın iki parlaması arasındaki en kısa süre.
+  static const length = Duration(milliseconds: 1500);
+  static const rest = Duration(milliseconds: 4500);
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.shortestSide;
-    for (var i = 0; i < _spots.length; i++) {
-      final p = (t + i / _spots.length) % 1;
-      if (p > _len) continue;
-      final k = math.sin(math.pi * p / _len);
-      final c = _spots[i] * s;
-      // Küçük ışıltı, taşın sol üst köşesinde: taşı ve tacı örtmez.
-      styleSparkle(canvas, c.translate(-s * 0.01, -s * 0.01), s * 0.04 * k, Colors.white.withValues(alpha: 0.9 * k));
+  static final _cards = <_RoomOrnamentFrameState>[];
+  static Timer? _timer;
+  static int _next = 0, _count = 0;
+
+  /// Şu an parlayan kart sayısı.
+  @visibleForTesting
+  static int get playing => _cards.where((c) => c._shine.isAnimating).length;
+
+  /// Sıranın ilerleme aralığı: zayıf telefonda seyrek; yalnız güçlü telefonda iki parlama üst üste binebilir.
+  @visibleForTesting
+  static Duration get step => Duration(milliseconds: switch (FxLoad.tier) { 0 => 3600, 1 => 1900, _ => 1000 });
+
+  static void _add(_RoomOrnamentFrameState s) {
+    _cards.add(s);
+    _timer ??= Timer(const Duration(milliseconds: 700), _turn);
+  }
+
+  static void _remove(_RoomOrnamentFrameState s) {
+    _cards.remove(s);
+    if (_cards.isEmpty) {
+      _timer?.cancel();
+      _timer = null;
     }
   }
 
+  static void _turn() {
+    _count++;
+    _timer = _cards.isEmpty ? null : Timer(step, _turn);
+    final life = WidgetsBinding.instance.lifecycleState;
+    if (FxLoad.cooling || (life != null && life != AppLifecycleState.resumed)) return;
+    for (var i = 0; i < _cards.length; i++) {
+      final k = (_next + i) % _cards.length;
+      if (!_cards[k]._canShine) continue;
+      _next = k + 1;
+      _cards[k]._play();
+      return;
+    }
+  }
+}
+
+/// Rayda alt ortadan iki yana çıkıp tepede buluşan ışık; geçtiği köşe taşları ve tepedeki süs kısa süre parlar. Levhalı
+/// kartta ışık levhanın iki ucundaki taşta biter: yazının üstünden geçmez.
+/// Bulanıklık ve saydam katman kullanmaz (ucuz). Parlama yokken hiçbir şey çizmez.
+class _ShinePainter extends CustomPainter {
+  final Animation<double> t;
+  final Color color;
+  final bool plate;
+  _ShinePainter(this.t, this.color, {required this.plate}) : super(repaint: t);
+
+  // Görseldeki yerler (çerçevenin kenarına oran).
+  static const _rail = 0.0658, _gem = 0.0684, _plate = 0.250;
+  static const _tail = 0.20; // ışığın boyu (yarım çevreye oran)
+  static const _steps = 10;
+
+  // Yarım ray (alt orta → sol → tepe ya da levhanın ucu); aynı boydaki bütün kartlar paylaşır.
+  static double _for = 0;
+  static final _half = <bool, ui.PathMetric>{};
+  static ui.PathMetric _metric(double s, bool plate) {
+    if (_for != s) {
+      _half.clear();
+      _for = s;
+    }
+    return _half[plate] ??= () {
+      final a = s * _rail, b = s - a, r = Radius.circular(s * 0.032);
+      final p = Path()
+        ..moveTo(s / 2, b)
+        ..lineTo(a + r.x, b)
+        ..arcToPoint(Offset(a, b - r.y), radius: r)
+        ..lineTo(a, a + r.y)
+        ..arcToPoint(Offset(a + r.x, a), radius: r)
+        ..lineTo(s * (plate ? _plate : 0.5), a);
+      return p.computeMetrics().first;
+    }();
+  }
+
+  // (taş, ışığın oradan geçtiği an)
+  static const _gems = [(Offset(_gem, 1 - _gem), 0.25), (Offset(_rail, 0.5), 0.50), (Offset(_gem, _gem), 0.75)];
+  static const _plateGems = [(Offset(_gem, 1 - _gem), 0.29), (Offset(_rail, 0.5), 0.58), (Offset(_gem, _gem), 0.87), (Offset(_plate, 0.0675), 0.98)];
+
   @override
-  bool shouldRepaint(_TwinklePainter o) => o.t != t;
+  void paint(Canvas canvas, Size size) {
+    final v = t.value;
+    if (v <= 0 || v >= 1) return;
+    final s = size.shortestSide;
+    final m = _metric(s, plate);
+    // Işığın başı sonuna kadar gider, kuyruğu arkasından toplanır.
+    final head = Curves.easeInOut.transform((v / 0.88).clamp(0.0, 1.0)) * (1 + _tail);
+    final line = Paint()..style = PaintingStyle.stroke;
+    final pieces = <(Path, double)>[];
+    for (var i = 0; i < _steps; i++) {
+      final from = math.max(0.0, head - _tail * (1 - i / _steps)), to = math.min(1.0, head - _tail * (1 - (i + 1) / _steps));
+      if (to > from) pieces.add((m.extractPath(m.length * from, m.length * to), (i + 1) / _steps));
+    }
+    void half() {
+      for (final (p, k) in pieces) {
+        canvas.drawPath(p, line..color = color.withValues(alpha: 0.30 * k)..strokeWidth = s * 0.024 * k);
+        canvas.drawPath(p, line..color = Colors.white.withValues(alpha: 0.95 * k * k)..strokeWidth = s * (0.004 + 0.005 * k));
+      }
+      for (final (o, at) in plate ? _plateGems : _gems) {
+        _star(canvas, o * s, s * 0.052, head, at);
+      }
+    }
+
+    half();
+    canvas
+      ..save()
+      ..translate(s, 0)
+      ..scale(-1, 1);
+    half();
+    canvas.restore();
+    // Işıklar tepede buluşunca süsün (taç, kalp, hilal) ışıltısı.
+    final end = plate ? 0.0 : math.sin(math.pi * ((v - 0.74) / 0.26).clamp(0.0, 1.0));
+    if (end > 0) styleSparkle(canvas, Offset(s / 2, s * 0.045), s * 0.075 * end, Colors.white.withValues(alpha: 0.95 * end));
+  }
+
+  void _star(Canvas canvas, Offset c, double r, double head, double at) {
+    final d = (head - at) / 0.22;
+    if (d <= 0 || d >= 1) return;
+    final k = math.sin(math.pi * d);
+    styleSparkle(canvas, c, r * k, Colors.white.withValues(alpha: 0.95 * k));
+  }
+
+  @override
+  bool shouldRepaint(_ShinePainter o) => o.color != color || o.plate != plate || o.t != t;
 }
 
 // ---------------------------------------------------------------- Görüntülü karenin çerçevesi

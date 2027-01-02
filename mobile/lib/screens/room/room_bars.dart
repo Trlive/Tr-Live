@@ -558,10 +558,7 @@ extension _RoomBars on _RoomScreenState {
 
   void _showMicEmoji(String userId, int emoji, {int ms = 3200}) {
     _micEmojiTimers[userId]?.cancel();
-    _set(() {
-      _micEmoji[userId] = emoji;
-      _micEmojiSeq[userId] = (_micEmojiSeq[userId] ?? 0) + 1;
-    });
+    _set(() => _micEmoji[userId] = (id: emoji, seq: (_micEmoji[userId]?.seq ?? 0) + 1, ms: ms));
     _micEmojiTimers[userId] = Timer(Duration(milliseconds: ms), () {
       _micEmojiTimers.remove(userId);
       if (mounted) _set(() => _micEmoji.remove(userId));
@@ -570,84 +567,21 @@ extension _RoomBars on _RoomScreenState {
 
   /// Koltuktayken alt bardaki emoji: hareketli emojiler (koltuğunda oynar). Altta sohbete yazı emojisi seçeneği.
   void _micEmojiSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      backgroundColor: const Color(0xFF1E1B2E),
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text(tx('Mikrofon emojisi'), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
-            const SizedBox(height: 12),
-            Flexible(
-              child: GridView.count(
-              shrinkWrap: true,
-              crossAxisCount: 5,
-              mainAxisSpacing: 8,
-              crossAxisSpacing: 8,
-              children: [
-              for (var i = 1; i <= kMicEmojiCount; i++)
-                InkWell(
-                  borderRadius: BorderRadius.circular(16),
-                  onTap: () async {
-                    Navigator.pop(c);
-                    _showMicEmoji(Session.id, i);
-                    await guard(context, () => Api.post('/api/rooms/${widget.roomId}/mic-emoji', {'emoji': i}));
-                  },
-                  child: Container(
-                    padding: const EdgeInsets.all(6),
-                    decoration: BoxDecoration(color: Colors.white10, borderRadius: BorderRadius.circular(14)),
-                    child: MicEmojiImage(id: i),
-                  ),
-                ),
-            ]),
-            ),
-            const SizedBox(height: 10),
-            if (_chatOpen)
-              TextButton.icon(
-                onPressed: () {
-                  Navigator.pop(c);
-                  _emojiSheet();
-                },
-                icon: const Icon(Icons.chat_bubble_outline, size: 18),
-                label: Text(tx('Sohbete emoji yaz')),
-              ),
-          ]),
-        ),
-      ),
-    );
+    unawaited(showMicEmojiSheet(
+      context,
+      onPick: (id) {
+        _showMicEmoji(Session.id, id);
+        unawaited(guard(context, () => Api.post('/api/rooms/${widget.roomId}/mic-emoji', {'emoji': id})));
+      },
+      onText: _chatOpen ? _emojiSheet : null,
+    ));
   }
 
-  void _emojiSheet() {
-    const emojis = ['😀', '😂', '🥰', '😍', '😎', '🤩', '😘', '😭', '😡', '👍', '👏', '🙏', '🔥', '💯', '🎉', '❤️', '💎', '🌹', '🎁', '👑', '🎤', '🎶', '😴', '🤔', '😅', '🥳', '😇', '🤗', '😜', '🙌', '💪', '✨'];
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: GridView.count(
-            shrinkWrap: true,
-            crossAxisCount: 8,
-            children: [
-              for (final e in emojis)
-                InkWell(
-                  onTap: () {
-                    Navigator.pop(c);
-                    _set(() {
-                      _inputOpen = true;
-                      _chatCtl.text += e;
-                      _chatCtl.selection = TextSelection.collapsed(offset: _chatCtl.text.length);
-                    });
-                  },
-                  child: Center(child: Text(e, style: const TextStyle(fontSize: 26))),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
+  /// Sohbete emoji: seçilenler yazı kutusuna eklenir, pencere kapanınca yazı kutusu açılır.
+  Future<void> _emojiSheet() async {
+    final before = _chatCtl.text;
+    await showTextEmojiSheet(context, _chatCtl, maxLength: _flyMode ? 80 : 300);
+    if (mounted && _chatCtl.text != before) _openInput();
   }
 
   /// Alt bar (Yoho ölçüleri): düğmeler ekran genişliğinin %14,35'i aralıkla, merkezleri sabit.

@@ -875,5 +875,14 @@
 "Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.": "Для анимированного профиля комнаты файл не загружается: выдайте пользователю срок, GIF он поставит сам.",
 "Bu öğe silinemez; vermek istemiyorsanız kapatın.": "Этот предмет нельзя удалить; отключите его, если не хотите выдавать.",
 "Hareketli oda profili kazandın 🎁": "Вы получили анимированный профиль комнаты 🎁",
-"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Теперь вы можете поставить свой GIF на обложку: в своей комнате нажмите на название слева вверху, затем «Добавить GIF-обложку»."
+"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Теперь вы можете поставить свой GIF на обложку: в своей комнате нажмите на название слева вверху, затем «Добавить GIF-обложку».",
+"Arama metni çok uzun.": "Слишком длинный текст поиска.",
+"Hoş geldin paketindeki WIP 10 süresi 0-30 gün olmalı.": "Срок WIP 10 в приветственном наборе должен быть 0–30 дней.",
+"{0} {1} ile {2} arasında olmalı.": "{0}: значение должно быть от {1} до {2}.",
+"En fazla {0} özel emoji olabilir. Önce kullanılmayanları silin.": "Можно добавить не более {0} своих эмодзи. Сначала удалите неиспользуемые.",
+"Değişiklik gönderilmedi.": "Изменения не отправлены.",
+"Emoji görselini buradan yükleyin (GIF, WebP ya da PNG).": "Загрузите изображение эмодзи здесь (GIF, WebP или PNG).",
+"Emoji dosyası en fazla 1 MB olabilir. Daha kısa ya da küçük bir GIF/WebP yükleyin.": "Файл эмодзи — не более 1 МБ. Загрузите более короткий или маленький GIF/WebP.",
+"Bu emojiyi yalnız SWIP üyeleri kullanabilir.": "Этот эмодзи доступен только участникам SWIP.",
+"Bu emoji {0} ve üstü üyelere açık.": "Этот эмодзи доступен с {0}."
 }

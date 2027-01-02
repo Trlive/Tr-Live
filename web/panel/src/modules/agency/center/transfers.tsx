@@ -5,7 +5,7 @@ import { api } from "@/core/api/api";
 import { useConfirm } from "@/shared/components/confirm";
 import { Body, EmptyBox, MiniPill, Msg, Panel, PickPill, Tag, Wait, type TagTone } from "@/shared/mobile/parts";
 import { useData } from "@/shared/mobile/use-data";
-import { Person } from "@/modules/agency/center/hosts";
+import { Person } from "@/modules/agency/center/person";
 import { center, utc } from "@/modules/agency/center/types";
 import { currentAgency, dateText, type Member } from "@/modules/agency/shell/common";
 import { DisputeForm, MyDisputes } from "@/modules/agency/family/disputes";

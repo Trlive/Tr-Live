@@ -85,7 +85,8 @@ Future<void> shot(WidgetTester tester, String name, Widget child, {Size size = c
       final img = e.widget as Image;
       if (img.image is NetImage) continue; // yükleme test saatinde başladı: aşağıdaki döngü ilerletir
       try {
-        await precacheImage(img.image, e);
+        // Hareketli görsel ilk karesini ancak ekran ilerleyince verir: sonsuza dek beklenmez, aşağıdaki döngü gösterir.
+        await precacheImage(img.image, e).timeout(const Duration(seconds: 1));
       } catch (_) {}
     }
     await Future<void>.delayed(const Duration(milliseconds: 50));

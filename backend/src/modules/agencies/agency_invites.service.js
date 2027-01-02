@@ -9,7 +9,12 @@ import { hub } from '../../infrastructure/websocket/realtime.js';
 import { fail } from '../../shared/errors/http.js';
 import { notifyUser, pushOnly } from '../notifications/notify.service.js';
 import { loadPayConfig } from '../payroll/agency_metrics.service.js';
+import { grantWip } from '../payroll/agency_rewards.service.js';
 import { grantStoreItem } from '../rooms/rocket.service.js';
+import { ghostNow, refreshGhost } from '../rooms/ghost.service.js';
+import { announceUserChange } from '../users/users.service.js';
+import { pauseLowerWip } from '../users/wip_pause.service.js';
+import { HIDDEN_NAME } from '../../shared/utils/views.js';
 import { BROADCASTER_INVITE_DAYS, expireBroadcasterInvites } from './agency_ops.service.js';
 
 export const INVITE_BATCH_MAX = 20;
@@ -46,6 +51,51 @@ export async function userByPublicId(raw, run = query) {
   const u = (await usersByIds([id], run)).get(id);
   if (!u) throw fail('Bu ID ile kullanıcı bulunamadı.', 404);
   return u;
+}
+
+// Türkçe harf ayrımı gözetilmez: "cinar" yazan "Çınar"ı, "ipek" yazan "İpek"i bulur. İki taraf da aynı biçime çevrilir.
+const TR_FROM = 'ıİçÇğĞöÖşŞüÜ';
+const TR_TO = 'iiccggoossuu';
+const foldText = (s) => s.replace(/[ıİçÇğĞöÖşŞüÜ]/g, (c) => TR_TO[TR_FROM.indexOf(c)]).toLowerCase();
+const foldSql = (col) => `lower(translate(${col}, '${TR_FROM}', '${TR_TO}'))`;
+
+/**
+ * Ara: isim / kullanıcı adı / ID ile kişi bulur; virgülle ayrılmış birden çok ID de yazılabilir. Gizli kullanıcı yalnız tam ID'siyle ve
+ * adı gizli olarak çıkar; engelleşilen kişiler çıkmaz. Her kişinin durumu birlikte döner (ajansta mı, daveti / paketi var mı): gitmeyecek
+ * davet baştan görülür. Son söz yine gönderme ucundadır.
+ */
+export async function findPeople(acc, viewer, raw) {
+  const q = String(raw ?? '').trim().replace(/^@/, '');
+  const many = /[,;]/.test(q) || /^\d+(\s+\d+)+$/.test(q);
+  if (q.length < 2) throw fail('Arama için en az 2 karakter girin.');
+  if (!many && q.length > 50) throw fail('Arama metni çok uzun.');
+  const ids = (many ? parseIds(q) : [q]).filter((x) => /^[0-9A-Za-z]{1,20}$/.test(x));
+  if (many && parseIds(q).length > INVITE_BATCH_MAX) throw fail(`Tek seferde en fazla ${INVITE_BATCH_MAX} ID yazılabilir.`);
+  const like = many ? null : `%${foldText(q).replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
+  const rows = (await query(
+    `SELECT u.id, u.username, u.display_name, u.avatar_url, u.public_id, u.is_hidden, s.special_id, b.agency_id, b.status AS host_status,
+       (u.public_id = ANY($1::text[]) OR COALESCE(s.special_id = ANY($1::text[]), FALSE)) AS exact,
+       EXISTS (SELECT 1 FROM agency_requests r WHERE r.agency_id = $3 AND r.user_id = u.id AND r.status = 'pending'
+                  AND r.created_at > NOW() - ($5::int * INTERVAL '1 day')) AS invited,
+       EXISTS (SELECT 1 FROM agency_welcome_packs w WHERE w.agency_id = $3 AND w.user_id = u.id) AS packed
+     FROM users u LEFT JOIN special_ids s ON s.user_id = u.id AND s.expires_at > NOW() LEFT JOIN broadcasters b ON b.user_id = u.id
+     WHERE u.account_status = 'active'
+       AND (u.public_id = ANY($1::text[]) OR s.special_id = ANY($1::text[])
+            OR (u.is_hidden = FALSE AND (${foldSql('u.username')} LIKE $2 ESCAPE '\\' OR ${foldSql('u.display_name')} LIKE $2 ESCAPE '\\')))
+       AND NOT EXISTS (SELECT 1 FROM user_blocks x WHERE (x.blocker_id = $4 AND x.blocked_id = u.id) OR (x.blocker_id = u.id AND x.blocked_id = $4))
+     ORDER BY exact DESC, (lower(u.username) = $6) DESC, u.username LIMIT 20`,
+    [ids, like, acc.agency.id, viewer.id, BROADCASTER_INVITE_DAYS, q.toLowerCase()],
+  )).rows;
+  const typed = (u) => ids.find((x) => x === u.public_id || x === u.special_id);
+  return {
+    people: rows.map((u) => ({
+      ...(u.is_hidden ? { id: u.id, username: HIDDEN_NAME, displayName: HIDDEN_NAME, avatarUrl: null, publicId: typed(u) } : member(u)),
+      exact: u.exact === true, self: u.id === viewer.id,
+      host: u.host_status === 'suspended' ? 'suspended' : (u.agency_id ? (u.agency_id === acc.agency.id ? 'mine' : 'other') : null),
+      invited: u.invited, packed: u.packed,
+    })),
+    missing: many ? ids.filter((x) => !rows.some((u) => x === u.public_id || x === u.special_id)) : [],
+  };
 }
 
 /** Yayıncı daveti (ajans sahibi ya da asistan). */
@@ -166,8 +216,9 @@ export async function invitesFor(userId) {
 }
 
 // ---------------------------------------------------------------- Hoş geldin paketi
-// Süreli süs eşyaları (çerçeve, sohbet balonu, giriş efekti). Coin içermez, satılmaz.
+// Süreli WIP 10 üyeliği ve süs eşyaları (çerçeve, sohbet balonu, giriş efekti). Coin içermez, satılmaz.
 const PACK_ITEMS = ['style:frame_sapphire', 'style:bubble_sapphire', 'style:entry_sapphire'];
+const PACK_WIP = 10;
 
 const packItems = async (run = query) => (await run(
   `SELECT id, name, category, image_url, ref_id FROM store_items WHERE image_url = ANY($1::text[]) AND is_active = TRUE ORDER BY array_position($1::text[], image_url)`,
@@ -182,33 +233,52 @@ export async function welcomePacks(agencyId) {
   )).rows;
   return {
     total: settings.welcomePackCount, sent: sent.length, remaining: Math.max(0, settings.welcomePackCount - sent.length), days: settings.welcomePackDays,
+    wip: settings.welcomePackWipDays > 0 ? { level: PACK_WIP, days: settings.welcomePackWipDays } : null,
     items: (await packItems()).map((i) => ({ name: i.name, category: i.category, imageUrl: i.image_url })),
     recipients: sent.slice(0, 50).map((x) => ({ ...member(x), createdAt: x.created_at, days: x.days })),
   };
 }
 
-/** Bir kişiye hoş geldin paketi gönderir (ajans sahibi). Aynı kişiye aynı ajanstan bir kez. */
+/**
+ * Bir kişiye hoş geldin paketi gönderir (ajans sahibi). Aynı kişiye aynı ajanstan bir kez.
+ * WIP 10: daha yüksek üyeliği olana eklenmez; WIP 10 olanın süresi uzar; daha düşük üyeliğin kalan süresi saklanır, hediye bitince sürer.
+ */
 export async function sendWelcomePack(acc, sender, rawId) {
   const a = acc.agency;
   const u = await userByPublicId(rawId);
   if (u.id === sender.id) throw fail('Paketi kendinize gönderemezsiniz.');
   const { settings } = await loadPayConfig();
   const days = settings.welcomePackDays;
-  await tx(async (c) => {
+  const wipDays = settings.welcomePackWipDays;
+  const wasGhost = await ghostNow(u.id);
+  const gift = await tx(async (c) => {
     const run = (t, p) => c.query(t, p);
     await run(`SELECT 1 FROM agencies WHERE id = $1 FOR UPDATE`, [a.id]); // aynı anda iki gönderim sınırı aşmasın
     const n = (await run(`SELECT COUNT(*)::int AS n FROM agency_welcome_packs WHERE agency_id = $1`, [a.id])).rows[0].n;
     if (n >= settings.welcomePackCount) throw fail('Hoş geldin paketiniz kalmadı.', 409);
     const items = await packItems(run);
     if (!items.length) throw fail('Hoş geldin paketi şu an hazır değil.', 409);
+    const paused = wipDays > 0 ? await pauseLowerWip(run, u.id, PACK_WIP) : null;
+    const wip = wipDays > 0 && !(await grantWip(c, u.id, PACK_WIP, wipDays)).skipped;
+    const given = items.map((i) => ({ id: i.id, name: i.name, category: i.category }));
+    if (wip) given.unshift({ name: `WIP ${PACK_WIP}`, category: 'wip', days: wipDays });
     const ins = await run(
       `INSERT INTO agency_welcome_packs(agency_id, user_id, sent_by, items, days) VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING RETURNING id`,
-      [a.id, u.id, sender.id, JSON.stringify(items.map((i) => ({ id: i.id, name: i.name, category: i.category }))), days],
+      [a.id, u.id, sender.id, JSON.stringify(given), days],
     );
     if (!ins.rowCount) throw fail('Bu kişiye daha önce hoş geldin paketi gönderildi.', 409);
-    for (const item of items) await grantStoreItem(run, u.id, item, days, 'Hoş geldin paketi');
+    // WIP üyeliğinin kendi çerçevesi, balonu ve giriş efekti görünsün: paketteki eşyalar çantaya girer, kişi isterse takar.
+    for (const item of items) await grantStoreItem(run, u.id, item, days, 'Hoş geldin paketi', { wear: wipDays === 0 });
+    return { wip, paused };
   });
-  await notifyUser(u.id, 'agency_notice', 'Hoş geldin paketi 🎁',
-    `"${a.name}" ajansı sana ${days} günlük çerçeve, sohbet balonu ve giriş efekti gönderdi. Görünüm'den kullanabilirsin.`, { agencyId: a.id });
-  return { name: u.display_name || u.username };
+  await refreshGhost(u.id, wasGhost);
+  announceUserChange(u.id); // üyelik ve görünüm odada hemen değişsin
+  await notifyUser(u.id, 'agency_notice', 'Hoş geldin paketi 🎁', gift.wip
+    ? `"${a.name}" ajansı sana ${wipDays} günlük WIP ${PACK_WIP} üyeliği ile ${days} günlük çerçeve, sohbet balonu ve giriş efekti gönderdi. Görünüm'den kullanabilirsin.`
+    : `"${a.name}" ajansı sana ${days} günlük çerçeve, sohbet balonu ve giriş efekti gönderdi. Görünüm'den kullanabilirsin.`, { agencyId: a.id });
+  if (gift.paused) {
+    await notifyUser(u.id, 'agency_notice', 'WIP üyeliğin duruyor',
+      `WIP ${gift.paused} üyeliğinin kalan süresi saklandı. Hediye WIP ${PACK_WIP} bitince kaldığı yerden devam eder.`, { agencyId: a.id });
+  }
+  return { name: u.display_name || u.username, wip: gift.wip, wipKept: wipDays > 0 && !gift.wip };
 }

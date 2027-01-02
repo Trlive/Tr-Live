@@ -6,6 +6,7 @@ import 'app_theme.dart';
 import 'common.dart';
 import 'cosmetics.dart';
 import 'cp_widgets.dart';
+import 'honor_titles.dart';
 import 'id_badge.dart';
 import 'level_badge.dart';
 import 'net_image.dart';
@@ -23,8 +24,9 @@ class MemberCard extends StatelessWidget {
   /// Sonradan gelen bilgiler (yüklenirken ve gizli kullanıcıda null).
   final Map<String, dynamic>? profile;
   final List<Map<String, dynamic>> medals;
-  final Map<String, dynamic>? cp;
-  final List<(String, Map<String, dynamic>)> relations;
+
+  /// İlişki duvarı (`/api/cp/wall/:kişi`): CP, En İyi Arkadaş ve Kanka.
+  final Map<String, dynamic>? wall;
   final bool loading;
 
   /// Gizli kullanıcı: kimliği ve profili gösterilmez.
@@ -43,8 +45,7 @@ class MemberCard extends StatelessWidget {
     required this.user,
     this.profile,
     this.medals = const [],
-    this.cp,
-    this.relations = const [],
+    this.wall,
     this.loading = false,
     this.secret = false,
     this.role,
@@ -155,8 +156,10 @@ class MemberCard extends StatelessWidget {
 
   List<Widget> _details() {
     final bio = '${profile?['bio'] ?? ''}'.trim();
+    final honors = honorsOf(profile?['honors']);
     return [
       _badges(),
+      if (honors.isNotEmpty) HonorPlates(honors),
       if (secret)
         Text(
           tx('Bu kullanıcı kimliğini gizliyor; profili görüntülenemez.'),
@@ -167,8 +170,10 @@ class MemberCard extends StatelessWidget {
         Text(bio, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white60, fontSize: 12, height: 1.3)),
       if (loading)
         const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
-      else if (cp != null || relations.isNotEmpty || medals.isNotEmpty)
-        _people(),
+      else ...[
+        if (medals.isNotEmpty) _medals(),
+        if (RelationStrip.itemsOf(wall).isNotEmpty) RelationStrip(wall: wall, onUser: onUser),
+      ],
       if (manage.isNotEmpty)
         Container(
           padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
@@ -214,33 +219,18 @@ class MemberCard extends StatelessWidget {
     ]);
   }
 
-  /// İlişkiler (önce CP, sonra En İyi Arkadaş ve Kanka) ve madalyalar tek satırda; sığmazsa yana kayar.
-  Widget _people() {
-    Widget person(Map<String, dynamic> u, String kind, Widget photo) => Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 5),
-          child: GestureDetector(
-            onTap: () => onUser(u),
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              SizedBox(height: 46, child: Center(child: photo)),
-              const SizedBox(height: 3),
-              RelationTag(kind),
-            ]),
-          ),
-        );
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      clipBehavior: Clip.none, // yana kayarken kartın kenarına kadar görünür
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        if (cp != null) person(cp!, 'cp', HeartAvatar(user: cp, size: 46)),
-        for (final (kind, u) in relations) person(u, kind, RelationAvatar(user: u, kind: kind, radius: 18)),
-        for (final m in medals)
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Tooltip(message: (m['name'] ?? '').toString(), child: _medal(Api.absoluteUrl(m['assetUrl'] as String?))),
-          ),
-      ]),
-    );
-  }
+  /// Madalyalar tek satırda; sığmazsa yana kayar.
+  Widget _medals() => SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none, // yana kayarken kartın kenarına kadar görünür
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final m in medals)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Tooltip(message: (m['name'] ?? '').toString(), child: _medal(Api.absoluteUrl(m['assetUrl'] as String?))),
+            ),
+        ]),
+      );
 
   Widget _medal(String? url) {
     const none = Icon(Icons.military_tech, color: Pal.amber, size: 34);

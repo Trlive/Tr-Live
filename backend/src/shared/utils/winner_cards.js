@@ -12,3 +12,12 @@ export const autoCardOf = (kind) => (kind.startsWith('star') ? CARD.star : CARD[
 export const isWinnerOnly = (url) => WINNER_ONLY_CARDS.includes(url);
 export const WINNER_ONLY_MESSAGE = 'Haftalık Kral ve Kraliçe oda kartı yalnız o haftanın birincisine, sistem tarafından verilir.';
 export const winnerOnlyError = () => Object.assign(new Error(WINNER_ONLY_MESSAGE), { status: 400 });
+
+// Yönetim hesaplarının (admin, yardımcı admin) oda kartı: panelden yalnız bu hesaplara verilir (veritabanı da korur: migration 179).
+export const STAFF_CARD = 'style:room_staff';
+export const isStaffRole = (role) => role === 'admin' || role === 'support';
+export const STAFF_ONLY_MESSAGE = 'Yönetim oda kartı yalnız yönetim hesaplarına verilir.';
+export const staffOnlyError = () => Object.assign(new Error(STAFF_ONLY_MESSAGE), { status: 400 });
+
+/** Satışa çıkarılamayan ve ödül listelerine konamayan kartın hatası; serbest eşyada null. */
+export const reservedCardError = (url) => (isWinnerOnly(url) ? winnerOnlyError() : url === STAFF_CARD ? staffOnlyError() : null);

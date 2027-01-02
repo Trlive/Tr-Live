@@ -7,7 +7,7 @@ import { useConfirm } from "@/shared/components/confirm";
 import { Body, EmptyBox, Msg, MiniPill, Panel, PickPill, Pill, Tag, Wait, type TagTone } from "@/shared/mobile/parts";
 import { useNav } from "@/shared/mobile/center";
 import { useData } from "@/shared/mobile/use-data";
-import { Person, fieldCls } from "@/modules/agency/center/hosts";
+import { Person, fieldCls } from "@/modules/agency/center/person";
 import { dateText, type Member } from "@/modules/agency/shell/common";
 import type { Me, Stats } from "@/modules/dealer/center/types";
 import { t } from "@/shared/utils/i18n";

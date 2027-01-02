@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import '../services/api.dart';
 import 'common.dart';
-import 'level_badge.dart';
 
 /// CP (yakınlık) sistemi: iki kişi arasındaki puan, 5 kademe, 3. kademeden itibaren Arkadaş / CP ilişkisi,
 /// 5. kademede odada yan yana oturan CP'ler arasında kalp efekti.
@@ -19,109 +18,128 @@ const kRelPurple = Color(0xFFB36BFF);
 const kRelBlue = Color(0xFF3FA9FF);
 Color relationColor(String? kind) => switch (kind) { 'cp' => kCpPink, 'kanka' => kRelBlue, _ => kRelPurple };
 
-/// CP'nin fotoğrafı pembe kalbin içinde.
-class HeartAvatar extends StatelessWidget {
+/// İlişki kartı (kare): CP pembe, En İyi Arkadaş mor, Kanka mavi. Yuvarlak fotoğraf, altında koyu şeritte tür ve seviye.
+/// Kenarı seviyeyle değerlenir: 3'ten itibaren gümüş, en yüksek seviyede altın. [named]: şeritte türün yerine kişinin adı
+/// ve gün sayısı yazar (tür başlıkta zaten yazıyorsa). Genişliği ne verilirse o kadar; bütün ölçüler ona oranlıdır.
+class RelationCard extends StatelessWidget {
   final Map<String, dynamic>? user;
-  final double size;
-  const HeartAvatar({super.key, required this.user, this.size = 60});
+  final String kind;
+  final int level;
+  final int? days;
+  final bool named;
+  final VoidCallback? onTap;
+  const RelationCard({super.key, required this.user, required this.kind, this.level = 0, this.days, this.named = false, this.onTap});
+
+  static const _gold = [Color(0xFFFFF3B0), Color(0xFFF2B92A), Color(0xFFB9770E), Color(0xFFFFE08A)];
+  static const _silver = [Color(0xFFFFFFFF), Color(0xFFC3CCDA), Color(0xFF8792A5), Color(0xFFEEF2F8)];
 
   @override
   Widget build(BuildContext context) {
-    final s = size;
-    return SizedBox(
-      width: s,
-      height: s,
-      child: Stack(alignment: Alignment.center, children: [
-        CustomPaint(size: Size(s, s), painter: const _HeartPainter(border: false)),
-        ClipPath(
-          clipper: const _HeartClipper(0.8),
-          child: SizedBox(width: s, height: s, child: Center(child: UserAvatar(user: user, radius: s * 0.48))),
+    final c = relationColor(kind);
+    final name = '${user?['displayName'] ?? ''}';
+    final edge = level >= kCpMaxLevel ? _gold : level >= 3 ? _silver : [Color.lerp(c, Colors.white, 0.55)!, Color.lerp(c, Colors.white, 0.15)!];
+    final lower = ['Lv.$level', if (named && days != null) tx('{v1} Gün', {'v1': days})].join(' · ');
+    return Semantics(
+      button: onTap != null,
+      label: '$name, ${cpRelationLabel(kind)}, $lower',
+      excludeSemantics: true,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AspectRatio(
+          aspectRatio: 1,
+          // Yazılar kartın boyuna göre ölçülür: telefonun yazı boyutu ayarı kartı taşırmasın.
+          child: MediaQuery.withNoTextScaling(
+            child: LayoutBuilder(builder: (context, box) {
+              final s = box.maxWidth;
+              Widget line(String text, double size, FontWeight w) => SizedBox(
+                    height: size * s * 1.28,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(text, maxLines: 1, style: TextStyle(color: Colors.white, fontSize: size * s, height: 1.1, fontWeight: w)),
+                    ),
+                  );
+              return Container(
+                padding: EdgeInsets.all(s * 0.024),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(s * 0.13),
+                  gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: edge),
+                  boxShadow: [BoxShadow(color: c.withValues(alpha: 0.28), blurRadius: s * 0.06, offset: Offset(0, s * 0.02))],
+                ),
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(s * 0.11),
+                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color.lerp(c, Colors.white, 0.30)!, c, Color.lerp(c, Colors.black, 0.28)!]),
+                  ),
+                  child: Column(children: [
+                    Expanded(
+                      child: Center(
+                        child: Container(
+                          padding: EdgeInsets.all(s * 0.018),
+                          decoration: BoxDecoration(shape: BoxShape.circle, gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: edge)),
+                          child: UserAvatar(user: user, radius: s * 0.235),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      width: double.infinity,
+                      padding: EdgeInsets.fromLTRB(s * 0.05, s * 0.018, s * 0.05, s * 0.025),
+                      color: const Color(0x4D000000),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        line(named ? name : cpRelationLabel(kind), 0.135, FontWeight.w800),
+                        line(lower, 0.115, FontWeight.w700),
+                      ]),
+                    ),
+                  ]),
+                ),
+              );
+            }),
+          ),
         ),
-        IgnorePointer(child: CustomPaint(size: Size(s, s), painter: const _HeartPainter(border: true))),
-      ]),
-    );
-  }
-}
-
-class _HeartPainter extends CustomPainter {
-  final bool border;
-  const _HeartPainter({required this.border});
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final c = size.center(Offset.zero);
-    if (border) {
-      canvas.drawPath(
-        heartPath(c, size.width * 0.8),
-        Paint()
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = size.width * 0.025
-          ..color = Colors.white70,
-      );
-      return;
-    }
-    final p = heartPath(c, size.width);
-    canvas.drawShadow(p, kCpPink, 4, false);
-    canvas.drawPath(
-      p,
-      Paint()..shader = const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFF9CCF), kCpPink]).createShader(Offset.zero & size),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_HeartPainter old) => old.border != border;
-}
-
-class _HeartClipper extends CustomClipper<Path> {
-  final double scale;
-  const _HeartClipper(this.scale);
-
-  @override
-  Path getClip(Size size) => heartPath(size.center(Offset.zero), size.width * scale);
-
-  @override
-  bool shouldReclip(_HeartClipper old) => old.scale != scale;
-}
-
-/// En İyi Arkadaş (mor) / Kanka (mavi) çerçeveli avatar.
-class RelationAvatar extends StatelessWidget {
-  final Map<String, dynamic>? user;
-  final String kind;
-  final double radius;
-  const RelationAvatar({super.key, required this.user, required this.kind, this.radius = 24});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = relationColor(kind);
-    return Container(
-      padding: const EdgeInsets.all(2.5),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: [Color.lerp(c, Colors.white, 0.35)!, c]),
-        boxShadow: [BoxShadow(color: c.withValues(alpha: 0.45), blurRadius: 6)],
-      ),
-      child: Container(
-        padding: const EdgeInsets.all(1.5),
-        decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFF1B1B20)),
-        child: UserAvatar(user: user, radius: radius),
       ),
     );
   }
 }
 
-/// İlişki adı (renkli küçük etiket).
-class RelationTag extends StatelessWidget {
-  final String kind;
-  const RelationTag(this.kind, {super.key});
+/// "İlişkilerim": kare kartlar yan yana (önce CP, sonra En İyi Arkadaş ve Kanka); sığmazsa yana kayar. İlişki yoksa yer kaplamaz.
+class RelationStrip extends StatelessWidget {
+  /// `/api/cp/wall/:kişi` cevabı.
+  final Map<String, dynamic>? wall;
+  final void Function(Map<String, dynamic> user) onUser;
+  const RelationStrip({super.key, required this.wall, required this.onUser});
+
+  static const double card = 74;
+
+  static List<(String, Map<String, dynamic>)> itemsOf(Map<String, dynamic>? wall) => [
+        if (mapOf(wall?['cp']) case final cp? when mapOf(cp['user']) != null) ('cp', cp),
+        for (final kind in const ['friend', 'kanka'])
+          for (final it in listOf(mapOf(wall?[kind])?['items']))
+            if (mapOf(it['user']) != null) (kind, it),
+      ];
 
   @override
   Widget build(BuildContext context) {
-    final c = relationColor(kind);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
-      decoration: BoxDecoration(color: c.withValues(alpha: 0.22), borderRadius: BorderRadius.circular(8), border: Border.all(color: c.withValues(alpha: 0.7), width: 0.8)),
-      child: Text(cpRelationLabel(kind), style: TextStyle(color: Color.lerp(c, Colors.white, 0.25), fontSize: 10.5, fontWeight: FontWeight.w800)),
-    );
+    final items = itemsOf(wall);
+    if (items.isEmpty) return const SizedBox.shrink();
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      Text(tx('İlişkilerim'), style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700)),
+      const SizedBox(height: 7),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        clipBehavior: Clip.none, // yana kayarken ekranın kenarına kadar görünür
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          for (final (i, (kind, it)) in items.indexed)
+            Padding(
+              padding: EdgeInsetsDirectional.only(start: i == 0 ? 0 : 8),
+              child: SizedBox.square(
+                dimension: card,
+                child: RelationCard(user: mapOf(it['user']), kind: kind, level: (it['level'] as num?)?.toInt() ?? 0, onTap: () => onUser(mapOf(it['user'])!)),
+              ),
+            ),
+        ]),
+      ),
+    ]);
   }
 }
 
@@ -136,68 +154,6 @@ Path heartPath(Offset c, double s) {
     ..cubicTo(x + w * 0.7, y + h * 0.76, x + w, y + h * 0.58, x + w * 0.96, y + h * 0.32)
     ..cubicTo(x + w * 0.92, y - h * 0.02, x + w / 2, y + h * 0.05, x + w / 2, y + h * 0.28)
     ..close();
-}
-
-/// Kademe kalpleri (dolu / boş).
-class CpHearts extends StatelessWidget {
-  final int level;
-  final double size;
-  const CpHearts({super.key, required this.level, this.size = 16});
-
-  @override
-  Widget build(BuildContext context) => Row(mainAxisSize: MainAxisSize.min, children: [
-        for (var i = 1; i <= kCpMaxLevel; i++)
-          Padding(
-            padding: EdgeInsets.symmetric(horizontal: size * 0.08),
-            child: Icon(i <= level ? Icons.favorite : Icons.favorite_border, size: size, color: i <= level ? kCpPink : Colors.white38),
-          ),
-      ]);
-}
-
-/// Profilde CP eşi: iki avatar arasında kalp ve kademe.
-class CpPartnerCard extends StatelessWidget {
-  final Map<String, dynamic> cp;
-  final VoidCallback? onTap;
-  const CpPartnerCard({super.key, required this.cp, this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    final partner = mapOf(cp['partner']);
-    final level = (cp['level'] as num?)?.toInt() ?? 0;
-    return InkWell(
-      borderRadius: BorderRadius.circular(18),
-      onTap: onTap,
-      child: Container(
-        height: 66,
-        padding: const EdgeInsets.symmetric(horizontal: 14),
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          gradient: const LinearGradient(colors: [Color(0xFF5A1240), Color(0xFF2B1446)]),
-          border: Border.all(color: kCpPink.withValues(alpha: 0.5)),
-        ),
-        child: Row(children: [
-          UserAvatar(user: partner, radius: 21),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text((partner?['displayName'] ?? '').toString(), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-              const SizedBox(height: 3),
-              if (level >= 1) CpLevelPill(level: level, height: 16) else CpHearts(level: level, size: 13),
-            ]),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-            decoration: BoxDecoration(color: kCpPink, borderRadius: BorderRadius.circular(12)),
-            child: const Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.favorite, size: 14, color: Colors.white),
-              SizedBox(width: 3),
-              Text('CP', style: TextStyle(fontWeight: FontWeight.w900, color: Colors.white)),
-            ]),
-          ),
-        ]),
-      ),
-    );
-  }
 }
 
 /// Odada yan yana oturan 5. kademe CP'ler: ortada kalp atışı gibi büyüyüp küçülen kalp ve iki avatarın

@@ -875,5 +875,14 @@
 "Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.": "Für das animierte Raumprofil wird keine Datei hochgeladen: Gib dem Nutzer eine Dauer, das GIF setzt er selbst.",
 "Bu öğe silinemez; vermek istemiyorsanız kapatın.": "Dieser Artikel kann nicht gelöscht werden; schalte ihn aus, wenn du ihn nicht vergeben willst.",
 "Hareketli oda profili kazandın 🎁": "Du hast ein animiertes Raumprofil gewonnen 🎁",
-"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Du kannst jetzt dein eigenes GIF als Cover setzen: Tippe in deinem Raum oben links auf den Raumnamen und dann auf „GIF-Cover hinzufügen“."
+"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Du kannst jetzt dein eigenes GIF als Cover setzen: Tippe in deinem Raum oben links auf den Raumnamen und dann auf „GIF-Cover hinzufügen“.",
+"Arama metni çok uzun.": "Der Suchtext ist zu lang.",
+"Hoş geldin paketindeki WIP 10 süresi 0-30 gün olmalı.": "Die WIP-10-Dauer im Willkommenspaket muss 0–30 Tage betragen.",
+"{0} {1} ile {2} arasında olmalı.": "{0} muss zwischen {1} und {2} liegen.",
+"En fazla {0} özel emoji olabilir. Önce kullanılmayanları silin.": "Es sind höchstens {0} eigene Emojis möglich. Lösche zuerst ungenutzte.",
+"Değişiklik gönderilmedi.": "Es wurde keine Änderung gesendet.",
+"Emoji görselini buradan yükleyin (GIF, WebP ya da PNG).": "Lade das Emoji-Bild hier hoch (GIF, WebP oder PNG).",
+"Emoji dosyası en fazla 1 MB olabilir. Daha kısa ya da küçük bir GIF/WebP yükleyin.": "Die Emoji-Datei darf höchstens 1 MB groß sein. Lade ein kürzeres oder kleineres GIF/WebP hoch.",
+"Bu emojiyi yalnız SWIP üyeleri kullanabilir.": "Nur SWIP-Mitglieder können dieses Emoji nutzen.",
+"Bu emoji {0} ve üstü üyelere açık.": "Dieses Emoji gibt es ab {0}."
 }

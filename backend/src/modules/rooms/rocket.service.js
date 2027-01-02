@@ -111,8 +111,8 @@ export async function rocketView(roomId, userId, nowMs = Date.now()) {
   };
 }
 
-/** Mağaza eşyasını envantere verir (süre varsa uzatır); mağaza satın alma kuralıyla aynı anahtar düzeni. */
-export async function grantStoreItem(run, userId, item, days, reason) {
+/** Mağaza eşyasını envantere verir (süre varsa uzatır); mağaza satın alma kuralıyla aynı anahtar düzeni. wear: takılı öğesi yoksa takılır. */
+export async function grantStoreItem(run, userId, item, days, reason, { wear = true } = {}) {
   const linked = item.ref_id && (item.category === 'frame' || item.category === 'entrance_effect');
   const key = linked ? String(item.ref_id) : String(item.id);
   const existing = (await run(
@@ -129,7 +129,7 @@ export async function grantStoreItem(run, userId, item, days, reason) {
      VALUES($1,$2,$3,$4, NOW() + ($5::int * INTERVAL '1 day'), $6) RETURNING id`,
     [userId, item.category, key, item.name, days, JSON.stringify({ assetUrl: item.image_url, storeItemId: item.id, rocketReward: reason })],
   );
-  await equipIfNone(run, userId, item.category, ins.rows[0].id);
+  if (wear) await equipIfNone(run, userId, item.category, ins.rows[0].id);
 }
 
 /** WIP günü: daha yüksek etkin üyelik düşürülmez; aynı seviyeyse süre uzar; değilse yeni seviye başlar (kampanya ödülüyle aynı kural). */

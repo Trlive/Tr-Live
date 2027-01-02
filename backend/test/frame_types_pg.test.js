@@ -7,7 +7,8 @@
 //  Ç5 gizli kullanıcının kartı ve yayın çerçevesi kimseye gönderilmez
 //  Ç6 WIP yayın çerçevesi ayrı eşyadır: kapatmak profil çerçevesini etkilemez
 //  Ç7 panel: yayın çerçevesi süreli verilir, satışa açma / fiyat panelden; yeni eşyalar satışta DEĞİL; Kral / Kraliçe kartı elle verilemez
-//  Ç8 geri alma betikleri (176, 174, 170) + yeniden uygulama; geçen haftanın birincisine kart verilir, kart takmış olanın seçimine dokunulmaz
+//  Ç9 Yönetim oda kartı (179): yalnız yönetim hesabına verilir, satılmaz, ödül listesine konmaz, yetki kalkınca düşer
+//  Ç8 geri alma betikleri (179, 178, 176, 174, 170) + yeniden uygulama; geçen haftanın birincisine kart verilir, kart takmış olanın seçimine dokunulmaz
 import { test, describe, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -253,13 +254,46 @@ describe('Çerçeve türleri (PostgreSQL)', { skip: skipPg, timeout: 120000 }, (
     assert.deepEqual((await shop()).filter((x) => x.imageUrl === 'style:live_blue').map((x) => String(x.priceCoins)), ['500']);
   });
 
+  test('Ç9 Yönetim oda kartı: yalnız yönetim hesabına, satılmaz, ödül olmaz, yetki kalkınca düşer', async () => {
+    const url = 'style:room_staff', msg = /yalnız yönetim hesaplarına verilir/;
+    const item = await app.one(`SELECT id, price_coins::int AS price, for_sale FROM store_items WHERE image_url = $1`, [url]);
+    assert.deepEqual([item.price, item.for_sale], [0, false]);
+    const owner = await app.mkOwner();
+    const tok = await app.tokenFor(owner);
+    const helper = (await app.one(`INSERT INTO users(username, display_name, system_role) VALUES($1,$1,'support') RETURNING id`, [`yrd_${rnd()}`])).id;
+    const lists = async (q) => (await app.call('GET', `/api/admin/grantables?category=room_card${q}`, { token: tok })).body.items.some((x) => x.imageUrl === url);
+    assert.deepEqual([await lists(''), await lists(`&userId=${U.viewer}`), await lists(`&userId=${helper}`)], [false, false, true], 'panelde yalnız yönetim hesabına ödül verirken çıkar');
+    const give = (to) => app.call('POST', `/api/admin/users/${to}/grant`, { token: tok, body: { category: 'room_card', itemKey: item.id, days: null } });
+    const no = [
+      await give(U.viewer),
+      await app.call('POST', `/api/admin/store/items/${item.id}/edit`, { token: tok, body: { forSale: true, priceCoins: '100' } }),
+      await app.call('PUT', '/api/admin/weekly-events/star1', { token: tok, body: { rewards: { 1: [{ type: 'item', category: 'room_card', itemKey: item.id, days: 3 }], 2: [], 3: [] } } }),
+      await app.call('PUT', '/api/admin/hourly-ranking', { token: tok, body: { tiers: [{ from: 1, to: 10, items: [{ category: 'room_card', itemKey: item.id, hours: 1 }] }] } }),
+    ];
+    for (const r of no) { assert.equal(r.status, 400, JSON.stringify(r.body)); assert.match(r.body.error ?? r.body.message, msg); }
+    // Başka bir yoldan da olmaz: veritabanı reddeder.
+    const raw = (to) => app.q(`INSERT INTO inventory_items(user_id, item_type, item_key, item_name, metadata) VALUES($1,'room_card','x','x',$2)`, [to, { assetUrl: url, equipped: true }]);
+    await assert.rejects(raw(U.viewer), msg);
+    await assert.rejects(app.q(`UPDATE store_items SET for_sale = TRUE, price_coins = 10 WHERE id = $1`, [item.id]), /store_items_staff_only/);
+    const ok = await give(helper);
+    assert.equal(ok.status, 201, JSON.stringify(ok.body));
+    const worn = () => app.one(`SELECT COUNT(*) FILTER (WHERE is_active AND metadata->>'equipped' = 'true')::int AS n FROM inventory_items WHERE user_id = $1 AND metadata->>'assetUrl' = $2`, [helper, url]);
+    assert.equal((await worn()).n, 1, 'verilince takılı');
+    await assert.rejects(app.q(`UPDATE inventory_items SET user_id = $2 WHERE user_id = $1 AND metadata->>'assetUrl' = $3`, [helper, U.viewer, url]), msg);
+    const role = await app.call('POST', `/api/admin/users/${helper}/staff-role`, { token: tok, body: { role: 'user' } });
+    assert.ok(role.status < 300, JSON.stringify(role.body));
+    assert.equal((await worn()).n, 0, 'yetkisi kalkan hesapta kart kalmaz');
+  });
+
   test('Ç8 geri alma + yeniden uygulama, geçen haftanın birincileri', async () => {
     const down = fs.readFileSync(new URL('../../tools/sql/geri_al_170_frame_types.sql', import.meta.url), 'utf8');
     const money0 = (await app.one(`SELECT SUM(coins)::text AS c FROM users`)).c;
     const sale = await app.one(`UPDATE store_items SET for_sale = TRUE, price_coins = 10 WHERE image_url = 'style:frame_sapphire' RETURNING ref_id`);
     await app.q(`INSERT INTO inventory_items(user_id, item_type, item_key, item_name, metadata) VALUES($1,'frame',$2,'Safir','{}')`, [U.viewer, sale.ref_id]);
     const sql = (f) => fs.readFileSync(new URL(`../../tools/sql/${f}.sql`, import.meta.url), 'utf8');
-    await app.q(sql('geri_al_178_animated_room_cover')); // geri alma en yeniden eskiye gider
+    await app.q(sql('geri_al_179_staff_room_card')); // geri alma en yeniden eskiye gider
+    assert.equal((await app.q(`SELECT 1 FROM store_items WHERE image_url = 'style:room_staff' UNION ALL SELECT 1 FROM pg_proc WHERE proname LIKE 'staff_room_card%'`)).rowCount, 0);
+    await app.q(sql('geri_al_178_animated_room_cover'));
     await app.q(sql('geri_al_176_weekly_room_cards'));
     assert.equal((await app.one(`SELECT duration_days AS d FROM store_items WHERE image_url = 'style:room_king'`)).d, 7);
     await app.q(sql('geri_al_174_store_collections'));

@@ -3,6 +3,7 @@ import '../l10n/l10n.dart';
 import '../services/api.dart';
 import 'app_theme.dart';
 import 'fig.dart';
+import 'honor_titles.dart';
 import 'room_categories.dart';
 import 'net_image.dart';
 import 'ornaments.dart';
@@ -29,22 +30,20 @@ class RoomCard extends StatelessWidget {
         child: Center(widthFactor: 1, child: child),
       );
 
-  /// Saatlik sıralamanın metal renkleri: 1 altın, 2 gümüş, 3 bronz.
-  static const _metal = {
-    1: [Color(0xFFFFF3B0), Color(0xFFF2B92A), Color(0xFFC98A12)],
-    2: [Color(0xFFFFFFFF), Color(0xFFD5DCE4), Color(0xFF9AA5B3)],
-    3: [Color(0xFFFFD3A6), Color(0xFFE0914F), Color(0xFFB0662E)],
-  };
-
-  /// Altın degrade simge / yazı ([rank] verilirse o derecenin metali).
-  static Widget _gold(Widget child, {int rank = 1}) => ShaderMask(
+  /// Altın degrade simge / yazı.
+  static Widget _gold(Widget child) => ShaderMask(
         blendMode: BlendMode.srcIn,
-        shaderCallback: (r) => LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: _metal[rank]!).createShader(r),
+        shaderCallback: (r) => const LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xFFFFF3B0), Color(0xFFF2B92A), Color(0xFFC98A12)]).createShader(r),
         child: child,
       );
 
   /// Kartın görselinin altındaki ad alanı (genişliğe oranla); ızgara bu payı ayırır.
   static double titleAreaFor(double screenW) => (screenW * 0.104).clamp(38.0, 50.0).toDouble();
+
+  /// Unvan listesi göndermeyen sunucu: yalnız saatlik sıra (1. en üstteyken, 2. ve 3.) yazılır.
+  static List<Map<String, String>> _hourlyOnly(Map<String, dynamic> room) => [
+        if (room['hourlyTopUntil'] != null) {'code': 'hourly1'} else if (room['hourlyRank'] case 2 || 3) {'code': 'hourly${room['hourlyRank']}'},
+      ];
 
   @override
   Widget build(BuildContext context) {
@@ -70,10 +69,12 @@ class RoomCard extends StatelessWidget {
     // Yayın isim kartı (tür) varsa kendi renkleriyle; yoksa ilk etiket / oda türü.
     final cat = roomCategoryOf(tags.isNotEmpty ? tags.first : null);
     final tag = cat != null ? tx(cat.label) : (tags.isNotEmpty ? tags.first : (isVideo ? (room['layout'] == 'live' ? tx('Canlı') : tx('Görüntülü')) : tx('Sohbet')));
-    // Saatin 1.si (15 dk en üstte): levhasında zaten yazan saatlik kartta ayrıca etiket konmaz.
-    final hourlyTop = room['hourlyTopUntil'] != null && ornament != RoomOrnament.hourlyNow;
-    // Saatin 2. ve 3. yayıncısının odası yalnız etiket taşır.
-    final hourlyRank = hourlyTop ? 1 : switch (room['hourlyRank']) { 2 => 2, 3 => 3, _ => 0 };
+    // Oda sahibinin onur unvanları sol üstteki şeritte sırayla görünür; çerçevenin levhasında zaten yazan tekrar edilmez.
+    final written = ornament == RoomOrnament.hourlyNow ? 'hourly1' : ornament == RoomOrnament.weekStar ? 'star' : null;
+    final honors = [
+      for (final h in honorsOf(room['honors'] ?? _hourlyOnly(room)))
+        if (h.title.code != written) h.title,
+    ];
     final tagColors = cat?.colors ?? (isVideo ? const [Color(0xFFFF9F0A), Color(0xFFFF9F0A)] : const [Color(0xFF16C25B), Color(0xFF16C25B)]);
     return Semantics(
       button: true,
@@ -86,14 +87,21 @@ class RoomCard extends StatelessWidget {
           data: MediaQuery.of(context).copyWith(textScaler: TextScaler.noScaling),
           child: LayoutBuilder(builder: (context, box) {
           final cw = box.maxWidth; // kart (görsel) genişliği; görsel karedir
-          // Süslü çerçevede etiketler taşların ve levhanın içinde kalan alana çekilir.
+          // Süslü çerçevede etiketler köşe taşlarının ve levhanın içinde kalan alana çekilir. Çizimlerimiz incedir;
+          // panelden yüklenen çerçevenin kalınlığı bilinmez, ona geniş pay bırakılır.
           final framed = ornament != null;
-          final inset = cw * (framed ? 0.135 : 0.042);
-          final insetTop = framed ? cw * (ornament.title != null ? 0.15 : 0.13) : inset;
-          final insetBottom = framed ? cw * 0.15 : inset;
+          final slim = ornament != null && ornament.url == null;
+          final inset = cw * (!framed ? 0.042 : slim ? 0.075 : 0.135);
+          final insetTop = !framed ? inset : cw * (!slim ? 0.13 : ornament.title != null ? 0.088 : 0.075);
+          final insetBottom = !framed ? inset : cw * (slim ? 0.078 : 0.15);
           final tagH = (cw * 0.082).clamp(14.0, 20.0).toDouble();
           final av = (cw * 0.104).clamp(16.0, 26.0).toDouble();
           final shown = avatars.take(8).toList();
+          // Şerit çerçevesiz kartta tam köşede, süslü çerçevede çubuğun hemen içindedir; küçük simgeler onun altına iner.
+          final ribbonH = honors.isEmpty ? 0.0 : (cw * 0.112).clamp(17.0, 26.0).toDouble();
+          final ribbonAt = !framed ? 0.0 : slim ? cw * 0.052 : cw * 0.09;
+          final ribbonTop = !framed ? 0.0 : (slim && ornament.title == null ? cw * 0.052 : insetTop);
+          final iconsTop = honors.isEmpty ? insetTop : ribbonTop + ribbonH + cw * 0.028;
           return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             SizedBox.square(
               dimension: cw,
@@ -101,7 +109,7 @@ class RoomCard extends StatelessWidget {
                 Positioned.fill(
                   // Çerçeveli kartta fotoğraf, çerçevenin çubuklarının altında biter (dışına taşmaz).
                   child: Container(
-                    margin: framed ? EdgeInsets.all(cw * 0.03) : EdgeInsets.zero,
+                    margin: framed ? EdgeInsets.all(cw * (slim ? 0.020 : 0.03)) : EdgeInsets.zero,
                     // Bir kademe yükseltilmiş görünüm: altında gölge; aktif odada hafif sarı ışıma.
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(10),
@@ -138,11 +146,17 @@ class RoomCard extends StatelessWidget {
                   ),
                 ),
                 if (ornament != null) RoomOrnamentLayer(ornament: ornament, size: cw),
+                if (honors.isNotEmpty)
+                  Positioned(
+                    left: ribbonAt,
+                    top: ribbonTop,
+                    child: HonorRibbon(titles: honors, height: ribbonH, maxWidth: cw * 0.76 - ribbonAt - (bags > 0 ? tagH * 1.2 : 0), corner: framed ? 3 : 10),
+                  ),
                 // Sol üst: oda türü, PK, "yükseliyor" — hepsi aynı koyu cam kapsül, ince uygulama sarısı çerçeve ve altın simge
                 // (rengarenk değil; tek tip, sade).
                 Positioned(
                   left: inset,
-                  top: insetTop,
+                  top: iconsTop,
                   // Sağ üstteki çanta / kilit ile çakışmasın.
                   right: inset + (bags > 0 ? tagH * 1.9 : 0) + (room['locked'] == true ? tagH + 4 : 0) + 4,
                   child: Row(children: [
@@ -151,25 +165,6 @@ class RoomCard extends StatelessWidget {
                       width: tagH * 1.3,
                       child: _gold(Icon(isVideo ? Icons.videocam_rounded : Icons.mic_rounded, size: tagH * 0.82, color: Colors.white)),
                     ),
-                    if (hourlyRank > 0)
-                      Flexible(
-                        child: Padding(
-                          padding: EdgeInsets.only(left: tagH * 0.22),
-                          child: _glass(
-                            tagH,
-                            padding: EdgeInsets.symmetric(horizontal: tagH * 0.32),
-                            child: FittedBox(
-                              fit: BoxFit.scaleDown,
-                              child: _gold(Row(mainAxisSize: MainAxisSize.min, children: [
-                                Icon(Icons.emoji_events_rounded, size: tagH * 0.78, color: Colors.white),
-                                SizedBox(width: tagH * 0.12),
-                                Text(switch (hourlyRank) { 1 => tx('Saatlik 1'), 2 => tx('Saatlik 2'), _ => tx('Saatlik 3') },
-                                    maxLines: 1, style: TextStyle(color: Colors.white, fontSize: tagH * 0.62, height: 1, fontWeight: FontWeight.w900)),
-                              ]), rank: hourlyRank),
-                            ),
-                          ),
-                        ),
-                      ),
                     if (room['inPk'] == true)
                       Padding(
                         padding: EdgeInsets.only(left: tagH * 0.22),
@@ -182,7 +177,7 @@ class RoomCard extends StatelessWidget {
                           ])),
                         ),
                       ),
-                    if (room['hot'] == true && hourlyRank == 0)
+                    if (room['hot'] == true && honors.isEmpty)
                       Flexible(
                         child: Padding(
                           padding: EdgeInsets.only(left: tagH * 0.22),

@@ -1,7 +1,7 @@
 name: tr_live
 description: TR Live - canlı sesli/görüntülü odalar, aile, WIP, ajans/yayıncı, hediyeler ve yönetim
 publish_to: none
-version: 2.200.0+202
+version: 2.202.0+204
 environment:
   sdk: '>=3.8.0 <4.0.0'
   flutter: '>=3.32.0'
@@ -87,6 +87,9 @@ flutter:
     - assets/animations/
     # Arayüz görselleri APK'ya şifreli girer (tools/asset_cipher); uygulama kökündeki SecureAssetBundle çözer.
     - path: assets/images/
+      transformers:
+        - package: trlive_asset_cipher
+    - path: assets/images/unvan/
       transformers:
         - package: trlive_asset_cipher
     - path: assets/figma/

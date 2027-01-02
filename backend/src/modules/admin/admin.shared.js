@@ -240,6 +240,7 @@ export const SETTING_COLUMNS = {
   salaryTransferDayFrom: 'salary_transfer_day_from', salaryTransferDayTo: 'salary_transfer_day_to',
   // Uygulamadan ajans kurma, yayıncı daveti ve hoş geldin paketi (migration 175).
   selfCreateMode: 'self_create_mode', inviteOtherAgency: 'invite_other_agency', welcomePackCount: 'welcome_pack_count', welcomePackDays: 'welcome_pack_days',
+  welcomePackWipDays: 'welcome_pack_wip_days', agencyLevelsVisible: 'agency_levels_visible',
 };
 
 // kind: 'audio' (sesli oda tablosu) | 'video' (görüntülü yayın tablosu).

@@ -3,7 +3,7 @@ import { hub } from '../../infrastructure/websocket/realtime.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
 import { shortCache } from '../../shared/utils/load_guard.js';
 import { publicUser } from '../../shared/utils/views.js';
-import { isWinnerOnly, winnerOnlyError } from '../../shared/utils/winner_cards.js';
+import { reservedCardError } from '../../shared/utils/winner_cards.js';
 import { loadPublicRows, wearPrize, announceUserChange } from '../users/users.service.js';
 import { notifyRoomGif } from '../rooms/room_cover.service.js';
 
@@ -150,7 +150,8 @@ export async function validateTiers(input, run = query) {
       else if (category === 'entrance_effect') row = (await run(`SELECT name, animation_url AS url FROM entrance_effects WHERE id::text = $1`, [key])).rows[0];
       else row = (await run(`SELECT name, image_url AS url FROM store_items WHERE id::text = $1 AND category = $2`, [key, category])).rows[0];
       if (!row) throw bad(`${HOURLY_ITEM_KINDS[category]} bulunamadı.`);
-      if (isWinnerOnly(row.url)) throw winnerOnlyError();
+      const reserved = reservedCardError(row.url);
+      if (reserved) throw reserved;
       items.push({ category, itemKey: key, name: row.name, assetUrl: row.url ?? null, hours });
     }
     out.push({ from, to, items });

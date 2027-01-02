@@ -18,6 +18,7 @@ import '../widgets/safety_actions.dart';
 import 'inbox_screens.dart';
 import 'relations_screens.dart';
 import 'user_screens.dart';
+import '../widgets/text_emoji_sheet.dart';
 
 /// Mesajlar sekmesi (Yoho düzeni): kategori kartları + sohbet listesi. İçerik [MessagesHome]'dadır; oda içindeki
 /// "Sohbet" penceresi de aynı içeriği kullanır.
@@ -40,7 +41,6 @@ class ChatScreen extends StatefulWidget {
 
 class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
   static const _mineColor = Color(0xFF22C55E);
-  static const _emojis = ['😀', '😂', '🥰', '😍', '😎', '🤩', '😘', '😭', '😡', '👍', '👏', '🙏', '🔥', '💯', '🎉', '❤️', '💎', '🌹', '🎁', '👑', '🎤', '🎶', '😴', '🤔', '😅', '🥳', '😇', '🤗', '😜', '🙌', '💪', '✨'];
 
   final _ctl = TextEditingController();
   final _scroll = ScrollController();
@@ -330,33 +330,7 @@ class _ChatScreenState extends State<ChatScreen> with WidgetsBindingObserver {
     if (mounted) setState(() => _sending = false);
   }
 
-  void _emojiSheet() {
-    showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      builder: (c) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-          child: GridView.count(
-            shrinkWrap: true,
-            crossAxisCount: 8,
-            children: [
-              for (final e in _emojis)
-                InkWell(
-                  onTap: () {
-                    Navigator.pop(c);
-                    _ctl.text += e;
-                    _ctl.selection = TextSelection.collapsed(offset: _ctl.text.length);
-                    _onInput(_ctl.text);
-                  },
-                  child: Center(child: Text(e, style: const TextStyle(fontSize: 26))),
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  void _emojiSheet() => unawaited(showTextEmojiSheet(context, _ctl, maxLength: 1000, onChanged: () => _onInput(_ctl.text)));
 
   void _messageMenu(Map<String, dynamic> m) {
     final mine = m['senderId'] == Session.id;

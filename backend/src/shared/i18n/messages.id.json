@@ -875,5 +875,14 @@
 "Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.": "Tidak ada file yang diunggah untuk profil ruangan bergerak: beri pengguna durasi, GIF dipasang sendiri.",
 "Bu öğe silinemez; vermek istemiyorsanız kapatın.": "Item ini tidak bisa dihapus; nonaktifkan jika tidak ingin memberikannya.",
 "Hareketli oda profili kazandın 🎁": "Kamu mendapat profil ruangan bergerak 🎁",
-"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Sekarang kamu bisa memakai GIF sendiri sebagai sampul: di ruanganmu, ketuk nama ruangan di kiri atas lalu “Tambah sampul GIF”."
+"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Sekarang kamu bisa memakai GIF sendiri sebagai sampul: di ruanganmu, ketuk nama ruangan di kiri atas lalu “Tambah sampul GIF”.",
+"Arama metni çok uzun.": "Teks pencarian terlalu panjang.",
+"Hoş geldin paketindeki WIP 10 süresi 0-30 gün olmalı.": "Durasi WIP 10 dalam paket selamat datang harus 0-30 hari.",
+"{0} {1} ile {2} arasında olmalı.": "{0} harus antara {1} dan {2}.",
+"En fazla {0} özel emoji olabilir. Önce kullanılmayanları silin.": "Maksimal {0} emoji khusus. Hapus dulu yang tidak dipakai.",
+"Değişiklik gönderilmedi.": "Tidak ada perubahan yang dikirim.",
+"Emoji görselini buradan yükleyin (GIF, WebP ya da PNG).": "Unggah gambar emoji di sini (GIF, WebP, atau PNG).",
+"Emoji dosyası en fazla 1 MB olabilir. Daha kısa ya da küçük bir GIF/WebP yükleyin.": "Berkas emoji maksimal 1 MB. Unggah GIF/WebP yang lebih pendek atau kecil.",
+"Bu emojiyi yalnız SWIP üyeleri kullanabilir.": "Hanya anggota SWIP yang dapat memakai emoji ini.",
+"Bu emoji {0} ve üstü üyelere açık.": "Emoji ini untuk {0} ke atas."
 }

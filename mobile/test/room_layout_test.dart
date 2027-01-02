@@ -211,9 +211,10 @@ void main() {
         for (final x in ['Etiketle', 'Hediye Gönder', 'Takip Et', 'Bende sustur']) {
           expect(Offset.zero & size, _contains(t.getRect(within(find.text(x)))), reason: '$when: $x ekranda');
         }
-        for (final x in ['Takipçi', '12840', '12.8K', 'Yakınlık', 'İlişki']) {
+        for (final x in ['Takipçi', '12840', '12.8K', 'Yakınlık', 'İlişki Duvarı']) {
           expect(within(find.textContaining(x)), findsNothing, reason: '$when: $x');
         }
+        expect(within(find.text('İlişkilerim')), findsOneWidget, reason: '$when: kare kartların başlığı');
         for (final x in ['Takip', 'Arkadaş', '96', '41']) {
           expect(within(find.text(x)), findsNothing, reason: '$when: $x');
         }

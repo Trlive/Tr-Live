@@ -6,7 +6,7 @@ import { useConfirm } from "@/shared/components/confirm";
 import { Body, EmptyBox, Help, LinkRow, MiniPill, Msg, Panel, Pill, RadioDot, Tag, Wait, short, type TagTone } from "@/shared/mobile/parts";
 import { useNav } from "@/shared/mobile/center";
 import { useData } from "@/shared/mobile/use-data";
-import { Person, fieldCls } from "@/modules/agency/center/hosts";
+import { Person, PersonSearch, fieldCls, type Found } from "@/modules/agency/center/person";
 import { center, pct, type Assistants, type Home, type Hosts } from "@/modules/agency/center/types";
 import { dateText } from "@/modules/agency/shell/common";
 import { t } from "@/shared/utils/i18n";
@@ -200,7 +200,7 @@ export function InviteAssistant() {
   const { ask, confirmNode } = useConfirm();
   const { data, error, reload } = useData<Assistants>(center("/assistants"));
   const { busy, msg, run } = useRun(reload);
-  const [id, setId] = useState("");
+  const [picked, setPicked] = useState<Found[]>([]);
   const [share, setShare] = useState<number | null>(0);
   if (!data) return <Wait error={error} onRetry={reload} />;
   const max = Math.floor(data.maxShareBps / 100);
@@ -212,22 +212,24 @@ export function InviteAssistant() {
       return { ...x, label, tone, at: x.endedAt ?? x.respondedAt ?? x.createdAt, open: false };
     }),
   ];
+  const blocked = (p: Found) => {
+    if (p.self) return t("Bu sizsiniz");
+    if (data.active.some((x) => x.user.id === p.id)) return t("Asistanınız");
+    return data.pending.some((x) => x.user.id === p.id) ? t("Davet bekliyor") : null;
+  };
   return (
     <Body>
       <p className="px-1 text-sm text-gray-300">{t("Ajans asistanı davet et")}</p>
       <Panel>
-        <label className="block text-[15px] text-gray-300">
-          {t("TR Live ID")}:
-          <input className={fieldCls} value={id} onChange={(e) => setId(e.target.value)} autoComplete="off" placeholder={t("Lütfen ID girin")} />
-        </label>
+        <PersonSearch picked={picked} onChange={setPicked} blocked={blocked} disabled={busy} />
         <p className="mb-1 mt-5 text-[15px] text-gray-300">{t("Gelir paylaşımı")}</p>
         <ShareInput value={share} onChange={setShare} max={max} />
         <Pill
           className="mt-4"
-          disabled={!id.trim() || share === null}
+          disabled={!picked.length || share === null}
           busy={busy}
           onClick={async () => {
-            if (await run(() => api(center("/assistants/invite"), { method: "POST", body: { id: id.trim(), shareBps: (share ?? 0) * 100 } }), t("Asistan daveti gönderildi."))) setId("");
+            if (await run(() => api(center("/assistants/invite"), { method: "POST", body: { id: picked[0]?.publicId, shareBps: (share ?? 0) * 100 } }), t("Asistan daveti gönderildi."))) setPicked([]);
           }}
         >
           {t("Bir davet gönderin")}

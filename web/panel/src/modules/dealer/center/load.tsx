@@ -8,7 +8,7 @@ import { useConfirm } from "@/shared/components/confirm";
 import { Body, Msg, Pill, RadioDot, Sheet, StickyBar, Wait } from "@/shared/mobile/parts";
 import { useNav } from "@/shared/mobile/center";
 import { useData } from "@/shared/mobile/use-data";
-import { Person } from "@/modules/agency/center/hosts";
+import { Person } from "@/modules/agency/center/person";
 import type { Member } from "@/modules/agency/shell/common";
 import { openWebTopup, type Me } from "@/modules/dealer/center/types";
 import { t } from "@/shared/utils/i18n";

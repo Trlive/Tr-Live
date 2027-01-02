@@ -15,7 +15,7 @@ import {
 } from '../payroll/agency_metrics.service.js';
 import { agencyAccess, requireOwner, expireAssistantInvites, ASSISTANT_INVITE_DAYS, BROADCASTER_INVITE_DAYS } from './agency_ops.service.js';
 import { ensureInviteCode } from './agency_create.service.js';
-import { inviteHistory, inviteMany, sendBroadcasterInvite, sendWelcomePack, userByPublicId, welcomePacks } from './agency_invites.service.js';
+import { findPeople, inviteHistory, inviteMany, sendBroadcasterInvite, sendWelcomePack, userByPublicId, welcomePacks } from './agency_invites.service.js';
 import { claimRecruitReward, recruitTask } from './agency_tasks.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import { payLevelJson, gradeFor, agencyPrim, bestLevel, methodChoice, paidCents, paidColumn, BADGE_NAMES } from '../payroll/paytable.rules.js';
@@ -151,7 +151,7 @@ const paidAfterCut = (cutBps) => (cutBps > 0 ? 10000 - cutBps : 0);
 router.get('/agency-center/pay-table', async (req, res) => {
   const cfg = await loadConfig();
   res.json({
-    currency: cfg.settings.currency, levels: cfg.levels.map(payLevelJson), badges: BADGE_NAMES, grades: gradesJson(cfg.grades),
+    currency: cfg.settings.currency, levels: cfg.levels.map(payLevelJson), badges: BADGE_NAMES, grades: cfg.settings.agencyLevelsVisible ? gradesJson(cfg.grades) : [],
     // Görüntülü yayın tablosu ve kuralları (ayrı hesap kapalıysa split = false; uygulama tek tablo gösterir).
     split: cfg.settings.splitByRoomType !== false, videoLevels: (cfg.videoLevels ?? cfg.levels).map(payLevelJson),
     video: { dailyCapMinutes: cfg.settings.videoDailyCapMinutes, minSessionMinutes: cfg.settings.videoMinSessionMinutes, shortfallCutBps: cfg.settings.videoShortfallCutBps },
@@ -196,7 +196,9 @@ router.get('/agency-center/:agencyId/home', async (req, res) => {
   const assistants = assistantShares(await activeAssistants(a.id), hosts, d.prim);
   const asTotal = assistants.reduce((t, s) => t + s.amount, 0n);
   const mine = acc.role === 'assistant' ? assistants.find((s) => s.user_id === req.user.id) : null;
-  const grade = gradeFor(cfg.grades, d.prim.team);
+  // Ajans seviyeleri kapalıyken (panel ayarı) hiçbir seviye bilgisi gönderilmez; sayfalar bölümü göstermez.
+  const levels = cfg.settings.agencyLevelsVisible;
+  const grade = levels ? gradeFor(cfg.grades, d.prim.team) : {};
   const ranking = await agencyRanking(d.b.start, d.b.end);
   const idx = ranking.findIndex((r) => r.id === a.id);
   const pendingTransfers = (await query(
@@ -232,9 +234,9 @@ router.get('/agency-center/:agencyId/home', async (req, res) => {
       commissionBps: isOwner && full > 0n ? Number((d.prim.nowCents * 10000n) / full) : null,
     },
     grade: {
-      name: grade.current?.name ?? null, min: big(grade.current?.min ?? 0n),
+      enabled: levels, name: grade.current?.name ?? null, min: big(grade.current?.min ?? 0n),
       next: grade.next ? { name: grade.next.name, min: big(grade.next.min), remaining: big(grade.remaining) } : null,
-      grades: gradesJson(cfg.grades),
+      grades: levels ? gradesJson(cfg.grades) : [],
     },
     rank: {
       rank: idx >= 0 ? idx + 1 : null, total: ranking.length,
@@ -445,6 +447,12 @@ router.post('/agency-center/:agencyId/settings', async (req, res) => {
   if (typeof req.body?.assistantsCanAnnounce !== 'boolean') throw fail('Ayar geçersiz.');
   await query(`UPDATE agencies SET assistants_can_announce = $2 WHERE id = $1`, [acc.agency.id, req.body.assistantsCanAnnounce]);
   res.json({ ok: true });
+});
+
+// Ara: davet, asistan ve hoş geldin paketi sayfalarında kişi isim ya da ID ile bulunur, görülüp seçilir.
+router.get('/agency-center/:agencyId/people', userLimit('agency_people', 60, 60e3), async (req, res) => {
+  const acc = await agencyAccess(uuid(req.params.agencyId, 'Ajans'), req.user);
+  res.json(await findPeople(acc, req.user, req.query.q));
 });
 
 // Yayıncı daveti (ajans sahibi ya da asistan).

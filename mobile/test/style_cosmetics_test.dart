@@ -158,6 +158,8 @@ void main() {
     expect(await frameOf('style:room_queen'), RoomOrnament.queen);
     expect(await frameOf('style:room_star'), RoomOrnament.weekStar);
     expect(find.text('Haftalık Yıldız'), findsOneWidget);
+    expect(await frameOf('style:room_staff'), RoomOrnament.staff);
+    expect(find.text('Yönetim'), findsOneWidget);
     expect(await frameOf('style:room_hourly'), RoomOrnament.hourly);
     expect(find.text('Saatlik Yıldız'), findsOneWidget);
     // Saatlik kart takılı ve oda en üstte: levhada "Saatlik 1" yazar, ikinci etiket konmaz.

@@ -21,6 +21,7 @@ import 'package:tr_live/screens/guardian_screens.dart';
 import 'package:tr_live/screens/home_screen.dart';
 import 'package:tr_live/screens/messages_screen.dart';
 import 'package:tr_live/screens/relations_screens.dart';
+import 'package:tr_live/widgets/cp_widgets.dart';
 import 'package:tr_live/screens/room_screen.dart';
 import 'package:tr_live/screens/usd_wallet_screen.dart';
 import 'package:tr_live/screens/user_screens.dart';
@@ -551,7 +552,7 @@ void main() {
       theme: buildAppTheme(),
       builder: secureAssetsBuilder,
       home: const Scaffold(
-        body: SizedBox(width: 101, child: RelCard(kind: 'friend', item: {'user': {'id': 'u2', 'displayName': 'Ayşegül Nur'}, 'level': 12, 'days': 365})),
+        body: SizedBox(width: 101, child: RelationCard(kind: 'friend', user: {'id': 'u2', 'displayName': 'Ayşegül Nur'}, level: 12, days: 365, named: true)),
       ),
     ));
     await _steps(t, 6, 100);

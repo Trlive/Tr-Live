@@ -38,7 +38,6 @@ extension _RoomMembers on _RoomScreenState {
             future: info,
             builder: (_, snap) {
               final profile = mapOf(snap.data?[0]?['profile']);
-              final wall = snap.data?[2];
               final following = followed ?? profile?['isFollowing'] == true;
               Future<void> follow() async {
                 if (followBusy) return;
@@ -57,12 +56,7 @@ extension _RoomMembers on _RoomScreenState {
                 user: user,
                 profile: profile,
                 medals: listOf(snap.data?[1]?['medals']),
-                cp: mapOf(mapOf(wall?['cp'])?['user']),
-                relations: [
-                  for (final kind in const ['friend', 'kanka'])
-                    for (final it in listOf(mapOf(wall?[kind])?['items']))
-                      if (mapOf(it['user']) case final u?) (kind, u),
-                ],
+                wall: snap.data?[2],
                 loading: info != null && snap.connectionState != ConnectionState.done,
                 secret: secret,
                 role: role == 'user' ? null : _roleLabels[role] ?? role,
