@@ -28,6 +28,7 @@ on:
       - "mobile/lib/widgets/anim_asset.dart"
       - "mobile/tools/android_ayar_denetimi.py"
       - "mobile/tools/apk_dogrula.sh"
+      - "mobile/tools/paket_raporu.py"
       - "mobile/tools/apk_imzalayan.py"
       - "mobile/tools/imza_hazirla.sh"
       - "mobile/tools/ci_adimlari.py"
@@ -146,7 +147,7 @@ jobs:
           set -euo pipefail
           export TRLIVE_ALLOW_HTTP=false
           mkdir -p build/semboller
-          flutter build apk --release --no-shrink --target-platform android-arm64,android-x64 \
+          TRLIVE_APK_ABILER=arm64-v8a,x86_64 flutter build apk --release --no-shrink --target-platform android-arm64,android-x64 \
             --obfuscate --split-debug-info=build/semboller \
             --extra-gen-snapshot-options=--save-obfuscation-map="$PWD/build/semboller/karartma_haritasi.json" \
             --dart-define=API_URL="$API_URL" --dart-define=TRLIVE_CERT_SHA256="$IMZA_SERTIFIKA_SHA256" 2>&1 | tee build.log
@@ -164,7 +165,7 @@ jobs:
           set -euo pipefail
           VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//; s/[[:space:]]*$//')"
           APK=build/app/outputs/flutter-apk/app-release.apk
-          bash tools/apk_dogrula.sh "$APK" "$IMZA_SERTIFIKA_SHA256" "${VER%%+*}" "${VER##*+}" arm64-v8a x86_64
+          TAM_ABI=1 bash tools/apk_dogrula.sh "$APK" "$IMZA_SERTIFIKA_SHA256" "${VER%%+*}" "${VER##*+}" arm64-v8a x86_64
           BT="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)"
           # Ana (release) manifestte açık metin izni OLMAMALI.
           "$BT/aapt2" dump xmltree --file AndroidManifest.xml "$APK" > "$RUNNER_TEMP/manifest.txt"
@@ -270,3 +271,98 @@ jobs:
           path: ${{ env.APP_DIR }}/build.log
           retention-days: 3
           if-no-files-found: ignore
+
+  # Dağıtılacak iki paketin mimarileri: resmî derlemeyle AYNI sırada ve seçeneklerle (önce yalnız arm64 APK, sonra Play AAB)
+  # atılacak bir anahtarla derlenir ve ölçülür. APK yalnız arm64 olmalı; AAB 32 ve 64 bit telefonları kapsamalı.
+  paket-mimarileri:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      INPUT_API_URL: "https://trlive-ci.invalid"
+      INPUT_ALLOW_HTTP: "false"
+      REPO_API_URL: ""
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Java 17 kur
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Flutter kur
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: "3.50.3"
+          cache: false
+
+      - name: Derleme hazırlığı (apk_build.yml ile aynı adımlar)
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 -m pip install --quiet --user "pyyaml==6.0.2"
+          python3 mobile/tools/ci_adimlari.py .github/workflows/apk_build.yml build-apk \
+            "Flutter projesini bul (pubspec.yaml nerede olursa olsun)" \
+            "Android klasörünü doğrula (depoda kalıcı)" \
+            "Android ayarlarını doğrula (minSdk 24, izinler, imza düzeni)" \
+            "Sunucu adresini doğrula" \
+            "Sürüm tutarlılığı (pubspec ↔ lib/version.dart)" \
+            "Bağımlılıkları indir" \
+            "Derleme makinesini hazırla (disk, takas alanı, Gradle belleği)"
+
+      - name: Atılacak deneme anahtarı (dağıtılmaz)
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          D="$RUNNER_TEMP/deneme_anahtar"; mkdir -p "$D"; chmod 700 "$D"
+          P="$(openssl rand -hex 24)"; echo "::add-mask::$P"
+          keytool -genkeypair -keystore "$D/A.jks" -storetype PKCS12 -alias upload -keyalg RSA -keysize 2048 \
+            -validity 2 -storepass "$P" -keypass "$P" -dname "CN=TR Live CI deneme, O=CI, C=TR" -noprompt >/dev/null 2>&1
+          umask 077
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=upload\nkeyPassword=%s\n' "$D/A.jks" "$P" "$P" > android/key.properties
+          FP="$(keytool -list -v -keystore "$D/A.jks" -storepass "$P" -alias upload 2>/dev/null | awk -F': ' '/SHA256:/{print $2; exit}' | tr -d ':' | tr 'A-F' 'a-f')"
+          [ ${#FP} = 64 ] || { echo "::error::Deneme anahtarı parmak izi okunamadı"; exit 1; }
+          { echo "TRLIVE_IMZA_ZORUNLU=1"; echo "IMZA_SERTIFIKA_SHA256=$FP"; } >> "$GITHUB_ENV"
+
+      - name: Doğrudan indirilen APK (yalnız arm64)
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          python3 -m unittest tools/test_paket_raporu.py -v
+          TRLIVE_APK_ABILER=arm64-v8a flutter build apk --release --no-shrink --target-platform android-arm64 \
+            --obfuscate --split-debug-info=build/semboller \
+            --dart-define=API_URL="$API_URL" --dart-define=TRLIVE_CERT_SHA256="$IMZA_SERTIFIKA_SHA256" 2>&1 | tee build.log
+          APK=build/app/outputs/flutter-apk/app-release.apk
+          VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//; s/[[:space:]]*$//')"
+          TAM_ABI=1 bash tools/apk_dogrula.sh "$APK" "$IMZA_SERTIFIKA_SHA256" "${VER%%+*}" "${VER##*+}" arm64-v8a
+          python3 tools/paket_raporu.py "$APK" arm64-v8a | tee "$RUNNER_TEMP/rapor.txt"
+
+      - name: Google Play paketi (32 ve 64 bit korunmalı)
+        shell: bash
+        working-directory: ${{ env.APP_DIR }}
+        run: |
+          set -euo pipefail
+          read -r MA MI PA <<< "$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *([0-9]+)\.([0-9]+)\.([0-9]+).*/\1 \2 \3/')"
+          flutter build appbundle --release --no-shrink --build-number="$((MA * 1000000 + MI * 1000 + PA))" \
+            --obfuscate --split-debug-info=build/semboller-play \
+            --dart-define=API_URL="$API_URL" --dart-define=CHANNEL=play 2>&1 | tee -a build.log
+          AAB="$(ls build/app/outputs/bundle/release/*.aab | head -1)"
+          python3 tools/paket_raporu.py "$AAB" arm64-v8a,armeabi-v7a,x86_64 | tee -a "$RUNNER_TEMP/rapor.txt"
+          # Play'in telefona göndereceği indirme boyutu (Google'ın bundletool aracı; özeti sabit).
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bt.jar" https://github.com/google/bundletool/releases/download/1.18.1/bundletool-all-1.18.1.jar
+          echo "675786493983787ffa11550bdb7c0715679a44e1643f3ff980a529e9c822595c  $RUNNER_TEMP/bt.jar" | sha256sum -c -
+          java -jar "$RUNNER_TEMP/bt.jar" build-apks --bundle "$AAB" --output "$RUNNER_TEMP/set.apks"
+          for abi in arm64-v8a armeabi-v7a; do
+            printf '{"supportedAbis":["%s"],"supportedLocales":["tr-TR"],"screenDensity":440,"sdkVersion":34}' "$abi" > "$RUNNER_TEMP/$abi.json"
+            B="$(java -jar "$RUNNER_TEMP/bt.jar" get-size total --apks "$RUNNER_TEMP/set.apks" --device-spec "$RUNNER_TEMP/$abi.json" | tail -1)"
+            echo "Play indirmesi $abi: ${B%%,*} bayt" | tee -a "$RUNNER_TEMP/rapor.txt"
+          done
+          { echo '### Paket mimarileri'; echo '```'; cat "$RUNNER_TEMP/rapor.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Deneme anahtarını sil
+        if: always()
+        shell: bash
+        run: rm -rf "$RUNNER_TEMP/deneme_anahtar" "${APP_DIR:-mobile}/android/key.properties"

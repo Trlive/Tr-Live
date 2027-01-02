@@ -2,7 +2,7 @@
 # Derlenmiş APK'nın doğrulaması (CI). Biri tutmazsa çıkış kodu 1 ve APK yüklenmez.
 #  - APK imzası geçerli (v2), TEK imzalayan var, imzalayan sertifika beklenen kalıcı anahtarınki, debug sertifikası değil
 #  - paket kimliği com.trlive.tr_live, sürüm adı/kodu pubspec.yaml ile aynı, APK debuggable değil
-#  - istenen ABI'lerin yerel kodu var
+#  - istenen ABI'lerin yerel kodu var (TAM_ABI=1 ise başka mimari yok)
 #  - hata ayıklama sembolleri, anahtar dosyaları ya da key.properties APK'nın İÇİNDE değil
 #
 # Kullanım: apk_dogrula.sh <apk> <beklenen_sertifika_sha256> <sürüm_adı> <sürüm_kodu> [abi ...]   (abi öntanımlı: arm64-v8a)
@@ -60,6 +60,12 @@ for abi in "${ABILER[@]}"; do
 done
 
 unzip -Z1 "$APK" > "$TMP/liste.txt"
+# TAM_ABI=1: istenen ABI'lerden BAŞKA yerel kod da olmamalı (yarım mimari = o telefonda açılışta çökme + boş yere boyut).
+if [ "${TAM_ABI:-0}" = 1 ]; then
+  for abi in $(sed -n 's#^lib/\([^/]*\)/.*#\1#p' "$TMP/liste.txt" | sort -u); do
+    case " ${ABILER[*]} " in *" $abi "*) ;; *) hata "istenmeyen mimari APK'da: lib/$abi";; esac
+  done
+fi
 if grep -Eiq '\.symbols$|(^|/)semboller/' "$TMP/liste.txt"; then hata "APK içinde hata ayıklama sembolü var"; fi
 if grep -Eiq '\.(jks|keystore|p12)$|(^|/)key\.properties$' "$TMP/liste.txt"; then hata "APK içinde anahtar dosyası var"; fi
 

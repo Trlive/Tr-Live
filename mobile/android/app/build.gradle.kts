@@ -32,6 +32,12 @@ fun imzaDegeri(ad: String): String =
 // ekleyen küçük manifest katmanı (src/http_test) devreye girer. Varsayılan derlemede bu katman YOKTUR.
 val httpTestIzni = System.getenv("TRLIVE_ALLOW_HTTP") == "true"
 
+// Doğrudan APK'da yalnız istenen işlemci mimarileri kalır (ör. "arm64-v8a"). `--target-platform` yalnız Flutter'ın kendi
+// kütüphanelerini süzer; eklentilerin (WebRTC vb.) 32 bit ve x86 kütüphaneleri pakete yine girer. Böyle bir APK 32 bit
+// telefona kurulur ama Flutter motoru olmadığı için açılışta çöker. Play paketi (AAB) bu değişkeni VERMEZ: Play her
+// telefona kendi mimarisini yollar.
+val apkAbileri = System.getenv("TRLIVE_APK_ABILER").orEmpty().split(",").map { it.trim() }.filter { it.isNotEmpty() }
+
 android {
     namespace = "com.trlive.tr_live"
     compileSdk = flutter.compileSdkVersion
@@ -71,6 +77,12 @@ android {
         release {
             signingConfig =
                 if (imzaAyarDosyasi.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
+        }
+    }
+
+    if (apkAbileri.isNotEmpty()) {
+        packaging {
+            jniLibs.excludes += listOf("armeabi-v7a", "arm64-v8a", "x86", "x86_64").filterNot { it in apkAbileri }.map { "lib/$it/**" }
         }
     }
 

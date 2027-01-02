@@ -219,7 +219,7 @@ jobs:
           export TRLIVE_ALLOW_HTTP="${INPUT_ALLOW_HTTP:-false}"
           # arm64: bugünkü telefonların neredeyse tamamı; tek dosya, küçük boyut. Kalıcı anahtarla imzalanır (TRLIVE_IMZA_ZORUNLU=1).
           mkdir -p build/semboller
-          flutter build apk --release --no-shrink --target-platform android-arm64 \
+          TRLIVE_APK_ABILER=arm64-v8a flutter build apk --release --no-shrink --target-platform android-arm64 \
             --obfuscate --split-debug-info=build/semboller \
             --extra-gen-snapshot-options=--save-obfuscation-map="$PWD/build/semboller/karartma_haritasi.json" \
             --dart-define=API_URL="$API_URL" --dart-define=TRLIVE_CERT_SHA256="$IMZA_SERTIFIKA_SHA256" 2>&1 | tee build.log
@@ -238,7 +238,7 @@ jobs:
         run: |
           set -euo pipefail
           VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//; s/[[:space:]]*$//')"
-          bash tools/apk_dogrula.sh build/app/outputs/flutter-apk/app-release.apk "$IMZA_SERTIFIKA_SHA256" "${VER%%+*}" "${VER##*+}" arm64-v8a
+          TAM_ABI=1 bash tools/apk_dogrula.sh build/app/outputs/flutter-apk/app-release.apk "$IMZA_SERTIFIKA_SHA256" "${VER%%+*}" "${VER##*+}" arm64-v8a
           # Sunucudaki "değiştirilmiş uygulama" denetimi bu imzayı tanımalı: anahtar yenilenip listeye eklenmezse gerçek kullanıcılar
           # kopya sanılır (backend/src/modules/system/app_check.rules.js, DIRECT_SIGNERS).
           grep -q "'$IMZA_SERTIFIKA_SHA256'" "$GITHUB_WORKSPACE/backend/src/modules/system/app_check.rules.js" \
@@ -251,7 +251,7 @@ jobs:
         run: |
           APK="$(ls build/app/outputs/flutter-apk/app-release.apk)"
           {
-            echo "### APK hazır ✅"
+            echo "### APK hazır ✅ (yalnız 64 bit ARM)"
             echo "- Dosya: \`$(basename "$APK")\` ($(du -h "$APK" | cut -f1)) · SHA-256: \`$(sha256sum "$APK" | cut -d' ' -f1)\`"
             echo "- İmzalayan sertifika SHA-256 (kalıcı anahtar; her derlemede AYNI olmalı): \`$IMZA_SERTIFIKA_SHA256\`"
             echo "- Dart karartması: açık · hata ayıklama sembolleri: Releases → Son APK → \`semboller-*.tar.gz.enc\` (şifreli)"
@@ -276,11 +276,11 @@ jobs:
           tar -C build -czf "$RUNNER_TEMP/semboller.tar.gz" semboller
           openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -in "$RUNNER_TEMP/semboller.tar.gz" -out "$RUNNER_TEMP/$SEM" -pass env:KEYSTORE_PASSWORD
           cp "$APK" TR-Live.apk
-          NOTES="Sürüm: $VER · commit $KISA · $(date -u '+%Y-%m-%d %H:%M') UTC · Sunucu: $API_URL. Telefonda bu sayfadan TR-Live.apk dosyasını indirip kurun. İmza sertifikası SHA-256: $IMZA_SERTIFIKA_SHA256 (kalıcı anahtar). Kurulum 'paket çakışıyor' hatası verirse eski sürüm başka anahtarla imzalıdır: bir kez kaldırıp yeniden kurun. $SEM dosyası telefona kurulmaz: şifreli hata ayıklama sembolleridir."
+          NOTES="YALNIZ 64 BİT ARM (arm64-v8a) telefonlar içindir; 32 bit telefonlara KURULMAZ (onlar Google Play sürümünü kullanır). Sürüm: $VER · commit $KISA · $(date -u '+%Y-%m-%d %H:%M') UTC · Sunucu: $API_URL. Telefonda bu sayfadan TR-Live.apk dosyasını indirip kurun. İmza sertifikası SHA-256: $IMZA_SERTIFIKA_SHA256 (kalıcı anahtar). Kurulum 'paket çakışıyor' hatası verirse eski sürüm başka anahtarla imzalıdır: bir kez kaldırıp yeniden kurun. $SEM dosyası telefona kurulmaz: şifreli hata ayıklama sembolleridir."
           if gh release view son-apk >/dev/null 2>&1; then
-            gh release edit son-apk --title "Son APK ($VER)" --notes "$NOTES"
+            gh release edit son-apk --title "Son APK ($VER) · yalnız 64 bit ARM" --notes "$NOTES"
           else
-            gh release create son-apk --target "$GITHUB_SHA" --title "Son APK ($VER)" --notes "$NOTES" --prerelease
+            gh release create son-apk --target "$GITHUB_SHA" --title "Son APK ($VER) · yalnız 64 bit ARM" --notes "$NOTES" --prerelease
           fi
           gh release upload son-apk "$RUNNER_TEMP/$SEM" --clobber
           gh release upload son-apk TR-Live.apk --clobber
@@ -304,6 +304,7 @@ jobs:
             --extra-gen-snapshot-options=--save-obfuscation-map="$PWD/build/semboller-play/karartma_haritasi.json" \
             --dart-define=API_URL="$API_URL" --dart-define=CHANNEL=play 2>&1 | tee -a build.log
           AAB="$(ls build/app/outputs/bundle/release/*.aab | head -1)"
+          python3 tools/paket_raporu.py "$AAB" arm64-v8a,armeabi-v7a,x86_64   # Play: 32 ve 64 bit telefonlar korunmalı
           if unzip -Z1 "$AAB" | grep -Eiq '\.symbols$|\.(jks|keystore)$|key\.properties$'; then echo "::error::AAB içinde sembol/anahtar dosyası var"; exit 1; fi
           VER="$(grep -E '^version:' pubspec.yaml | sed -E 's/^version: *//; s/[[:space:]]*$//')"
           KISA="$(git -C "$GITHUB_WORKSPACE" rev-parse --short=8 HEAD)"
