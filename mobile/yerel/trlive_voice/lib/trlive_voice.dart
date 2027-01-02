@@ -267,6 +267,10 @@ class MethodChannelVoiceEngine implements VoiceEnginePlatform {
   Future<PlatformNsResult> setPlatformNs(bool enabled) async =>
       PlatformNsResult.fromMap(await _ch.invokeMethod<Map<dynamic, dynamic>>('setPlatformNs', {'enabled': enabled}));
 
+  /// Uzaktan gelen bütün sesi çalma çıkışında susturur / açar (ses izlerinden bağımsız; anında). false: ses altyapısı
+  /// henüz başlamadı.
+  Future<bool> setOutputMute(bool on) async => await _ch.invokeMethod<dynamic>('setOutputMute', {'on': on}) == true;
+
   /// Telefonun yerleşik ses işleme durumu: {'aec'|'ns'|'agc': {available, requested, active}}.
   Future<Map<String, Map<String, bool?>>> platformAudio() async {
     final m = await _ch.invokeMethod<Map<dynamic, dynamic>>('platformAudio');

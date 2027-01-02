@@ -320,6 +320,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused || state == AppLifecycleState.hidden) {
+      _wasAway = true;
       _pauseVideo();
       return;
     }
@@ -330,9 +331,16 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
     }
     if (state != AppLifecycleState.resumed || !_joined || _closing || !mounted) return;
     _resumeVideo();
+    // Yalnız gerçekten başka uygulamaya gidildiyse (bildirim perdesi, izin penceresi sayılmaz).
+    if (_wasAway) {
+      _wasAway = false;
+      unawaited(_restoreAudio());
+    }
     unawaited(_retryAfterPermission());
     _resync();
   }
+
+  bool _wasAway = false;
 
   // ---------- Arka planda görüntü tasarrufu (görüntülü odalar) ----------
   bool _videoPaused = false;
@@ -839,7 +847,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
 
   // ---------- LiveKit ----------
   void _onLkChanged() {
-    if (_roomMuted || CallGuard.instance.inCall.value || RoomAudio.systemSilent.value || _localMuted.isNotEmpty) _applyRoomSound();
+    if (_roomSilent || _localMuted.isNotEmpty) _applyRoomSound();
     final r = _lk;
     // Arka plandayken yeni açılan kameralar da indirilmez.
     if (_videoPaused && r != null) _unsubscribeRemoteVideo(r);
@@ -890,7 +898,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
         final lp = room.localParticipant;
         if (lp != null) _quiet(lp.setMicrophoneEnabled(false));
       } else {
-        _syncPublish();
+        _syncPublish().whenComplete(_restoreAudio); // arama telefonun ses kipini değiştirdi
       }
     }
     if (mounted) {
@@ -1047,7 +1055,7 @@ class _RoomScreenState extends State<RoomScreen> with WidgetsBindingObserver {
                       roomId: widget.roomId,
                       hostVideo: _pkHostVideo(),
                       canManage: _myRole == 'owner',
-                      muted: _roomMuted || CallGuard.instance.inCall.value || RoomAudio.systemSilent.value,
+                      muted: _roomSilent,
                       paused: _videoPaused || RoomDock.minimized.value,
                     )
                   else if (_pk != null)

@@ -3,6 +3,7 @@ import 'package:audio_session/audio_session.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart' as lk;
+import 'package:trlive_voice/trlive_voice.dart';
 
 /// Odadaki **tüm** sesin tek sahibi.
 ///
@@ -126,6 +127,7 @@ class RoomAudio {
     if (_rooms > 0) _rooms--;
     if (_rooms > 0) return;
     _watchVolume(false);
+    unawaited(muteOutput(false));
     _duckTimer?.cancel();
     _duckTimer = null;
     speaking.value = false;
@@ -142,6 +144,72 @@ class RoomAudio {
 
   static bool _configured = false;
 
+  // ---------- Oda sesini kökten kapatma ----------
+  /// Test: yerel kanal yerine sahte kanal.
+  @visibleForTesting
+  static MethodChannelVoiceEngine voice = MethodChannelVoiceEngine();
+  static bool _outputMuted = false;
+
+  /// Uzaktan gelen bütün sesi telefonun çalma çıkışında susturur / açar (Android).
+  ///
+  /// Kişilerin ses izlerini tek tek kapatmak yetmiyordu: LiveKit yeni bir konuşmacının izini, uygulamaya haber verdikten
+  /// HEMEN SONRA kendisi açar (RemoteTrack.start → enable) ve ses, iz bilgisi gelene kadar zaten çalmaktadır. Oda sesi kapalıyken
+  /// mikrofona yeni oturan birinin ilk sözü bu yüzden duyuluyordu. Çıkış kapalıyken hangi iz açık olursa olsun ses çıkmaz.
+  /// Her çağrıda yeniden gönderilir: ses altyapısı ilk bağlantıda kurulur, önceki istek boşa gitmiş olabilir.
+  static Future<void> muteOutput(bool on) async {
+    if (!_ownsCall || (!on && !_outputMuted)) return;
+    _outputMuted = on;
+    try {
+      await voice.setOutputMute(on).timeout(const Duration(seconds: 2));
+    } catch (_) {/* yerel köprü yok: izlerin tek tek kapatılması sürer */}
+  }
+
+  // ---------- Başka uygulamadan dönüş ----------
+  /// Uygulama yeniden öne geldi (ya da telefon araması bitti): ses odağı geri alınır, görüşme oturumu bozulduysa baştan kurulur.
+  ///
+  /// Başka bir uygulama (arama, sesli mesaj, oyun, video) telefonun ses kipini "görüşme"den çıkarabiliyor. Kip geri alınmazsa
+  /// telefonun yankı gidericisi hoparlörden çıkan sesi tanımıyor ve karşı taraf kendi sesini yankı olarak duyuyordu; odadan çıkıp
+  /// girene kadar düzelmiyordu. LiveKit oturumu "açık" saydığı için yeniden istemek hiçbir şey yapmaz: önce kapatılır. Kip
+  /// yerindeyse oturuma dokunulmaz (ses kesilmez). true: oturum yeniden kuruldu (mikrofon da yenilenmeli).
+  static Future<bool> resume() async {
+    var reopened = false;
+    await _inOrder(() async {
+      if (_rooms == 0 || !_configured) return;
+      try {
+        await (await _ensure()).setActive(true);
+      } catch (_) {/* odak alınamadı: oda sesi yine çalar */}
+      if (!_ownsCall || _rooms == 0 || await callModeHeld()) return;
+      await _closeCall();
+      await _openCall();
+      reopened = true;
+    });
+    return reopened;
+  }
+
+  /// Telefon hâlâ görüşme kipinde mi. Okunamıyorsa "evet" sayılır: çalışan oturum boşuna kapatılmaz. (Testler değiştirir.)
+  @visibleForTesting
+  static Future<bool> Function() callModeHeld = _callModeHeld;
+
+  static Future<bool> _callModeHeld() async {
+    try {
+      final m = await AndroidAudioManager().getMode().timeout(const Duration(seconds: 2));
+      return m == AndroidAudioHardwareMode.inCommunication;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  /// Telefonun yankı gidericisi istendiği hâlde çalışmıyor mu (kayıt sürerken başka uygulama elinden almış olabilir).
+  static Future<bool> echoCancellerLost() async {
+    if (!_ownsCall) return false;
+    try {
+      final aec = (await voice.platformAudio().timeout(const Duration(seconds: 2)))['aec'];
+      return aec?['available'] == true && aec?['requested'] == true && aec?['active'] == false;
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Android görüşme oturumu (ses kipi, hoparlör/kulaklık yönlendirmesi, ses odağı) oda boyunca BİZDEDİR.
   ///
   /// LiveKit'te bu oturum uygulama genelinde tektir ama sayaçsız yönetilir: `Room.connect` açar; HER `Room.disconnect`,
@@ -151,14 +219,20 @@ class RoomAudio {
   /// [lk.AudioManager.setAudioSessionOptions] "elle yönetim"e geçirir: LiveKit oturuma artık dokunmaz, ayarlar aynıdır.
   static bool get _ownsCall => !kIsWeb && defaultTargetPlatform == TargetPlatform.android;
 
+  /// Test: oturumun hangi sırayla açılıp kapatıldığı (gerçek çağrı masaüstünde yapılmaz).
+  @visibleForTesting
+  static void Function(String step)? onCallStep;
+
   static Future<void> _openCall() async {
     if (!_ownsCall) return;
+    onCallStep?.call('aç');
     // ignore: experimental_member_use
     await lk.AudioManager.instance.setAudioSessionOptions(const lk.AudioSessionOptions.communication());
   }
 
   static Future<void> _closeCall() async {
     if (!_ownsCall) return;
+    onCallStep?.call('kapat');
     // ignore: experimental_member_use
     await lk.AudioManager.instance.deactivateAudioSession();
   }

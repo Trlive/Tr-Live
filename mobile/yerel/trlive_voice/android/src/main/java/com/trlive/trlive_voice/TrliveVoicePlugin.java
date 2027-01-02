@@ -45,6 +45,8 @@ import io.flutter.plugin.common.MethodChannel;
  *       flutter_webrtc ses aygıtı modülü). Yapay zekâ bastırma etkinken ve kullanıcı gürültü engellemeyi KAPALI
  *       seçtiğinde kapatılır: görünmeyen ikinci bir NS kalmaz. Yakalama yeniden başlatılmaz (ses kesilmez).</li>
  *   <li>{@code platformAudio}: telefonun yerleşik işleme durumu (AEC/NS/AGC: var mı, istendi mi, etkin mi).</li>
+ *   <li>{@code setOutputMute {on}}: uzaktan gelen bütün sesi çalma çıkışında susturur / açar (WebRTC ses aygıtı modülü). Ses
+ *       izlerinden bağımsızdır: oda sesi kapalıyken yeni gelen birinin sesi, izi uygulamaya bildirilmeden de duyulmaz.</li>
  *   <li>{@code spatialSet {enabled, sources:[{track, az, dist, gain, audible}]}}: 3D uzamsal ses (bkz.
  *       {@link SpatialPlayer}); yalnız kablolu/USB kulaklıkta devreye girer. {@code spatialStats}: durum ve sayaçlar.</li>
  *   <li>{@code grabFrame {track, width}}: yerel kamera izinden küçük bir kare (JPEG) ya da null (bkz. {@link FrameGrabber}).</li>
@@ -205,6 +207,12 @@ public class TrliveVoicePlugin implements FlutterPlugin, MethodChannel.MethodCal
         case "platformAudio":
           submit(result, this::platformAudio);
           return;
+        case "setOutputMute": {
+          JavaAudioDeviceModule a = adm();
+          if (a != null) a.setSpeakerMute(Boolean.TRUE.equals(call.argument("on")));
+          result.success(a != null); // false: WebRTC henüz başlamadı (çalan ses de yok); oda bağlanınca yeniden istenir
+          return;
+        }
         case "spatialSet": {
           // Ana iş parçacığında: flutter_webrtc iz nesneleri de burada yönetilir.
           boolean on = Boolean.TRUE.equals(call.argument("enabled"));
