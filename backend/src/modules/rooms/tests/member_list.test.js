@@ -8,21 +8,20 @@ const f = (p) => readFile(new URL(p, import.meta.url), 'utf8');
 // dönüyordu ve uygulama listeyi düzenli yeniliyor. Bu testler sınırın geri alınmasını engelliyor.
 
 test('üye listesinde üst sınır var', async () => {
-  const s = await f('../rooms.routes.js');
-  const fn = s.slice(s.indexOf("router.get('/:roomId/members'"), s.indexOf("router.get('/:roomId/members'") + 2500);
-  assert.ok(/LIMIT \$4/.test(fn), 'LIMIT yok — kalabalık odada tüm satırlar dönüyor');
-  assert.ok(/Math\.min\(500/.test(fn), 'üst sınır istemciden sınırsız büyütülebiliyor');
+  const s = await f('../room_members.service.js');
+  assert.ok(/LIMIT \$4/.test(s), 'LIMIT yok — kalabalık odada tüm satırlar dönüyor');
+  assert.ok(/Math\.min\(500/.test(s), 'üst sınır istemciden sınırsız büyütülebiliyor');
 });
 
 test('kesilen liste sayıyı kaybetmiyor', async () => {
-  const s = await f('../rooms.routes.js');
+  const s = await f('../room_members.service.js');
   // Arayüz "+1.742 dinleyici" gösterebilsin diye toplam ayrıca dönüyor.
   assert.ok(/total: c\.rows\[0\]\.n/.test(s), 'toplam sayı dönmüyor');
   assert.ok(/truncated:/.test(s), 'kesilme bilgisi dönmüyor');
 });
 
 test('sıralama koltuktakileri başa koyuyor (kesme koltukları etkilemesin)', async () => {
-  const s = await f('../rooms.routes.js');
+  const s = await f('../room_members.service.js');
   // Koltuk çizimi, "boş koltuk var mı" ve "çıkınca oda kapanır mı" hesapları buna bağlı:
   // koltuktakiler kesilirse oda ekranı yanlış çizilir.
   assert.ok(/ORDER BY rm\.seat_index NULLS LAST, rm\.joined_at/.test(s), 'sıralama değişmiş');

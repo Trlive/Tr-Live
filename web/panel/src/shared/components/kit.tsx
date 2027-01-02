@@ -80,7 +80,7 @@ export function useAction() {
         const r = await fn();
         if (r !== false) setMsg({ tone: "ok", text: r || label });
       } catch (e) {
-        setMsg({ tone: "error", text: e instanceof Error ? e.message : "İşlem başarısız." });
+        setMsg({ tone: "error", text: e instanceof Error ? e.message : t("İşlem başarısız.") });
       } finally {
         setBusy(false);
       }

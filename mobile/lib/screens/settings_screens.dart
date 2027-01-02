@@ -12,7 +12,9 @@ import 'verify_screens.dart';
 import '../services/room_dock.dart';
 import '../version.dart';
 import '../widgets/app_theme.dart';
+import '../widgets/app_webview_modal.dart';
 import '../widgets/common.dart';
+import '../widgets/language_sheet.dart';
 import 'edit_profile_screen.dart';
 import 'legal_screens.dart';
 import 'contract_screen.dart';
@@ -96,6 +98,7 @@ class SettingsScreen extends StatefulWidget {
   final Future<void> Function() onLogout;
   final Future<void> Function() onDeleteAccount;
   final Future<void> Function() onNotifyPrefs;
+  final bool isDealer;
   const SettingsScreen({
     super.key,
     required this.profile,
@@ -103,6 +106,7 @@ class SettingsScreen extends StatefulWidget {
     required this.onLogout,
     required this.onDeleteAccount,
     required this.onNotifyPrefs,
+    this.isDealer = false,
   });
 
   @override
@@ -158,32 +162,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// Dil seçimi (Türkçe / English). İlk açılışta telefonun diline göre seçilir; değişince uygulama yeni dille açılır.
   Future<void> _language() async {
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      backgroundColor: Pal.surface,
-      showDragHandle: true,
-      isScrollControlled: true, // kısa ekranda liste kayar (alttaki diller ekran dışında kalıyordu)
-      builder: (c) => SafeArea(
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(tx('Dil'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800))),
-          Flexible(
-            child: ListView(shrinkWrap: true, children: [
-              for (final code in L10n.supported)
-                ListTile(
-                  leading: Text(L10n.flags[code]!, style: const TextStyle(fontSize: 22)),
-                  title: Text(L10n.names[code]!, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  trailing: L10n.lang.value == code ? const Icon(Icons.check_circle, color: Pal.cyan) : null,
-                  onTap: () => Navigator.pop(c, code),
-                ),
-            ]),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-            child: Text(tx('Dil seçmezsen telefonunun dili kullanılır; uygulamada yoksa bölgenin dili.'), style: const TextStyle(color: Pal.textDim, fontSize: 12)),
-          ),
-        ]),
-      ),
-    );
+    final picked = await pickLanguage(context);
     if (picked == null || picked == L10n.lang.value || !mounted) return;
     // Dil değişince uygulama baştan çizilir: açık oda varsa kapanır.
     if (RoomDock.isOpen) {
@@ -241,6 +220,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _row(Icons.gavel_rounded, _cViolet, tx('Sözleşmeler ve politikalar'), onTap: () => _push(const LegalHubScreen())),
           _row(Icons.sentiment_satisfied_alt_rounded, _cGreen, tx('Hakkında'), value: 'v$kAppVersion', onTap: () => _push(const AboutScreen())),
           _row(Icons.swap_horiz_rounded, _cCyan, tx('Takas'), value: tx('Cüzdan · Elmas'), onTap: () => _push(const WalletScreen())),
+          // Yalnızca aktif bayi.
+          if (widget.isDealer) _row(Icons.monetization_on_outlined, _cAmber, tx('Coins Bayisi Merkezi'), onTap: () async => _push(await dealerCenterPage())),
         ]),
         _group([
           // Şarj tüketimi: animasyonlar kısılır, kamera 360p, güzellik pürüzsüzleştirmesi kapalı.

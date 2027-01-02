@@ -10,7 +10,7 @@
 "\"{0}\" ailesine başvurun kabul edildi.": "Deine Bewerbung bei der Familie „{0}“ wurde angenommen.",
 "\"{0}\" ajans öneriniz onaylanmadı.": "Dein Agenturvorschlag „{0}“ wurde nicht genehmigt.",
 "\"{0}\" ajansı açıldı. Davet Merkezi'nde takip edebilirsiniz.": "Die Agentur „{0}“ wurde eröffnet. Du kannst sie im Einladungszentrum verfolgen.",
-"\"{0}\" ajansı seni asistanı olarak davet etti (pay: %{1}). Mesajlar → Ajans daveti'nden yanıtla.": "Die Agentur „{0}“ hat dich als Assistent eingeladen (Anteil: {1} %). Antworte unter Nachrichten → Agentureinladung.",
+"\"{0}\" ajansı seni asistanı olarak davet etti (pay: %{1}). Mesajlar bölümünden yanıtla.": "Die Agentur „{0}“ hat dich als Assistent eingeladen (Anteil: {1} %). Antworte unter Nachrichten.",
 "\"{0}\" ajansındaki asistanlığın sonlandırıldı.": "Deine Assistentenrolle bei der Agentur „{0}“ wurde beendet.",
 "\"{0}\" ajansından ayrıldın.": "Du hast die Agentur „{0}“ verlassen.",
 "\"{0}\" bütçesi kapalı.": "Das Budget „{0}“ ist geschlossen.",
@@ -860,5 +860,9 @@
 "Durdurulmuş bayiye ödül verilemez: {0}": "Ein gesperrter Händler kann nicht belohnt werden: {0}",
 "İşletme sahibinin kullanıcıya özel Coin yüklemesi/düşmesi sunucu panelinden (\"Sahip özel Coin işlemleri\") yapılır. 7 günlük saklama ve onaylı silme de oradadır.": "Die spezielle Coin-Aufladung/-Abbuchung des Geschäftsinhabers an einen Nutzer erfolgt über das Server-Panel (\"Spezielle Coin-Vorgänge des Inhabers\"). Die 7-Tage-Aufbewahrung und die bestätigte Löschung sind ebenfalls dort.",
 "Bu uygulama değiştirilmiş. Güvenliğiniz için yalnızca resmî TR Live uygulamasını kullanın.": "Diese App wurde verändert. Verwenden Sie zu Ihrer Sicherheit nur die offizielle TR Live App.",
-"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "Dieses Spiel wird über die TR-Live-App geöffnet. Bitte versuche es erneut über das Game Center."
+"Bu oyun TR Live uygulamasından açılır. Oyun Merkezi'nden yeniden deneyin.": "Dieses Spiel wird über die TR-Live-App geöffnet. Bitte versuche es erneut über das Game Center.",
+"Görev henüz tamamlanmadı.": "Die Aufgabe ist noch nicht abgeschlossen.",
+"Ödül şu an hazır değil.": "Die Belohnung ist gerade nicht verfügbar.",
+"Bu ayın ödülünü aldınız.": "Du hast die Belohnung dieses Monats bereits abgeholt.",
+"Ödülü ajans sahibi alır.": "Nur der Agenturinhaber kann die Belohnung abholen."
 }

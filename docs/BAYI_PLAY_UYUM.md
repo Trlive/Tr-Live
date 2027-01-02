@@ -45,6 +45,16 @@ Kodda alınan önlemler (v2.161.0):
 - Kart ödeme sayfası (PayTR) WebView'de açılamadığı için uygulama onu dış tarayıcıda açar. Köprü yalnızca paytr.com
   adreslerine izin verir.
 
+### 2.199.0: web yükleme sayfası ve Bayi Merkezi'ndeki "Yükleme"
+
+- `/pay` sayfasına uygulamadaki ID ve uygulamanın sohbetine gelen 6 haneli kodla girilir. Kullanıcı kendi hesabına Coin alır; hesap
+  bayiyse aynı sayfada kendi bayi paketlerini de görür. Kod gönderilen kişi dışında kimse o hesaba sipariş açamaz.
+- Bayi Merkezi'ndeki **Yükleme** düğmesi bu sayfayı açar. Play sürümünde **gizlidir**; yalnız şu iki durumda görünür:
+  1. "Google Play: ödeme seçimi ülkeleri" açık ve bayinin Play ülkesi listede.
+  2. İşletme sahibi Panel → Uygulama ayarları'nda "Bayi Merkezi'ndeki Yükleme Play sürümünde her ülkede görünsün" anahtarını açtı
+     (`dealerWebTopupInPlay`). **Bu, Google'ın ödeme kuralına aykırı sayılabilir ve uygulama mağazadan kaldırılabilir.**
+- Bayi, Play sürümünü kullansa da sayfanın adresini kendi tarayıcısına yazıp stok alabilir; bu yol uygulamanın dışındadır.
+
 ## 3. Bayiliği nasıl duyurmalı (lansman)
 
 - **Adı:** Uygulama dışında İngilizce "Official Coin Reseller" (Resmi Coin Bayisi). Uygulamanın içinde bayiler yalnızca

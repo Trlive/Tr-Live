@@ -49,6 +49,8 @@ export function validateAgencyConfig(input) {
       maxAssistantBps: [0, 10000, 'Asistan payı 0-10000 (baz puan) olmalı.'],
       referralBps: [0, 10000, 'Davet primi 0-10000 (baz puan) olmalı.'],
       transferWaitHours: [0, 720, 'Transfer bekleme süresi 0-720 saat olmalı.'],
+      welcomePackCount: [0, 200, 'Hoş geldin paketi sayısı 0-200 olmalı.'],
+      welcomePackDays: [1, 30, 'Hoş geldin paketi süresi 1-30 gün olmalı.'],
     };
     for (const [k, [min, max, msg]] of Object.entries(ints)) {
       if (s[k] === undefined) continue;
@@ -72,10 +74,14 @@ export function validateAgencyConfig(input) {
         && out.settings.salaryTransferDayFrom > out.settings.salaryTransferDayTo) {
       throw fail('Aktarım başlangıç günü, bitiş gününden büyük olamaz.');
     }
-    for (const k of ['requireGameHours', 'allowBalanceMethod', 'salaryWeightedEnabled', 'salaryAutoTransfer', 'instantSalaryEnabled', 'monthEndDiamondConvert', 'autoClosePeriod']) {
+    for (const k of ['requireGameHours', 'allowBalanceMethod', 'salaryWeightedEnabled', 'salaryAutoTransfer', 'instantSalaryEnabled', 'monthEndDiamondConvert', 'autoClosePeriod', 'inviteOtherAgency']) {
       if (s[k] === undefined) continue;
       if (typeof s[k] !== 'boolean') throw fail(`${k} true/false olmalı.`);
       out.settings[k] = s[k];
+    }
+    if (s.selfCreateMode !== undefined) {
+      if (!['auto', 'review', 'off'].includes(s.selfCreateMode)) throw fail('Uygulamadan ajans kurma ayarı geçersiz.');
+      out.settings.selfCreateMode = s.selfCreateMode;
     }
   }
 

@@ -1,11 +1,14 @@
 import 'dart:math' as math;
 import '../l10n/l10n.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../services/auth_service.dart';
 import '../services/phone_verify.dart';
 import 'verify_screens.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/language_sheet.dart';
 import 'home_screen.dart';
 import 'legal_screens.dart';
 
@@ -32,7 +35,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   bool _needTotp = false;
   Map<String, dynamic> _providers = const {'google': false, 'facebook': false, 'phone': true};
   bool _socialCancelled = false;
-  // Kayıt / sosyal giriş için yasal onay (18 yaş + Kullanıcı Sözleşmesi + Gizlilik Politikası).
+  // Alttaki yuvarlak kutu: 18 yaş + Hizmet Şartları + Gizlilik Politikası + Çocuk Güvenliği. İşaretlenmeden giriş yok.
   bool _accepted = false;
   bool _flash = false; // onaysız denenince kutu kısa süre kırmızı yanar
 
@@ -62,6 +65,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
   /// Onay kutusu işaretli değilse uyarır (true: devam edilebilir).
   bool _needConsent() {
     if (_accepted) return true;
+    FocusScope.of(context).unfocus(); // klavye açıkken kutu gizlidir
     toast(context, tx('Devam etmek için 18 yaşından büyük olduğunu ve sözleşmeleri kabul ettiğini onayla.'), error: true);
     setState(() => _flash = true);
     Future.delayed(const Duration(milliseconds: 1600), () {
@@ -70,17 +74,68 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     return false;
   }
 
-  /// Girişten sonra: kutu işaretliyse onay sunucuya kaydedilir (sürüm + zaman). Hata girişi engellemez.
+  /// Girişten sonra onay sunucuya kaydedilir (sürüm + zaman). Hata girişi engellemez.
   Future<void> _saveConsent() async {
-    if (!_accepted) return;
     try {
       await recordTermsAcceptance();
     } catch (_) {/* ana ekranda yeniden sorulur */}
   }
 
-  Widget _consent() => Padding(
-        padding: const EdgeInsets.only(top: 14),
-        child: LegalConsent(value: _accepted, highlight: _flash, onChanged: (v) => setState(() => _accepted = v)),
+  /// Sol üstteki küçük bağlantılar: dil ve giriş yardımı.
+  Widget _topLinks() {
+    Widget link(String label, VoidCallback onTap) => InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: _busy ? null : onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+            child: Text(label, style: const TextStyle(color: _Gold.mid, fontSize: 13, fontWeight: FontWeight.w600)),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Wrap(spacing: 8, children: [
+        link(tx('Dil'), () async {
+          final code = await pickLanguage(context);
+          if (code != null) await L10n.set(code);
+        }),
+        link(tx('Giriş yapılamıyor mu?'), _help),
+      ]),
+    );
+  }
+
+  Future<void> _help() => showModalBottomSheet<void>(
+        context: context,
+        backgroundColor: Pal.surface,
+        showDragHandle: true,
+        builder: (c) => SafeArea(
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(tx('Giriş yapılamıyor mu?'), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
+            const SizedBox(height: 6),
+            ListTile(
+              leading: const Icon(Icons.lock_reset_rounded, color: _Gold.mid),
+              title: Text(tx('Şifremi unuttum'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.pop(c);
+                Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ForgotPasswordScreen()));
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.mail_outline_rounded, color: _Gold.mid),
+              title: Text(tx('Destek ekibine yaz'), style: const TextStyle(fontWeight: FontWeight.w700)),
+              subtitle: const Text(kSupportEmail, style: TextStyle(color: Pal.textDim, fontSize: 12.5)),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                Navigator.pop(c);
+                final ok = await launchUrl(Uri(scheme: 'mailto', path: kSupportEmail)).catchError((_) => false);
+                if (ok || !mounted) return;
+                await Clipboard.setData(const ClipboardData(text: kSupportEmail));
+                if (mounted) toast(context, tx('E-posta adresi kopyalandı.'));
+              },
+            ),
+            const SizedBox(height: 12),
+          ]),
+        ),
       );
 
   void _setMode(_Mode m, {bool register = false}) {
@@ -119,7 +174,7 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
       toast(context, problem, error: true);
       return;
     }
-    if (_register && !_needConsent()) return;
+    if (!_needConsent()) return;
     setState(() => _busy = true);
     try {
       final id = _id.text.trim();
@@ -167,7 +222,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
   Future<void> _social(String provider, String label) async {
     if (_busy) return;
-    // Google/Facebook ile ilk girişte hesap açılır: onay gerekir.
     if (!_needConsent()) return;
     setState(() {
       _busy = true;
@@ -315,8 +369,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             text: tx('Facebook ile devam et'),
             onTap: _busy ? null : () => _social('facebook', 'Facebook'),
           ),
-        // Google/Facebook ile ilk girişte hesap açıldığı için onay kutusu burada da gösterilir.
-        if (_providers['google'] == true || _providers['facebook'] == true) _consent(),
       ]);
 
   InputDecoration _field(String label, IconData icon, {String? hint, Widget? suffix}) => InputDecoration(
@@ -423,7 +475,6 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
           ),
         ),
       ],
-      if (_register) _consent(),
       const SizedBox(height: 22),
       _goldButton(icon: _register ? Icons.how_to_reg_rounded : Icons.login_rounded, text: _register ? tx('Kayıt ol') : tx('Giriş yap'), onTap: _busy ? null : _submit, busy: _busy),
       if (!_register)
@@ -477,12 +528,15 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             ),
           ),
           SafeArea(
-            child: Center(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(24, 16, 24, 24),
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 420),
-                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _topLinks(),
+              Expanded(
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
                     // Logo: kenarları zemine yumuşakça karışır (kutu görünmez), arkasında altın ışıma.
                     TweenAnimationBuilder<double>(
                       tween: Tween(begin: 0, end: 1),
@@ -523,19 +577,23 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                       ),
                       child: _mode == _Mode.start ? _start() : _form(),
                     ),
-                    const SizedBox(height: 18),
-                    // Topluluk Kuralları (Kullanıcı Sözleşmesi'nin parçası) ve Çocuk Güvenliği bağlantıları.
-                    Wrap(alignment: WrapAlignment.center, spacing: 14, children: [
-                      for (final (page, label) in [('community.html', 'Community Guidelines'), ('child-safety.html', 'Child Safety')])
-                        GestureDetector(
-                          onTap: () => openLegal(context, page),
-                          child: Text(label, style: const TextStyle(color: Color(0xFF8C7F66), fontSize: 12, decoration: TextDecoration.underline, decorationColor: Color(0xFF8C7F66))),
-                        ),
-                    ]),
-                  ]),
+                      ]),
+                    ),
+                  ),
                 ),
               ),
-            ),
+              // Klavye açıkken yer kaplamaz; onaysız denenince klavye kapanır ve kutu kırmızı yanar.
+              if (MediaQuery.viewInsetsOf(context).bottom == 0)
+                Center(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 420),
+                      child: LegalConsent(value: _accepted, highlight: _flash, onChanged: (v) => setState(() => _accepted = v)),
+                    ),
+                  ),
+                ),
+            ]),
           ),
         ]),
       ),

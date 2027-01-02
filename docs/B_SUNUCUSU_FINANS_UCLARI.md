@@ -27,7 +27,7 @@ kararlarınız gelmeden taşıma başlamaz.
 | G1 Bayi Merkezi | `/api/dealer` | 20 | B (bayi oturumu B'de) |
 | G2 Bayi API'si | `/dealer-api` | 7 | B |
 | G3 Bayi talep sayfası | `/dealer-topup` | 1 | B |
-| G4 Web ödeme ve PayTR bildirimi | `/pay` | 6 | B |
+| G4 Web ödeme ve PayTR bildirimi | `/pay` | 9 | B |
 | G5 Google Play | `/api/billing/play` | 2 | B→A |
 | G6 Ödeme yönetimi | `/api/admin/payments` | 12 | B yönetimi |
 | G7 Bayi yönetimi | `/api/admin/dealers…`, `/api/admin/topup-requests…` | 11 | B yönetimi |
@@ -36,7 +36,7 @@ kararlarınız gelmeden taşıma başlamaz.
 | G10 Okuma yapan diğer yerler | sözleşmeler | 2 | A→B (salt okunur iç API) |
 | Arka plan işleri | — | 4 | B (biri B→A) |
 
-Toplam **78 uç ve 4 iş**. A'da kalan yönetim bağlantıları (`panel-links`) finans değildir, listeye alınmadı.
+Toplam **81 uç ve 4 iş**. A'da kalan yönetim bağlantıları (`panel-links`) finans değildir, listeye alınmadı.
 
 ## 2. G1: Bayi Merkezi (`/api/dealer`, `dealers.routes.js`)
 
@@ -98,7 +98,9 @@ Ortak koşullar:
 |---|---|---|---|---|---|
 | 29 | `GET /pay`, `/pay/done` | IP 600/saat | Nonce'lu CSP ile sayfa | — | B |
 | 30 | `GET /pay/api/config` | IP 600/saat | `payWebTopupEnabled` kapalıysa boş. Sağlayıcılar panel ayarı ve anahtarlara göre listelenir | — | B (ayar B yapılandırmasına) |
-| 31 | `GET /pay/api/lookup` | IP 120/10 dk | ID ile alıcı gösterilir (yalnız ad ve avatar) | — | B → A lookup |
+| 31 | `POST /pay/api/code` | IP 20/saat; hesap 180 sn'de 1, günde 20 | Uygulamadaki ID'ye 6 haneli kod; kod uygulama içi sohbete (TR Live Ekibi) gider | `web_pay_codes` | B → A kod iletimi |
+| 31a | `POST /pay/api/login`, `/logout` | IP 60/saat; kod başına 5 deneme | Kod 10 dk, sayfa oturumu 30 dk; uygulama hesabına giriş vermez | `web_pay_codes`, `web_pay_sessions` | B |
+| 31b | `GET /pay/api/me` | IP 600/saat | Oturumdaki hesabın adı, avatarı; bayiyse bayi paketleri | — | B → A lookup |
 | 32 | `POST /pay/api/orders` | IP 30/saat | Aşağıdaki `createOrder` kuralları geçerli | `payment_orders`, `payment_events` | B |
 | 33 | `GET /pay/api/orders/:orderNo` | IP 1200/saat | Tahmin edilemez sipariş no. Alıcı adı dönmez | — | B |
 | 34 | `POST /pay/callback/paytr` | gövde 20 KB | **İmza (hash) B'deki PayTR anahtarıyla** doğrulanır, geçersizse 400 ve Coin yok. `success` → `settle` (tutar `payment_amount` kuruş). Diğer durumda `failOrder`. İş hatasında "OK" (PayTR yeniden denemesin), veritabanı hatasında 5xx (yeniden denesin) | `payment_orders`, `payment_events` + Coin ya da stok | B; kullanıcı siparişi B→A credit, bayi siparişi B'de stok + |

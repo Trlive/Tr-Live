@@ -41,11 +41,18 @@ export function lang(): Lang {
 
 export const isRtl = () => lang() === "ar";
 
+// İngilizcede sayı 1 ise ad tekil yazılır: "1 hosts" değil "1 host".
+const PLURAL = /^ (coin|agenc|assistant|day|diamond|host|hour|minute|order|sale)(ies|s)\b/i;
+
 /** Metni seçili dile çevirir. args: {ad} biçimindeki yer tutucular. */
 export function t(tr: string, args?: Record<string, string | number | null | undefined>): string {
   const l = lang();
   let s = l === "tr" ? tr : DICTS[l][tr] ?? DICTS.en[tr] ?? tr;
-  if (args) for (const [k, v] of Object.entries(args)) s = s.split(`{${k}}`).join(String(v ?? ""));
+  if (args) for (const [k, v] of Object.entries(args)) {
+    const [first, ...rest] = s.split(`{${k}}`);
+    const one = l === "en" && String(v) === "1";
+    s = [first, ...rest.map((x) => (one ? x.replace(PLURAL, (_, w, e) => ` ${w}${e === "ies" ? "y" : ""}`) : x))].join(String(v ?? ""));
+  }
   return s;
 }
 

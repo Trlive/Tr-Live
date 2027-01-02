@@ -1,7 +1,7 @@
 // Yönetici paneli — ajans ve yayıncı.
 // Ortak yardımcılar ve import'lar: admin.shared.js
 import { Router } from 'express';
-import { DEFAULT_PAY_LEVELS, SETTING_COLUMNS, getConfig, TRANSFER_SELECT, agencyDupError, agencyIdByCode, auditStaff, applyTransfer, cleanPublic, config, configJson, createAgency, ensureAgencyCode, fail, hub, loadConfig, logTransfer, notifyTransferResult, notifyUser, oneOf, positiveInt, query, requireSuperAdmin, savePayLevels, text, transferJson, tx, uuid, validateAgencyConfig, validateGrades, validatePayLevels } from './admin.shared.js';
+import { DEFAULT_PAY_LEVELS, SETTING_COLUMNS, getConfig, TRANSFER_SELECT, agencyDupError, agencyIdByCode, announceAgency, auditStaff, applyTransfer, cleanPublic, config, configJson, createAgency, ensureAgencyCode, ensureInviteCode, fail, hub, loadConfig, logTransfer, notifyTransferResult, notifyUser, oneOf, positiveInt, query, requireSuperAdmin, savePayLevels, text, transferJson, tx, uuid, validateAgencyConfig, validateGrades, validatePayLevels } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
 import { assertNoSalaryLoop } from '../agencies/salary_loop_guard.service.js';
 import { lockOpenTransfers } from '../agencies/agency_ops.service.js';
@@ -26,6 +26,7 @@ router.get('/agencies', async (req, res) => {
   res.json({ agencies: r.rows.map((a) => ({
     id: a.id, name: a.name, ownerId: a.owner_id, ownerUsername: a.owner_username, status: a.status,
     commissionBps: a.commission_bps, overrideBps: a.commission_override_bps, agencyCode: a.agency_code, broadcasterCount: a.broadcaster_count, createdAt: a.created_at,
+    contactEmail: a.contact_email ?? null, countryCode: a.country_code ?? null, inviteCode: a.invite_code ?? null, createdVia: a.created_via,
     assistantCount: a.assistant_count, referrer: a.referrer_agency_id ? { id: a.referrer_agency_id, name: a.referrer_name, agencyCode: a.referrer_code } : null,
   })) });
 });
@@ -43,11 +44,10 @@ router.post('/agencies', requireSuperAdmin, async (req, res) => {
     throw agencyDupError(error);
   }
   const code = await ensureAgencyCode(agency.id);
+  const inviteCode = await ensureInviteCode(agency.id);
   hub.sendToUser(userId, { type: 'agency_created', agency: { id: agency.id, name: agency.name } });
-  res.status(201).json({ agency: { id: agency.id, name: agency.name, status: agency.status, agencyCode: code } });
+  res.status(201).json({ agency: { id: agency.id, name: agency.name, status: agency.status, agencyCode: code, inviteCode } });
 });
-
-// Davet eden ajans (Davet Merkezi primi) sonradan ayarlanır / kaldırılır.
 
 // Davet eden ajans (Davet Merkezi primi) sonradan ayarlanır / kaldırılır.
 router.post('/agencies/:agencyId/referrer', requireSuperAdmin, async (req, res) => {
@@ -397,7 +397,7 @@ router.post('/agency-disputes/:id/decide', requireSuperAdmin, async (req, res) =
   res.json(await decideDispute(req.user.id, req.params.id, req.body));
 });
 
-// ---------------- Ajans başvuruları (Davet Merkezi önerileri) ----------------
+// ---------------- Ajans başvuruları (Davet Merkezi önerileri ve onaylı kurulumda kullanıcının kendi başvurusu) ----------------
 router.get('/agency-applications', async (req, res) => {
   const st = String(req.query.status ?? 'pending');
   const r = await query(
@@ -408,6 +408,7 @@ router.get('/agency-applications', async (req, res) => {
   );
   res.json({ applications: r.rows.map((x) => ({
     id: x.id, name: x.name, note: x.note, status: x.status, createdAt: x.created_at, decidedAt: x.decided_at,
+    email: x.email ?? null, countryCode: x.country_code ?? null, source: x.source,
     user: { id: x.user_id, username: x.username, displayName: x.display_name, publicId: x.public_id },
     referrer: x.referrer_agency_id ? { id: x.referrer_agency_id, name: x.referrer_name } : null, createdBy: x.created_by_username ?? null,
   })) });
@@ -428,18 +429,26 @@ router.post('/agency-applications/:id/decide', requireSuperAdmin, async (req, re
       }
       const ref = x.referrer_agency_id
         ? (await c.query(`SELECT id FROM agencies WHERE id = $1 AND status = 'active'`, [x.referrer_agency_id])).rows[0]?.id ?? null : null;
-      const agency = await createAgency(c, { userId: x.user_id, name: rename ?? x.name, adminId: req.user.id, referrerAgencyId: ref });
+      const agency = await createAgency(c, {
+        userId: x.user_id, name: rename ?? x.name, adminId: req.user.id, referrerAgencyId: ref, email: x.email, countryCode: x.country_code, via: x.source,
+      });
       await c.query(`UPDATE agency_applications SET status = 'approved', decided_at = NOW(), decided_by = $2, agency_id = $3 WHERE id = $1`, [id, req.user.id, agency.id]);
       return { x, agency };
     });
   } catch (error) {
     throw agencyDupError(error);
   }
+  const self = out.x.source === 'self';
   if (out.agency) {
     await ensureAgencyCode(out.agency.id);
-    hub.sendToUser(out.x.user_id, { type: 'agency_created', agency: { id: out.agency.id, name: out.agency.name } });
+    await ensureInviteCode(out.agency.id);
+    if (self) await announceAgency(out.agency);
+    else hub.sendToUser(out.x.user_id, { type: 'agency_created', agency: { id: out.agency.id, name: out.agency.name } });
+  } else if (self) {
+    notifyUser(out.x.user_id, 'agency_notice', 'Ajans başvurun onaylanmadı', `"${out.x.name}" ajans başvurun onaylanmadı. Ayrıntı için destekle iletişime geçebilirsin.`, {});
+    hub.sendToUser(out.x.user_id, { type: 'agency_update' });
   }
-  if (out.x.referrer_agency_id) {
+  if (out.x.referrer_agency_id && !self) {
     const ref = (await query(`SELECT owner_id FROM agencies WHERE id = $1`, [out.x.referrer_agency_id])).rows[0];
     if (ref) {
       notifyUser(ref.owner_id, 'agency_notice', out.agency ? 'Ajans öneriniz onaylandı' : 'Ajans öneriniz onaylanmadı',

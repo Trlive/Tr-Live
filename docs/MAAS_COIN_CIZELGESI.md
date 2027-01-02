@@ -79,7 +79,7 @@ Senaryo varsayımları: İyimser: Web %50 · Havale %5 · Bayi %35 · Play %10 (
 | Para akışı | Kullanıcı Coin alır → hediye gönderir → yayıncıya 1 Coin = 1 Elmas → elmas kotası maaşa döner (1 $ = 1 Fasulye) → Fasulye bankaya (KYC), Coin'e veya bayiye |
 | Maaş tablosu | 44 seviye; sesli ve görüntülü aynı tutar (seviye 1: 200K elmas = 15 $ … seviye 44: 2,5B elmas = 168.750 $) |
 | Ajans primi | Seviye başına sabit tutar, maaşın üstüne ayrıca ödenir (seviye 1: 2 $ … seviye 24: 1.750 $) |
-| Asistan payı ve davet primi | Ajans priminden en çok %50 asistana; davet eden ajansa, davet ettiği ajansın priminin %5'i |
+| Asistan payı ve davet primi | Ajans priminden en çok %75 asistana (2.199.0; panelden değişir); davet eden ajansa, davet ettiği ajansın priminin %5'i |
 | Ay sonu kuralı (açık) | Kota kadar elmas maaş için düşülür (tam maaş); kalan dönem elması 5 Elmas = 1 Coin'e çevrilir |
 | Web Coin paketleri | 7.000 = 42,99 TL · 35.000 = 214,99 TL · 70.500 = 429,99 TL |
 | Bayi paketleri | 480K = 2.500 TL … 19,2M = 100.000 TL (192 Coin / TL; webden ≈ %15 ucuz) |
@@ -341,7 +341,7 @@ TL karşılığı web fiyatıyla (7.000 Coin = 42,99 TL).
 | Prim | Kural | Şirkete maliyeti |
 |---|---|---|
 | Ajans primi | Her seviyede kotanın net değerinin %10'u (Plan A ve B) | Netin %10'u, maaş tablosunda dahil |
-| Asistan payı | Ajans priminden en çok %50 (ajans belirler) | Ek maliyet yok: ajansın priminden verilir |
+| Asistan payı | Ajans priminden en çok %75 (ajans belirler) | Ek maliyet yok: ajansın priminden verilir |
 | Davet primi | Davet edilen ajansın priminin %5'i | Ajans primlerinin %5'i ≈ netin %0,5'i |
 | Seviye ödülleri | VIP gün, rozet, özel ID | Coin maliyeti yok |
 | Saatlik şampiyon | 1M üzeri atış alan saatte birinci ve birinci destekçiye 10K Coin | Saat başına en çok 20K Coin (≈ 123 TL) |

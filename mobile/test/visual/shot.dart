@@ -37,6 +37,8 @@ Future<void> loadShotFonts() async {
   if (File(emoji).existsSync()) await (FontLoader('Noto Color Emoji')..addFont(_bytes(emoji))).load();
   const signs = '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf'; // ✓ gibi işaretler (telefonda sistem yazı tipinden gelir)
   if (File(signs).existsSync()) await (FontLoader('DejaVu Sans')..addFont(_bytes(signs))).load();
+  const cjk = '/usr/share/fonts/truetype/fonts-japanese-gothic.ttf'; // 《 》 gibi işaretler (telefonda sistem yazı tipinden gelir)
+  if (File(cjk).existsSync()) await (FontLoader('IPAGothic')..addFont(_bytes(cjk))).load();
   await (FontLoader('MaterialIcons')..addFont(_bytes('$dir/MaterialIcons-Regular.otf'))).load();
   _fontsLoaded = true;
 }
@@ -57,7 +59,11 @@ Future<void> shot(WidgetTester tester, String name, Widget child, {Size size = c
     key: key,
     child: MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: theme.copyWith(textTheme: theme.textTheme.apply(fontFamilyFallback: const ['DejaVu Sans', 'Noto Color Emoji'])),
+      theme: theme.copyWith(
+        textTheme: theme.textTheme.apply(fontFamilyFallback: const ['DejaVu Sans', 'Noto Color Emoji', 'IPAGothic']),
+        // Başlık stili yazı tipi adı taşımaz: telefonda sistem yazı tipi, deneme ortamında kutucuk çizilirdi.
+        appBarTheme: theme.appBarTheme.copyWith(titleTextStyle: theme.appBarTheme.titleTextStyle?.copyWith(fontFamily: 'Roboto')),
+      ),
       locale: const Locale(_lang),
       supportedLocales: const [Locale(_lang)],
       localizationsDelegates: const [

@@ -12,6 +12,7 @@ import { revokeAllSessions } from './sessions.service.js';
 export async function deleteAccount(userId) {
   const owned = await query(`SELECT 1 FROM families WHERE owner_id = $1 AND is_active = TRUE`, [userId]);
   if (owned.rowCount) throw fail('Önce ailenin sahipliği devredilmeli veya aile dağıtılmalı.', 409);
+  // Sahibi olduğu ajans kapanmadan hesap silinemez (yayıncıların kazancı ve ajans kayıtları sahipsiz kalmasın).
   const agency = await query(`SELECT 1 FROM agencies WHERE owner_id = $1 AND status IN ('pending','active','suspended')`, [userId]);
   if (agency.rowCount) throw fail('Önce ajans sahipliği için destek ile iletişime geçin.', 409);
   // Açık odaları kapat, bulunduğu odalardan çıkar (ses/görüntü bağlantısı da kesilir).
@@ -38,6 +39,10 @@ export async function deleteAccount(userId) {
     await c.query(`DELETE FROM family_members WHERE user_id = $1`, [userId]);
     await c.query(`DELETE FROM follows WHERE follower_id = $1 OR followed_id = $1`, [userId]);
     await c.query(`UPDATE broadcasters SET agency_id = NULL, status = 'suspended' WHERE user_id = $1`, [userId]);
+    // Ajans kurarken yazdığı e-posta da silinir; bekleyen başvurusu ve davetleri kapanır.
+    await c.query(`UPDATE agencies SET contact_email = NULL WHERE owner_id = $1`, [userId]);
+    await c.query(`UPDATE agency_applications SET email = NULL, status = CASE WHEN status = 'pending' THEN 'rejected' ELSE status END WHERE user_id = $1`, [userId]);
+    await c.query(`UPDATE agency_requests SET status = 'cancelled', responded_at = NOW() WHERE user_id = $1 AND status = 'pending'`, [userId]);
     // Kişisel içerik: gönderiler yayından kaldırılır, yüklenen fotoğraflar veritabanından silinir.
     await c.query(`UPDATE posts SET is_removed = TRUE WHERE user_id = $1`, [userId]);
     // (Yöneticinin yüklediği banner / duyuru görselleri uygulamanın içeriğidir; hesapla birlikte silinmez.)

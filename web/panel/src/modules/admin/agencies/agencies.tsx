@@ -22,7 +22,12 @@ type Agency = {
   assistantCount: number;
   createdAt: string;
   referrer: { id: string; name: string; agencyCode: string | null } | null;
+  contactEmail: string | null;
+  countryCode: string | null;
+  inviteCode: string | null;
+  createdVia: string;
 };
+const viaText: Record<string, string> = { admin: "Panelden", self: "Uygulamadan", referral: "Davetle" };
 
 const pct = (bps: number | null | undefined) => (bps === null || bps === undefined ? "—" : `%${(bps / 100).toLocaleString("tr-TR", { maximumFractionDigits: 2 })}`);
 
@@ -133,6 +138,12 @@ function AgencyRow({ a, open, onToggle, onChanged }: { a: Agency; open: boolean;
             {fmtDate(a.createdAt, false)}
             {a.referrer ? ` · Davet: ${a.referrer.name}` : ""}
           </p>
+          <p className="text-xs text-gray-500">
+            {viaText[a.createdVia] ?? a.createdVia}
+            {a.countryCode ? ` · ${a.countryCode}` : ""}
+            {a.inviteCode ? ` · Davet kodu ${a.inviteCode}` : ""}
+          </p>
+          {a.contactEmail && <p className="break-all text-xs text-gray-500">{a.contactEmail}</p>}
         </td>
         <td className={tdCls} onClick={(e) => e.stopPropagation()}>
           <UserLink user={{ id: a.ownerId, username: a.ownerUsername }} size={26} />
@@ -367,6 +378,9 @@ type Application = {
   user: { id: string; username: string; displayName: string; publicId: string | null };
   referrer: { id: string; name: string } | null;
   createdBy: string | null;
+  email: string | null;
+  countryCode: string | null;
+  source: string;
 };
 
 function Applications({ onChanged }: { onChanged: () => void }) {
@@ -375,7 +389,7 @@ function Applications({ onChanged }: { onChanged: () => void }) {
   return (
     <Card
       title="Ajans başvuruları"
-      subtitle="Davet Merkezi'nden gelen ajans önerileri"
+      subtitle="Uygulamadan kurulan ajanslar (ayar 'Başvuru' ise) ve Davet Merkezi önerileri"
       action={
         <select value={status} onChange={(e) => setStatus(e.target.value)} className={selectCls} aria-label="Durum">
           <option value="pending">Bekleyen</option>
@@ -428,6 +442,12 @@ function ApplicationCard({ x, onDone }: { x: Application; onDone: () => void }) 
         {x.createdBy ? `Oluşturan: @${x.createdBy} · ` : ""}
         {fmtDate(x.createdAt)}
       </p>
+      {(x.email || x.countryCode) && (
+        <p className="mt-1 break-all text-xs text-gray-400">
+          {x.source === "self" ? "Uygulamadan · " : ""}
+          {[x.countryCode, x.email].filter(Boolean).join(" · ")}
+        </p>
+      )}
       {x.note && <p className="mt-2 text-sm text-gray-300">{x.note}</p>}
       {x.status === "pending" && (
         <div className="mt-3 space-y-2">

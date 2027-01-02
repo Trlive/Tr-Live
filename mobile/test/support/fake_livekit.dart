@@ -283,7 +283,7 @@ class FakePhone {
 
 /// Taklit uygulama sunucusu: tek oda ('r1'), kullanıcı 'u1'.
 class FakeRoomApi {
-  FakeRoomApi({this.type = 'audio', this.layout = 'grid', this.seat, this.role = 'user', this.others = 0, this.rocket = false, this.scoreboard, this.roomPk, this.locked = const []});
+  FakeRoomApi({this.type = 'audio', this.layout = 'grid', this.seat, this.role = 'user', this.others = 0, this.rocket = false, this.scoreboard, this.roomPk, this.locked = const [], this.entry = 200, this.entryDelay = Duration.zero, this.entryBroken = const {}});
   final String type, layout, role;
   int? seat;
 
@@ -297,11 +297,48 @@ class FakeRoomApi {
   final Map<String, dynamic>? scoreboard, roomPk;
   final List<int> locked;
 
+  /// Tek istekli giriş ucunun (GET /entry) durum kodu (404: eski sunucu), yanıt süresi ve sunucunun alamadığı (null) parçalar.
+  final int entry;
+  final Duration entryDelay;
+  final Set<String> entryBroken;
+
+  /// Uygulamanın odayla ilgili okuma istekleri.
+  final List<String> reads = [];
+
   /// Uygulamanın gönderdiği istekler (okuma dışında): yol ve gövde.
   final List<(String, Map<String, dynamic>)> sent = [];
 
   void install() {
-    Api.client = MockClient((r) async {
+    late final Future<http.Response> Function(http.Request r) answer;
+    Future<http.Response> entryAnswer(http.Request q) async {
+      Future<Object?> part(String path) async => jsonDecode((await answer(http.Request('GET', q.url.replace(path: path)))).body);
+      final parts = <String, Object?>{
+        'members': await part('/api/rooms/r1/members'),
+        'messages': [
+          {'id': 'm1', 'text': 'Merhaba oda', 'createdAt': DateTime.now().toIso8601String(), 'user': {'id': 'k9', 'displayName': 'Yazan'}},
+        ],
+        for (final (name, path) in const [
+          ('scoreboard', 'scoreboard'), ('pk', 'pk'), ('roomPk', 'room-pk'), ('luckyBags', 'lucky-bags'), ('micQueue', 'mic/queue'), ('rocket', 'rocket'), ('game', 'game'), //
+        ])
+          name: await part('/api/rooms/r1/$path'),
+        'music': {'state': {'status': 'stopped', 'track': null, 'queue': <Object>[]}},
+        'config': await part('/api/app/config'),
+        'standing': <String, dynamic>{},
+        'activities': <String, dynamic>{},
+        'favorite': {'favorite': true},
+      };
+      for (final b in entryBroken) {
+        parts[b] = null;
+      }
+      reads.clear();
+      await Future<void>.delayed(entryDelay);
+      reads.add('/api/rooms/r1/entry');
+      return http.Response(jsonEncode(parts), 200, headers: {'content-type': 'application/json'});
+    }
+
+    answer = (r) async {
+      if (r.method == 'GET') reads.add(r.url.path);
+      if (r.method == 'GET' && r.url.path.endsWith('/entry')) return entry == 200 ? entryAnswer(r) : http.Response('{"message":"Adres bulunamadı."}', entry, headers: {'content-type': 'application/json; charset=utf-8'});
       http.Response j(Object o) => http.Response(jsonEncode(o), 200, headers: {'content-type': 'application/json'});
       final p = r.url.path;
       if (r.method != 'GET') {
@@ -354,6 +391,7 @@ class FakeRoomApi {
         });
       }
       return j({});
-    });
+    };
+    Api.client = MockClient((r) => answer(r));
   }
 }

@@ -9,6 +9,7 @@ test('web paneli başlığı yalnızca panelin kendi yollarında muaf tutar', ()
   assert.equal(isWebPanelRequest('web-panel', '/auth/login'), true);
   assert.equal(isWebPanelRequest('web-panel', '/agency-center/overview'), true);
   assert.equal(isWebPanelRequest('web-panel', '/me'), true);
+  assert.equal(isWebPanelRequest('web-panel', '/contracts/agency/accept'), true);
 });
 
 test('eski uygulama başlığı taklit etse bile uygulama yollarında muafiyet YOK', () => {

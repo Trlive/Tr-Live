@@ -73,6 +73,9 @@ describe('IDOR / BOLA: ajans ve aile kaynakları (PostgreSQL + HTTP)', { skip, t
       ['POST', `/api/agency-center/${a}/announcement`, { text: 'x' }], ['POST', `/api/agency-center/${a}/assistants/invite`, { userId: B.id }],
       ['POST', `/api/agency-center/${a}/assistants/${fake}/remove`, {}], ['POST', `/api/agency-center/${a}/assistants/${fake}/share`, { percent: 10 }],
       ['POST', `/api/agency-center/${a}/invite`, { userId: B.id }], ['POST', `/api/agency-center/${a}/invites/${fake}/cancel`, {}],
+      ['GET', `/api/agency-center/${a}/invites`], ['POST', `/api/agency-center/${a}/invites`, { ids: '12345678' }],
+      ['GET', `/api/agency-center/${a}/welcome-packs`], ['POST', `/api/agency-center/${a}/welcome-packs`, { userId: B.id }],
+      ['GET', `/api/agency-center/${a}/earnings?period=2026-12`],
       ['POST', `/api/agency-center/${a}/referrals`, { userId: B.id }], ['POST', `/api/agency-center/${a}/referrals/${fake}/cancel`, {}],
       ['POST', `/api/agency-center/${a}/settings`, { autoAccept: true }],
     ];

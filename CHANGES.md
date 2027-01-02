@@ -1,7 +1,64 @@
+## 2.199.0 — Ajans, yayıncı, bayi ve sözleşme düzeni (02.01.2027)
+
+Fiyatlar, bakiyeler, maaş ve prim oranları değişmedi. Veritabanı: 175 (yalnız ekler; geri alma: `tools/sql/geri_al_175_agency_self_service.sql`).
+
+**Giriş:** Hizmet Şartları, Gizlilik Politikası ve Çocuk Güvenliği kutusu işaretlenmeden hiçbir yolla giriş yapılamaz. Şartın adına dokununca metni açılır.
+
+**Ajans Kur**
+- Kullanıcı ajansını uygulamadan kendisi kurar: tanıtım, sonuna kadar okunan sözleşme, sonra ajans adı, e-posta, ülke ve davet kodu. Telefonu doğrulanmamışsa önce numarasını bağlar.
+- Panelden otomatik, yönetici onaylı ya da kapalı seçilir; otomatik gelir.
+
+**Yayıncı daveti**
+- Davet, yayıncının Mesajlar listesinin en üstüne "Ajans Mesajı" sohbeti olarak düşer, telefona bildirim de gider. 7 gün geçerlidir; ajans tek seferde 20 ID'ye kadar davet gönderir.
+- Yayıncı telefonunu doğrulayıp "Kabul Et"e basınca yayıncı olur ve yayıncı sözleşmesini kabul etmiş sayılır.
+
+**Merkezler** (sunucudan gelir, uygulama güncellemesi beklemez)
+- Ajans Merkezi: Ajansım, kazanç dökümü, yayıncılar, asistanlar, transfer geçmişi, duyuru, hoş geldin paketi ve "Yeni Yayıncı Alımı" görevi (ayda bir, 7 günlük çerçeve ve giriş efekti; Coin yok).
+- Davet Merkezi: davet kodu, ilerleme, ödüller, en çok kazananlar.
+- Bayi Merkezi: stok, kullanıcıya yükleme (hemen ya da 5 dakika sonra), bağlı ajans, işletme verileri, araçlar.
+- Asistana verilebilecek payın üst sınırı %50'den %75'e çıktı. Pay ajans sahibinin kendi priminden çıkar; TR Live'ın ödediği tutar ve var olan oranlar değişmez.
+
+**Web yükleme (`/pay`):** uygulamadaki ID ve uygulamanın sohbetine gelen 6 haneli kodla girilir. Ödeme yöntemine göre paketler, bayiye kendi bayi paketleri görünür. Bayi Merkezi'ndeki "Yükleme" düğmesi Google Play sürümünde gizlidir (`docs/BAYI_PLAY_UYUM.md`).
+
+**Cüzdan:** Fasulye'yi Coin'e çevirme sayfası yeni düzene geçti, geçmişi eklendi. Hesap aynı.
+
+**Sözleşmeler**
+- Ajans, yayıncı, bayi ve Davet Merkezi sözleşmeleri Türkçe ve İngilizce olarak uygulamayla gelir, sunucu açılınca yayımlanır (`docs/sozlesmeler/OKU_once.md`). Panelden yayımlanan sürüm onların yerine geçer.
+- Ajans ve yayıncı sözleşmeleri sahibin verdiği örnek metinlerdir; yalnız adlar, tarih, site adresi ve yer (Türkiye, İstanbul Tahkim Merkezi) değişti.
+- Daha önceki onaylar geçerlidir. Yayıncı sözleşmesini hiç onaylamamış yayıncı, Yayıncı Merkezi'nde bir kez onaylar; onaylayana kadar maaşı bekler.
+- Sözleşmeler, Ajans Kur ve merkez sayfaları uygulamanın siyah-altın renklerindedir.
+- Metinleri avukat incelemedi.
+
+**Düzeltilen**
+- Dönem kapandıktan sonra sözleşmesini onaylayan kişinin bekleyen maaşı ya da primi kendiliğinden yatmıyordu; artık yatar.
+- Yayıncının maaş tablosu düşük sütunu gösteriyordu; artık gerçekten ödenen tutarı gösterir. Ödeme hesabı değişmedi.
+
+- Yeni duyurulan iki güvenlik açığı kapatıldı: `ws` 8.23.4 (sunucunun anlık bağlantıları), `js-yaml` (panel derlemesi).
+
+Gerçek telefonda denenmedi.
+
 ## Sunucu — Dış yedek Oracle Linux'ta da gider (30.12.2026)
 
 - Dış yedeği gönderen araç (rclone) yalnız Ubuntu komutuyla kuruluyordu; Oracle Linux 9 kullanan sunucuya hiç kurulmuyor ve dış kopya her seferinde düşüyordu. Artık resmî sürüm, özeti doğrulanarak ilk dış kopyada kurulur.
 - Paneldeki "Son yedek" satırı dış kopyanın gönderildiğini ya da neden gitmediğini yazar. Backblaze'de bölge yazılmazsa adresten alınır.
+
+## 2.198.1 — Akışta takip durumu (30.12.2026)
+
+Veritabanı geçişi yok; fiyatlar ve bakiyeler değişmedi.
+
+- Akışta takip edilen kişinin bütün gönderilerinde "Takip ediliyor" yazar. Eskiden yalnız dokunulan gönderi güncelleniyor, aynı kişinin öbür gönderilerinde "Takip et" kalıyordu. Profilden takip etmek ya da bırakmak da akışa hemen yansır.
+- Oda içindeki kişi kartından yapılan takip de akışa yansır.
+
+## Dayanıklılık ve hız — mimari denetimin ilk beş düzeltmesi (30.12.2026)
+
+Veritabanı geçişi yok. Finans, Coin bakiyeleri, fiyatlar ve tasarım değişmedi. Eski uygulamalar aynen çalışır.
+
+- **Testleri geçmeyen sürüm kurulmaz.** Sunucu yeni sürümü kurmadan önce, tam o sürümün (commit) GitHub testlerinin hepsinin başarılı olduğunu doğrular. Test düştüyse, eksikse, bitmediyse ya da GitHub'a ulaşılamıyorsa kurulum durur ve çalışan sürüm çalışmaya devam eder; nedeni sunucu panelinde yazar. Testler bitene dek beklendiği için ana dala eklenen değişiklik sunucuya eskisinden geç gelir. Depo gizliyse GitHub anahtarında "Actions: Read" izni de gerekir (`deploy/oracle/KURULUM.md`).
+- **Odaya giriş tek istekte.** Yeni uç `GET /api/rooms/:roomId/entry`; kişiler, son 50 mesaj, puanlar, PK, çantalar, sıra, müzik, roket ve oyun bilgisini birlikte verir. Yalnız odadaki kişi okuyabilir. Eski uçlar durur; yeni uygulama, sunucu bu isteği bilmiyorsa eski yola döner.
+- **Dosya deposu (R2) istekleri süresiz beklemez:** yükleme ve indirme 30, denetleme ve silme 15 saniyede kesilir. Depodan okuma ve denetleme isteklerinin hiç gönderilmeden düşmesine yol açan hata da giderildi.
+- **PK saati:** karşılaşma sayısı ne olursa olsun her turda tek sorgu. Giden mesajlar aynı.
+- **LiveKit yönetim hataları artık görünür:** kişi çıkarma, oda kapatma ve mikrofon izni hataları kayda ve yönetim panelindeki ölçümlere yazılır; geçici hatada deneme sayısı sınırlıdır.
+- **Yedek provası** (`tools/yedek_geri_yukleme_provasi.sh`): yedek uzak depodan indirilip ayrı bir PostgreSQL sunucusuna geri yüklenerek de denenebilir.
 
 ## Sunucu — Taraftar hediyeleri (30.12.2026)
 

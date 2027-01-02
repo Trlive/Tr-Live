@@ -5,13 +5,14 @@
 //
 // Alt dosyalar: rooms_mic.routes.js, rooms_moderation.routes.js, rooms_scoreboard.routes.js, rooms_media.routes.js
 import { Router } from 'express';
-import { ACTIVE_ROOM_BY_HOST, CUSTOM_KEY, IMAGE_TYPES, LIVE_SEATS, ROOM_HOT_COINS, SEAT_MANAGERS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeRoom, assertRoomVisible, banMessage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, express, fail, featuresFor, hashPassword, hitLimit, hub, isGhost, leaveOtherRooms, leaveRoom, leaveStaleRooms, loadPublicRow, loadPublicRows, localImage, memberOf, newRoomNumber, noteTask, noteViolation, notifyFriendsRoomOpen, openFromProfile, optionalAuth, ownUploadUrl, ownerFamily, ownerPublic, profileJson, profileOf, publicUser, query, recentlyKicked, refreshGhost, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomDiamonds, roomJson, roomUser, saveUpload, scoresMayReset, setCanPublish, skinUntil, syncProfile, text, tx, uniqueCode, userLimit, uuid } from './rooms.shared.js';
+import { ACTIVE_ROOM_BY_HOST, CUSTOM_KEY, IMAGE_TYPES, LIVE_SEATS, ROOM_HOT_COINS, SUPPORTED_SEATS, USER_PUBLIC_COLUMNS, USER_PUBLIC_JOINS, activeBan, activeEntranceEffect, activeRoom, assertRoomVisible, banMessage, checkPassword, cleanPublic, cleanTags, clientIp, closeMicSessions, closeRoom, express, fail, featuresFor, hashPassword, hitLimit, hub, isGhost, leaveOtherRooms, leaveRoom, leaveStaleRooms, loadPublicRow, loadPublicRows, localImage, memberOf, newRoomNumber, noteTask, noteViolation, notifyFriendsRoomOpen, openFromProfile, optionalAuth, ownUploadUrl, ownerFamily, ownerPublic, profileJson, profileOf, publicUser, query, recentlyKicked, refreshGhost, removeUpload, requireAuth, requireFeature, resolveRoomTheme, roomDiamonds, roomJson, roomUser, saveUpload, scoresMayReset, setCanPublish, skinUntil, syncProfile, text, tx, uniqueCode, userLimit, uuid } from './rooms.shared.js';
 import { router as micRouter } from './rooms_mic.routes.js';
 import { router as moderationRouter } from './rooms_moderation.routes.js';
 import { router as scoreboardRouter } from './rooms_scoreboard.routes.js';
 import { router as mediaRouter } from './rooms_media.routes.js';
 import { hourlyPinnedHost } from './hourly_pin.service.js';
 import { roomList } from './room_list.js';
+import { membersView, isFavoriteHost } from './room_members.service.js';
 import { liveBanText, liveBanned } from './publish_policy.rules.js';
 import { assertBroadcast } from '../publisher/publisher_guard.service.js';
 
@@ -278,8 +279,7 @@ router.delete('/hosts/:userId/favorite', requireAuth, async (req, res) => {
 
 router.get('/hosts/:userId/favorite', requireAuth, async (req, res) => {
   const hostId = uuid(req.params.userId, 'Yayıncı');
-  const r = await query(`SELECT 1 FROM favorite_hosts WHERE user_id = $1 AND host_id = $2`, [req.user.id, hostId]);
-  res.json({ favorite: r.rowCount > 0 });
+  res.json({ favorite: await isFavoriteHost(req.user.id, hostId) });
 });
 
 router.get('/:roomId', requireAuth, async (req, res) => {
@@ -679,51 +679,8 @@ router.post('/:roomId/close', requireAuth, async (req, res) => {
 router.get('/:roomId/members', requireAuth, async (req, res) => {
   const roomId = uuid(req.params.roomId, 'Oda');
   await assertRoomVisible(await activeRoom(roomId), req.user.id);
-  // Üst sınır: kalabalık odada bu uç her çağrıldığında binlerce satır dönüyordu — üstelik
-  // uygulama listeyi düzenli yeniliyor. Popüler bir yayında tek odanın trafiği sunucunun
-  // tamamını yavaşlatabilirdi.
-  //
-  // Sıralama koltuktakileri EN BAŞA koyuyor (seat_index NULLS LAST), bu yüzden kesme yalnızca
-  // dinleyicilerin kuyruğunu etkiler: koltuk çizimi, "boş koltuk var mı" ve "çıkınca oda kapanır
-  // mı" hesapları olduğu gibi doğru kalır.
-  //
-  // `total` ile birlikte döner: arayüz "+1.742 dinleyici" diye gösterebilsin, sayı kaybolmasın.
-  // Oda olay numarası VERİTABANI okumasından ÖNCE alınır: okuma sırasında olan olay "kaçmış" sayılır (en kötü durumda
-  // gereksiz bir yeniden yükleme), hiçbir olay sessizce kaybolmaz. İstemci bunu abonelik onayındaki numarayla karşılaştırır.
-  const seq = hub.roomSeq(roomId);
-  const limit = Math.max(50, Math.min(500, Number.parseInt(req.query.limit, 10) || 300));
-  // Hayalet dinleyicileri uygulama yöneticisi ile odanın sahibi / yardımcısı / moderatörü görür (güvenlik: odada kimin
-  // olduğunu bilmeleri gerekir). Diğer herkes için listede ve sayıda yoktur.
-  const viewerRole = (await query(`SELECT role FROM room_members WHERE room_id = $1 AND user_id = $2`, [roomId, req.user.id])).rows[0]?.role;
-  const isAdmin = req.user.system_role === 'admin' || SEAT_MANAGERS.includes(viewerRole);
-  const visible = `(rm.microphone OR rm.user_id = $2 OR $3 OR NOT is_ghost(rm.user_id))`;
-  const [r, c] = await Promise.all([
-    query(
-      `SELECT rm.role, rm.microphone, rm.seat_index, rm.joined_at, is_ghost(rm.user_id) AS ghost_now, ${USER_PUBLIC_COLUMNS}
-       FROM room_members rm JOIN users u ON u.id = rm.user_id ${USER_PUBLIC_JOINS}
-       WHERE rm.room_id = $1
-         -- Hayalet (SWIP) dinleyiciler listede görünmez (kendisi ve uygulama yöneticisi hariç); mikrofondaysa görünür.
-         AND ${visible}
-       ORDER BY rm.seat_index NULLS LAST, rm.joined_at
-       LIMIT $4`,
-      [roomId, req.user.id, isAdmin, limit],
-    ),
-    query(
-      `SELECT COUNT(*)::int AS n FROM room_members rm WHERE rm.room_id = $1 AND ${visible}`,
-      [roomId, req.user.id, isAdmin],
-    ),
-  ]);
-  res.json({
-    seq,
-    total: c.rows[0].n,
-    truncated: c.rows[0].n > r.rowCount,
-    members: r.rows.map((m) => ({
-      userId: m.id, role: m.role, microphone: m.microphone, seatIndex: m.seat_index, joinedAt: m.joined_at,
-      // Yalnız onu görebilenlere (yönetici / oda yetkilisi / kendisi) "hayalet" işareti.
-      ghost: m.ghost_now === true && !m.microphone ? true : undefined,
-      user: roomUser(m, req.user.id),
-    })),
-  });
+  const viewerRole = (await memberOf(roomId, req.user.id))?.role;
+  res.json(await membersView(roomId, req.user, viewerRole, Number.parseInt(req.query.limit, 10)));
 });
 
 // Uygulamadan düzenli gelen "oda açık" sinyali: üyeyi canlı tutar ve oda arada kapanmışsa istemciye hemen 404 döner.

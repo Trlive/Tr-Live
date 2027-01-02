@@ -47,11 +47,18 @@ router.get('/announcements', requireAuth, async (req, res) => {
     `SELECT id, kind, title, body, image_url, link_url, meta, created_at FROM announcements WHERE ($1::text IS NULL OR kind = $1) ORDER BY created_at DESC LIMIT 50`,
     [kind],
   );
-  res.json({
-    announcements: r.rows.map((a) => ({
-      id: a.id, kind: a.kind, title: a.title, text: a.body, imageUrl: a.image_url ?? null, linkUrl: a.link_url ?? null, meta: a.meta ?? null, createdAt: a.created_at,
-    })),
-  });
+  const list = r.rows.map((a) => ({
+    id: a.id, kind: a.kind, title: a.title, text: a.body, imageUrl: a.image_url ?? null, linkUrl: a.link_url ?? null, meta: a.meta ?? null, createdAt: a.created_at,
+  }));
+  // "TR Live Ekibi" sohbeti: herkese giden duyurularla kişiye özel mesajlar (web yükleme kodu) birlikte, yeniden eskiye.
+  if (kind === 'team') {
+    const own = await query(
+      `SELECT id, body, created_at FROM user_notifications WHERE user_id = $1 AND kind = 'team_message' ORDER BY id DESC LIMIT 20`, [req.user.id],
+    );
+    list.push(...own.rows.map((n) => ({ id: `n${n.id}`, kind, title: '', text: n.body, imageUrl: null, linkUrl: null, meta: null, createdAt: n.created_at })));
+    list.sort((x, y) => new Date(y.createdAt) - new Date(x.createdAt));
+  }
+  res.json({ announcements: list.slice(0, 50) });
 });
 
 // Kart rozetleri: türe göre okunmamış duyuru sayıları ve yeni takipçiler. Her kart kendi okunma zamanını tutar
@@ -60,18 +67,32 @@ router.get('/inbox-summary', requireAuth, async (req, res) => {
   const seen = (k) => `COALESCE((u.inbox_seen->>'${k}')::timestamptz, u.announcements_seen_at)`;
   const r = await query(
     `SELECT
-       (SELECT COUNT(*)::int FROM announcements a WHERE a.kind = 'team' AND a.created_at > ${seen('team')}) AS team,
+       ((SELECT COUNT(*)::int FROM announcements a WHERE a.kind = 'team' AND a.created_at > ${seen('team')})
+        + (SELECT COUNT(*)::int FROM user_notifications n WHERE n.user_id = u.id AND n.kind = 'team_message' AND n.created_at > ${seen('team')})) AS team,
        (SELECT COUNT(*)::int FROM announcements a WHERE a.kind = 'event' AND a.created_at > ${seen('event')}) AS event,
        (SELECT COUNT(*)::int FROM announcements a WHERE a.kind = 'reward' AND a.created_at > ${seen('reward')}) AS reward,
        (SELECT COUNT(*)::int FROM follows f WHERE f.followed_id = u.id AND f.created_at > u.announcements_seen_at) AS followers,
        ((SELECT COUNT(*)::int FROM agency_requests q JOIN agencies ag ON ag.id = q.agency_id AND ag.status = 'active'
-          WHERE q.user_id = u.id AND q.direction = 'invite' AND q.status = 'pending')
+          WHERE q.user_id = u.id AND q.direction = 'invite' AND q.status = 'pending' AND q.created_at > NOW() - INTERVAL '7 days')
         + (SELECT COUNT(*)::int FROM agency_assistants s JOIN agencies ag ON ag.id = s.agency_id AND ag.status = 'active'
-          WHERE s.user_id = u.id AND s.status = 'pending' AND s.created_at > NOW() - INTERVAL '7 days')) AS agency
-     FROM users u WHERE u.id = $1`,
+          WHERE s.user_id = u.id AND s.status = 'pending' AND s.created_at > NOW() - INTERVAL '7 days')) AS agency,
+       ac.role, ac.state, ac.at, ac.name
+     FROM users u LEFT JOIN LATERAL (
+       -- Mesaj listesindeki "Ajans Mesajı" sohbetinin son daveti (30 gün); yanıt bekleyen davet önce gelir.
+       SELECT z.role, z.at, ag.name, CASE WHEN z.state <> 'pending' THEN z.state WHEN ag.status <> 'active' THEN 'cancelled' ELSE 'pending' END AS state
+         FROM (SELECT 'host' AS role, q.agency_id, q.created_at AS at,
+                 CASE WHEN q.status = 'pending' AND q.created_at <= NOW() - INTERVAL '7 days' THEN 'expired' ELSE q.status END AS state
+                 FROM agency_requests q WHERE q.user_id = u.id AND q.direction = 'invite' AND q.created_at > NOW() - INTERVAL '30 days'
+               UNION ALL
+               SELECT 'assistant', s.agency_id, s.created_at, 'pending' FROM agency_assistants s
+                WHERE s.user_id = u.id AND s.status = 'pending' AND s.created_at > NOW() - INTERVAL '7 days') z
+         JOIN agencies ag ON ag.id = z.agency_id
+        ORDER BY (z.state = 'pending' AND ag.status = 'active') DESC, z.at DESC LIMIT 1) ac ON TRUE
+     WHERE u.id = $1`,
     [req.user.id],
   );
-  res.json(r.rows[0] ?? { team: 0, event: 0, reward: 0, followers: 0, agency: 0 });
+  const { role, state, at, name, ...counts } = r.rows[0] ?? { team: 0, event: 0, reward: 0, followers: 0, agency: 0 };
+  res.json({ ...counts, agencyChat: at ? { role, state, at, agency: name } : null });
 });
 
 // Kart açılınca o türün rozeti sıfırlanır; tür verilmezse (eski sürüm) hepsi.

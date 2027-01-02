@@ -1,19 +1,22 @@
-import { clientIp } from '../../middleware/security/firewall.js';
+import { clientIp, userLimit } from '../../middleware/security/firewall.js';
 import { acceptWithAction } from '../contracts/contracts.service.js';
 import { cleanDevice } from '../../shared/rules/device.rules.js';
-import { requireContract } from '../contracts/contracts.routes.js';
+import { contractLang, requireContract } from '../contracts/contracts.routes.js';
 import { Router } from 'express';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
 import { fail, uuid, text } from '../../shared/errors/http.js';
 import { ownUploadUrl } from '../media/images.service.js';
-import crypto from 'node:crypto';
 import { periodBounds, parsePeriodKey } from '../payroll/settlement.service.js';
 import { loadConfig, configJson, hostProgress, hostStatementJson, agencyStatementJson, assistantStatementJson } from '../wallet/payouts.service.js';
 import { estimateHosts, agencyGiftRows, agencyPrimSummary } from '../payroll/agency_metrics.service.js';
 import { salaryStatus } from '../wallet/instant_salary.service.js';
-import { agencyAccess, requireOwner, logTransfer, applyTransfer, lockOpenTransfers, notifyTransferResult, ESCALATE_DAYS } from './agency_ops.service.js';
+import {
+  agencyAccess, requireOwner, logTransfer, applyTransfer, lockOpenTransfers, notifyTransferResult, ESCALATE_DAYS, BROADCASTER_INVITE_DAYS,
+} from './agency_ops.service.js';
+import { assertPhone, createInfo, createOwnAgency, ensureAgencyCode, phoneMissing } from './agency_create.service.js';
+import { invitesFor, sendBroadcasterInvite } from './agency_invites.service.js';
 import { claimPublisher, readProof, withGuard } from '../publisher/publisher_guard.service.js';
 import { notifyUser } from '../notifications/notify.service.js';
 import { openDispute, listMine as listMyDisputes } from './agency_disputes.service.js';
@@ -36,23 +39,6 @@ const publicAgencyJson = (a) => { const j = agencyJson(a); delete j.agencyCode; 
 // Yönetim ekranlarında (ajans sahibi/yönetici) gerçek kimlik gösterilir; "gizli kullanıcı" maskesi uygulanmaz.
 export const memberJson = (x) => ({ id: x.id, username: x.username, displayName: x.display_name, avatarUrl: x.avatar_url, publicId: x.public_id ?? undefined });
 
-// 8 haneli ajans kodu (ilk hane 0 olmaz).
-export async function ensureAgencyCode(agencyId, run = query) {
-  const cur = (await run(`SELECT agency_code FROM agencies WHERE id = $1`, [agencyId])).rows[0];
-  if (!cur) return null;
-  if (cur.agency_code) return cur.agency_code;
-  for (let i = 0; i < 10; i += 1) {
-    const code = String(10000000 + crypto.randomInt(0, 90000000));
-    try {
-      const r = await run(`UPDATE agencies SET agency_code = $2 WHERE id = $1 AND agency_code IS NULL RETURNING agency_code`, [agencyId, code]);
-      return r.rows[0]?.agency_code ?? (await run(`SELECT agency_code FROM agencies WHERE id = $1`, [agencyId])).rows[0].agency_code;
-    } catch (error) {
-      if (error.code !== '23505') throw error;
-    }
-  }
-  throw fail('Ajans kodu üretilemedi.', 503);
-}
-
 async function ownedAgency(userId) {
   return (await query(`SELECT * FROM agencies WHERE owner_id = $1 AND status <> 'rejected'`, [userId])).rows[0] || null;
 }
@@ -72,9 +58,15 @@ router.get('/agencies', async (req, res) => {
   res.json({ agencies: r.rows.map(publicAgencyJson) });
 });
 
-// Ajansı yalnızca yönetici açar (Yönetim → Ajans/Yayıncı → "Ajans aç" ya da Davet Merkezi önerisini onaylar).
-router.post('/agencies', async () => {
-  throw fail('Ajanslar yönetici tarafından açılır. Ajans kurmak için destek ile iletişime geçin.', 403);
+// Ajans Kur (uygulama): kullanıcı sözleşmeyi kabul edip ad, e-posta, ülke ve davet koduyla ajansını kendisi kurar. Yönetici de
+// panelden ajans açabilir (admin_agencies.routes.js). Kurallar: agency_create.service.js.
+router.get('/agencies/create-info', async (req, res) => { res.json(await createInfo(req.user)); });
+
+router.post('/agencies', userLimit('agency_create', 10, 3600e3), async (req, res) => {
+  const out = await createOwnAgency(req.user, req.body, { lang: contractLang(req), ip: clientIp(req), device: cleanDevice(req.body?.device) });
+  if (out.agency) return res.status(201).json({ ok: true, agency: { ...agencyJson(out.agency), inviteCode: out.agency.invite_code } });
+  const x = out.application;
+  res.status(202).json({ ok: true, application: { id: x.id, name: x.name, status: x.status, createdAt: x.created_at } });
 });
 
 router.get('/agencies/mine', async (req, res) => {
@@ -89,8 +81,11 @@ router.get('/agencies/mine', async (req, res) => {
     `SELECT s.id, s.share_bps, a.id AS agency_id, a.name, a.logo_url, a.status FROM agency_assistants s JOIN agencies a ON a.id = s.agency_id
      WHERE s.user_id = $1 AND s.status = 'active'`, [req.user.id],
   )).rows[0];
+  const info = owned || assistant ? null : await createInfo(req.user);
   res.json({
     owned: owned ? agencyJson(owned) : null,
+    // Profilde "Ajans Kur": ajansı olmayan ve asistanlık yapmayan kullanıcıda (bekleyen başvuru varsa da görünür, durumunu gösterir).
+    canCreate: Boolean(info && (info.canCreate || info.application)),
     membership: membership ? {
       broadcasterStatus: membership.status,
       agency: membership.id ? { id: membership.id, name: membership.name, logoUrl: membership.logo_url, description: membership.description, status: membership.agency_status } : null,
@@ -195,41 +190,15 @@ router.get('/agencies/:agencyId/requests', async (req, res) => {
        u.id, u.username, u.display_name, u.avatar_url, u.public_id
      FROM agency_requests q JOIN users u ON u.id = q.user_id LEFT JOIN users iu ON iu.id = q.invited_by
      WHERE q.agency_id = $1 AND q.status = 'pending' AND ($2::uuid IS NULL OR q.invited_by = $2)
+       AND (q.direction <> 'invite' OR q.created_at > NOW() - ($3::int * INTERVAL '1 day'))
      ORDER BY q.created_at DESC`,
-    [acc.agency.id, acc.role === 'assistant' ? req.user.id : null],
+    [acc.agency.id, acc.role === 'assistant' ? req.user.id : null, BROADCASTER_INVITE_DAYS],
   );
   res.json({ requests: r.rows.map((x) => ({
     id: x.request_id, direction: x.direction, createdAt: x.request_created_at, user: memberJson(x),
     invitedBy: x.invited_by ? { id: x.invited_by, displayName: x.invited_by_name } : null,
   })) });
 });
-
-/** Yayıncı daveti (ajans sahibi ya da asistan). Başka ajanstaki yayıncı kabul ederse transfer isteği oluşur. */
-export async function sendBroadcasterInvite(acc, inviter, userId) {
-  const a = acc.agency;
-  if (a.status !== 'active') throw fail('Ajans henüz aktif değil.', 409);
-  if (userId === inviter.id) throw fail('Kendinizi davet edemezsiniz.');
-  const target = (await query(`SELECT account_status FROM users WHERE id = $1`, [userId])).rows[0];
-  if (!target || target.account_status !== 'active') throw fail('Kullanıcı bulunamadı.', 404);
-  const b = (await query(`SELECT status, agency_id FROM broadcasters WHERE user_id = $1`, [userId])).rows[0];
-  if (b?.status === 'suspended') throw fail('Bu kullanıcının yayıncılığı askıya alınmış; davet edilemez.', 409);
-  if (b?.agency_id === a.id) throw fail('Bu yayıncı zaten ajansınızda.', 409);
-  if ((await query(`SELECT 1 FROM agency_transfers WHERE user_id = $1 AND status IN ('pending_source','pending_platform')`, [userId])).rowCount) {
-    throw fail('Bu yayıncının bekleyen bir transfer isteği var.', 409);
-  }
-  try {
-    const r = await query(
-      `INSERT INTO agency_requests(agency_id, user_id, direction, invited_by) VALUES($1,$2,'invite',$3) RETURNING id`,
-      [a.id, userId, acc.role === 'assistant' ? inviter.id : null],
-    );
-    // Davet, kullanıcının Mesajlar sayfasına düşer.
-    hub.sendToUser(userId, { type: 'agency_invite', requestId: r.rows[0].id, agency: { id: a.id, name: a.name, logoUrl: a.logo_url }, transfer: Boolean(b?.agency_id) });
-    return { requestId: r.rows[0].id, transfer: Boolean(b?.agency_id) };
-  } catch (error) {
-    if (error.code === '23505') throw fail('Bu kullanıcı için bekleyen bir davet zaten var.', 409);
-    throw error;
-  }
-}
 
 router.post('/agencies/:agencyId/invite', async (req, res) => {
   const acc = await agencyAccess(uuid(req.params.agencyId, 'Ajans'), req.user);
@@ -265,13 +234,19 @@ router.post('/agency-requests/:requestId/respond', async (req, res) => {
     const agency = (await c.query(`SELECT * FROM agencies WHERE id = $1`, [q.agency_id])).rows[0];
     const allowed = q.direction === 'apply' ? agency.owner_id === req.user.id : q.user_id === req.user.id;
     if (!allowed) throw fail('Bu isteği yanıtlama yetkiniz yok.', 403);
+    // 7 gün içinde yanıtlanmayan davet reddedilmiş sayılır (davet geçmişinde "Süresi doldu").
+    if (q.direction === 'invite' && Date.now() - new Date(q.created_at).getTime() > BROADCASTER_INVITE_DAYS * 86400e3) {
+      await c.query(`UPDATE agency_requests SET status = 'expired', responded_at = NOW() WHERE id = $1`, [q.id]);
+      return { expired: true };
+    }
     // Eski (davet sisteminden önceki) başvurular artık kabul edilemez; yalnızca reddedilir.
     if (accept && q.direction === 'apply') throw fail(INVITE_ONLY, 403);
     let result = { accepted: accept };
     if (accept) {
       if (agency.status !== 'active') throw fail('Ajans aktif değil.', 409);
-      // Yayıncı sözleşmesi, daveti kabul etme işlemiyle AYNI işlemde OTOMATİK kabul edilir (bloke eden ekran yok; kullanıcı kararı).
-      await acceptWithAction(c, req.user, 'broadcaster', { via: 'agency_invite', ip: clientIp(req), device: cleanDevice(req.body?.device) });
+      await assertPhone(req.user, 'Hesabınızın güvenliğini sağlamak için, bir ajansa katılmadan önce telefon numaranızı bağlayın.');
+      // Yayıncı sözleşmesi, daveti kabul etme işlemiyle AYNI işlemde OTOMATİK kabul edilir (davet kartında metnin bağlantısı durur).
+      await acceptWithAction(c, req.user, 'broadcaster', { via: 'agency_invite', ip: clientIp(req), device: cleanDevice(req.body?.device), lang: contractLang(req) });
       const b = (await c.query(`SELECT status, agency_id FROM broadcasters WHERE user_id = $1 FOR UPDATE`, [q.user_id])).rows[0];
       if (b?.status === 'suspended') throw fail('Yayıncılığınız askıya alınmış. Destek ile iletişime geçin.', 409);
       if (b?.agency_id === agency.id) throw fail('Zaten bu ajansın yayıncısısınız.', 409);
@@ -308,8 +283,13 @@ router.post('/agency-requests/:requestId/respond', async (req, res) => {
       await c.query(`UPDATE agency_requests SET status = 'cancelled', responded_at = NOW() WHERE user_id = $1 AND status = 'pending' AND id <> $2`, [q.user_id, q.id]);
     }
     await c.query(`UPDATE agency_requests SET status = $2, responded_at = NOW() WHERE id = $1`, [q.id, accept ? 'accepted' : 'rejected']);
-    return result;
+    return { ...result, agency, inviterId: q.invited_by ?? agency.owner_id };
   }));
+  if (out.expired) throw fail('Davetin süresi dolmuş.', 410);
+  const { agency, inviterId } = out;
+  if (accept && out.transfer !== 'pending') {
+    notifyUser(inviterId, 'agency_notice', 'Yayıncı katıldı', `${req.user.display_name || req.user.username} davetini kabul etti ve "${agency.name}" ajansına katıldı.`, { agencyId: agency.id });
+  }
   if (out.transfer === 'pending') {
     const src = (await query(`SELECT owner_id, name FROM agencies WHERE id = $1`, [out.fromAgencyId])).rows[0];
     if (src) {
@@ -318,7 +298,7 @@ router.post('/agency-requests/:requestId/respond', async (req, res) => {
         { transferId: out.transferId });
     }
   }
-  delete out.fromAgencyId;
+  delete out.fromAgencyId; delete out.agency; delete out.inviterId;
   res.json({ ok: true, ...out });
 });
 
@@ -328,12 +308,13 @@ router.post('/agencies/:agencyId/self-join', async (req, res) => {
   const a = acc.agency;
   if (a.owner_id !== req.user.id) throw fail('Yalnızca ajans sahibi.', 403);
   if (a.status !== 'active') throw fail('Ajans henüz aktif değil.', 409);
+  await assertPhone(req.user, 'Yayıncı olmak için önce telefon numaranı doğrulamalısın.');
   const proof = await readProof(req.user, req.body, 'application');
   await withGuard(() => tx(async (c) => {
     const b = (await c.query(`SELECT status, agency_id FROM broadcasters WHERE user_id = $1 FOR UPDATE`, [req.user.id])).rows[0];
     if (b?.status === 'suspended') throw fail('Yayıncılığınız askıya alınmış. Destek ile iletişime geçin.', 409);
     if (b?.agency_id === a.id && b.status === 'approved') throw fail('Zaten bu ajansın yayıncısısınız.', 409);
-    await acceptWithAction(c, req.user, 'broadcaster', { via: 'self_join', ip: clientIp(req), device: cleanDevice(req.body?.device) });
+    await acceptWithAction(c, req.user, 'broadcaster', { via: 'self_join', ip: clientIp(req), device: cleanDevice(req.body?.device), lang: contractLang(req) });
     if (b?.agency_id && b.agency_id !== a.id) throw fail('Başka bir ajansa bağlısınız. Önce o ajanstan ayrılın.', 409);
     await claimPublisher(c, { user: req.user, device: req.body?.device, proof, via: 'self_join' });
     await c.query(
@@ -374,15 +355,15 @@ router.post('/broadcaster/apply', async () => { throw fail(INVITE_ONLY, 403); })
 
 const transferJson = (t) => ({
   id: t.id, kind: t.kind, status: t.status, createdAt: t.created_at, autoAt: t.auto_at, decidedAt: t.decided_at, note: t.note ?? null,
-  from: t.from_agency_id ? { id: t.from_agency_id, name: t.from_name ?? null } : null,
-  to: t.to_agency_id ? { id: t.to_agency_id, name: t.to_name ?? null } : null,
+  from: t.from_agency_id ? { id: t.from_agency_id, name: t.from_name ?? null, agencyCode: t.from_code ?? null } : null,
+  to: t.to_agency_id ? { id: t.to_agency_id, name: t.to_name ?? null, agencyCode: t.to_code ?? null } : null,
   user: t.u_id ? { id: t.u_id, username: t.u_username, displayName: t.u_display_name, avatarUrl: t.u_avatar_url, publicId: t.u_public_id ?? null } : undefined,
   invitedBy: t.invited_by ? { id: t.invited_by, displayName: t.inv_name ?? null } : null,
   // Kaynak ajansın reddettiği transfer 7 gün içinde platforma taşınabilir (platformun kararı kesindir).
   canEscalate: t.status === 'rejected' && Boolean(t.decided_at) && !String(t.note ?? '').startsWith('Platform:')
     && Date.now() - new Date(t.decided_at).getTime() < ESCALATE_DAYS * 86400e3,
 });
-export const TRANSFER_SELECT = `SELECT t.*, fa.name AS from_name, ta.name AS to_name, iu.display_name AS inv_name,
+export const TRANSFER_SELECT = `SELECT t.*, fa.name AS from_name, ta.name AS to_name, fa.agency_code AS from_code, ta.agency_code AS to_code, iu.display_name AS inv_name,
     u.id AS u_id, u.username AS u_username, u.display_name AS u_display_name, u.avatar_url AS u_avatar_url, u.public_id AS u_public_id
   FROM agency_transfers t JOIN users u ON u.id = t.user_id
   LEFT JOIN agencies fa ON fa.id = t.from_agency_id LEFT JOIN agencies ta ON ta.id = t.to_agency_id LEFT JOIN users iu ON iu.id = t.invited_by`;
@@ -462,8 +443,9 @@ router.get('/broadcaster/requests', async (req, res) => {
   const r = await query(
     `SELECT q.id, q.direction, q.created_at, a.id AS agency_id, a.name AS agency_name, a.logo_url AS agency_logo,
        (SELECT b.agency_id FROM broadcasters b WHERE b.user_id = q.user_id AND b.status = 'approved') AS current_agency
-     FROM agency_requests q JOIN agencies a ON a.id = q.agency_id WHERE q.user_id = $1 AND q.status = 'pending' ORDER BY q.created_at DESC`,
-    [req.user.id],
+     FROM agency_requests q JOIN agencies a ON a.id = q.agency_id WHERE q.user_id = $1 AND q.status = 'pending'
+       AND (q.direction <> 'invite' OR q.created_at > NOW() - ($2::int * INTERVAL '1 day')) ORDER BY q.created_at DESC`,
+    [req.user.id, BROADCASTER_INVITE_DAYS],
   );
   res.json({
     requests: r.rows.map((x) => ({
@@ -471,6 +453,11 @@ router.get('/broadcaster/requests', async (req, res) => {
       transfer: Boolean(x.current_agency && x.current_agency !== x.agency_id),
     })),
   });
+});
+
+// "Ajans Mesajı" sohbetindeki davet kartları (davet eden, ajans, durum, kalan süre).
+router.get('/broadcaster/invites', async (req, res) => {
+  res.json({ invites: await invitesFor(req.user.id), inviteDays: BROADCASTER_INVITE_DAYS, phoneRequired: await phoneMissing(req.user) });
 });
 
 router.get('/broadcaster/transfers', async (req, res) => {

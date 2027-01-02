@@ -46,17 +46,19 @@ export const INBOX_ALERTS_SQL = `SELECT
         AND ${visibleTo('u.id', 'dm.sender_id', 'dm.created_at')} AND ${countableSender('u.id', 'dm.sender_id')}) AS dm,
     (SELECT COUNT(*)::int FROM user_notifications n WHERE n.user_id = u.id AND n.id > u.notify_seen_id
         AND n.created_at > NOW() - INTERVAL '7 days'
-        AND n.kind NOT IN ('friend_request', 'relation_request')) AS notify, -- istekler aşağıda zaten sayılır
+        AND n.kind NOT IN ('friend_request', 'relation_request', 'team_message')) AS notify, -- istekler ve ekip mesajı aşağıda sayılır
     ((SELECT COUNT(*)::int FROM friend_requests fr WHERE fr.target_id = u.id AND fr.status = 'pending' AND fr.created_at > NOW() - INTERVAL '7 days'
         AND ${countableSender('u.id', 'fr.requester_id')})
       + (SELECT COUNT(*)::int FROM cp_pairs WHERE (user_a = u.id OR user_b = u.id) AND request_kind IS NOT NULL
            AND request_from <> u.id AND request_at > NOW() - INTERVAL '24 hours'
            AND EXISTS (SELECT 1 FROM users ru WHERE ru.id = request_from AND ru.account_status = 'active'))) AS friends,
     (SELECT COUNT(*)::int FROM support_messages WHERE user_id = u.id AND from_staff = TRUE AND read_at IS NULL) AS support,
-    (SELECT COUNT(*)::int FROM announcements a WHERE a.kind IN ('team', 'event', 'reward')
-        AND a.created_at > COALESCE((u.inbox_seen->>a.kind)::timestamptz, u.announcements_seen_at)) AS official,
+    ((SELECT COUNT(*)::int FROM announcements a WHERE a.kind IN ('team', 'event', 'reward')
+        AND a.created_at > COALESCE((u.inbox_seen->>a.kind)::timestamptz, u.announcements_seen_at))
+      + (SELECT COUNT(*)::int FROM user_notifications n WHERE n.user_id = u.id AND n.kind = 'team_message'
+           AND n.created_at > COALESCE((u.inbox_seen->>'team')::timestamptz, u.announcements_seen_at))) AS official,
     ((SELECT COUNT(*)::int FROM agency_requests q JOIN agencies ag ON ag.id = q.agency_id AND ag.status = 'active'
-        WHERE q.user_id = u.id AND q.direction = 'invite' AND q.status = 'pending')
+        WHERE q.user_id = u.id AND q.direction = 'invite' AND q.status = 'pending' AND q.created_at > NOW() - INTERVAL '7 days')
      + (SELECT COUNT(*)::int FROM agency_assistants s JOIN agencies ag ON ag.id = s.agency_id AND ag.status = 'active'
         WHERE s.user_id = u.id AND s.status = 'pending' AND s.created_at > NOW() - INTERVAL '7 days')) AS agency,
     (SELECT COUNT(*)::int FROM family_messages m JOIN family_members fm ON fm.family_id = m.family_id AND fm.user_id = u.id

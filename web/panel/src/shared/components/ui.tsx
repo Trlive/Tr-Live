@@ -2,6 +2,8 @@
 
 import type { ReactNode } from "react";
 import { AlertTriangle, Inbox, Loader2, RefreshCw } from "lucide-react";
+import { inApp } from "@/core/api/api";
+import { t } from "@/shared/utils/i18n";
 
 export function PageHeader({
   icon,
@@ -16,6 +18,8 @@ export function PageHeader({
   description?: string;
   action?: ReactNode;
 }) {
+  // Uygulamada başlığı üst çubuk yazar; burada yalnız açıklama kalır.
+  if (inApp()) return <div className="mb-4 space-y-3 px-1">{description && <p className="text-[13px] leading-5 text-gray-400">{description}</p>}{action}</div>;
   return (
     <div className="mb-8 flex flex-col justify-between gap-4 md:flex-row md:items-end">
       <div>
@@ -79,11 +83,11 @@ export function Card({ title, subtitle, action, children }: { title?: string; su
   );
 }
 
-export function Loading({ label = "Yükleniyor..." }: { label?: string }) {
+export function Loading({ label }: { label?: string }) {
   return (
     <div className="flex items-center justify-center gap-3 py-14 text-sm text-gray-400">
       <Loader2 size={18} className="animate-spin text-[#d7b56d]" />
-      {label}
+      {label ?? t("Yükleniyor...")}
     </div>
   );
 }
@@ -98,7 +102,7 @@ export function ErrorBox({ message, onRetry }: { message: string; onRetry?: () =
       {onRetry && (
         <button type="button" onClick={onRetry} className="inline-flex items-center gap-2 rounded-lg border border-red-400/30 px-3 py-1.5 text-xs hover:bg-red-500/10">
           <RefreshCw size={14} />
-          Tekrar dene
+          {t("Tekrar dene")}
         </button>
       )}
     </div>

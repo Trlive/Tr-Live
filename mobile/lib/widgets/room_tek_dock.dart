@@ -45,7 +45,9 @@ class RoomTekDock extends StatefulWidget {
   final String roomId;
   /// Oyun penceresinin üstünde durur: odadaki mikrofon koltukları (oturanlar, konuşanlar) ve mikrofon sırası.
   final WidgetBuilder? seatStrip;
-  const RoomTekDock({super.key, required this.roomId, this.seatStrip});
+  /// Odaya girişte gelen oyun durumu (`{game: ...}`); yoksa ayrıca istenir.
+  final Map<String, dynamic>? initial;
+  const RoomTekDock({super.key, required this.roomId, this.seatStrip, this.initial});
 
   @override
   State<RoomTekDock> createState() => RoomTekDockState();
@@ -75,7 +77,12 @@ class RoomTekDockState extends State<RoomTekDock> with SingleTickerProviderState
       if (mounted && !RoomDock.minimized.value) _load();
     });
     RoomDock.minimized.addListener(_onRoomDock);
-    _load();
+    if (widget.initial == null) {
+      _load();
+    } else {
+      final g = mapOf(widget.initial!['game']);
+      if (g != null) scheduleMicrotask(() => _apply(g));
+    }
   }
 
   @override

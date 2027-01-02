@@ -18,6 +18,7 @@ import { createTopupRequest, requestView, packageView, loadPackages, methodView,
 import { idempotent } from '../../middleware/validation/idempotency.js';
 import { hub } from '../../infrastructure/websocket/realtime.js';
 import { notifyUser } from '../notifications/notify.service.js';
+import { dealerCash, linkedAgency, parentDealer } from './dealer_center.service.js';
 
 export const router = Router();
 router.use(requireAuth);
@@ -48,12 +49,19 @@ router.get('/me', async (req, res) => {
      ORDER BY t.created_at DESC LIMIT 50`,
     [d.id],
   )).rows;
+  const cfg = await getConfig();
+  const channel = clientChannel(req);
   res.json({
-    dealer: { id: d.id, name: d.name, coinBalance: String(d.coin_balance), isSub: !!d.parent_dealer_id,
+    dealer: { id: d.id, name: d.name, coinBalance: String(d.coin_balance), isSub: !!d.parent_dealer_id, ownerPublicId: req.user.public_id ?? null,
       stockCostTry: Number(d.stock_cost_try ?? 0).toFixed(2),
       avgCostPer1000: BigInt(d.coin_balance) > 0n ? (Number(d.stock_cost_try ?? 0) * 1000 / Number(d.coin_balance)).toFixed(2) : null },
     // Bu istemcide stok alımı (kart / USDT / havale) gösterilebilir mi (bkz. payments/billing_choice.rules.js).
-    stockPurchase: externalPaymentAllowed(clientChannel(req), await getConfig()),
+    stockPurchase: externalPaymentAllowed(channel, cfg),
+    // "Yükleme": stok alımını telefonun tarayıcısında, web yükleme sayfasında açar. Google Play sürümünde Play dışı yol
+    // yalnız izinli ülkelerde ya da işletme sahibi panelden açtıysa gösterilir.
+    webTopup: cfg.payWebTopupEnabled !== false && (externalPaymentAllowed(channel, cfg) || cfg.dealerWebTopupInPlay === true),
+    agency: await linkedAgency(req.user.id),
+    manager: await parentDealer(d),
     transactions: tr.map((t) => ({ id: t.id, type: t.type, coinAmount: String(t.coin_amount), description: t.description, username: t.username, createdAt: t.created_at })),
   });
 });
@@ -82,8 +90,8 @@ router.get('/stats', async (req, res) => {
      GROUP BY u.id ORDER BY MAX(t.created_at) DESC LIMIT 8`,
     [d.id],
   )).rows;
-  // İşletme verileri (Yoho "İşletmeye Genel Bakış"): tüm zamanlar — satılan Coin, başarılı sipariş, tekil müşteri,
-  // onaylanan stok yüklemelerinin toplam bedeli (TL).
+  // İşletme verileri (Yoho "İşletmeye Genel Bakış"): tüm zamanlar — nakit yükleme, alınan / satılan Coin, başarılı sipariş,
+  // tekil müşteri.
   const all = (await query(
     `SELECT COALESCE(SUM(coin_amount) FILTER (WHERE type = 'sale' AND status <> 'refunded'), 0)::text AS coins,
             COUNT(*) FILTER (WHERE type = 'sale' AND status = 'done')::int AS orders,
@@ -92,11 +100,8 @@ router.get('/stats', async (req, res) => {
      FROM dealer_transactions WHERE dealer_id = $1`,
     [d.id, req.user.id],
   )).rows[0];
-  const cash = (await query(
-    `SELECT COALESCE(SUM(price_try), 0)::text AS try FROM dealer_topup_requests WHERE dealer_id = $1 AND status = 'approved'`, [d.id],
-  ).catch(() => ({ rows: [{ try: '0' }] }))).rows[0];
   res.json({
-    total: { coins: all.coins, orders: all.orders, customers: all.customers, scheduled: all.scheduled, cashTry: cash.try },
+    total: { coins: all.coins, orders: all.orders, customers: all.customers, scheduled: all.scheduled, ...(await dealerCash(d.id)) },
     today: { coins: r.today, count: r.today_n },
     week: { coins: r.week, count: r.week_n },
     month: { coins: r.month, count: r.month_n, buyers: r.buyers },

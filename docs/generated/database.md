@@ -2,9 +2,9 @@
 
 > Otomatik üretildi: `node backend/scripts/gen_docs.mjs`. Elle düzenlemeyin.
 
-**205 tablo** (ve migration kaydını tutan `schema_migrations`), 165 migration dosyası.
+**217 tablo** (ve migration kaydını tutan `schema_migrations`), 172 migration dosyası.
 
-[activity_access](#activity_access) · [activity_game_files](#activity_game_files) · [activity_games](#activity_games) · [activity_items](#activity_items) · [activity_ledger](#activity_ledger) · [activity_orders](#activity_orders) · [activity_rounds](#activity_rounds) · [agencies](#agencies) · [agency_applications](#agency_applications) · [agency_assistants](#agency_assistants) · [agency_commission_tiers](#agency_commission_tiers) · [agency_commissions](#agency_commissions) · [agency_dispute_events](#agency_dispute_events) · [agency_disputes](#agency_disputes) · [agency_requests](#agency_requests) · [agency_settings](#agency_settings) · [agency_statements](#agency_statements) · [agency_transfers](#agency_transfers) · [alerts](#alerts) · [announcements](#announcements) · [app_config](#app_config) · [asset_items](#asset_items) · [asset_seeds](#asset_seeds) · [assistant_statements](#assistant_statements) · [banners](#banners) · [broadcast_sessions](#broadcast_sessions) · [broadcasters](#broadcasters) · [client_errors](#client_errors) · [coin_budgets](#coin_budgets) · [coin_debt_offsets](#coin_debt_offsets) · [coin_debts](#coin_debts) · [coin_packages](#coin_packages) · [contract_acceptances](#contract_acceptances) · [contract_templates](#contract_templates) · [cp_pairs](#cp_pairs) · [custom_room_themes](#custom_room_themes) · [daily_checkins](#daily_checkins) · [daily_progress](#daily_progress) · [daily_streak](#daily_streak) · [dealer_accounts](#dealer_accounts) · [dealer_api_keys](#dealer_api_keys) · [dealer_api_orders](#dealer_api_orders) · [dealer_campaigns](#dealer_campaigns) · [dealer_packages](#dealer_packages) · [dealer_pay_methods](#dealer_pay_methods) · [dealer_tiers](#dealer_tiers) · [dealer_topup_requests](#dealer_topup_requests) · [dealer_transactions](#dealer_transactions) · [device_review_queue](#device_review_queue) · [direct_messages](#direct_messages) · [dm_cleared](#dm_cleared) · [email_codes](#email_codes) · [entrance_effects](#entrance_effects) · [families](#families) · [family_contrib_weekly](#family_contrib_weekly) · [family_daily_login](#family_daily_login) · [family_join_requests](#family_join_requests) · [family_members](#family_members) · [family_messages](#family_messages) · [family_week_rewards](#family_week_rewards) · [favorite_hosts](#favorite_hosts) · [feature_flag_audit](#feature_flag_audit) · [feature_flags](#feature_flags) · [finance_owners](#finance_owners) · [finance_restrictions](#finance_restrictions) · [finance_rollouts](#finance_rollouts) · [finance_switches](#finance_switches) · [financial_audit_logs](#financial_audit_logs) · [firewall_blocks](#firewall_blocks) · [follows](#follows) · [frames](#frames) · [friend_requests](#friend_requests) · [fx_rates](#fx_rates) · [game_kv](#game_kv) · [game_plugin_audit](#game_plugin_audit) · [game_plugin_files](#game_plugin_files) · [game_plugins](#game_plugins) · [game_wallet_tx](#game_wallet_tx) · [gc_categories](#gc_categories) · [gc_events](#gc_events) · [gc_favorites](#gc_favorites) · [gc_game_access](#gc_game_access) · [gc_game_versions](#gc_game_versions) · [gc_games](#gc_games) · [gc_invites](#gc_invites) · [gc_launch_tickets](#gc_launch_tickets) · [gc_providers](#gc_providers) · [gc_session_players](#gc_session_players) · [gc_sessions](#gc_sessions) · [gc_wallet_tx](#gc_wallet_tx) · [gift_transactions](#gift_transactions) · [gifts](#gifts) · [global_gift_events](#global_gift_events) · [guardian_decay_runs](#guardian_decay_runs) · [guardians](#guardians) · [host_badges](#host_badges) · [host_pay_levels](#host_pay_levels) · [host_pay_levels_video](#host_pay_levels_video) · [host_salary_tiers](#host_salary_tiers) · [host_statements](#host_statements) · [hourly_rank_config](#hourly_rank_config) · [hourly_rank_results](#hourly_rank_results) · [hourly_rank_settlements](#hourly_rank_settlements) · [idempotency_keys](#idempotency_keys) · [image_moderation](#image_moderation) · [internal_idempotency](#internal_idempotency) · [internal_nonces](#internal_nonces) · [internal_outbox](#internal_outbox) · [inventory_items](#inventory_items) · [kyc_profiles](#kyc_profiles) · [live_violations](#live_violations) · [lucky_bag_claims](#lucky_bag_claims) · [lucky_bags](#lucky_bags) · [lucky_pools](#lucky_pools) · [media_access_stats](#media_access_stats) · [media_delete_queue](#media_delete_queue) · [media_files](#media_files) · [mic_sessions](#mic_sessions) · [mic_skins](#mic_skins) · [moderation_actions](#moderation_actions) · [moderation_strikes](#moderation_strikes) · [music_tracks](#music_tracks) · [oauth_states](#oauth_states) · [official_event_attendance](#official_event_attendance) · [official_events](#official_events) · [payment_disputes](#payment_disputes) · [payment_events](#payment_events) · [payment_orders](#payment_orders) · [payout_accounts](#payout_accounts) · [payout_periods](#payout_periods) · [period_diamond_conversions](#period_diamond_conversions) · [pk_battles](#pk_battles) · [pk_supporters](#pk_supporters) · [play_purchases](#play_purchases) · [post_comments](#post_comments) · [post_likes](#post_likes) · [posts](#posts) · [profile_visitors](#profile_visitors) · [push_messages](#push_messages) · [push_tokens](#push_tokens) · [recent_rooms](#recent_rooms) · [recon_dealer_baseline](#recon_dealer_baseline) · [recon_dealer_items](#recon_dealer_items) · [recon_usd_baseline](#recon_usd_baseline) · [referral_statements](#referral_statements) · [reports](#reports) · [rocket_contrib](#rocket_contrib) · [rocket_explosions](#rocket_explosions) · [rocket_fuel_log](#rocket_fuel_log) · [rocket_levels](#rocket_levels) · [rocket_rewards](#rocket_rewards) · [rocket_state](#rocket_state) · [room_bans](#room_bans) · [room_blocks](#room_blocks) · [room_game_players](#room_game_players) · [room_games](#room_games) · [room_gift_totals](#room_gift_totals) · [room_members](#room_members) · [room_messages](#room_messages) · [room_mic_queue](#room_mic_queue) · [room_mod_logs](#room_mod_logs) · [room_music](#room_music) · [room_music_queue](#room_music_queue) · [room_mutes](#room_mutes) · [room_pk](#room_pk) · [room_pk_points](#room_pk_points) · [room_profiles](#room_profiles) · [room_scoreboard_sessions](#room_scoreboard_sessions) · [room_staff](#room_staff) · [room_themes](#room_themes) · [rooms](#rooms) · [salary_advances](#salary_advances) · [salary_transfer_runs](#salary_transfer_runs) · [screenshot_events](#screenshot_events) · [sdui_layout_history](#sdui_layout_history) · [sdui_layouts](#sdui_layouts) · [sdui_screen_versions](#sdui_screen_versions) · [sdui_screens](#sdui_screens) · [security_events](#security_events) · [silver_transactions](#silver_transactions) · [special_ids](#special_ids) · [store_items](#store_items) · [support_messages](#support_messages) · [totp_guard](#totp_guard) · [upload_owners](#upload_owners) · [usd_coin_exchanges](#usd_coin_exchanges) · [usd_dealer_transfers](#usd_dealer_transfers) · [usd_transactions](#usd_transactions) · [usd_withdrawals](#usd_withdrawals) · [user_blocks](#user_blocks) · [user_identities](#user_identities) · [user_notifications](#user_notifications) · [user_recovery_codes](#user_recovery_codes) · [user_sessions](#user_sessions) · [user_wip](#user_wip) · [users](#users) · [wallet_recon_baseline](#wallet_recon_baseline) · [wallet_recon_items](#wallet_recon_items) · [wallet_recon_runs](#wallet_recon_runs) · [wallet_transactions](#wallet_transactions) · [weekly_event_config](#weekly_event_config) · [weekly_event_results](#weekly_event_results) · [weekly_event_settlements](#weekly_event_settlements) · [wip_plans](#wip_plans) · [wip_tiers](#wip_tiers)
+[activity_access](#activity_access) · [activity_game_files](#activity_game_files) · [activity_games](#activity_games) · [activity_items](#activity_items) · [activity_ledger](#activity_ledger) · [activity_orders](#activity_orders) · [activity_rounds](#activity_rounds) · [agencies](#agencies) · [agency_applications](#agency_applications) · [agency_assistants](#agency_assistants) · [agency_commission_tiers](#agency_commission_tiers) · [agency_commissions](#agency_commissions) · [agency_dispute_events](#agency_dispute_events) · [agency_disputes](#agency_disputes) · [agency_requests](#agency_requests) · [agency_settings](#agency_settings) · [agency_statements](#agency_statements) · [agency_task_rewards](#agency_task_rewards) · [agency_transfers](#agency_transfers) · [agency_welcome_packs](#agency_welcome_packs) · [alerts](#alerts) · [announcements](#announcements) · [app_config](#app_config) · [app_signers](#app_signers) · [asset_items](#asset_items) · [asset_seeds](#asset_seeds) · [assistant_statements](#assistant_statements) · [banners](#banners) · [broadcast_sessions](#broadcast_sessions) · [broadcasters](#broadcasters) · [client_errors](#client_errors) · [coin_budgets](#coin_budgets) · [coin_debt_offsets](#coin_debt_offsets) · [coin_debts](#coin_debts) · [coin_packages](#coin_packages) · [contract_acceptances](#contract_acceptances) · [contract_templates](#contract_templates) · [cp_pairs](#cp_pairs) · [custom_room_themes](#custom_room_themes) · [daily_checkins](#daily_checkins) · [daily_progress](#daily_progress) · [daily_streak](#daily_streak) · [dealer_accounts](#dealer_accounts) · [dealer_api_keys](#dealer_api_keys) · [dealer_api_orders](#dealer_api_orders) · [dealer_campaigns](#dealer_campaigns) · [dealer_packages](#dealer_packages) · [dealer_pay_methods](#dealer_pay_methods) · [dealer_tiers](#dealer_tiers) · [dealer_topup_requests](#dealer_topup_requests) · [dealer_transactions](#dealer_transactions) · [device_review_queue](#device_review_queue) · [direct_messages](#direct_messages) · [dm_cleared](#dm_cleared) · [email_codes](#email_codes) · [entrance_effects](#entrance_effects) · [families](#families) · [family_contrib_weekly](#family_contrib_weekly) · [family_daily_login](#family_daily_login) · [family_join_requests](#family_join_requests) · [family_members](#family_members) · [family_messages](#family_messages) · [family_week_rewards](#family_week_rewards) · [favorite_hosts](#favorite_hosts) · [feature_flag_audit](#feature_flag_audit) · [feature_flags](#feature_flags) · [finance_owners](#finance_owners) · [finance_restrictions](#finance_restrictions) · [finance_rollouts](#finance_rollouts) · [finance_switches](#finance_switches) · [financial_audit_logs](#financial_audit_logs) · [firewall_blocks](#firewall_blocks) · [follows](#follows) · [frames](#frames) · [friend_requests](#friend_requests) · [fx_rates](#fx_rates) · [game_kv](#game_kv) · [game_plugin_audit](#game_plugin_audit) · [game_plugin_files](#game_plugin_files) · [game_plugins](#game_plugins) · [game_wallet_tx](#game_wallet_tx) · [gc_categories](#gc_categories) · [gc_events](#gc_events) · [gc_favorites](#gc_favorites) · [gc_game_access](#gc_game_access) · [gc_game_versions](#gc_game_versions) · [gc_games](#gc_games) · [gc_invites](#gc_invites) · [gc_launch_tickets](#gc_launch_tickets) · [gc_providers](#gc_providers) · [gc_session_players](#gc_session_players) · [gc_sessions](#gc_sessions) · [gc_wallet_tx](#gc_wallet_tx) · [gift_transactions](#gift_transactions) · [gifts](#gifts) · [global_gift_events](#global_gift_events) · [guardian_decay_runs](#guardian_decay_runs) · [guardians](#guardians) · [host_badges](#host_badges) · [host_pay_levels](#host_pay_levels) · [host_pay_levels_video](#host_pay_levels_video) · [host_salary_tiers](#host_salary_tiers) · [host_statements](#host_statements) · [hourly_rank_config](#hourly_rank_config) · [hourly_rank_results](#hourly_rank_results) · [hourly_rank_settlements](#hourly_rank_settlements) · [idempotency_keys](#idempotency_keys) · [image_moderation](#image_moderation) · [internal_idempotency](#internal_idempotency) · [internal_nonces](#internal_nonces) · [internal_outbox](#internal_outbox) · [inventory_items](#inventory_items) · [kyc_profiles](#kyc_profiles) · [live_violations](#live_violations) · [lucky_bag_claims](#lucky_bag_claims) · [lucky_bags](#lucky_bags) · [lucky_pools](#lucky_pools) · [media_access_stats](#media_access_stats) · [media_delete_queue](#media_delete_queue) · [media_files](#media_files) · [mic_sessions](#mic_sessions) · [mic_skins](#mic_skins) · [moderation_actions](#moderation_actions) · [moderation_strikes](#moderation_strikes) · [music_tracks](#music_tracks) · [oauth_states](#oauth_states) · [official_event_attendance](#official_event_attendance) · [official_events](#official_events) · [payment_disputes](#payment_disputes) · [payment_events](#payment_events) · [payment_orders](#payment_orders) · [payout_accounts](#payout_accounts) · [payout_periods](#payout_periods) · [period_diamond_conversions](#period_diamond_conversions) · [pk_battles](#pk_battles) · [pk_supporters](#pk_supporters) · [play_purchases](#play_purchases) · [post_comments](#post_comments) · [post_likes](#post_likes) · [posts](#posts) · [profile_visitors](#profile_visitors) · [publisher_accounts](#publisher_accounts) · [publisher_challenges](#publisher_challenges) · [publisher_devices](#publisher_devices) · [publisher_guard_settings](#publisher_guard_settings) · [publisher_identity_claims](#publisher_identity_claims) · [publisher_requests](#publisher_requests) · [publisher_security_events](#publisher_security_events) · [push_messages](#push_messages) · [push_tokens](#push_tokens) · [recent_rooms](#recent_rooms) · [recon_dealer_baseline](#recon_dealer_baseline) · [recon_dealer_items](#recon_dealer_items) · [recon_usd_baseline](#recon_usd_baseline) · [referral_statements](#referral_statements) · [reports](#reports) · [rocket_contrib](#rocket_contrib) · [rocket_explosions](#rocket_explosions) · [rocket_fuel_log](#rocket_fuel_log) · [rocket_levels](#rocket_levels) · [rocket_rewards](#rocket_rewards) · [rocket_state](#rocket_state) · [room_bans](#room_bans) · [room_blocks](#room_blocks) · [room_game_players](#room_game_players) · [room_games](#room_games) · [room_gift_totals](#room_gift_totals) · [room_members](#room_members) · [room_messages](#room_messages) · [room_mic_queue](#room_mic_queue) · [room_mod_logs](#room_mod_logs) · [room_music](#room_music) · [room_music_queue](#room_music_queue) · [room_mutes](#room_mutes) · [room_pk](#room_pk) · [room_pk_points](#room_pk_points) · [room_profiles](#room_profiles) · [room_scoreboard_sessions](#room_scoreboard_sessions) · [room_staff](#room_staff) · [room_themes](#room_themes) · [rooms](#rooms) · [salary_advances](#salary_advances) · [salary_transfer_runs](#salary_transfer_runs) · [screenshot_events](#screenshot_events) · [sdui_layout_history](#sdui_layout_history) · [sdui_layouts](#sdui_layouts) · [sdui_screen_versions](#sdui_screen_versions) · [sdui_screens](#sdui_screens) · [security_events](#security_events) · [silver_transactions](#silver_transactions) · [special_ids](#special_ids) · [store_items](#store_items) · [support_messages](#support_messages) · [totp_guard](#totp_guard) · [upload_owners](#upload_owners) · [usd_coin_exchanges](#usd_coin_exchanges) · [usd_dealer_transfers](#usd_dealer_transfers) · [usd_transactions](#usd_transactions) · [usd_withdrawals](#usd_withdrawals) · [user_blocks](#user_blocks) · [user_identities](#user_identities) · [user_notifications](#user_notifications) · [user_recovery_codes](#user_recovery_codes) · [user_sessions](#user_sessions) · [user_wip](#user_wip) · [users](#users) · [wallet_recon_baseline](#wallet_recon_baseline) · [wallet_recon_items](#wallet_recon_items) · [wallet_recon_runs](#wallet_recon_runs) · [wallet_transactions](#wallet_transactions) · [web_pay_codes](#web_pay_codes) · [web_pay_sessions](#web_pay_sessions) · [weekly_event_config](#weekly_event_config) · [weekly_event_results](#weekly_event_results) · [weekly_event_settlements](#weekly_event_settlements) · [wip_plans](#wip_plans) · [wip_tiers](#wip_tiers)
 
 ## activity_access
 
@@ -152,12 +152,17 @@ Oluşturan: `004_profile_wip_agency.sql`
 | announcement_at | `TIMESTAMPTZ` | 047 |
 | assistants_can_announce | `BOOLEAN NOT NULL DEFAULT FALSE` | 047 |
 | referrer_agency_id | `UUID REFERENCES agencies(id) ON DELETE SET NULL` | 047 |
+| contact_email | `VARCHAR(120)` | 175 |
+| country_code | `VARCHAR(2)` | 175 |
+| invite_code | `VARCHAR(6)` | 175 |
+| created_via | `VARCHAR(10) NOT NULL DEFAULT 'admin'` | 175 |
 
 İndeksler:
 - `UNIQUE idx_agencies_name_lower (lower(name)) WHERE status <> 'rejected'`
 - `UNIQUE idx_agencies_owner (owner_id) WHERE status <> 'rejected'`
 - `UNIQUE idx_agencies_code (agency_code) WHERE agency_code IS NOT NULL`
 - `idx_agencies_referrer (referrer_agency_id) WHERE referrer_agency_id IS NOT NULL`
+- `UNIQUE idx_agencies_invite_code (invite_code) WHERE invite_code IS NOT NULL`
 
 ## agency_applications
 
@@ -176,6 +181,9 @@ Oluşturan: `047_agency_v2.sql`
 | decided_at | `TIMESTAMPTZ` | 047 |
 | decided_by | `UUID REFERENCES users(id) ON DELETE SET NULL` | 047 |
 | agency_id | `UUID REFERENCES agencies(id) ON DELETE SET NULL` | 047 |
+| email | `VARCHAR(120)` | 175 |
+| country_code | `VARCHAR(2)` | 175 |
+| source | `VARCHAR(10) NOT NULL DEFAULT 'referral'` | 175 |
 
 İndeksler:
 - `UNIQUE idx_agency_app_open (user_id) WHERE status = 'pending'`
@@ -297,6 +305,7 @@ Oluşturan: `004_profile_wip_agency.sql`
 İndeksler:
 - `UNIQUE idx_agency_requests_one_pending (agency_id, user_id) WHERE status = 'pending'`
 - `idx_agency_requests_user (user_id, status)`
+- `idx_agency_requests_agency (agency_id, created_at DESC)`
 
 ## agency_settings
 
@@ -333,6 +342,10 @@ Oluşturan: `006_room_features_pk_games_agency.sql`
 | instant_salary_bps | `INT NOT NULL DEFAULT 5000 CHECK (instant_salary_bps BETWEEN 0 AND 10000)` | 113 |
 | month_end_diamond_convert | `BOOLEAN NOT NULL DEFAULT TRUE` | 121 |
 | auto_close_period | `BOOLEAN NOT NULL DEFAULT TRUE` | 121 |
+| self_create_mode | `VARCHAR(10) NOT NULL DEFAULT 'auto'` | 175 |
+| invite_other_agency | `BOOLEAN NOT NULL DEFAULT FALSE` | 175 |
+| welcome_pack_count | `INTEGER NOT NULL DEFAULT 20` | 175 |
+| welcome_pack_days | `INTEGER NOT NULL DEFAULT 7` | 175 |
 
 ## agency_statements
 
@@ -361,6 +374,23 @@ Kısıtlar: `UNIQUE (period_id, agency_id)`
 İndeksler:
 - `idx_agency_statements_agency (agency_id)`
 
+## agency_task_rewards
+
+Oluşturan: `175_agency_self_service.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 175 |
+| agency_id | `UUID NOT NULL REFERENCES agencies(id) ON DELETE CASCADE` | 175 |
+| period_key | `VARCHAR(20) NOT NULL` | 175 |
+| task | `VARCHAR(20) NOT NULL` | 175 |
+| user_id | `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` | 175 |
+| items | `JSONB NOT NULL DEFAULT '[]'::jsonb` | 175 |
+| days | `INTEGER NOT NULL CHECK (days BETWEEN 1 AND 30)` | 175 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 175 |
+
+Kısıtlar: `UNIQUE (agency_id, period_key, task)`
+
 ## agency_transfers
 
 Oluşturan: `047_agency_v2.sql`
@@ -385,6 +415,25 @@ Oluşturan: `047_agency_v2.sql`
 - `idx_agency_transfer_from (from_agency_id, created_at DESC)`
 - `idx_agency_transfer_to (to_agency_id, created_at DESC)`
 - `idx_agency_transfer_auto (auto_at) WHERE status = 'pending_source'`
+
+## agency_welcome_packs
+
+Oluşturan: `175_agency_self_service.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 175 |
+| agency_id | `UUID NOT NULL REFERENCES agencies(id) ON DELETE CASCADE` | 175 |
+| user_id | `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` | 175 |
+| sent_by | `UUID REFERENCES users(id) ON DELETE SET NULL` | 175 |
+| items | `JSONB NOT NULL DEFAULT '[]'::jsonb` | 175 |
+| days | `INTEGER NOT NULL CHECK (days BETWEEN 1 AND 30)` | 175 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 175 |
+
+Kısıtlar: `UNIQUE (agency_id, user_id)`
+
+İndeksler:
+- `idx_agency_welcome_packs_user (user_id)`
 
 ## alerts
 
@@ -438,6 +487,16 @@ Oluşturan: `027_sessions_presence_moderation.sql`
 | value | `JSONB NOT NULL` | 027 |
 | updated_by | `UUID REFERENCES users(id) ON DELETE SET NULL` | 027 |
 | updated_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 027 |
+
+## app_signers
+
+Oluşturan: `169_app_check.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| sha256 | `CHAR(64) PRIMARY KEY CHECK (sha256 ~ '^[0-9A-F]{64}$')` | 169 |
+| source | `VARCHAR(10) NOT NULL CHECK (source IN ('google', 'owner'))` | 169 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 169 |
 
 ## asset_items
 
@@ -669,6 +728,9 @@ Oluşturan: `119_contracts.sql`
 | sha256 | `TEXT NOT NULL CHECK (sha256 ~ '^[0-9a-f]{64}$')` | 119 |
 | published_by | `UUID` | 119 |
 | published_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 119 |
+| title_en | `TEXT` | 175 |
+| body_en | `TEXT` | 175 |
+| builtin | `BOOLEAN NOT NULL DEFAULT FALSE` | 175 |
 
 Kısıtlar: `UNIQUE (kind, version)`
 
@@ -2001,6 +2063,9 @@ Oluşturan: `162_image_moderation.sql`
 | reviewed_by | `UUID REFERENCES users(id) ON DELETE SET NULL` | 162 |
 | reviewed_at | `TIMESTAMPTZ` | 162 |
 | created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 162 |
+| scan_error | `TEXT` | 173 |
+| scan_tries | `INT NOT NULL DEFAULT 0` | 173 |
+| scan_next | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 173 |
 
 İndeksler:
 - `idx_image_moderation_pending (created_at) WHERE verdict = 'pending'`
@@ -2669,6 +2734,147 @@ Kısıtlar: `PRIMARY KEY(profile_user_id, visitor_id)`, `CHECK (profile_user_id 
 
 İndeksler:
 - `idx_profile_visitors_recent (profile_user_id, last_visited_at DESC)`
+
+## publisher_accounts
+
+Oluşturan: `171_publisher_guard.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| user_id | `UUID PRIMARY KEY REFERENCES users(id)` | 171 |
+| status | `VARCHAR(10) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'closed'))` | 171 |
+| source | `VARCHAR(20) NOT NULL` | 171 |
+| identity_fingerprint | `CHAR(64)` | 171 |
+| contact_hashes | `TEXT[] NOT NULL DEFAULT '{}'` | 171 |
+| reverify_reason | `VARCHAR(20)` | 171 |
+| claimed_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 171 |
+| closed_at | `TIMESTAMPTZ` | 171 |
+
+İndeksler:
+- `UNIQUE uq_publisher_accounts_person (identity_fingerprint) WHERE identity_fingerprint IS NOT NULL`
+- `idx_publisher_accounts_contact USING GIN (contact_hashes)`
+
+## publisher_challenges
+
+Oluşturan: `171_publisher_guard.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 171 |
+| user_id | `UUID NOT NULL REFERENCES users(id)` | 171 |
+| secret | `VARCHAR(64) NOT NULL UNIQUE` | 171 |
+| expires_at | `TIMESTAMPTZ NOT NULL` | 171 |
+| used_at | `TIMESTAMPTZ` | 171 |
+| purpose | `VARCHAR(20)` | 172 |
+
+İndeksler:
+- `idx_publisher_challenges_expiry (expires_at)`
+
+## publisher_devices
+
+Oluşturan: `171_publisher_guard.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 171 |
+| user_id | `UUID NOT NULL REFERENCES publisher_accounts(user_id)` | 171 |
+| device_ref | `CHAR(64) NOT NULL` | 171 |
+| ref_kind | `VARCHAR(10) NOT NULL CHECK (ref_kind IN ('install', 'android'))` | 171 |
+| platform | `VARCHAR(10)` | 171 |
+| label | `VARCHAR(80)` | 171 |
+| status | `VARCHAR(10) NOT NULL DEFAULT 'bound' CHECK (status IN ('bound', 'conflict', 'released'))` | 171 |
+| attestation_status | `VARCHAR(12) NOT NULL DEFAULT 'none' CHECK (attestation_status IN ('none', 'ok', 'unknown', 'bad'))` | 171 |
+| source | `VARCHAR(20) NOT NULL` | 171 |
+| first_claimed_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 171 |
+| last_verified_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 171 |
+| released_by | `UUID REFERENCES users(id)` | 171 |
+| released_at | `TIMESTAMPTZ` | 171 |
+| release_reason | `TEXT` | 171 |
+
+İndeksler:
+- `UNIQUE uq_publisher_devices_owner (device_ref) WHERE status = 'bound'`
+- `UNIQUE uq_publisher_devices_conflict (device_ref, user_id) WHERE status = 'conflict'`
+- `idx_publisher_devices_user (user_id)`
+
+## publisher_guard_settings
+
+Oluşturan: `171_publisher_guard.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1)` | 171 |
+| mode | `VARCHAR(10) NOT NULL DEFAULT 'observe' CHECK (mode IN ('off', 'observe', 'enforce'))` | 171 |
+| attestation | `VARCHAR(10) NOT NULL DEFAULT 'review' CHECK (attestation IN ('off', 'review', 'required'))` | 171 |
+| person_enabled | `BOOLEAN NOT NULL DEFAULT FALSE` | 171 |
+| person_required | `BOOLEAN NOT NULL DEFAULT FALSE` | 171 |
+| updated_by | `UUID REFERENCES users(id)` | 171 |
+| updated_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 171 |
+| pilot_user_ids | `UUID[] NOT NULL DEFAULT '{}'` | 172 |
+
+Kısıtlar: `CHECK (person_enabled OR NOT person_required)`
+
+## publisher_identity_claims
+
+Oluşturan: `171_publisher_guard.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| user_id | `UUID PRIMARY KEY REFERENCES users(id)` | 171 |
+| identity_fingerprint | `CHAR(64) NOT NULL` | 171 |
+| verification_provider | `VARCHAR(40) NOT NULL` | 171 |
+| provider_reference | `VARCHAR(120)` | 171 |
+| verification_status | `VARCHAR(10) NOT NULL CHECK (verification_status IN ('verified', 'revoked'))` | 171 |
+| verified_by | `UUID REFERENCES users(id)` | 171 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 171 |
+| updated_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 171 |
+
+İndeksler:
+- `idx_publisher_identity_fp (identity_fingerprint)`
+
+## publisher_requests
+
+Oluşturan: `171_publisher_guard.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 171 |
+| user_id | `UUID NOT NULL REFERENCES users(id)` | 171 |
+| kind | `VARCHAR(16) NOT NULL CHECK (kind IN ('application', 'device_transfer', 'appeal', 'conflict'))` | 171 |
+| status | `VARCHAR(10) NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'rejected'))` | 171 |
+| risk_level | `VARCHAR(10) NOT NULL DEFAULT 'high' CHECK (risk_level IN ('low', 'medium', 'high', 'confirmed'))` | 171 |
+| reasons | `TEXT[] NOT NULL DEFAULT '{}'` | 171 |
+| old_device_refs | `TEXT[] NOT NULL DEFAULT '{}'` | 171 |
+| new_device_refs | `TEXT[] NOT NULL DEFAULT '{}'` | 171 |
+| device | `JSONB NOT NULL DEFAULT '{}'::jsonb` | 171 |
+| message | `TEXT` | 171 |
+| decided_by | `UUID REFERENCES users(id)` | 171 |
+| decision_note | `TEXT` | 171 |
+| used_at | `TIMESTAMPTZ` | 171 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 171 |
+| decided_at | `TIMESTAMPTZ` | 171 |
+
+İndeksler:
+- `UNIQUE uq_publisher_requests_open (user_id, kind) WHERE status = 'pending'`
+- `idx_publisher_requests_list (status, created_at DESC)`
+
+## publisher_security_events
+
+Oluşturan: `171_publisher_guard.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY` | 171 |
+| user_id | `UUID REFERENCES users(id)` | 171 |
+| actor_id | `UUID REFERENCES users(id)` | 171 |
+| event_type | `VARCHAR(40) NOT NULL` | 171 |
+| risk_level | `VARCHAR(10) NOT NULL DEFAULT 'low'` | 171 |
+| device_ref | `CHAR(64)` | 171 |
+| details | `JSONB NOT NULL DEFAULT '{}'::jsonb` | 171 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 171 |
+
+İndeksler:
+- `idx_publisher_events_user (user_id, created_at DESC)`
+- `idx_publisher_events_time (created_at DESC)`
 
 ## push_messages
 
@@ -3688,6 +3894,10 @@ Oluşturan: `027_sessions_presence_moderation.sql`
 | revoke_reason | `VARCHAR(30)` | 027 |
 | legacy_hash | `CHAR(64)` | 027 |
 | mfa_at | `TIMESTAMPTZ` | 126 |
+| app_check | `VARCHAR(10)` | 169 |
+| app_check_note | `VARCHAR(60)` | 169 |
+| app_check_at | `TIMESTAMPTZ` | 169 |
+| device_ref | `CHAR(64)` | 171 |
 
 İndeksler:
 - `UNIQUE idx_sessions_refresh (refresh_hash)`
@@ -3784,6 +3994,7 @@ Oluşturan: `001_core.sql`
 | totp_secret | `text` | 100 |
 | totp_enabled_at | `timestamptz` | 100 |
 | live_banned_until | `TIMESTAMPTZ` | 163 |
+| publisher_restricted_until | `TIMESTAMPTZ` | 171 |
 
 İndeksler:
 - `UNIQUE idx_users_username_lower (lower(username))`
@@ -3887,6 +4098,39 @@ Oluşturan: `001_core.sql`
 - `idx_wallet_created (created_at DESC)`
 - `wallet_tx_budget_idx (transaction_type, created_at) WHERE transaction_type IN ('system_test', 'event_reward', 'vip_compensation', 'marketing')`
 - `wallet_tx_budget2_idx (transaction_type, created_at) WHERE transaction_type IN ('system_test', 'event_prize', 'vip_compensation', 'marketing', 'owner_adjust')`
+
+## web_pay_codes
+
+Oluşturan: `175_agency_self_service.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| id | `UUID PRIMARY KEY DEFAULT gen_random_uuid()` | 175 |
+| user_id | `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` | 175 |
+| code_hash | `TEXT NOT NULL` | 175 |
+| attempts | `INTEGER NOT NULL DEFAULT 0` | 175 |
+| ip | `TEXT` | 175 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 175 |
+| expires_at | `TIMESTAMPTZ NOT NULL` | 175 |
+| used_at | `TIMESTAMPTZ` | 175 |
+
+İndeksler:
+- `idx_web_pay_codes_user (user_id, created_at DESC)`
+
+## web_pay_sessions
+
+Oluşturan: `175_agency_self_service.sql`
+
+| Sütun | Tür / kural | Ekleyen |
+|---|---|---|
+| token_hash | `TEXT PRIMARY KEY` | 175 |
+| user_id | `UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE` | 175 |
+| ip | `TEXT` | 175 |
+| created_at | `TIMESTAMPTZ NOT NULL DEFAULT NOW()` | 175 |
+| expires_at | `TIMESTAMPTZ NOT NULL` | 175 |
+
+İndeksler:
+- `idx_web_pay_sessions_user (user_id)`
 
 ## weekly_event_config
 

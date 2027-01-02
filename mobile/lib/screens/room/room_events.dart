@@ -5,6 +5,8 @@ extension _RoomEvents on _RoomScreenState {
   // ---------- Gerçek zamanlı olaylar ----------
   void _onEvent(Map<String, dynamic> e) {
     final type = e['type'];
+    // Kendi giriş duyurum, giriş yanıtındaki listeyi bayatlatmaz.
+    if (type is String && !(type == 'room_member_joined' && mapOf(e['user'])?['id'] == Session.id)) _entryEvents?.add(type);
     if (type == 'connected') {
       // Soket yeniden bağlandı: arada kaçan olaylar telafi edilir. Durum, oda aboneliği onaylandıktan SONRA (room_subscribed) alınır:
       // önce REST, sonra abonelik olsaydı ikisi arasında olan olaylar ne anlık görüntüde ne soketten gelirdi.

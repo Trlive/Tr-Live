@@ -24,7 +24,7 @@ void main() {
   });
 
   test('köprü: oyun dosyası yalnızca close çağırabilir', () {
-    for (final t in ['getToken', 'refreshBalance', 'open', 'openActivity', 'openExternal']) {
+    for (final t in ['getToken', 'refreshBalance', 'open', 'openActivity', 'openExternal', 'share', 'title']) {
       expect(BridgePolicy.allows(ownUrl('/room-activities'), t), isTrue, reason: t);
       expect(BridgePolicy.allows(ownUrl('/g/deneme/'), t), isFalse, reason: t);
       expect(BridgePolicy.allows(ownUrl('/games/a/v1/index.html'), t), isFalse, reason: t);

@@ -23,7 +23,8 @@ const PORT = Number(process.env.E2E_PORT || 3199);
 const BASE = `http://127.0.0.1:${PORT}`;
 const skip = !DB ? 'TEST_DATABASE_URL tanımlı değil' : false;
 
-const tag = Date.now().toString(36);
+// Yalnız ünsüzler: harf ve rakam karışık etiket ara sıra (yaklaşık 140 koşuda bir) küfür süzgecine takılıp bütün testleri düşürüyordu.
+const tag = Math.floor(Date.now() / 1000).toString(18).replace(/./g, (c) => 'bcdfghjklmnprstvwz'[Number.parseInt(c, 18)]);
 const env = {
   ...process.env, NODE_ENV: 'test', PORT: String(PORT), DATABASE_URL: DB, DATABASE_SSL: 'false',
   JWT_SECRET: 'e2e-secret-e2e-secret-e2e-secret-1234567890', FIREWALL_ENABLED: 'false', GLOBAL_GIFT_MIN_COINS: '100',
@@ -89,6 +90,13 @@ async function register(name) {
   const r = await api('POST', '/api/auth/register', { body: { username: `e2e_${tag}_${name}`, password: 'sifre123', displayName: `Kişi ${name}` } });
   ok(r, `kayıt ${name}`);
   return { id: r.body.user.id, token: r.body.token, username: `e2e_${tag}_${name}` };
+}
+/** Kişiyi onaylı yayıncı yapar ve Yayıncı Kayıt Anlaşması'nı onaylatır (maaşın kapısı). */
+async function acceptHostContract(u) {
+  await sql(`INSERT INTO broadcasters(user_id, status, approved_at) VALUES($1, 'approved', NOW()) ON CONFLICT (user_id) DO UPDATE SET status = 'approved'`, [u.id]);
+  const d = await api('GET', '/api/contracts/broadcaster', { token: u.token });
+  ok(d, 'yayıncı anlaşması metni');
+  status(await api('POST', '/api/contracts/broadcaster/accept', { token: u.token, body: { sha256: d.body.sha256 } }), 201);
 }
 /** Cihazlı oturum açar ve iki adımlı doğrulamayı kurar: dönen oturum ayrıcalıklı işlemler için yeterlidir (Paket 1). */
 async function elevate(u, password = 'sifre123') {
@@ -670,7 +678,9 @@ let agencyId; let agencyCode;
 test('ajans/yayıncı: başvuru, kod, onay, katılma, hedef/maaş, komisyon kademesi, dönem kapatma, KYC, ödeme', { skip, timeout: 90000 }, async () => {
   // Başvuru yolları kapalı: ajansı yönetici açar, yayıncılık yalnızca davetle.
   status(await api('POST', '/api/broadcaster/apply', { token: U.f.token }), 403, 'yayıncı başvurusu kapalı');
-  status(await api('POST', '/api/agencies', { token: U.e.token, body: { name: `Ajans ${tag}` } }), 403, 'kullanıcı ajans kuramaz');
+  // Kullanıcı ajansını kendi kurar: sözleşme metnini kabul etmeden ve eksik bilgiyle kurulamaz (kurulum akışı aşağıda ayrı testte).
+  status(await api('POST', '/api/agencies', { token: U.e.token, body: { name: 'E2E Ajans' } }), 400, 'sözleşmesiz ajans kurulmaz');
+  assert.equal((await sql(`SELECT COUNT(*)::int AS n FROM agencies WHERE owner_id = $1`, [U.e.id])).rows[0].n, 0);
   status(await api('POST', '/api/admin/agencies', { token: U.a.token, body: { userId: U.e.id, name: `Ajans ${tag}` } }), 403, 'yetkisiz ajans açma');
   const ag = await api('POST', '/api/admin/agencies', { token: U.d.token, body: { userId: U.e.id, name: `Ajans ${tag}`, description: 'test ajansı' } });
   status(ag, 201);
@@ -2789,8 +2799,8 @@ test('maaş aktarımı BİR KERE çalışır: ikinci çağrı kimseye iki kez pa
   // veritabanıyla sınıyoruz: aynı dönemi iki kez aktarmaya çalışıyoruz.
   const host = await register('salaryonce');
 
-  // Telefon doğrulanmış olmalı: maaş ödemesinin kapısı bu (kimlik değil).
-  await sql(`UPDATE users SET phone = $2, phone_verified_at = NOW() WHERE id = $1`, [host.id, `+90555${Date.now() % 10000000}`]);
+  // Maaşın tek kapısı yayıncı sözleşmesi: davet kabul edilirken kendiliğinden onaylanır, burada doğrudan onaylatıyoruz.
+  await acceptHostContract(host);
 
   // Kapanmış bir dönem ve bekleyen bir maaş özeti kuruyoruz.
   const pk = `e2e${Date.now() % 100000}`;
@@ -2846,8 +2856,8 @@ test('maaş aktarımı BİR KERE çalışır: ikinci çağrı kimseye iki kez pa
 
 test('telefonu doğrulanmamış yayıncının maaşı ödenir (telefon maaş kapısı değil, K2)', { skip, timeout: 60000 }, async () => {
   const host = await register('salarynophone');
-  // Telefon YOK. K2: telefon doğrulaması maaş kapısı DEĞİL (yalnızca nakit/USD çıkışında gerekir).
-  // Tek kapı sözleşmedir; yayıncı sözleşmesi bu noktada yayımlanmadığından kapı açıktır → maaş ödenir, kaybolmaz.
+  // Telefon YOK. K2: telefon doğrulaması maaş kapısı DEĞİL (yalnızca nakit/USD çıkışında gerekir). Tek kapı sözleşmedir.
+  await acceptHostContract(host);
   await sql(`UPDATE users SET phone = NULL, phone_verified_at = NULL WHERE id = $1`, [host.id]);
 
   const pk = `e2ep${Date.now() % 100000}`;
@@ -3098,14 +3108,23 @@ test('bayilik v2: otomatik ödeme (havale teyidi, PayTR bildirimi, USDT zinciri)
   // 5) Web yükleme sayfası + USDT: ID ile alıcı görünür, sipariş tutarı benzersiz; zincirde aynı tutar görülünce Coin yazılır.
   const page = await fetch(`${BASE}/pay`);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /Coin Yükle/);
+  assert.match(await page.text(), /Çevrimiçi Yükleme/);
   const pub = (await sql(`SELECT public_id FROM users WHERE id = $1`, [buyer.id])).rows[0].public_id;
-  const lk = await (await fetch(`${BASE}/pay/api/lookup?id=${pub}`)).json();
-  assert.equal(lk.user.publicId, pub);
-  assert.equal((await fetch(`${BASE}/pay/api/lookup?id=99999999999`)).status, 404);
-  const cfg = await (await fetch(`${BASE}/pay/api/config`)).json();
-  const pk = cfg.packages[0];
-  const ou = await (await fetch(`${BASE}/pay/api/orders`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ publicId: pub, packageId: pk.id, provider: 'usdt_trc20' }) })).json();
+  const web = async (method, p, body, session) => {
+    const r = await fetch(`${BASE}/pay/api/${p}`, { method, headers: { 'Content-Type': 'application/json', ...(session ? { 'X-Pay-Session': session } : {}) }, body: body && JSON.stringify(body) });
+    return { status: r.status, body: await r.json() };
+  };
+  assert.equal((await web('POST', 'orders', { publicId: pub, packageId: 'x', provider: 'usdt_trc20' })).status, 401, 'girişsiz sipariş açılmaz');
+  assert.equal((await web('POST', 'code', { publicId: '99999999999' })).status, 404);
+  assert.equal((await web('POST', 'code', { publicId: pub })).status, 200);
+  const team = await api('GET', '/api/announcements?kind=team', { token: buyer.token });
+  const code = /^(\d{6}) /.exec(team.body.announcements[0].text)[1]; // kod uygulamadaki "TR Live Ekibi" sohbetine düşer
+  const login = await web('POST', 'login', { publicId: pub, code });
+  assert.equal(login.status, 200, JSON.stringify(login.body));
+  const meWeb = (await web('GET', 'me', null, login.body.token)).body;
+  assert.equal(meWeb.user.publicId, pub);
+  const pk = (await web('GET', 'config')).body.packages[0];
+  const ou = (await web('POST', 'orders', { packageId: pk.id, provider: 'usdt_trc20' }, login.body.token)).body;
   assert.equal(ou.order.pay.type, 'crypto', JSON.stringify(ou));
   const micro = BigInt(ou.order.amount.replace('.', ''));
   process.env.DATABASE_URL = DB; process.env.DATABASE_SSL = 'false'; process.env.JWT_SECRET = env.JWT_SECRET; process.env.NODE_ENV = 'test';
@@ -3303,8 +3322,8 @@ test('izin matrisi (K-03): her /api/admin ucu misafire 401, normal kullanıcıya
   console.log(`izin matrisi: ${targets.length} yönetim ucu × 2 rol denetlendi`);
 });
 
-// EN SONDA: yayımlanan sözleşmeler silinemez ve ödeme/panel kapılarını açar; önceki testleri etkilemesin.
-test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokunuş, değiştirilemez kayıt, kapılar', { skip, timeout: 60000 }, async () => {
+// Sözleşme metinleri uygulamayla birlikte gelir ve sunucu açılışında yayımlanır; yönetici kendi metnini yayımlayabilir (silinemez).
+test('sözleşme: hazır metinler, yönetici sürümü, işlemle birlikte kabul, panelde tek dokunuş, değiştirilemez kayıt, kapılar', { skip, timeout: 60000 }, async () => {
   const host = await register('soz_y');
   const dealerOwner = await register('soz_b');
   const owner = await register('soz_s');
@@ -3313,19 +3332,24 @@ test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokun
   status(dealer, 201);
   const ag = (await sql(`INSERT INTO agencies(name, owner_id, status, approved_at) VALUES($1, $2, 'active', NOW()) RETURNING id`, [`Sözleşme Ajans ${Date.now()}`, owner.id])).rows[0].id;
 
-  // Sözleşme yayımlanmadan: kapılar açık, sistem bugünkü gibi.
+  // Hazır metinler sunucu açılışında yayımlandı: dört tür de hazır, yayıncı henüz onaylamadı.
+  const builtin = (await sql(`SELECT kind, version FROM contract_templates WHERE builtin ORDER BY kind`)).rows;
+  assert.deepEqual(builtin.map((t) => t.kind), ['agency', 'broadcaster', 'dealer', 'invite']);
   const st = await api('GET', '/api/contracts', { token: host.token });
   ok(st);
-  assert.equal(st.body.contracts.find((c) => c.kind === 'broadcaster')?.required, false);
-  ok(await api('GET', '/api/dealer/me', { token: dealerOwner.token }), 'yayımlanmamışken bayi paneli açık');
+  const own = st.body.contracts.find((c) => c.kind === 'broadcaster');
+  assert.deepEqual([own.required, own.accepted, own.upToDate], [true, null, false]);
+  const tr = await api('GET', '/api/contracts/broadcaster', { token: host.token });
+  assert.equal(tr.body.title, 'Canlı Yayıncı Katılım Hizmet Sözleşmesi');
 
   // Yayımlama: yalnızca süper yönetici; [KARAR] notlu metin reddedilir; sürüm tekrarlanamaz; metin değiştirilemez.
+  const V = '90.0'; // yöneticinin sürümü
   const body = `# Deneme Yayıncı Sözleşmesi\n\nMADDE 1 – Taraflar ve konu. Bu metin uçtan uca test içindir; Türkçe karakterler: ğüşıöç İĞÜŞÖÇ.\n\n${'Madde metni. '.repeat(20)}`;
-  status(await api('POST', '/api/admin/contracts/templates', { token: host.token, body: { kind: 'broadcaster', version: '1.0', body } }), 403);
-  status(await api('POST', '/api/admin/contracts/templates', { token: U.d.token, body: { kind: 'broadcaster', version: '1.0', body: `${body}\n[KARAR: doldur]` } }), 400, 'karar notu');
-  const pub = await api('POST', '/api/admin/contracts/templates', { token: U.d.token, body: { kind: 'broadcaster', version: '1.0', body } });
+  status(await api('POST', '/api/admin/contracts/templates', { token: host.token, body: { kind: 'broadcaster', version: V, body } }), 403);
+  status(await api('POST', '/api/admin/contracts/templates', { token: U.d.token, body: { kind: 'broadcaster', version: V, body: `${body}\n[KARAR: doldur]` } }), 400, 'karar notu');
+  const pub = await api('POST', '/api/admin/contracts/templates', { token: U.d.token, body: { kind: 'broadcaster', version: V, body } });
   status(pub, 201);
-  status(await api('POST', '/api/admin/contracts/templates', { token: U.d.token, body: { kind: 'broadcaster', version: '1.0', body } }), 409, 'aynı sürüm');
+  status(await api('POST', '/api/admin/contracts/templates', { token: U.d.token, body: { kind: 'broadcaster', version: V, body } }), 409, 'aynı sürüm');
   await assert.rejects(sql(`UPDATE contract_templates SET body = 'değişti' WHERE id = $1`, [pub.body.template.id]), /değiştirilemez/);
   await assert.rejects(sql(`DELETE FROM contract_templates WHERE id = $1`, [pub.body.template.id]), /değiştirilemez/);
   assert.match((await api('GET', '/api/admin/contracts/templates', { token: U.d.token })).body.drafts.dealer, /COIN DEALER AGREEMENT/, 'taslaklar sunucuda');
@@ -3336,7 +3360,7 @@ test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokun
   ok(join, 'onay ekranı olmadan yayıncı olundu (otomatik kabul)');
   assert.equal((await sql(`SELECT COUNT(*)::int AS n FROM broadcasters WHERE user_id = $1 AND status = 'approved'`, [owner.id])).rows[0].n, 1, 'yayıncılık aynı işlemde başladı');
   const viaJoin = (await sql(`SELECT method, via, version, kind FROM contract_acceptances WHERE user_id = $1`, [owner.id])).rows;
-  assert.deepEqual(viaJoin, [{ method: 'clickwrap', via: 'self_join', version: '1.0', kind: 'broadcaster' }], 'yayıncılıkla aynı işlemde otomatik kayıt');
+  assert.deepEqual(viaJoin, [{ method: 'clickwrap', via: 'self_join', version: V, kind: 'broadcaster' }], 'yayıncılıkla aynı işlemde otomatik kayıt');
 
   // Onaylamamış yayıncı "bekleyenler"de ve maaş kapısı kapalı; panelden tek dokunuşla kabul edince açılır.
   const payable = async () => (await sql(
@@ -3371,9 +3395,14 @@ test('sözleşme: yayımlama, işlemle birlikte kabul (ajans), panelde tek dokun
   assert.equal(list.body.acceptances[0]?.contractNo, acc.body.contractNo);
   assert.equal(list.body.acceptances[0]?.via, 'panel');
 
-  // K1: bayi paneli kapısı da bloke etmez. Sözleşme yayımlandıktan sonra ilk açılış BAŞARILI olur ve sözleşme otomatik
+  // Yönetici kendi metnini yayımladıysa sunucu yeniden açılınca hazır metin onun yerine geçmez.
+  const { publishBuiltinTemplates } = await import('../src/modules/contracts/contracts.service.js');
+  assert.deepEqual(await publishBuiltinTemplates(sql), [], 'hazır metin ikinci kez yayımlanmaz');
+  assert.equal((await api('GET', '/api/contracts/broadcaster', { token: host.token })).body.version, V, 'yöneticinin metni geçerli kalır');
+
+  // K1: bayi paneli kapısı da bloke etmez. İlk açılış BAŞARILI olur ve sözleşme otomatik
   // kaydedilir (via='auto_dealer'); kullanıcı metni yalnızca isterse görür.
-  ok(await api('POST', '/api/admin/contracts/templates', { token: U.d.token, body: { kind: 'dealer', version: '1.0', body: body.replace('Yayıncı', 'Bayilik') } }));
+  ok(await api('POST', '/api/admin/contracts/templates', { token: U.d.token, body: { kind: 'dealer', version: V, body: body.replace('Yayıncı', 'Bayilik') } }));
   const dealerFirst = await api('GET', '/api/dealer/me', { token: dealerOwner.token });
   ok(dealerFirst, 'bayi paneli ilk açılışta açık (otomatik kabul)');
   const dealerAcc = (await sql(`SELECT method, via, kind FROM contract_acceptances WHERE user_id = $1 AND kind = 'dealer'`, [dealerOwner.id])).rows;

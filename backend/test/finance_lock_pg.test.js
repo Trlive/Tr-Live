@@ -138,7 +138,14 @@ describe('Beta finansal kilidi (PostgreSQL + HTTP)', { skip, timeout: 240000 }, 
   test('L1: kilitliyken Coin satın alma (web, Google Play, bayi stok talebi) → 423, Coin yok', async () => {
     const pub = U.pub;
     const before0 = await coins(U.user);
-    locked423(await call('POST', '/pay/api/orders', { body: { publicId: pub, provider: 'paytr', packageId: 'c7000' } }), 'web siparişi');
+    // Web yükleme: girişsiz sipariş yok (401); uygulamaya gelen kodla girince sipariş kilit yüzünden açılmaz (423).
+    const webOrder = (headers) => call('POST', '/pay/api/orders', { headers, body: { provider: 'paytr', packageId: 'c7000' } });
+    assert.equal((await webOrder({})).status, 401, 'girişsiz web siparişi');
+    assert.equal((await call('POST', '/pay/api/code', { body: { publicId: pub } })).status, 200);
+    const msg = (await q(`SELECT body FROM user_notifications WHERE user_id = $1 AND kind = 'team_message' ORDER BY id DESC LIMIT 1`, [U.user])).rows[0].body;
+    const web = await call('POST', '/pay/api/login', { body: { publicId: pub, code: /^(\d{6}) /.exec(msg)[1] } });
+    assert.equal(web.status, 200, JSON.stringify(web.body));
+    locked423(await webOrder({ 'X-Pay-Session': web.body.token }), 'web siparişi');
     // Paket kataloğu mali korumalı (finance_guard): kurulum owner işaretiyle yapılır.
     await q('BEGIN');
     await q(`SELECT set_config('trlive.finance_actor', $1, true)`, [U.owner]);

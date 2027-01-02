@@ -49,6 +49,7 @@ extension _RoomMembers on _RoomScreenState {
                   return true;
                 });
                 followBusy = false;
+                if (ok == true) followChange.value = (userId: userId, following: !following);
                 if (ok == true && sheet.mounted) setS(() => followed = !following); // kart kapanmış olabilir
               }
 

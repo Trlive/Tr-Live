@@ -196,6 +196,7 @@ router.get('/notifications', async (req, res) => {
     // Sıralama sayısal numaraya göre (n.id): metne çevrilmiş "id"ye göre sıralamak 9'u 10'un önüne koyuyordu.
     `SELECT n.id::text AS id, n.kind, n.title, n.body, n.data, n.created_at FROM user_notifications n
      WHERE n.user_id = $1 AND n.created_at > NOW() - INTERVAL '7 days' AND ($2::bigint IS NULL OR n.id < $2::bigint)
+       AND n.kind <> 'team_message' -- "TR Live Ekibi" sohbetinde gösterilir (moments/feed.routes.js)
      ORDER BY n.id DESC LIMIT 100`,
     [req.user.id, before],
   );
@@ -208,7 +209,7 @@ router.get('/notifications/unread', async (req, res) => {
   const r = await query(
     `SELECT COUNT(*)::int AS n FROM user_notifications n JOIN users u ON u.id = n.user_id
      WHERE n.user_id = $1 AND n.id > u.notify_seen_id AND n.created_at > NOW() - INTERVAL '7 days'
-       AND n.kind NOT IN ('friend_request', 'relation_request')`, // sekme rozetiyle aynı sayım (istekler kendi kartında)
+       AND n.kind NOT IN ('friend_request', 'relation_request', 'team_message')`, // sekme rozetiyle aynı sayım (istekler ve ekip mesajı kendi kartında)
     [req.user.id],
   );
   res.json({ unread: r.rows[0].n });

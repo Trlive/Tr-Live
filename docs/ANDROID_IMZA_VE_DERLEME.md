@@ -31,6 +31,17 @@ Bundan sonra "Build Android APK" (tek APK iş akışı) hep bu anahtarla imzalar
 
 v2.177 ve öncesindeki APK'lar debug anahtarıyla imzalıydı. Bu yüzden v2.178'in ilk kurulumunda Android **"paket çakışıyor / uygulama yüklenmedi"** hatası verir. Eski uygulamayı **bir kez** kaldırıp yeni APK'yı kurun. Sonraki bütün sürümler aynı anahtarla imzalı olduğu için kaldırmadan, verileri silinmeden üzerine kurulur.
 
+### Hangi dosya hangi telefona
+
+| Dosya | Mimariler | 32 bit telefon |
+|---|---|---|
+| Releases → **Son APK** → `TR-Live.apk` | yalnız `arm64-v8a` (64 bit ARM) | **Kurulmaz.** Android "uygulama yüklenmedi / uyumlu değil" der. |
+| **Google Play** (`TR-Live-play.aab`) | `arm64-v8a`, `armeabi-v7a`, `x86_64`; Play her telefona kendi mimarisini yollar | Kurulur. |
+
+2.198.0 ve öncesindeki `TR-Live.apk` içinde eklentilerin 32 bit ve x86 kütüphaneleri de vardı ama Flutter motoru yoktu: 32 bit telefona
+kurulabiliyor, çalışacak kod içermiyordu. `TRLIVE_APK_ABILER=arm64-v8a` (build.gradle.kts) bunları çıkarır; `apk_dogrula.sh` (`TAM_ABI=1`) ve
+`paket_raporu.py` paketlerdeki mimarileri her derlemede denetler, tutmazsa derleme durur.
+
 ## 3. Yedekleme
 
 Anahtar kaybolursa telefondaki uygulama bir daha güncellenemez; kullanıcıların kaldırıp yeniden kurması gerekir.

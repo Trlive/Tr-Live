@@ -53,15 +53,15 @@ router.get('/hourly', async (req, res) => {
 
 // Odaya girince: oda sahibinin süren saatteki sırası (ilk 10'da değilse null) ve geçen haftadan gelen unvanı. Sıranın sonraki
 // değişiklikleri odaya 'room_host_rank' ile gelir.
-router.get('/hourly/host/:userId', async (req, res) => {
-  const id = uuid(req.params.userId, 'Yayıncı');
+export async function hostStanding(id) {
   const now = new Date();
   const [ranks, titles] = await Promise.all([liveHostRanks(now), weeklyTitles()]);
   let title = titles.get(id) ?? null;
   // Gizli yayıncının unvanı verilmez (kim olduğu anlaşılmasın); sırası zaten haritada yoktur.
   if (title && (await query(`SELECT 1 FROM users WHERE id = $1 AND is_hidden = TRUE`, [id])).rowCount) title = null;
-  res.json({ rank: ranks.get(id) ?? null, title, endsAt: new Date(hourStart(now).getTime() + 3600e3).toISOString() });
-});
+  return { rank: ranks.get(id) ?? null, title, endsAt: new Date(hourStart(now).getTime() + 3600e3).toISOString() };
+}
+router.get('/hourly/host/:userId', async (req, res) => { res.json(await hostStanding(uuid(req.params.userId, 'Yayıncı'))); });
 
 // Kapanmış saatlerin sonuçları (varsayılan: son kapanan saat) + seçilebilir son 24 saat.
 router.get('/hourly/results', async (req, res) => {

@@ -8,6 +8,7 @@ import '../services/phone_verify.dart';
 import '../services/session.dart';
 import '../widgets/app_theme.dart';
 import '../widgets/common.dart';
+import '../widgets/country_sheet.dart';
 
 /// Doğrulama ekranları (uygulama renkleri: koyu zemin + altın):
 ///  - [verifyPhone]: SMS kodu (Firebase) → sunucuya gönderilecek kimlik token'ı.
@@ -22,7 +23,7 @@ Future<String?> verifyPhone(BuildContext context, String phoneE164) => Navigator
 
 /// Telefon numarası sorar (ülke kodu seçilebilir), SMS ile doğrular ve hesaba bağlar. Başarılıysa true.
 Future<bool> linkPhone(BuildContext context) async {
-  final phone = await askPhone(context, title: tx('Telefon numaranı doğrula'));
+  final phone = await askPhone(context, title: tx('Telefon bağla'));
   if (phone == null || !context.mounted) return false;
   final token = await verifyPhone(context, phone);
   if (token == null || !context.mounted) return false;
@@ -33,28 +34,28 @@ Future<bool> linkPhone(BuildContext context) async {
   return true;
 }
 
-/// Ülke kodu + numara sorar; uluslararası biçimde (+90555...) döndürür.
-Future<String?> askPhone(BuildContext context, {required String title}) {
-  return showModalBottomSheet<String>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (c) => _PhoneSheet(title: title),
-  );
-}
+/// Ülke kodu + numara sorar (tam sayfa); uluslararası biçimde (+90555...) döndürür.
+Future<String?> askPhone(BuildContext context, {required String title}) =>
+    Navigator.of(context).push<String>(MaterialPageRoute(builder: (_) => PhoneEntryScreen(title: title)));
 
-class _PhoneSheet extends StatefulWidget {
+class PhoneEntryScreen extends StatefulWidget {
   final String title;
-  const _PhoneSheet({required this.title});
+  const PhoneEntryScreen({super.key, required this.title});
 
   @override
-  State<_PhoneSheet> createState() => _PhoneSheetState();
+  State<PhoneEntryScreen> createState() => _PhoneEntryScreenState();
 }
 
-class _PhoneSheetState extends State<_PhoneSheet> {
+class _PhoneEntryScreenState extends State<PhoneEntryScreen> {
   final _num = TextEditingController();
   late Country _country = countryByCode(Session.me.value?['countryCode']?.toString()) ?? kCountries.first;
   String? _err;
+
+  @override
+  void initState() {
+    super.initState();
+    _num.addListener(() => setState(() => _err = null));
+  }
 
   @override
   void dispose() {
@@ -62,8 +63,10 @@ class _PhoneSheetState extends State<_PhoneSheet> {
     super.dispose();
   }
 
-  void _ok() {
-    final e164 = toE164(_num.text, dial: _country.dial);
+  String? get _e164 => toE164(_num.text, dial: _country.dial);
+
+  void _next() {
+    final e164 = _e164;
     if (e164 == null) {
       setState(() => _err = tx('Telefon numarası geçersiz.'));
       return;
@@ -72,73 +75,76 @@ class _PhoneSheetState extends State<_PhoneSheet> {
   }
 
   Future<void> _pickCountry() async {
-    final c = await showModalBottomSheet<Country>(
-      context: context,
-      backgroundColor: Pal.surface,
-      showDragHandle: true,
-      builder: (c) => ListView(children: [
-        for (final x in kCountries)
-          ListTile(
-            leading: Text(x.flag, style: const TextStyle(fontSize: 22)),
-            title: Text(x.label, style: const TextStyle(color: Pal.text)),
-            trailing: Text(x.dial, style: const TextStyle(color: Pal.textDim)),
-            onTap: () => Navigator.pop(c, x),
-          ),
-      ]),
-    );
+    final c = await pickCountry(context);
     if (c != null && mounted) setState(() => _country = c);
   }
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: Container(
-        decoration: const BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.vertical(top: Radius.circular(22)), border: Border(top: BorderSide(color: Pal.outline))),
-        padding: const EdgeInsets.fromLTRB(18, 16, 18, 18),
-        child: SafeArea(
-          top: false,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            Text(widget.title, style: const TextStyle(color: Pal.cyan, fontSize: 18, fontWeight: FontWeight.w900)),
-            const SizedBox(height: 6),
-            Text(tx('Numarana 6 haneli bir kod göndereceğiz.'), style: const TextStyle(color: Pal.textDim, fontSize: 13)),
-            const SizedBox(height: 14),
-            Row(children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(12),
-                onTap: _pickCountry,
-                child: Container(
-                  height: 52,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: Pal.outline)),
-                  child: Row(children: [
-                    Text(_country.flag, style: const TextStyle(fontSize: 20)),
-                    const SizedBox(width: 6),
-                    Text(_country.dial, style: const TextStyle(color: Pal.text, fontWeight: FontWeight.w700)),
-                    const Icon(Icons.arrow_drop_down, color: Pal.textDim),
-                  ]),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: TextField(
-                  controller: _num,
-                  autofocus: true,
-                  keyboardType: TextInputType.phone,
-                  autofillHints: const [AutofillHints.telephoneNumber],
-                  style: const TextStyle(color: Pal.text, fontSize: 16),
-                  cursorColor: Pal.cyan,
-                  onSubmitted: (_) => _ok(),
-                  decoration: _input(tx('Telefon numarası'), hint: _country.code == 'TR' ? '555 123 45 67' : null),
-                ),
-              ),
-            ]),
-            if (_err != null) Padding(padding: const EdgeInsets.only(top: 8), child: Text(_err!, style: const TextStyle(color: Pal.red, fontSize: 13))),
-            const SizedBox(height: 16),
-            GoldButton(label: tx('Kod gönder'), onTap: _ok),
-          ]),
+    final ready = _e164 != null;
+    return Scaffold(
+      backgroundColor: Pal.bg,
+      appBar: AppBar(backgroundColor: Pal.bg),
+      floatingActionButton: Semantics(
+        button: true,
+        label: tx('Kod gönder'),
+        child: FloatingActionButton.large(
+          heroTag: null,
+          elevation: 0,
+          shape: const CircleBorder(),
+          backgroundColor: ready ? Pal.cyan : Pal.surfaceHi,
+          foregroundColor: ready ? Pal.onBright : Pal.textDim,
+          onPressed: _next,
+          child: const Icon(Icons.arrow_forward_rounded, size: 34),
         ),
       ),
+      body: ListView(padding: const EdgeInsets.fromLTRB(22, 12, 22, 120), children: [
+        Text(widget.title, style: const TextStyle(color: Pal.text, fontSize: 26, fontWeight: FontWeight.w900)),
+        const SizedBox(height: 8),
+        Text(tx('Telefon numaranızı girin'), style: const TextStyle(color: Pal.textDim, fontSize: 15)),
+        const SizedBox(height: 18),
+        Container(
+          height: 56,
+          decoration: BoxDecoration(color: Pal.surface, borderRadius: BorderRadius.circular(28), border: Border.all(color: _err == null ? Pal.outline : Pal.red)),
+          child: Row(children: [
+            InkWell(
+              borderRadius: BorderRadius.circular(28),
+              onTap: _pickCountry,
+              child: Padding(
+                padding: const EdgeInsetsDirectional.only(start: 18, end: 6),
+                child: Row(children: [
+                  Text(_country.dial, style: const TextStyle(color: Pal.text, fontSize: 16, fontWeight: FontWeight.w700)),
+                  const Icon(Icons.arrow_drop_down, color: Pal.textDim),
+                ]),
+              ),
+            ),
+            Expanded(
+              child: TextField(
+                controller: _num,
+                autofocus: true,
+                keyboardType: TextInputType.phone,
+                autofillHints: const [AutofillHints.telephoneNumber],
+                style: const TextStyle(color: Pal.text, fontSize: 16.5),
+                cursorColor: Pal.cyan,
+                onSubmitted: (_) => _next(),
+                decoration: InputDecoration(
+                  hintText: tx('Telefon numaranızı girin'),
+                  hintStyle: const TextStyle(color: Color(0x80B3A584)),
+                  filled: false, // çerçeve dıştaki kapsülde
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  contentPadding: const EdgeInsetsDirectional.only(start: 6, end: 18),
+                ),
+              ),
+            ),
+          ]),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(6, 10, 6, 0),
+          child: Text(_err ?? tx('Numarana 6 haneli bir kod göndereceğiz.'), style: TextStyle(color: _err == null ? Pal.textDim : Pal.red, fontSize: 13)),
+        ),
+      ]),
     );
   }
 }

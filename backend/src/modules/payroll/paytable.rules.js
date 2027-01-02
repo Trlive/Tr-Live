@@ -97,6 +97,17 @@ export function unmetRequirements(level, m, opts = {}) {
   return out;
 }
 
+/**
+ * Şartları tam olan seviyede ödenen maaş sütunu (1 = Maaş 1, 2 = tam maaş). Ay sonu elmas kuralı iki tarafta da tam maaşı öder;
+ * ay içi maaş kuralı yalnız sesli tarafı etkiler. İkisi de kapalıyken sesli maaş iki yöntemden yüksek olanıdır, tabloda taban
+ * tutar gösterilir. Yalnız ekranda doğru tutarı göstermek içindir; maaş hesabına girmez.
+ */
+export const paidColumn = (settings = {}, side = 'audio') =>
+  (settings.monthEndDiamondConvert === true || (side === 'audio' && settings.instantSalaryEnabled === true) ? 2 : 1);
+export const paidCents = (level, settings, side = 'audio') => (paidColumn(settings, side) === 2 ? level.salary2Cents : level.salary1Cents);
+/** Yayıncının yöntem seçimi sonucu değiştiriyor mu? Ay sonu elmas kuralı açıkken seçim dikkate alınmaz. */
+export const methodChoice = (settings = {}) => settings.allowBalanceMethod !== false && settings.monthEndDiamondConvert !== true;
+
 /** Elmas miktarının ulaştığı en yüksek seviye (requirements: false → şart aranmaz). */
 export function bestLevel(levels, amount, m = {}, opts = {}, requirements = true) {
   const a = BigInt(amount ?? 0);
@@ -164,6 +175,8 @@ export function evaluatePay({ levels, metrics, settings = {}, pref = 0, eventsOk
     level1, level2, salary1, salary2, method, level, baseCents: base, salaryCents: salary, penalty, eventsMet, shortfall,
     consume: method === 2 ? level2.diamonds : 0n,
     blocked, blockedBy: blocked ? unmetRequirements(blocked, m, settings) : [],
+    // Dönem elması seviyeye yetiyor ama o kadar elmas bakiyede durmuyor (bozdurulmuş): ekranda nedenini yazmak için.
+    balanceShort: onlyBalance && diamondLevel !== null && balance < diamondLevel.diamonds,
     next, nextRemaining: next ? next.diamonds - diamonds : 0n,
   };
 }
@@ -249,11 +262,12 @@ export function evaluateSimplePay({ levels, metrics, settings = {}, pref = 0, ev
   const onlyBalance = settings.monthEndDiamondConvert === true;
   const balanceAllowed = onlyBalance || (settings.allowBalanceMethod !== false && Number(pref) !== 1);
   let best = null;
+  let balanceShort = false;
   for (const l of sorted(levels)) {
     if (l.diamonds > diamonds) break; // kota dolmadı
     const unmet = unmetRequirements(l, m, settings);
     const kept = balanceAllowed && balance >= l.diamonds;
-    if (onlyBalance && !kept) break; // üst seviyeler daha çok elmas ister: onlar da tutmaz
+    if (onlyBalance && !kept) { balanceShort = true; break; } // üst seviyeler daha çok elmas ister: onlar da tutmaz
     const full = unmet.length === 0 && kept;
     const pay = full ? l.salary2Cents : wholeDollarCents((l.salary2Cents * unmetBps) / 10000n);
     if (!best || pay >= best.pay) best = { level: l, pay, full, kept, unmet };
@@ -272,7 +286,7 @@ export function evaluateSimplePay({ levels, metrics, settings = {}, pref = 0, ev
     salary1: method === 1 ? base : 0n, salary2: method === 2 ? base : 0n,
     method, level, baseCents: base, salaryCents: salary, penalty, eventsMet, shortfall: !!best && !best.full,
     consume: method === 2 ? level.diamonds : 0n,
-    blocked, blockedBy: blocked ? best.unmet : [],
+    blocked, blockedBy: blocked ? best.unmet : [], balanceShort,
     next, nextRemaining: next ? next.diamonds - diamonds : 0n,
   };
 }

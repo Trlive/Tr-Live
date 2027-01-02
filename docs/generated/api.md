@@ -4,7 +4,7 @@
 
 Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek) · **👑** yalnızca yönetici · **🔑** yalnızca işletme sahibi (2FA) · açık: kapı uçun içinde denetlenir ya da herkese açıktır · **⏱** hız sınırı adı. (?) = ön eki çözülemeyen (dinamik bağlanan) router.
 
-**Toplam 731 uç** (74 dosya).
+**Toplam 767 uç** (76 dosya).
 
 ## modules/admin/admin_activity.routes.js
 
@@ -38,7 +38,7 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | POST | `/api/admin/agency-transfers/:id/decide` | 👑 |  |  | `router` |
 | GET | `/api/admin/agency-disputes` | 🛠 |  | Kayıt ve takip; karar yalnız yazılı sonuçtur (otomatik para / ajans hareketi yok). Karar denetim kaydına yazılır. | `router` |
 | POST | `/api/admin/agency-disputes/:id/decide` | 👑 |  |  | `router` |
-| GET | `/api/admin/agency-applications` | 🛠 |  | ---------------- Ajans başvuruları (Davet Merkezi önerileri) ---------------- | `router` |
+| GET | `/api/admin/agency-applications` | 🛠 |  | ---------------- Ajans başvuruları (Davet Merkezi önerileri ve onaylı kurulumda kullanıcının kendi başvurusu) ---------------- | `router` |
 | POST | `/api/admin/agency-applications/:id/decide` | 👑 |  |  | `router` |
 
 ## modules/admin/admin_catalog.routes.js
@@ -224,12 +224,32 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | GET | `(?) /families` | 👑 |  | ---------------- Aileler ---------------- | `router` |
 | GET | `(?) /overview/pending` | açık |  | ---------------- Bekleyen işler (menü rozetleri) ---------------- | `router` |
 
+## modules/admin/admin_publisher.routes.js
+
+| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
+|---|---|---|---|---|---|
+| GET | `/api/admin/publisher` | 👑 |  |  | `router` |
+| GET | `/api/admin/publisher/requests` | 👑 |  |  | `router` |
+| GET | `/api/admin/publisher/accounts` | 👑 |  |  | `router` |
+| GET | `/api/admin/publisher/accounts/:userId` | 👑 |  |  | `router` |
+| GET | `/api/admin/publisher/events` | 👑 |  |  | `router` |
+| GET | `/api/admin/publisher/existing` | 👑 |  |  | `router` |
+| POST | `/api/admin/publisher/requests/:id/decide` | 👑 |  |  | `router` |
+| POST | `/api/admin/publisher/accounts/:userId/restrict` | 👑 |  |  | `router` |
+| POST | `/api/admin/publisher/accounts/:userId/unrestrict` | 🔑 |  |  | `router` |
+| POST | `/api/admin/publisher/devices/:id/release` | 🔑 |  |  | `router` |
+| POST | `/api/admin/publisher/accounts/:userId/identity` | 🔑 |  |  | `router` |
+| POST | `/api/admin/publisher/accounts/:userId/identity/revoke` | 🔑 |  |  | `router` |
+| POST | `/api/admin/publisher/existing` | 🔑 |  |  | `router` |
+| PUT | `/api/admin/publisher/settings` | 🔑 |  |  | `router` |
+
 ## modules/admin/admin_security.routes.js
 
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
 | GET | `/api/admin/security/events` | 👑 |  | ---------------- Güvenlik duvarı (yalnızca yönetici) ---------------- | `router` |
 | GET | `/api/admin/security/blocks` | 👑 |  |  | `router` |
+| GET | `/api/admin/security/app-check` | 👑 |  | Değiştirilmiş uygulama denetimi: Google bağlantısı çalışıyor mu, son 24 saatte ne görüldü. | `router` |
 | POST | `/api/admin/security/blocks` | 👑 |  |  | `router` |
 | DELETE | `/api/admin/security/blocks/:ip` | 👑 |  |  | `router` |
 | GET | `/api/admin/weekly-events` | 👑 |  | ---------- Haftalık etkinlikler (Çift, Kral/Kraliçe, Yıldız): açık/kapalı, yıldız hediyesi, ödüller, kurallar ---------- | `router` |
@@ -311,7 +331,8 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
 | GET | `/api/agencies` | 🔒 |  | ---------------- Ajans ---------------- | `router` |
-| POST | `/api/agencies` | 🔒 |  | Ajansı yalnızca yönetici açar (Yönetim → Ajans/Yayıncı → "Ajans aç" ya da Davet Merkezi önerisini onaylar). | `router` |
+| GET | `/api/agencies/create-info` | 🔒 |  | panelden ajans açabilir (admin_agencies.routes.js). Kurallar: agency_create.service.js. | `router` |
+| POST | `/api/agencies` | 🔒 | agency_create |  | `router` |
 | GET | `/api/agencies/mine` | 🔒 |  |  | `router` |
 | PATCH | `/api/agencies/:agencyId` | 🔒 |  |  | `router` |
 | GET | `/api/agencies/:agencyId/dashboard` | 🔒 |  | Ajans paneli (v2.65 ve öncesi uygulamalar için; yeni uygulama /api/agency-center kullanır). | `router` |
@@ -329,6 +350,7 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | POST | `/api/broadcaster/pay-pref` | 🔒 |  |  | `router` |
 | GET | `/api/broadcaster/statements` | 🔒 |  |  | `router` |
 | GET | `/api/broadcaster/requests` | 🔒 |  |  | `router` |
+| GET | `/api/broadcaster/invites` | 🔒 |  | "Ajans Mesajı" sohbetindeki davet kartları (davet eden, ajans, durum, kalan süre). | `router` |
 | GET | `/api/broadcaster/transfers` | 🔒 |  |  | `router` |
 | POST | `/api/broadcaster/leave-agency` | 🔒 |  | Ajanstan ayrılma: bekleme süresi varsa ajans onayı (ya da süre dolunca otomatik) gerekir. | `router` |
 | POST | `/api/agency-transfers/:id/respond` | 🔒 |  | Kaynak ajans sahibi bekleyen transferi onaylar / reddeder. | `router` |
@@ -344,11 +366,16 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | GET | `/api/agency-center/me` | açık |  | ---------------- Rol / giriş ---------------- | `router` |
 | GET | `/api/agency-center/pay-table` | açık |  |  | `router` |
 | GET | `/api/agency-center/:agencyId/home` | açık |  | ---------------- Ajansım ---------------- | `router` |
+| POST | `/api/agency-center/:agencyId/tasks/new-hosts/claim` | açık |  | "Yeni Yayıncı Alımı" görevinin ödülü (ayda bir; süreli süs eşyası). | `router` |
 | GET | `/api/agency-center/:agencyId/hosts` | açık |  | ---------------- Yayıncı istatistikleri ---------------- | `router` |
-| GET | `/api/agency-center/:agencyId/earnings` | açık |  | ---------------- Kazanç ayrıntısı ---------------- | `router` |
+| GET | `/api/agency-center/:agencyId/earnings` | açık |  |  | `router` |
 | POST | `/api/agency-center/:agencyId/announcement` | açık |  | ---------------- Duyuru ve ayarlar ---------------- | `router` |
 | POST | `/api/agency-center/:agencyId/settings` | açık |  |  | `router` |
 | POST | `/api/agency-center/:agencyId/invite` | açık |  | Yayıncı daveti (ajans sahibi ya da asistan). | `router` |
+| POST | `/api/agency-center/:agencyId/invites` | açık | agency_invites | Birden çok ID'ye davet ("," veya ";" ile ayrılmış). Her ID'nin sonucu ayrı döner. | `router` |
+| GET | `/api/agency-center/:agencyId/invites` | açık |  |  | `router` |
+| GET | `/api/agency-center/:agencyId/welcome-packs` | açık |  | Hoş geldin paketi: yeni ajansın yayıncılarına / müşterilerine verdiği süreli süs eşyaları (Coin içermez). | `router` |
+| POST | `/api/agency-center/:agencyId/welcome-packs` | açık | agency_welcome_pack |  | `router` |
 | POST | `/api/agency-center/:agencyId/invites/:requestId/cancel` | açık |  |  | `router` |
 | GET | `/api/agency-center/:agencyId/assistants` | açık |  | ---------------- Asistanlar ---------------- | `router` |
 | POST | `/api/agency-center/:agencyId/assistants/invite` | açık |  |  | `router` |
@@ -367,6 +394,7 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
 | GET | `/api/leaderboards/hourly` | 🔒 |  | saat bitince ödül alan ilk 10'dur. | `router` |
+| GET | `/api/leaderboards/hourly/host/:userId` | 🔒 |  | değişiklikleri odaya 'room_host_rank' ile gelir. | `router` |
 | GET | `/api/leaderboards/hourly/results` | 🔒 |  | Kapanmış saatlerin sonuçları (varsayılan: son kapanan saat) + seçilebilir son 24 saat. | `router` |
 | GET | `/api/leaderboards/hourly/my-rewards` | 🔒 |  | Benim saatlik ödül geçmişim. | `router` |
 | GET | `/api/leaderboards` | 🔒 |  | Kendine gönderilen hediyeler sıralamaya dahil edilmez (kendi kendine puan basmayı önlemek için). | `router` |
@@ -376,6 +404,7 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
 | GET | `/api/assets/manifest` | 🔒 |  | / Yani her açılışta sorulması bedava. | `router` |
+| GET | `/api/media/key` | 🔒 | media_key | / deposunda saklar. Açık oturum ister; değiştirilmiş kopya olduğu anlaşılan uygulamanın oturumu kapanır (app_check.service.js). | `router` |
 | POST | `/api/media/session` | 🔒 |  | / (HttpOnly) çerez. Başka siteden gelen istekte gönderilmez (SameSite=Strict). | `router` |
 | DELETE | `/api/media/session` | 🔒 |  | Çıkışta çerez silinir. Token ister: sonraki yönlendiricilerin ortak oturum duvarı zaten bunu istiyor; açıkça yazıldı. | `router` |
 
@@ -771,7 +800,10 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | Yöntem | Yol | Kimlik | ⏱ | Not | Router |
 |---|---|---|---|---|---|
 | GET | `/pay/api/config` | açık | pay_config |  | `router` |
-| GET | `/pay/api/lookup` | açık | pay_lookup |  | `router` |
+| POST | `/pay/api/code` | açık | pay_code |  | `router` |
+| POST | `/pay/api/login` | açık | pay_login |  | `router` |
+| POST | `/pay/api/logout` | açık | pay_login |  | `router` |
+| GET | `/pay/api/me` | açık | pay_me |  | `router` |
 | POST | `/pay/api/orders` | açık | pay_order |  | `router` |
 | GET | `/pay/api/orders/:orderNo` | açık | pay_poll |  | `router` |
 | POST | `/pay/callback/paytr` | açık |  | "OK" dönmezse PayTR tekrar dener. İmza geçersizse Coin yazılmaz. | `router` |
@@ -994,10 +1026,13 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | GET | `/api/push/latest` | açık | push_poll | Herkese açık duyuru olduğu için giriş gerektirmez. [after]: telefonda gösterilen son bildirimin numarası. | `router` |
 | POST | `/api/client-errors` | (isteğe bağlı) | client_errors | Giriş ekranındaki hatalar da gönderilebilsin diye oturum zorunlu değildir; IP başına sınırlıdır. | `router` |
 | GET | `/api/emoji/noto/:code` | açık | emoji |  | `router` |
-| GET | `/api/legal/privacy.json` | açık |  | ayarlarında istenen herkese açık adres aynı metnin HTML sayfasıdır. Diğer sayfalar sitede. | `router` |
-| GET | `/api/legal/privacy` | açık |  |  | `router` |
-| GET | `/api/legal/data-deletion` | açık |  |  | `router` |
+| GET | `/api/legal/terms.json` | açık |  |  | `router` |
+| GET | `/api/legal/privacy.json` | açık |  |  | `router` |
+| GET | `/api/legal/child-safety.json` | açık |  |  | `router` |
 | GET | `/api/legal/terms` | açık |  |  | `router` |
+| GET | `/api/legal/privacy` | açık |  |  | `router` |
+| GET | `/api/legal/child-safety` | açık |  |  | `router` |
+| GET | `/api/legal/data-deletion` | açık |  |  | `router` |
 
 ## modules/users/checkin.routes.js
 
@@ -1048,6 +1083,7 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | GET | `/api/me/sessions` | 🔒 |  | ---- Cihaz oturumları ("Oturumlarım") ---- | `router` |
 | DELETE | `/api/me/sessions/:id` | 🔒 | session_revoke |  | `router` |
 | POST | `/api/me/sessions/revoke-others` | 🔒 | session_revoke | geçersiz olur. Bu cihaz yeni bir erişim token'ı alır. | `router` |
+| POST | `/api/me/app-check` | 🔒 | app_check | kapatılır. Hesaba dokunulmaz: kopyayı kuran kişi de mağdurdur, resmî uygulamayla girip devam eder. | `router` |
 | POST | `/api/me/accept-terms` | 🔒 |  | Kullanıcı Sözleşmesi ve Gizlilik Politikası onayı (kayıtta ve metinler güncellenince). Sürüm ve zaman saklanır. | `router` |
 | POST | `/api/me/kyc/request` | 🔒 |  |  | `router` |
 | POST | `/api/me/diamonds/exchange` | 🔒 | diamond_exchange |  | `router` |
@@ -1058,6 +1094,16 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | GET | `/api/me/badges` | 🔒 |  | Kırmızı rozetler (yeni ziyaretçi, yeni takipçi, bekleyen arkadaş isteği). | `router` |
 | POST | `/api/me/seen` | 🔒 |  | Liste açılınca rozet sıfırlanır. | `router` |
 | GET | `/api/me/visitors` | 🔒 |  | Profil ziyaretçileri: son 7 gün, en son ziyaret eden en üstte. Liste WIP kademesine bağlı (viewVisitors). | `router` |
+
+## modules/users/publisher.routes.js
+
+| Yöntem | Yol | Kimlik | ⏱ | Not | Router |
+|---|---|---|---|---|---|
+| POST | `/api/publisher/status` | 🔒 | publisher_status | Durum: POST, çünkü telefonun kimliği gövdede gelir (adres satırında ve kayıtlarda görünmesin). | `router` |
+| POST | `/api/publisher/challenge` | 🔒 | publisher_challenge |  | `router` |
+| POST | `/api/publisher/device/email` | 🔒 | publisher_device_mail |  | `router` |
+| POST | `/api/publisher/device/verify` | 🔒 | publisher_device_verify | Yeni cihazı bağla. method: totp / email / phone (güçlü doğrulama) ya da review (hiçbiri yok: yönetim inceler). | `router` |
+| POST | `/api/publisher/appeal` | 🔒 | publisher_appeal |  | `router` |
 
 ## modules/users/users.routes.js
 
