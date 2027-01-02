@@ -135,7 +135,7 @@ function ChampionCard({ value, disabled, onSave }: { value?: Champion; disabled:
   return (
     <Card
       title="Şampiyon ödülleri"
-      subtitle="Saat bitince 1. yayıncıya cinsiyetine göre pembe/mavi profil çerçevesi, yayın çerçevesi ve sohbet balonu ile özel profil kartı ve oda kartı; ilk destekçilere çerçeveler ve balon verilir. Eşya yuvası boşsa otomatik takılır. Ödül kapalıyken hiçbiri verilmez."
+      subtitle="Saat bitince 1. yayıncıya cinsiyetine göre pembe/mavi profil çerçevesi, yayın çerçevesi ve sohbet balonu ile özel profil kartı ve oda kartı; 2. ve 3. yayıncının oda kartında bir saat 'Saatlik 2' / 'Saatlik 3' etiketi görünür; ilk destekçilere çerçeveler ve balon verilir. Eşya yuvası boşsa otomatik takılır. Ödül kapalıyken hiçbiri verilmez."
     >
       <div className="grid gap-3 sm:grid-cols-2">
         {CHAMPION_FIELDS.map((f) => (

@@ -3,6 +3,7 @@ import { hub } from '../../infrastructure/websocket/realtime.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
 import { shortCache } from '../../shared/utils/load_guard.js';
 import { publicUser } from '../../shared/utils/views.js';
+import { isWinnerOnly, winnerOnlyError } from '../../shared/utils/winner_cards.js';
 import { loadPublicRows, wearPrize, announceUserChange } from '../users/users.service.js';
 
 // Saatlik sıralama: yayıncı (hediye ALAN) ve destekçi (hediye GÖNDEREN).
@@ -20,6 +21,7 @@ import { loadPublicRows, wearPrize, announceUserChange } from '../users/users.se
 //  - Yayıncı ödüllerinin hepsi (set, kartlar, kademe eşyası) hostHours sürer: 1 saat, yani sonraki saatin sonucuna
 //    kadar (sahibin kararı, 28.12.2026). Destekçi setinin süresi rewardHours'tur (1 gün).
 //  - 1. yayıncı: ayrıca özel oda kartı ve profil kartı; odası 15 dk oda listesinin en üstünde ("Saatlik 1")
+//  - 2. ve 3. yayıncı: oda listesinde "Saatlik 2" / "Saatlik 3" etiketi, sonraki sonuca kadar (rooms/hourly_pin.service.js)
 //  - 1. yayıncı ve 1. destekçi: saatlik toplamı coinMinTotal ve üzeriyse coinAmount Coin ('event_reward' cüzdan kaydı)
 // Coin ödülü ayarını yalnız işletme sahibi değiştirir (uygulama + veritabanı tetikleyicisi, migration 160).
 
@@ -147,6 +149,7 @@ export async function validateTiers(input, run = query) {
       else if (category === 'entrance_effect') row = (await run(`SELECT name, animation_url AS url FROM entrance_effects WHERE id::text = $1`, [key])).rows[0];
       else row = (await run(`SELECT name, image_url AS url FROM store_items WHERE id::text = $1 AND category = $2`, [key, category])).rows[0];
       if (!row) throw bad(`${HOURLY_ITEM_KINDS[category]} bulunamadı.`);
+      if (isWinnerOnly(row.url)) throw winnerOnlyError();
       items.push({ category, itemKey: key, name: row.name, assetUrl: row.url ?? null, hours });
     }
     out.push({ from, to, items });

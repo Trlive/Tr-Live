@@ -8,6 +8,7 @@ import { wipLabel } from '../system/wip.service.js';
 import { pushToAll, pushToUsers } from '../notifications/fcm.service.js';
 import { nonOverlapping } from '../../infrastructure/queue/ticker.js';
 import { shortCache } from '../../shared/utils/load_guard.js';
+import { AUTO_CARD_DAYS, WINNER_ONLY_CARDS, autoCardOf, isWinnerOnly, winnerOnlyError } from '../../shared/utils/winner_cards.js';
 
 export const EVENT_KINDS = ['couple', 'king', 'queen', 'star1', 'star2', 'star3', 'star4'];
 export const isStar = (kind) => kind.startsWith('star');
@@ -29,20 +30,20 @@ const DEFAULT_RULES = {
     'Profilinde cinsiyeti "Erkek" olan kullanıcılar yarışır.',
     'Hafta boyunca aldığın tüm hediyelerin Coin değeri toplanır (kendine gönderdiğin de sayılır).',
     'Hafta Pazartesi 00:00\'da başlar, Pazar 23:59\'da biter (Türkiye saati).',
-    'Hafta bitince 1.ye 7 günlük Yayın Çerçevesi otomatik verilir.',
+    'Hafta bitince 1.ye 3 günlük Oda Kartı çerçevesi otomatik verilir; diğer ödüller yukarıda yazar.',
   ].join('\n'),
   queen: [
     'Profilinde cinsiyeti "Kadın" olan kullanıcılar yarışır.',
     'Hafta boyunca aldığın tüm hediyelerin Coin değeri toplanır (kendine gönderdiğin de sayılır).',
     'Hafta Pazartesi 00:00\'da başlar, Pazar 23:59\'da biter (Türkiye saati).',
-    'Hafta bitince 1.ye 7 günlük Yayın Çerçevesi otomatik verilir.',
+    'Hafta bitince 1.ye 3 günlük Oda Kartı çerçevesi otomatik verilir; diğer ödüller yukarıda yazar.',
   ].join('\n'),
   star: [
     'Her hafta 4 yıldız hediyesi seçilir; her hediye ayrı bir yarıştır.',
     'Destekçi: o hediyeden hafta boyunca başkasına en çok gönderen (adet) kazanır. Kendine gönderilen sayılmaz.',
     'Yayıncı: o hediyeden en çok alan (kendine gönderilen de sayılır).',
     'Hafta Pazartesi 00:00\'da başlar, Pazar 23:59\'da biter (Türkiye saati).',
-    'Hafta bitince her hediyenin 1.sine 7 günlük Yayın Çerçevesi otomatik verilir.',
+    'Hafta bitince her hediyenin 1.sine 3 günlük Haftalık Yıldız Oda Kartı çerçevesi otomatik verilir; diğer ödüller yukarıda yazar.',
   ].join('\n'),
 };
 export const defaultRules = (kind) => DEFAULT_RULES[isStar(kind) ? 'star' : kind];
@@ -195,6 +196,7 @@ export async function validateRewards(input, run = query) {
         } else {
           const f = (await run(`SELECT name, image_url FROM store_items WHERE id::text = $1 AND category = $2`, [key, category])).rows[0];
           if (!f) throw bad('Ürün bulunamadı.');
+          if (isWinnerOnly(f.image_url)) throw winnerOnlyError();
           name = f.name; assetUrl = f.image_url;
         }
         out[rank].push({ type: 'item', category, itemKey: key, name, assetUrl, wipLevel, days });
@@ -204,6 +206,24 @@ export async function validateRewards(input, run = query) {
     }
   }
   return out;
+}
+
+/**
+ * 1.ye sistemin verdiği oda kartı (ödül biçiminde); çiftte ya da kart katalogda kapalıysa null. Panelin ödül listesinden
+ * bağımsızdır: liste boş olsa da verilir.
+ */
+export async function autoCardReward(kind, run = query) {
+  const url = autoCardOf(kind);
+  if (!url) return null;
+  const s = (await run(`SELECT id::text AS id, name FROM store_items WHERE image_url = $1 AND category = 'room_card' AND is_active = TRUE LIMIT 1`, [url])).rows[0];
+  return s ? { type: 'item', category: 'room_card', itemKey: s.id, name: s.name, assetUrl: url, wipLevel: null, days: AUTO_CARD_DAYS, auto: true } : null;
+}
+
+/** Panelin listesi + otomatik kart (aynı kart listede de yazılıysa iki kez verilmez). */
+export function withAutoCard(rewards, card) {
+  if (!card) return rewards ?? {};
+  const first = (rewards?.['1'] ?? []).filter((r) => r.assetUrl !== card.assetUrl);
+  return { ...(rewards ?? {}), 1: [card, ...first] };
 }
 
 /** Uygulamada gösterilecek hâli. */
@@ -271,14 +291,22 @@ export async function settleWeek(start, end) {
     if (!ins.rowCount) return null;
     const cfgs = (await run(`SELECT * FROM weekly_event_config ORDER BY kind`)).rows;
     const out = [];
+    // Geçen haftanın Kral / Kraliçe kartı (3 gün) bu ana kadar zaten bitmiştir; sunucu kapalı kalıp hafta geç kapandıysa
+    // eskisi burada biter: kart aynı anda yalnız son birincidedir.
+    await run(
+      `UPDATE inventory_items SET expires_at = NOW()
+        WHERE item_type = 'room_card' AND metadata ? 'eventReward' AND metadata->>'assetUrl' = ANY($1::text[]) AND expires_at > NOW()`,
+      [WINNER_ONLY_CARDS],
+    );
     for (const cfg of cfgs) {
       if (!cfg.enabled || (isStar(cfg.kind) && !cfg.gift_id)) continue;
+      const all = withAutoCard(cfg.rewards, await autoCardReward(cfg.kind, run));
       const top = await ranking(cfg.kind, start, end, { limit: 3, giftId: cfg.gift_id, run });
       const giftName = isStar(cfg.kind) ? (await run(`SELECT name FROM gifts WHERE id = $1`, [cfg.gift_id])).rows[0]?.name : null;
       for (let i = 0; i < top.length; i += 1) {
         const rank = i + 1;
         const row = top[i];
-        const rewards = cfg.rewards?.[String(rank)] ?? [];
+        const rewards = all[String(rank)] ?? [];
         await run(
           `INSERT INTO weekly_event_results(week_start, kind, rank, user_id, partner_id, score, gift_id, rewards) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
           [start, cfg.kind, rank, row.user_id, row.partner_id, String(row.score), isStar(cfg.kind) ? cfg.gift_id : null, JSON.stringify(rewards)],

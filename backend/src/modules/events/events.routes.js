@@ -4,7 +4,7 @@ import { query } from '../../infrastructure/database/database.js';
 import { requireAuth } from '../../middleware/authentication/auth.js';
 import { fail } from '../../shared/errors/http.js';
 import {
-  EVENT_KINDS, EVENT_TITLES, isStar, weekBounds, liveRanking, myRank, decorate, rewardsView, defaultRules,
+  EVENT_KINDS, EVENT_TITLES, isStar, weekBounds, liveRanking, myRank, decorate, rewardsView, defaultRules, autoCardReward, withAutoCard,
 } from './weekly_events.service.js';
 
 export const router = Router();
@@ -59,7 +59,7 @@ router.get('/:kind', async (req, res) => {
     scoreUnit: isStar(kind) ? 'adet' : 'Coin',
     leaderboard: await decorate(rows, req.user.id),
     me,
-    rewards: rewardsView(c.rewards),
+    rewards: rewardsView(withAutoCard(c.rewards, await autoCardReward(kind))),
     rules: (c.rules ?? '').trim() || defaultRules(kind),
     lastWinners: await decorate(last, req.user.id),
   });

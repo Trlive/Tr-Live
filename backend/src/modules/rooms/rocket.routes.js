@@ -1,4 +1,5 @@
 // Roket Patlaması uçları: oda görünümü (kullanıcı) + ayarlar (yönetici: hedefler ve ödül eşyaları).
+import { isWinnerOnly, winnerOnlyError } from '../../shared/utils/winner_cards.js';
 import { Router } from 'express';
 import { query, tx } from '../../infrastructure/database/database.js';
 import { requireAuth, requireSuperAdmin } from '../../middleware/authentication/auth.js';
@@ -91,8 +92,9 @@ adminRouter.put('/rocket/config', requireSuperAdmin, async (req, res) => {
   await tx(async (c) => {
     const ids = [...new Set(parsed.flatMap((p) => p.rows.filter((r) => r.kind === 'item').map((r) => r.storeItemId)))];
     if (ids.length) {
-      const found = (await c.query(`SELECT id FROM store_items WHERE id = ANY($1::uuid[])`, [ids])).rowCount;
-      if (found !== ids.length) throw fail('Eşya bulunamadı.', 404);
+      const found = (await c.query(`SELECT id, image_url FROM store_items WHERE id = ANY($1::uuid[])`, [ids])).rows;
+      if (found.length !== ids.length) throw fail('Eşya bulunamadı.', 404);
+      if (found.some((x) => isWinnerOnly(x.image_url))) throw winnerOnlyError();
     }
     for (const p of parsed) {
       await c.query(

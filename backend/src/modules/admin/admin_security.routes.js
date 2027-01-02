@@ -6,7 +6,7 @@ import { pushStatus, pushToAll } from '../notifications/fcm.service.js';
 import { auditDenied, OWNER_ONLY_MESSAGE, requireOwner } from '../../middleware/authentication/privilege.js';
 import { runAsFinanceActor } from '../../infrastructure/database/finance_actor.js';
 import { adminAuditMeta } from '../../shared/legacy_terms.js';
-import { coinRewardsChanged } from '../events/weekly_events.service.js';
+import { coinRewardsChanged, autoCardReward, rewardView } from '../events/weekly_events.service.js';
 import { HOURLY_ITEM_KINDS, HOURLY_KINDS, getHourlyConfig, hourResults, recentHours, validateChampion, validateTiers } from '../analytics/hourly_rank.service.js';
 import { EXIT_SOURCE, LINK_SQL } from '../system/client_errors.rules.js';
 import { appCheckStatus } from '../system/app_check.service.js';
@@ -58,8 +58,12 @@ router.get('/weekly-events', requireSuperAdmin, async (_req, res) => {
   const r = await query(
     `SELECT c.*, g.name AS g_name, g.icon_url AS g_icon FROM weekly_event_config c LEFT JOIN gifts g ON g.id = c.gift_id ORDER BY c.kind`,
   );
+  const auto = new Map();
+  for (const c of r.rows) auto.set(c.kind, await autoCardReward(c.kind));
   res.json({
     events: r.rows.map((c) => ({
+      // Sistemin 1.ye kendiliğinden verdiği oda kartı (panelde yalnız bilgi olarak görünür).
+      autoReward: auto.get(c.kind) ? rewardView(auto.get(c.kind)).label : null,
       kind: c.kind, title: EVENT_TITLES[c.kind], enabled: c.enabled, isStar: isStar(c.kind),
       gift: c.gift_id ? { id: c.gift_id, name: c.g_name, iconUrl: c.g_icon } : null,
       rewards: c.rewards, rewardsView: rewardsView(c.rewards), rules: c.rules ?? '', defaultRules: defaultRules(c.kind),

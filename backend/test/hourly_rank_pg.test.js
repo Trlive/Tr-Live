@@ -273,11 +273,12 @@ describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
     // Oda listesi: kapanan saat 2020'de, sabitleme süresi geçmiş → sabitleme yok. Saati "şimdi"ye çekince sabitlenir.
     // Aynı veritabanında daha önce koşan testler son saati gerçekten kapatmış olabilir (ilk 15 dakikada sabitleme sürer): ayıklanır.
     await db.query(`DELETE FROM hourly_rank_settlements WHERE hour > $1`, [H8]);
-    assert.equal(await pinSvc.hourlyPinnedHost(), null);
+    assert.equal((await pinSvc.hourlyTopHosts()).size, 0);
     const recent = new Date(Math.floor(Date.now() / 3600e3) * 3600e3 - 3600e3);
     await db.query(`DELETE FROM hourly_rank_settlements WHERE hour = $1`, [recent]);
     await db.query(`INSERT INTO hourly_rank_settlements(hour) VALUES($1)`, [recent]);
-    await db.query(`INSERT INTO hourly_rank_results(hour, kind, rank, user_id, total) VALUES($1,'receivers',1,$2,5)`, [recent, U.host.id]);
+    await db.query(`INSERT INTO hourly_rank_results(hour, kind, rank, user_id, total) VALUES($1,'receivers',1,$2,5), ($1,'receivers',2,$3,4), ($1,'receivers',3,$4,3), ($1,'receivers',4,$5,2)`, [recent, U.host.id, U.i.id, U.j.id, U.k.id]);
+    const no2 = await mkRoom('i', 'video'); const no2voice = await mkRoom('i', 'audio'); const no3 = await mkRoom('j', 'video'); const no4 = await mkRoom('k', 'video');
 
     // Süresi biten ödül bir kez duyurulur (odadakiler çıkıp girmeden kalkar); süren ödül duyurulmaz.
     const t0 = Date.now();
@@ -288,15 +289,23 @@ describe('Saatlik sıralama (PostgreSQL)', { skip, timeout: 60000 }, () => {
     const pinFor = (m) => db.query(`UPDATE hourly_rank_config SET champion = champion || jsonb_build_object('pinMinutes', $1::int) WHERE id = TRUE`, [m]);
     assert.equal(cfg0.pinMinutes, 15, 'varsayılan 15 dk');
     await pinFor(60);
-    assert.deepEqual(await pinSvc.hourlyPinnedHost(), { userId: U.host.id, until: new Date(recent.getTime() + 2 * 3600e3).toISOString() });
+    const nextHour = new Date(recent.getTime() + 2 * 3600e3).toISOString();
+    assert.deepEqual([...await pinSvc.hourlyTopHosts()].sort((a, b) => a[1].rank - b[1].rank),
+      [[U.host.id, { rank: 1, until: nextHour }], [U.i.id, { rank: 2, until: nextHour }], [U.j.id, { rank: 3, until: nextHour }]]);
     const r = await fetch(`${base}/api/rooms`);
     const list = (await r.json()).rooms;
     assert.equal(list[0].id, room.id, 'şampiyonun görüntülü odası en üstte');
     assert.ok(list.some((x) => x.id === voice), 'sesli odası da listede, ama sabitlenmez');
     assert.ok(list[0].hourlyTopUntil);
     assert.ok(!list.slice(1).some((x) => x.hourlyTopUntil));
+    const label = (rows) => Object.fromEntries([['1', room.id], ['2', no2], ['2s', no2voice], ['3', no3], ['4', no4]].map(([k, id]) => [k, rows.find((x) => x.id === id).hourlyRank]));
+    assert.deepEqual(label(list), { 1: undefined, 2: 2, '2s': undefined, 3: 3, 4: undefined }, '2. ve 3.nün yalnız görüntülü odasında etiket');
     await pinFor(0);
-    assert.equal(await pinSvc.hourlyPinnedHost(), null, 'süre geçince sabitleme biter');
+    assert.deepEqual([...(await pinSvc.hourlyTopHosts()).values()].map((x) => x.rank).sort(), [2, 3], 'süre geçince sabitleme biter, etiketler sonraki sonuca kadar kalır');
+    await db.query(`UPDATE users SET is_hidden = TRUE WHERE id = $1`, [U.i.id]);
+    (await import('../src/modules/rooms/room_list.js')).roomList.clear();
+    assert.deepEqual(label((await (await fetch(`${base}/api/rooms`)).json()).rooms), { 1: undefined, 2: undefined, '2s': undefined, 3: 3, 4: undefined }, 'gizli yayıncının odası sıralamayla eşleşmez');
+    await db.query(`UPDATE users SET is_hidden = FALSE WHERE id = $1`, [U.i.id]);
     await pinFor(15);
     await db.query(`DELETE FROM hourly_rank_settlements WHERE hour = $1`, [recent]);
 

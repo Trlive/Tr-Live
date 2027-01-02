@@ -1,6 +1,7 @@
 // Paket 1: Coin paketleri (fiyat / miktar / bonus) yalnızca işletme sahibine aittir.
 // Yönetici paneli — katalog ve mağaza.
 // Ortak yardımcılar ve import'lar: admin.shared.js
+import { isWinnerOnly, winnerOnlyError } from '../../shared/utils/winner_cards.js';
 import { Router } from 'express';
 import { COLORED_IDS, GIFT_TABS, MEDIA_MAX_BYTES, SAMPLE_DIR, SAMPLE_ITEMS, SERVER_VERSION, STATE_DIR, STORE_CATS, TOGGLE_TABLES, WIP_GRANT_KIND, WIP_MAX_LEVEL, announceUserChange, applyPackZip, assertStaffTarget, assetUrl, auditStaff, autoIcon, bigAmount, budget, detectMedia, equipIfNone, express, fail, fs, grantCats, guessFormat, httpsUrl, mimeFor, oneOf, packStatus, positiveInt, query, removeOrHide, requireSuperAdmin, tailFile, text, tx, uuid, wipLabel, wipLevel } from './admin.shared.js';
 import { requireOwner } from '../../middleware/authentication/privilege.js';
@@ -73,7 +74,8 @@ router.get('/grantables', async (req, res) => {
   } else if (category === 'entrance_effect') {
     items = (await query(`SELECT id::text AS key, name, animation_url AS image_url FROM entrance_effects WHERE is_active = TRUE ORDER BY name`)).rows;
   } else {
-    items = (await query(`SELECT id::text AS key, name, image_url FROM store_items WHERE category = $1 AND is_active = TRUE ORDER BY name`, [category])).rows;
+    // Haftalık Kral / Kraliçe kartı elle verilmez: listede de çıkmaz.
+    items = (await query(`SELECT id::text AS key, name, image_url FROM store_items WHERE category = $1 AND is_active = TRUE ORDER BY name`, [category])).rows.filter((x) => !isWinnerOnly(x.image_url));
   }
   // WIP kademelerinin çerçeve / sohbet balonu / rozet / giriş efekti ayrı ayrı verilebilir (WIP üyeliği olmadan da görünür).
   const wipItems = WIP_GRANT_KIND[category]
@@ -151,6 +153,7 @@ router.post('/users/:userId/grant', async (req, res) => {
   } else {
     const f = (await query(`SELECT name, image_url FROM store_items WHERE id::text = $1 AND category = $2`, [key, category])).rows[0];
     if (!f) throw fail('Ürün bulunamadı.', 404);
+    if (isWinnerOnly(f.image_url)) throw winnerOnlyError();
     ({ name, image_url: asset } = f);
   }
   const r = await query(
@@ -517,6 +520,7 @@ router.post('/store/items/:id/edit', requireSuperAdmin, async (req, res) => {
   const days = b.durationDays === undefined ? null : positiveInt(b.durationDays, 'Süre (gün)', 3650);
   if (b.forSale !== undefined && typeof b.forSale !== 'boolean') throw fail('forSale true/false olmalı.');
   const forSale = b.forSale === undefined ? null : b.forSale;
+  if (forSale === true && isWinnerOnly((await query(`SELECT image_url FROM store_items WHERE id = $1`, [id])).rows[0]?.image_url)) throw winnerOnlyError();
   const r = await tx(async (c) => {
     const u = await c.query(
       `UPDATE store_items SET name = COALESCE($2, name), price_coins = COALESCE($3::bigint, price_coins),

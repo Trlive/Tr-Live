@@ -29,14 +29,17 @@ class RoomCard extends StatelessWidget {
         child: Center(widthFactor: 1, child: child),
       );
 
-  /// Altın degrade simge / yazı.
-  static Widget _gold(Widget child) => ShaderMask(
+  /// Saatlik sıralamanın metal renkleri: 1 altın, 2 gümüş, 3 bronz.
+  static const _metal = {
+    1: [Color(0xFFFFF3B0), Color(0xFFF2B92A), Color(0xFFC98A12)],
+    2: [Color(0xFFFFFFFF), Color(0xFFD5DCE4), Color(0xFF9AA5B3)],
+    3: [Color(0xFFFFD3A6), Color(0xFFE0914F), Color(0xFFB0662E)],
+  };
+
+  /// Altın degrade simge / yazı ([rank] verilirse o derecenin metali).
+  static Widget _gold(Widget child, {int rank = 1}) => ShaderMask(
         blendMode: BlendMode.srcIn,
-        shaderCallback: (r) => const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0xFFFFF3B0), Color(0xFFF2B92A), Color(0xFFC98A12)],
-        ).createShader(r),
+        shaderCallback: (r) => LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: _metal[rank]!).createShader(r),
         child: child,
       );
 
@@ -69,6 +72,8 @@ class RoomCard extends StatelessWidget {
     final tag = cat != null ? tx(cat.label) : (tags.isNotEmpty ? tags.first : (isVideo ? (room['layout'] == 'live' ? tx('Canlı') : tx('Görüntülü')) : tx('Sohbet')));
     // Saatin 1.si (15 dk en üstte): levhasında zaten yazan saatlik kartta ayrıca etiket konmaz.
     final hourlyTop = room['hourlyTopUntil'] != null && ornament != RoomOrnament.hourlyNow;
+    // Saatin 2. ve 3. yayıncısının odası yalnız etiket taşır.
+    final hourlyRank = hourlyTop ? 1 : switch (room['hourlyRank']) { 2 => 2, 3 => 3, _ => 0 };
     final tagColors = cat?.colors ?? (isVideo ? const [Color(0xFFFF9F0A), Color(0xFFFF9F0A)] : const [Color(0xFF16C25B), Color(0xFF16C25B)]);
     return Semantics(
       button: true,
@@ -146,7 +151,7 @@ class RoomCard extends StatelessWidget {
                       width: tagH * 1.3,
                       child: _gold(Icon(isVideo ? Icons.videocam_rounded : Icons.mic_rounded, size: tagH * 0.82, color: Colors.white)),
                     ),
-                    if (hourlyTop)
+                    if (hourlyRank > 0)
                       Flexible(
                         child: Padding(
                           padding: EdgeInsets.only(left: tagH * 0.22),
@@ -158,8 +163,9 @@ class RoomCard extends StatelessWidget {
                               child: _gold(Row(mainAxisSize: MainAxisSize.min, children: [
                                 Icon(Icons.emoji_events_rounded, size: tagH * 0.78, color: Colors.white),
                                 SizedBox(width: tagH * 0.12),
-                                Text(tx('Saatlik 1'), maxLines: 1, style: TextStyle(color: Colors.white, fontSize: tagH * 0.62, height: 1, fontWeight: FontWeight.w900)),
-                              ])),
+                                Text(switch (hourlyRank) { 1 => tx('Saatlik 1'), 2 => tx('Saatlik 2'), _ => tx('Saatlik 3') },
+                                    maxLines: 1, style: TextStyle(color: Colors.white, fontSize: tagH * 0.62, height: 1, fontWeight: FontWeight.w900)),
+                              ]), rank: hourlyRank),
                             ),
                           ),
                         ),
@@ -176,7 +182,7 @@ class RoomCard extends StatelessWidget {
                           ])),
                         ),
                       ),
-                    if (room['hot'] == true && !hourlyTop)
+                    if (room['hot'] == true && hourlyRank == 0)
                       Flexible(
                         child: Padding(
                           padding: EdgeInsets.only(left: tagH * 0.22),

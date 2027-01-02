@@ -12,7 +12,7 @@ import { UserPicker, type AdminUser } from "@/modules/admin/users/user-picker";
 import { ITEM_TYPES } from "@/modules/admin/item-types";
 
 type Reward = { type: "coins" | "wip" | "item"; amount?: number; level?: number; days?: number; category?: string; itemKey?: string; name?: string };
-type WEvent = { kind: string; title: string; enabled: boolean; isStar: boolean; gift: { id: string; name: string } | null; rewards: Record<string, Reward[]>; rules: string; defaultRules: string };
+type WEvent = { kind: string; title: string; enabled: boolean; isStar: boolean; gift: { id: string; name: string } | null; rewards: Record<string, Reward[]>; rules: string; defaultRules: string; autoReward: string | null };
 type Grantable = { key: string; name: string };
 
 const label = (r: Reward) =>
@@ -89,6 +89,11 @@ function WeeklyCard({ e, gifts, onDone }: { e: WEvent; gifts: { id: string; name
               ))}
             </select>
           </Field>
+        )}
+        {e.autoReward && (
+          <p className="rounded-xl border border-[#30291e] bg-[#17130c] px-3 py-2 text-sm text-gray-300">
+            Hafta bitince 1. olana kendiliğinden gönderilir: <span className="font-semibold text-[#d7b56d]">{e.autoReward}</span>. Aşağıya ayrıca eklemeyin; diğer ödülleri buradan girin.
+          </p>
         )}
         <div className="grid gap-3 lg:grid-cols-3">
           {["1", "2", "3"].map((rank) => (
