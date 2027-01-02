@@ -58,6 +58,9 @@ export async function loadPayConfig(run = query) {
       inviteOtherAgency: s.invite_other_agency === true,
       welcomePackCount: s.welcome_pack_count ?? 20,
       welcomePackDays: s.welcome_pack_days ?? 7,
+      welcomePackWipDays: s.welcome_pack_wip_days ?? 7,
+      // Ajans seviyeleri (D … S) uygulamada gösterilsin mi (migration 180; kapalı).
+      agencyLevelsVisible: s.agency_levels_visible === true,
     },
     levels,
     videoLevels: videoRows.length ? videoRows : levels,

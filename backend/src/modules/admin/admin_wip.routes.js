@@ -33,6 +33,7 @@ router.delete('/users/:userId/wip', async (req, res) => {
   await assertStaffTarget(req, userId);
   const wasGhost = await ghostNow(userId);
   await query(`UPDATE user_wip SET is_active = FALSE WHERE user_id = $1`, [userId]);
+  await query(`DELETE FROM user_wip_paused WHERE user_id = $1`, [userId]); // bekleyen üyelik sonradan geri gelmesin
   await query(`INSERT INTO financial_audit_logs(admin_id, user_id, action, reference_type) VALUES($1,$2,'admin_wip_revoke','wip')`, [req.user.id, userId]);
   await refreshGhost(userId, wasGhost);
   res.json({ ok: true });

@@ -1,7 +1,13 @@
-## 2.201.0 — İnce oda kartları, Yönetim oda kartı, hafif ışıltı (02.01.2027)
+## 2.201.0 — İnce oda kartları, Yönetim oda kartı, Ajans Merkezi'nde Ara (02.01.2027)
 
-Veritabanı: 179 (yalnız ekler; geri alma: `tools/sql/geri_al_179_*`). Fiyatlar ve ödül kuralları değişmedi.
+Veritabanı: 179, 180 (yalnız ekler; geri alma: önce `tools/sql/geri_al_180_*`, sonra `geri_al_179_*`). Fiyatlar, maaş ve prim oranları değişmedi.
 
+**Ajans Merkezi** (sunucu güncellemesiyle gelir, uygulama güncellemesi gerekmez)
+- Yayıncı daveti, asistan daveti ve Hoş geldin paketinde **Ara**: isim ya da ID yazılır, kişi fotoğrafıyla çıkar, seçilip gönderilir. Türkçe harf fark etmez ("cinar" → "Çınar"). Davette birden çok kişi seçilebilir. Zaten ajansta olan, daveti bekleyen ya da paketi alan kişi baştan belli olur. Gizli kullanıcı isimle çıkmaz; engelleşilen kişi görünmez.
+- Hoş geldin paketi **7 günlük WIP 10** da verir (süresi panelden değişir, 0 = verilmez; Coin hareketi yoktur). Kişinin kendi aldığı daha düşük WIP silinmez: kalan süresi saklanır, hediye bitince devam eder. SWIP üyesine WIP eklenmez.
+- Ajans seviyeleri (D–S) uygulamada gösterilmez. Panel → Ayarlar'dan yeniden açılabilir; seviye sınırları silinmedi.
+
+**Oda kartları**
 - Sekiz oda kartı çerçevesi ince raylı olarak yeniden çizildi (Kraliyet Altını, Neon Kristal, Safir, Hilal, Kral, Kraliçe, Haftalık Yıldız, Saatlik Yayıncı). Kapak fotoğrafı daha büyük görünür. Panelden yüklenen çerçevelerin yeri değişmedi.
 - Yeni **Yönetim Oda Kartı**: panelden yalnız yönetim hesaplarına verilir. Satılmaz, ödül listesine konmaz; yetkisi kalkan hesaptan kendiliğinden düşer (veritabanı da denetler).
 - Kartların kenarında kısa bir ışık dolaşır. Aynı anda tek kart parlar (güçlü telefonda en çok iki), aralarda uygulama yeni kare çizmez. Liste kayarken, uygulama arkadayken, bellek azalınca ve "hareketi azalt" açıkken durur.

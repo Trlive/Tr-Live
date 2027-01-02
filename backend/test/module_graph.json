@@ -27,6 +27,7 @@
   "agencies -> publisher",
   "agencies -> rooms",
   "agencies -> system",
+  "agencies -> users",
   "agencies -> wallet",
   "analytics -> events",
   "analytics -> rooms",

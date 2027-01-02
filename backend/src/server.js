@@ -40,6 +40,7 @@ import { startPlugins } from './modules/games/plugins.service.js';
 import { startMusicTicker } from './modules/music/music.service.js';
 import { startBagTicker } from './modules/gifts/luckybag.routes.js';
 import { startAvatarSweeper } from './modules/media/avatar_sweeper.service.js';
+import { restorePausedWip, startWipRestoreTicker } from './modules/users/wip_pause.service.js';
 import { startSkinSweeper } from './modules/rooms/mic_skins.service.js';
 import { startThemeSweeper, seedThemeImages } from './modules/rooms/room_themes.service.js';
 import { startPkTicker } from './modules/rooms/pk.service.js';
@@ -80,6 +81,9 @@ const plugins = startPlugins().catch((e) => { console.error('Oyun paketleri baş
 const sweeper = startRoomSweeper();
 const musicTicker = startMusicTicker();
 const bagTicker = startBagTicker();
+// Hediye WIP'i sunucu kapalıyken bitenlerin bekleyen üyeliği önce verilir: aşağıdaki temizlikler ayrıcalıklarını kapatmasın.
+await restorePausedWip().catch((e) => console.error('Bekleyen WIP üyelikleri:', e.message));
+const wipRestoreTicker = startWipRestoreTicker(nonOverlapping);
 const avatarSweeper = startAvatarSweeper();
 const skinSweeper = startSkinSweeper();
 const themeSweeper = startThemeSweeper();
@@ -160,6 +164,7 @@ async function shutdown(signal) {
   clearInterval(musicTicker);
   clearInterval(bagTicker);
   clearInterval(avatarSweeper);
+  clearInterval(wipRestoreTicker);
   clearInterval(skinSweeper);
   clearInterval(themeSweeper);
   clearInterval(screenshotPruner);

@@ -875,5 +875,7 @@
 "Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.": "एनिमेटेड रूम प्रोफ़ाइल के लिए फ़ाइल अपलोड नहीं होती: उपयोगकर्ता को अवधि दें, GIF वह स्वयं लगाता है।",
 "Bu öğe silinemez; vermek istemiyorsanız kapatın.": "यह आइटम हटाया नहीं जा सकता; नहीं देना चाहते तो इसे बंद करें।",
 "Hareketli oda profili kazandın 🎁": "आपको एनिमेटेड रूम प्रोफ़ाइल मिली 🎁",
-"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "अब आप अपना GIF कवर लगा सकते हैं: अपने रूम में ऊपर बाईं ओर रूम के नाम पर टैप करें, फिर “GIF कवर जोड़ें” दबाएँ।"
+"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "अब आप अपना GIF कवर लगा सकते हैं: अपने रूम में ऊपर बाईं ओर रूम के नाम पर टैप करें, फिर “GIF कवर जोड़ें” दबाएँ।",
+"Arama metni çok uzun.": "खोज का टेक्स्ट बहुत लंबा है।",
+"Hoş geldin paketindeki WIP 10 süresi 0-30 gün olmalı.": "वेलकम पैक में WIP 10 की अवधि 0-30 दिन होनी चाहिए।"
 }

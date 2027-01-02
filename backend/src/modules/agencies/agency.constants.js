@@ -51,6 +51,7 @@ export function validateAgencyConfig(input) {
       transferWaitHours: [0, 720, 'Transfer bekleme süresi 0-720 saat olmalı.'],
       welcomePackCount: [0, 200, 'Hoş geldin paketi sayısı 0-200 olmalı.'],
       welcomePackDays: [1, 30, 'Hoş geldin paketi süresi 1-30 gün olmalı.'],
+      welcomePackWipDays: [0, 30, 'Hoş geldin paketindeki WIP 10 süresi 0-30 gün olmalı.'],
     };
     for (const [k, [min, max, msg]] of Object.entries(ints)) {
       if (s[k] === undefined) continue;
@@ -74,7 +75,7 @@ export function validateAgencyConfig(input) {
         && out.settings.salaryTransferDayFrom > out.settings.salaryTransferDayTo) {
       throw fail('Aktarım başlangıç günü, bitiş gününden büyük olamaz.');
     }
-    for (const k of ['requireGameHours', 'allowBalanceMethod', 'salaryWeightedEnabled', 'salaryAutoTransfer', 'instantSalaryEnabled', 'monthEndDiamondConvert', 'autoClosePeriod', 'inviteOtherAgency']) {
+    for (const k of ['requireGameHours', 'allowBalanceMethod', 'salaryWeightedEnabled', 'salaryAutoTransfer', 'instantSalaryEnabled', 'monthEndDiamondConvert', 'autoClosePeriod', 'inviteOtherAgency', 'agencyLevelsVisible']) {
       if (s[k] === undefined) continue;
       if (typeof s[k] !== 'boolean') throw fail(`${k} true/false olmalı.`);
       out.settings[k] = s[k];

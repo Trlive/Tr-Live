@@ -211,19 +211,99 @@ describe('Ajans kurma, davet, sözleşme (PostgreSQL + HTTP)', { skip: skipPg, t
     }
   });
 
-  test('H1 hoş geldin paketi: kişiye süreli üç eşya verilir, aynı kişiye bir kez, sayı biter; Coin hareketi yok', async () => {
+  test('H1 hoş geldin paketi: kişiye 7 günlük WIP 10 ve süreli üç eşya verilir, aynı kişiye bir kez, sayı biter; Coin hareketi yok', async () => {
     const b = await boss(); const u = await person(); const url = `/api/agency-center/${b.agency.id}/welcome-packs`;
-    const first = (await call(b, 'GET', url)).body; assert.deepEqual([first.total, first.sent, first.remaining, first.days, first.items.length], [20, 0, 20, 7, 3]);
-    const r = await call(b, 'POST', url, { id: u.pub }); assert.ok(r.status < 300, JSON.stringify(r.body));
-    const inv = (await q(`SELECT metadata->>'assetUrl' AS image_url, expires_at FROM inventory_items WHERE user_id = $1 ORDER BY 1`, [u.id])).rows;
+    const first = (await call(b, 'GET', url)).body; assert.deepEqual([first.total, first.sent, first.remaining, first.days, first.items.length, first.wip], [20, 0, 20, 7, 3, { level: 10, days: 7 }]);
+    const r = await call(b, 'POST', url, { id: u.pub }); assert.ok(r.status < 300, JSON.stringify(r.body)); assert.deepEqual([r.body.wip, r.body.wipKept], [true, false]);
+    const inv = (await q(`SELECT metadata->>'assetUrl' AS image_url, expires_at, COALESCE(metadata->>'equipped' = 'true', FALSE) AS worn FROM inventory_items WHERE user_id = $1 ORDER BY 1`, [u.id])).rows;
     assert.deepEqual(inv.map((x) => x.image_url), ['style:bubble_sapphire', 'style:entry_sapphire', 'style:frame_sapphire']);
-    for (const x of inv) assert.ok(Math.abs(new Date(x.expires_at) - Date.now() - 7 * 86400e3) < 60e3);
+    for (const x of inv) { assert.ok(Math.abs(new Date(x.expires_at) - Date.now() - 7 * 86400e3) < 60e3); assert.equal(x.worn, false, 'WIP 10 görünümü kapanmasın'); }
+    const me = (await call(u, 'GET', '/api/wip')).body.wip; assert.equal(me.level, 10); assert.ok(Math.abs(new Date(me.expiresAt) - Date.now() - 7 * 86400e3) < 60e3);
+    const note = await one(`SELECT body FROM user_notifications WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [u.id]); assert.match(note.body, /7 günlük WIP 10/);
     assert.equal((await call(b, 'POST', url, { id: u.pub })).status, 409); assert.equal((await call(b, 'POST', url, { id: b.pub })).status, 400); assert.equal((await call(b, 'POST', url, { id: '99999999' })).status, 404);
+    assert.ok(Math.abs(new Date((await call(u, 'GET', '/api/wip')).body.wip.expiresAt) - Date.now() - 7 * 86400e3) < 60e3, 'reddedilen ikinci paket süreyi uzatmaz');
     assert.equal((await one(`SELECT COUNT(*)::int AS n FROM wallet_transactions WHERE user_id = ANY($1)`, [[u.id, b.id]])).n, 0);
     assert.equal((await settings({ welcomePackCount: 2 })).status, 200);
     const two = await Promise.all([await person(), await person(), await person()].map((p) => call(b, 'POST', url, { id: p.pub })));
     assert.deepEqual(two.map((x) => x.status < 300).sort(), [false, false, true], 'aynı anda gönderilse de sınır aşılmaz');
+    assert.equal((await one(`SELECT COUNT(*)::int AS n FROM user_wip w JOIN agency_welcome_packs p ON p.user_id = w.user_id WHERE p.agency_id = $1`, [b.agency.id])).n, 2, 'sınırda kalan kişiye WIP de verilmez');
     assert.equal((await call(b, 'GET', url)).body.remaining, 0); assert.equal((await settings({ welcomePackCount: 20 })).status, 200);
+  });
+
+  test('H1b paketteki WIP 10 kişinin kendi üyeliğini silmez: düşük üyeliğin süresi saklanır ve geri gelir, yüksek üyelik değişmez, panelden kapanır', async () => {
+    const { restorePausedWip } = await import('../src/modules/users/wip_pause.service.js');
+    const b = await boss(); const url = `/api/agency-center/${b.agency.id}/welcome-packs`;
+    const wipOf = async (u) => (await call(u, 'GET', '/api/wip')).body.wip;
+    const days = (w) => (new Date(w.expiresAt) - Date.now()) / 86400e3;
+    const near = (x, y) => assert.ok(Math.abs(x - y) < 0.01, `${x} ~ ${y}`);
+    // Parayla WIP 5 alan kişi.
+    const u = await person(); await q(`UPDATE users SET coins = 5000000 WHERE id = $1`, [u.id]);
+    const plan = await one(`SELECT id, duration_days FROM wip_plans WHERE level = 5 AND is_active ORDER BY duration_days DESC LIMIT 1`);
+    assert.equal((await call(u, 'POST', '/api/wip/purchase', { planId: plan.id })).status, 200);
+    const coins = (await one(`SELECT coins::text FROM users WHERE id = $1`, [u.id])).coins;
+    assert.ok((await call(b, 'POST', url, { id: u.pub })).status < 300);
+    let w = await wipOf(u); assert.equal(w.level, 10); near(days(w), 7);
+    assert.ok((await q(`SELECT body FROM user_notifications WHERE user_id = $1`, [u.id])).rows.some((x) => /WIP 5 üyeliğinin kalan süresi saklandı/.test(x.body)));
+    assert.equal(await restorePausedWip(), 0, 'hediye sürerken geri dönmez'); assert.equal((await wipOf(u)).level, 10);
+    // İkinci ajansın paketi hediye süresini uzatır; saklanan süre değişmez.
+    const b2 = await boss(); assert.ok((await call(b2, 'POST', `/api/agency-center/${b2.agency.id}/welcome-packs`, { id: u.pub })).status < 300);
+    w = await wipOf(u); assert.equal(w.level, 10); near(days(w), 14);
+    // Hediye bitmek üzere: üyeliksiz an kalmadan WIP 5'e döner, kalan günler tam gelir, iki kez verilmez.
+    await q(`UPDATE user_wip SET expires_at = NOW() + INTERVAL '30 seconds' WHERE user_id = $1`, [u.id]);
+    assert.deepEqual((await Promise.all([restorePausedWip(), restorePausedWip()])).sort(), [0, 1]);
+    w = await wipOf(u); assert.equal(w.level, 5); near(days(w), plan.duration_days);
+    assert.equal((await one(`SELECT coins::text FROM users WHERE id = $1`, [u.id])).coins, coins, 'Coin hareketi yok');
+    // Daha yüksek üyelik (SWIP) düşmez; gönderene söylenir.
+    const s = await person(); await q(`INSERT INTO user_wip(user_id, level, starts_at, expires_at) VALUES($1, 11, NOW(), NOW() + INTERVAL '3 days')`, [s.id]);
+    const r = await call(b, 'POST', url, { id: s.pub }); assert.deepEqual([r.body.wip, r.body.wipKept], [false, true]); w = await wipOf(s); assert.equal(w.level, 11); near(days(w), 3);
+    // Yönetici üyeliği kaldırırsa saklanan süre de geri gelmez.
+    const k = await person(); await q(`INSERT INTO user_wip(user_id, level, starts_at, expires_at) VALUES($1, 3, NOW(), NOW() + INTERVAL '20 days')`, [k.id]);
+    assert.ok((await call(b, 'POST', url, { id: k.pub })).status < 300);
+    assert.equal((await app.call('DELETE', `/api/admin/users/${k.id}/wip`, { token: owner.token })).status, 200);
+    await q(`UPDATE user_wip SET expires_at = NOW() WHERE user_id = $1`, [k.id]); assert.equal(await restorePausedWip(), 0); assert.equal(await wipOf(k), null);
+    // Panelden kapatılınca paket yalnız eşya verir ve eşyalar takılır.
+    assert.equal((await settings({ welcomePackWipDays: 31 })).status, 400); assert.equal((await settings({ welcomePackWipDays: 0 })).status, 200);
+    const z = await person(); assert.equal((await call(b, 'GET', url)).body.wip, null); assert.ok((await call(b, 'POST', url, { id: z.pub })).status < 300);
+    assert.equal(await wipOf(z), null); assert.equal((await one(`SELECT COUNT(*)::int AS n FROM inventory_items WHERE user_id = $1 AND metadata->>'equipped' = 'true'`, [z.id])).n, 3);
+    assert.equal((await settings({ welcomePackWipDays: 7 })).status, 200);
+  });
+
+  test('D5 Ara: isimle ve ID ile kişi bulunur, durumu görünür; gizli ve engelli kişi sızmaz', async () => {
+    const tag = `Zümrüt${rnd()}`; const b = await boss(); const url = `/api/agency-center/${b.agency.id}/people`;
+    const find = async (u, text) => call(u, 'GET', `${url}?q=${encodeURIComponent(text)}`);
+    const x = await person(`${tag} Bir`); const y = await person(`${tag} İki`); const other = await person(`${tag} Üç`);
+    let r = await find(b, tag.toLocaleUpperCase('tr').slice(0, 1) + tag.slice(1, 9)); assert.equal(r.status, 200, JSON.stringify(r.body));
+    assert.deepEqual(r.body.people.map((p) => p.publicId).sort(), [x.pub, y.pub, other.pub]); assert.deepEqual(r.body.people[0].host, null);
+    assert.ok(!JSON.stringify(r.body).match(/phone|email|coins|token/i), 'kişisel bilgi dönmez');
+    r = await find(b, x.pub); assert.deepEqual([r.body.people[0].publicId, r.body.people[0].exact, r.body.people[0].displayName], [x.pub, true, `${tag} Bir`]);
+    // Türkçe harfsiz yazılan ad da bulunur (Zümrüt → zumrut); baştaki @ sorun olmaz.
+    for (const text of [tag.replaceAll('ü', 'u').toLowerCase(), `@${tag.toUpperCase()}`]) assert.equal((await find(b, text)).body.people.length, 3, text);
+    // Birden çok ID: bulunanlar ve bulunamayanlar ayrı.
+    r = await find(b, `${x.pub}, ${y.pub}; 99999999`); assert.deepEqual(r.body.people.map((p) => p.publicId).sort(), [x.pub, y.pub]); assert.deepEqual(r.body.missing, ['99999999']);
+    // Durumlar: davet bekliyor, ajansta, başka ajansta, paket gönderildi, kendisi.
+    await invite(b, x.pub); assert.equal((await find(b, x.pub)).body.people[0].invited, true);
+    await respond(x, (await cards(x)).invites[0].id); r = (await find(b, x.pub)).body.people[0]; assert.deepEqual([r.host, r.invited], ['mine', false]);
+    const b2 = await boss(); assert.equal((await call(b2, 'GET', `/api/agency-center/${b2.agency.id}/people?q=${x.pub}`)).body.people[0].host, 'other');
+    await call(b, 'POST', `/api/agency-center/${b.agency.id}/welcome-packs`, { id: y.pub }); assert.equal((await find(b, y.pub)).body.people[0].packed, true);
+    assert.equal((await find(b, b.pub)).body.people[0].self, true);
+    // Gizli kullanıcı isimle çıkmaz; tam ID yazılınca adı ve fotoğrafı gizli gelir. Engelleyen kişi hiç çıkmaz.
+    await q(`UPDATE users SET is_hidden = TRUE, avatar_url = '/media/gizli.webp' WHERE id = $1`, [y.id]);
+    assert.ok(!(await find(b, tag)).body.people.some((p) => p.id === y.id)); r = (await find(b, y.pub)).body.people[0];
+    assert.deepEqual([r.displayName, r.avatarUrl, r.publicId], ['Gizli Kullanıcı', null, y.pub]);
+    await q(`INSERT INTO user_blocks(blocker_id, blocked_id) VALUES($1,$2)`, [other.id, b.id]); assert.equal((await find(b, other.pub)).body.people.length, 0);
+    // Joker karakterler aramayı genişletmez; kısa ve çok uzun metin reddedilir; yabancı ajansın sayfasından aranamaz.
+    assert.equal((await find(b, '%%')).body.people.length, 0); assert.equal((await find(b, '__')).body.people.length, 0);
+    for (const bad of ['a', 'x'.repeat(60), Array.from({ length: 21 }, (_, i) => 50000000 + i).join(',')]) assert.equal((await find(b, bad)).status, 400, bad);
+    assert.ok([403, 404].includes((await find(b2, tag)).status));
+  });
+
+  test('D6 ajans seviyeleri kapalı: uygulamaya seviye bilgisi gitmez; panelden açılınca görünür', async () => {
+    const b = await boss(); const home = async () => (await call(b, 'GET', `/api/agency-center/${b.agency.id}/home`)).body.grade;
+    assert.deepEqual(await home(), { enabled: false, name: null, min: '0', next: null, grades: [] });
+    assert.deepEqual((await call(b, 'GET', '/api/agency-center/pay-table')).body.grades, []);
+    assert.equal((await settings({ agencyLevelsVisible: 'evet' })).status, 400); assert.equal((await settings({ agencyLevelsVisible: true })).status, 200);
+    const g = await home(); assert.equal(g.enabled, true); assert.ok(g.grades.length > 3 && g.next.name);
+    assert.equal((await settings({ agencyLevelsVisible: false })).status, 200); assert.equal((await home()).enabled, false);
   });
 
   test('H2 "Yeni Yayıncı Alımı" görevi: geçerli yeni yayıncı gelince ajans sahibi ödülü ayda bir kez alır; Coin hareketi yok', async () => {
@@ -353,6 +433,19 @@ describe('Ajans kurma, davet, sözleşme (PostgreSQL + HTTP)', { skip: skipPg, t
     await assert.rejects(deleteAccount(b.id), /ajans sahipliği/, 'açık ajansın sahibi hesabını silemez');
     await q(`UPDATE agencies SET status = 'rejected' WHERE id = $1`, [b.agency.id]); await deleteAccount(b.id);
     assert.equal((await one(`SELECT contact_email AS e FROM agencies WHERE id = $1`, [b.agency.id])).e, null);
+  });
+
+  test('GB geçiş 180 geri alınabilir ve yeniden uygulanabilir; saklanan WIP süresi kaybolmaz', async () => {
+    const sql = (p) => fs.readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8');
+    const b = await boss(); const u = await person();
+    await q(`INSERT INTO user_wip(user_id, level, starts_at, expires_at) VALUES($1, 6, NOW(), NOW() + INTERVAL '12 days')`, [u.id]);
+    assert.ok((await call(b, 'POST', `/api/agency-center/${b.agency.id}/welcome-packs`, { id: u.pub })).status < 300);
+    await q(sql('tools/sql/geri_al_180_welcome_wip_and_levels.sql'));
+    const w = await one(`SELECT level, EXTRACT(EPOCH FROM expires_at - NOW()) / 86400 AS days FROM user_wip WHERE user_id = $1`, [u.id]);
+    assert.equal(w.level, 6); assert.ok(Math.abs(Number(w.days) - 12) < 0.01);
+    assert.equal((await one(`SELECT to_regclass('user_wip_paused') AS t`)).t, null); assert.equal(await one(`SELECT 1 AS x FROM schema_migrations WHERE version = '180'`), undefined);
+    for (let i = 0; i < 2; i += 1) await q(sql('backend/src/migrations/180_welcome_wip_and_levels.sql'));
+    const c = await one(`SELECT welcome_pack_wip_days AS d, agency_levels_visible AS v FROM agency_settings LIMIT 1`); assert.deepEqual([c.d, c.v], [7, false]);
   });
 
   test('GA geçiş 175 geri alınabilir ve yeniden uygulanabilir; ajanslar, yayıncılar ve kabul kayıtları yerinde kalır', async () => {

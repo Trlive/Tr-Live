@@ -17,7 +17,7 @@ export default function AgencyInfo() {
       <Panel className="!p-0">
         <InfoRow label={`${t("Ajans ID'si")}:`} value={<span dir="ltr">{agency.agencyCode ?? "—"}</span>} />
         <InfoRow label={`${t("Ajans adı")}:`} value={agency.name} />
-        <InfoRow label={`${t("Ajans leveli")}:`} value={grade.name ?? "—"} />
+        {grade.enabled && <InfoRow label={`${t("Ajans leveli")}:`} value={grade.name ?? "—"} />}
         <InfoRow
           label={`${t("Aylık sıralama")}:`}
           value={rank.rank ? `${rank.rank} / ${rank.total}` : "—"}

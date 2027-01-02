@@ -76,7 +76,7 @@ export default function AgencyMain() {
           )}
           {more && (
             <>
-              <StatRow label={t("Sonraki seviyeye kalan ilerleme")} value={grade.next ? t("{n} elmas ({s})", { n: fmtNumber(grade.next.remaining), s: grade.next.name }) : t("En üst seviye")} />
+              {grade.enabled && <StatRow label={t("Sonraki seviyeye kalan ilerleme")} value={grade.next ? t("{n} elmas ({s})", { n: fmtNumber(grade.next.remaining), s: grade.next.name }) : t("En üst seviye")} />}
               <StatRow label={t("Geçen ayın aynı dönemindeki elmas sayısı")} value={fmtNumber(stats.lastSameDiamonds)} />
               <StatRow label={t("Geçen ayın toplam elmas sayısı")} value={fmtNumber(stats.lastMonthDiamonds)} />
               <StatRow label={t("Geçen ayın aynı dönemine kıyasla")} value={same.text} tone={same.tone} />

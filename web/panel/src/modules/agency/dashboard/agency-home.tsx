@@ -18,7 +18,7 @@ type Home = {
     monthDiamonds: string; changePct: number | null; todayDiamonds: string; yesterdayDiamonds: string;
     broadcasters: number; activeToday: number; liveNow: number; newThisMonth: number; dropped: number; behindDays: number; qualified: number;
   };
-  grade: { name: string | null; next: { name: string; remaining: string } | null };
+  grade: { enabled: boolean; name: string | null; next: { name: string; remaining: string } | null };
   rank: { rank: number | null; total: number };
   tasks: { key: string; title: string; value: number; target: number }[];
   pendingTransfers: number;
@@ -65,15 +65,15 @@ export default function AgencyHome() {
         <Tile label={t("Yayıncılar")} value={fmtNumber(data.stats.broadcasters)} note={t("Bugün yayında: {a} · Bu ay yeni: {b}", { a: data.stats.activeToday, b: data.stats.newThisMonth })} tone="blue" />
         <Tile label={t("Şu an canlı")} value={fmtNumber(data.stats.liveNow)} note={t("Maaş seviyesine ulaşan: {n}", { n: data.stats.qualified })} />
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="flex items-center gap-3 rounded-2xl border border-[#30291e] bg-[#141210] p-3.5">
+      <div className={`grid gap-3 ${data.grade.enabled ? "grid-cols-2" : ""}`}>
+        {data.grade.enabled && <div className="flex items-center gap-3 rounded-2xl border border-[#30291e] bg-[#141210] p-3.5">
           <Crown className="shrink-0 text-[#f2b92a]" size={26} />
           <div className="min-w-0">
             <p className="text-xs text-gray-400">{t("Ajans seviyesi")}</p>
             <p className="font-bold text-white">{data.grade.name ?? "—"}</p>
             {data.grade.next && <p className="text-[11px] text-gray-500">{t("{g} için {n} elmas", { g: data.grade.next.name, n: fmtNumber(data.grade.next.remaining) })}</p>}
           </div>
-        </div>
+        </div>}
         <div className="flex items-center gap-3 rounded-2xl border border-[#30291e] bg-[#141210] p-3.5">
           <Trophy className="shrink-0 text-[#f2b92a]" size={26} />
           <div>

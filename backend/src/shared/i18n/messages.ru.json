@@ -875,5 +875,7 @@
 "Hareketli oda profiline dosya yüklenmez: kullanıcıya süre verin, GIF’ini kendisi koyar.": "Для анимированного профиля комнаты файл не загружается: выдайте пользователю срок, GIF он поставит сам.",
 "Bu öğe silinemez; vermek istemiyorsanız kapatın.": "Этот предмет нельзя удалить; отключите его, если не хотите выдавать.",
 "Hareketli oda profili kazandın 🎁": "Вы получили анимированный профиль комнаты 🎁",
-"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Теперь вы можете поставить свой GIF на обложку: в своей комнате нажмите на название слева вверху, затем «Добавить GIF-обложку»."
+"Artık yayın kapağına kendi GIF’ini koyabilirsin: odanda sol üstteki oda adına dokun, “GIF kapak ekle”ye bas.": "Теперь вы можете поставить свой GIF на обложку: в своей комнате нажмите на название слева вверху, затем «Добавить GIF-обложку».",
+"Arama metni çok uzun.": "Слишком длинный текст поиска.",
+"Hoş geldin paketindeki WIP 10 süresi 0-30 gün olmalı.": "Срок WIP 10 в приветственном наборе должен быть 0–30 дней."
 }

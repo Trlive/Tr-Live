@@ -34,7 +34,7 @@ export function RewardIcons({ reward, dark = false }: { reward: Reward; dark?: b
   );
 }
 
-/** Ajans görevi: seviye görevleri (ajans seviyesi) ve bu ayın hedefleri. */
+/** Ajans görevi: bu ayın hedefleri; ajans seviyeleri panelden açıksa üstte seviye görevleri. */
 export function AgencyTasks() {
   const { data, error, reload } = useData<Home>(center("/home"));
   const [busy, setBusy] = useState(false);
@@ -62,7 +62,7 @@ export function AgencyTasks() {
   return (
     <div className="min-h-screen bg-[linear-gradient(180deg,#4a2c12_0%,#24150a_38%,#0b0906_75%)]">
       <Body>
-        <section className="rounded-2xl border border-[#8a5a22]/60 bg-[#2a1a0c] p-4">
+        {grade.enabled && <section className="rounded-2xl border border-[#8a5a22]/60 bg-[#2a1a0c] p-4">
           <h2 className="flex items-center gap-1 text-base font-bold text-[#ffdc80]">
             {t("Seviye görevleri")}{" "}
             <Help title={t("Seviye görevleri")} tone="text-[#c99a52]">
@@ -101,7 +101,7 @@ export function AgencyTasks() {
               );
             })}
           </ul>
-        </section>
+        </section>}
         <section className="rounded-2xl border border-[#8a5a22]/60 bg-[#2a1a0c] p-4">
           <h2 className="mb-3 text-base font-bold text-[#ffdc80]">{t("Bu ayın hedefleri")}</h2>
           <div className="space-y-4">

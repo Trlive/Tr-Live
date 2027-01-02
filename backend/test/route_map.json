@@ -161,6 +161,7 @@
     "GET /agency-center/:agencyId/hosts",
     "GET /agency-center/:agencyId/invite-center",
     "GET /agency-center/:agencyId/invites",
+    "GET /agency-center/:agencyId/people",
     "GET /agency-center/:agencyId/transfers",
     "GET /agency-center/:agencyId/welcome-packs",
     "GET /agency-center/me",
@@ -777,7 +778,7 @@
     "USE /:id/panel",
     "USE /v1  ×2"
   ],
-  "total": 772,
+  "total": 773,
   "files": {
     "modules/admin/admin.routes.js": 1,
     "modules/admin/admin_activity.routes.js": 4,
@@ -798,7 +799,7 @@
     "modules/admin/admin_users.routes.js": 15,
     "modules/admin/admin_wip.routes.js": 4,
     "modules/agencies/agencies.routes.js": 28,
-    "modules/agencies/agency_center.routes.js": 25,
+    "modules/agencies/agency_center.routes.js": 26,
     "modules/analytics/leaderboards.routes.js": 5,
     "modules/assets/assets.routes.js": 4,
     "modules/auth/auth.routes.js": 11,

@@ -19,7 +19,8 @@ export type Home = {
     broadcasters: number; activeToday: number; liveNow: number; newThisMonth: number; dropped: number; behindDays: number;
     salaryCents: string | null; qualified: number; minDays: number | null; commissionBps: number | null;
   };
-  grade: { name: string | null; min: string; next: { name: string; min: string; remaining: string } | null; grades: { name: string; min: string }[] };
+  /** enabled = false: ajans seviyeleri kapalı (panel ayarı); sayfalar seviye bölümünü göstermez. */
+  grade: { enabled: boolean; name: string | null; min: string; next: { name: string; min: string; remaining: string } | null; grades: { name: string; min: string }[] };
   rank: { rank: number | null; total: number; gapToPrev: string | null; gapNeeded: string | null };
   tasks: { key: string; title: string; value: number; target: number; reward?: Reward | null }[];
   pendingTransfers: number;

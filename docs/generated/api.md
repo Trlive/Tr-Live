@@ -4,7 +4,7 @@
 
 Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek) · **👑** yalnızca yönetici · **🔑** yalnızca işletme sahibi (2FA) · açık: kapı uçun içinde denetlenir ya da herkese açıktır · **⏱** hız sınırı adı. (?) = ön eki çözülemeyen (dinamik bağlanan) router.
 
-**Toplam 768 uç** (77 dosya).
+**Toplam 769 uç** (77 dosya).
 
 ## modules/admin/admin_activity.routes.js
 
@@ -371,6 +371,7 @@ Kimlik: **🔒** giriş gerekli · **🛠** yönetici + yardımcı admin (destek
 | GET | `/api/agency-center/:agencyId/earnings` | açık |  |  | `router` |
 | POST | `/api/agency-center/:agencyId/announcement` | açık |  | ---------------- Duyuru ve ayarlar ---------------- | `router` |
 | POST | `/api/agency-center/:agencyId/settings` | açık |  |  | `router` |
+| GET | `/api/agency-center/:agencyId/people` | açık | agency_people | Ara: davet, asistan ve hoş geldin paketi sayfalarında kişi isim ya da ID ile bulunur, görülüp seçilir. | `router` |
 | POST | `/api/agency-center/:agencyId/invite` | açık |  | Yayıncı daveti (ajans sahibi ya da asistan). | `router` |
 | POST | `/api/agency-center/:agencyId/invites` | açık | agency_invites | Birden çok ID'ye davet ("," veya ";" ile ayrılmış). Her ID'nin sonucu ayrı döner. | `router` |
 | GET | `/api/agency-center/:agencyId/invites` | açık |  |  | `router` |
