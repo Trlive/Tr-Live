@@ -33,6 +33,8 @@ Fiyatlar, bakiyeler, maaş ve prim oranları değişmedi. Veritabanı: 175 (yaln
 - Dönem kapandıktan sonra sözleşmesini onaylayan kişinin bekleyen maaşı ya da primi kendiliğinden yatmıyordu; artık yatar.
 - Yayıncının maaş tablosu düşük sütunu gösteriyordu; artık gerçekten ödenen tutarı gösterir. Ödeme hesabı değişmedi.
 
+- Yeni duyurulan iki güvenlik açığı kapatıldı: `ws` 8.23.4 (sunucunun anlık bağlantıları), `js-yaml` (panel derlemesi).
+
 Gerçek telefonda denenmedi.
 
 ## Sunucu — Dış yedek Oracle Linux'ta da gider (30.12.2026)
